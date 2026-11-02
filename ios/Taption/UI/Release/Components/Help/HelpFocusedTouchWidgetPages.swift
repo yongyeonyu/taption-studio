@@ -17,13 +17,23 @@ struct HelpGestureLoopThumbnail: View {
     /// Draws a hand on the touches, for a preview read without any other text.
     var showsHand = false
 
-    /// The fingertip of `hand.point.up.left.fill` is its top left, so the hand hangs from the touch.
+    /// The hand hangs from the touch nearest the stage's bottom right, its fingertip
+    /// (the top left of `hand.point.up.left.fill`) on that finger's ring, so it covers
+    /// none of the numbered finger circles the renderer drew: one finger keeps its
+    /// number, two and three read their order from the circles while the hand still
+    /// says a hand makes them.
     private func drawHand(_ frame: HelpGestureFrame, in context: inout GraphicsContext, size: CGSize) {
         guard showsHand, !frame.fingers.isEmpty else { return }
         let scale = size.width / spec.stage.width
-        let sum = frame.fingers.reduce(CGPoint.zero) { CGPoint(x: $0.x + $1.point.x, y: $0.y + $1.point.y) }
-        let count = CGFloat(frame.fingers.count)
+        let anchorFinger = frame.fingers.max { ($0.point.x + $0.point.y) < ($1.point.x + $1.point.y) } ?? frame.fingers[0]
+        let touch = CGPoint(x: anchorFinger.point.x * scale, y: anchorFinger.point.y * scale)
+        // The renderer's finger ring: radius 15 plus its 2.5 pt stroke.
+        let ringRadius: CGFloat = 16.25
         let side = min(size.width * 0.16, 30)
+        let fingertip = CGPoint(
+            x: touch.x + ringRadius * CGFloat(0.5).squareRoot(),
+            y: touch.y + ringRadius * CGFloat(0.5).squareRoot()
+        )
         let hand = context.resolve(
             Text(Image(systemName: "hand.point.up.left.fill"))
                 .font(.system(size: side))
@@ -31,7 +41,7 @@ struct HelpGestureLoopThumbnail: View {
         )
         context.draw(
             hand,
-            at: CGPoint(x: sum.x / count * scale - side * 0.1, y: sum.y / count * scale - side * 0.05),
+            at: CGPoint(x: min(fingertip.x, size.width - side), y: min(fingertip.y, size.height - side)),
             anchor: .topLeading
         )
     }

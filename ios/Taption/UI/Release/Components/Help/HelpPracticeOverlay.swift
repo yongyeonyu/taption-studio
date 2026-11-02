@@ -34,21 +34,30 @@ struct HelpPracticeOverlay: View {
             // Always at the top: the fingers need the touch widget and the transport below.
             let cardWidth = min(proxy.size.width - 32, 560)
             let topInset = proxy.safeAreaInsets.top + 8
+            let cardFrame = CGRect(
+                x: (proxy.size.width - cardWidth) / 2,
+                y: max(topInset, 56),
+                width: cardWidth,
+                height: cardHeight
+            )
             ZStack {
-                if let target {
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(palette.accentPrimary, lineWidth: 2)
-                        .frame(width: target.width + 8, height: target.height + 8)
-                        .position(x: target.midX, y: target.midY)
-                        .allowsHitTesting(false)
-                }
+                // The same scrim, spotlight and connector as the tour, lighter so the
+                // editor stays readable; it takes no touch, the fingers reach the editor.
+                HelpTourChrome(
+                    target: target,
+                    card: cardFrame,
+                    side: .above,
+                    size: proxy.size,
+                    dim: .practice,
+                    palette: palette
+                )
                 card
                     .frame(width: cardWidth, alignment: .leading)
                     .background(palette.popupBackground)
                     .taptionSoftControlChrome(border: palette.border)
                     .background(VideoSurfaceControlExclusion())
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { cardHeight = $0 }
-                    .position(x: proxy.size.width / 2, y: max(topInset, 56) + cardHeight / 2)
+                    .position(x: cardFrame.midX, y: cardFrame.midY)
             }
             .background(HelpPracticeTouchObserver(onBegan: began, onMoved: moved, onEnded: ended, onCancelled: cancelled))
         }

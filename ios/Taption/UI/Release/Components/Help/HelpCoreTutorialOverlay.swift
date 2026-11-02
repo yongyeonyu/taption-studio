@@ -42,7 +42,8 @@ extension View {
 }
 
 /// The core tour over the editor: a spotlight on the control a step is about, a
-/// dashed arrow to it, and a callout card. Steps without a control show a
+/// connector to it, and a callout card. The scrim, spotlight and connector are
+/// `HelpTourChrome`, shared with the hands-on coach. Steps without a control show a
 /// centered card. The editor underneath is not changed.
 struct HelpCoreTutorialOverlay: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -59,7 +60,8 @@ struct HelpCoreTutorialOverlay: View {
     @State private var index = 0
     @State private var cardHeight: CGFloat = 200
 
-    private let spotlightInset: CGFloat = 8
+    private let chromeMetrics = HelpTourChromeMetrics.standard
+    /// Room the card placement leaves for the connector beyond the spotlight.
     private let arrowLength: CGFloat = 36
     private let edgeMargin: CGFloat = 24
 
@@ -74,10 +76,15 @@ struct HelpCoreTutorialOverlay: View {
             let target = targetFrame()
             let layout = cardLayout(target: target, size: size)
             ZStack {
-                spotlight(target: target, size: size)
-                if let target {
-                    arrow(to: target, layout: layout)
-                }
+                HelpTourChrome(
+                    target: target,
+                    card: layout.frame,
+                    side: layout.side,
+                    size: size,
+                    dim: .tour,
+                    palette: palette,
+                    metrics: chromeMetrics
+                )
                 card(layout: layout)
                 targetProbe(target: target)
             }
@@ -94,63 +101,6 @@ struct HelpCoreTutorialOverlay: View {
         step.anchors.regions.compactMap { anchors[$0] }.reduce(CGRect?.none) { partial, frame in
             partial?.union(frame) ?? frame
         }
-    }
-
-    private func spotlight(target: CGRect?, size: CGSize) -> some View {
-        Path { path in
-            path.addRect(CGRect(origin: .zero, size: size))
-            if let target {
-                path.addRoundedRect(
-                    in: target.insetBy(dx: -spotlightInset, dy: -spotlightInset),
-                    cornerSize: CGSize(width: 14, height: 14)
-                )
-            }
-        }
-        // The tour dims more than a modal sheet so the spotlight hole reads clearly.
-        .fill(Color.black.opacity(TaptionDesignMetrics.markerPopupScrimOpacity), style: FillStyle(eoFill: true))
-    }
-
-    private func arrow(to target: CGRect, layout: HelpCoreTutorialCardLayout) -> some View {
-        // The tip lands just inside the spotlight so the arrow visibly reaches the control.
-        let tipInset = min(min(target.width, target.height) * 0.3, 16)
-        let card = layout.frame
-        let head: CGPoint
-        let tail: CGPoint
-        switch layout.side {
-        case .leading:
-            head = CGPoint(x: target.minX + tipInset, y: target.midY)
-            tail = CGPoint(x: card.maxX + 6, y: min(max(target.midY, card.minY), card.maxY))
-        case .trailing:
-            head = CGPoint(x: target.maxX - tipInset, y: target.midY)
-            tail = CGPoint(x: card.minX - 6, y: min(max(target.midY, card.minY), card.maxY))
-        case .above, .center:
-            head = CGPoint(x: target.midX, y: target.minY + tipInset)
-            tail = CGPoint(x: min(max(target.midX, card.minX + edgeMargin), card.maxX - edgeMargin), y: card.maxY + 6)
-        case .below:
-            head = CGPoint(x: target.midX, y: target.maxY - tipInset)
-            tail = CGPoint(x: min(max(target.midX, card.minX + edgeMargin), card.maxX - edgeMargin), y: card.minY - 6)
-        }
-        // The arrowhead points from the card toward the target.
-        let angle = atan2(head.y - tail.y, head.x - tail.x)
-        let barb = { (offset: CGFloat) in
-            CGPoint(x: head.x - 11 * cos(angle + offset), y: head.y - 11 * sin(angle + offset))
-        }
-        return Path { path in
-            path.move(to: tail)
-            path.addQuadCurve(
-                to: head,
-                control: layout.side == .leading || layout.side == .trailing
-                    ? CGPoint(x: (tail.x + head.x) / 2, y: tail.y)
-                    : CGPoint(x: tail.x, y: (tail.y + head.y) / 2)
-            )
-            path.move(to: barb(0.66))
-            path.addLine(to: head)
-            path.addLine(to: barb(-0.66))
-        }
-        .stroke(
-            palette.accentPrimary,
-            style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: [6, 6])
-        )
     }
 
     /// Automation-only: the spotlight is drawn, so a UI test reads its frame here.
@@ -228,7 +178,7 @@ struct HelpCoreTutorialOverlay: View {
             cardSize: CGSize(width: cardWidth(size), height: cardHeight),
             in: size,
             margin: edgeMargin,
-            gap: spotlightInset + arrowLength
+            gap: chromeMetrics.spotlightInset + arrowLength
         )
     }
 

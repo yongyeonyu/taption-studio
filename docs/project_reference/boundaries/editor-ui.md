@@ -36,7 +36,17 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   anchor regions, the card placement and `HelpCoreTutorialStore` (once-per-version gate,
   `help.coreTutorial.seenVersion`); its steps are `HelpTourCatalog.coreTour`.
   `Components/Help/HelpCoreTutorialOverlay.swift`
-  owns the spotlight, arrow and card and publishes nothing. Anchor frames come from
+  owns the card and publishes nothing; its scrim, spotlight and connector are
+  `HelpTourChrome` (shared with the hands-on coach).
+- Tutorial chrome (`HLPLND1103`, lane V): `Core/Common/Help/HelpConnectorGeometry.swift`
+  owns `HelpTourChromeMetrics` (the one set of spotlight inset/corner, stroke, standoff,
+  head and tip-gap sizes both overlays use) and the pure connector: a cubic shaft whose
+  controls lie on the card-to-target axis, a filled head on the curve's end tangent, the
+  shaft cut at the head's base, the tip outside the spotlight, and nil when the card
+  touches the spotlight or the room is too short. `Components/Help/HelpTourChrome.swift`
+  draws it (scrim with cutout and ring, `HelpCalloutConnector`), never animates and takes
+  no touch; the coach uses the lighter `modalScrim` dim, the tour `markerPopupScrim`.
+  Proof: `HelpConnectorGeometryTests` (tangent, tip gap, head base, nil cases). Anchor frames come from
   `EditorCanvasView.swift` (root-local `HelpCoreTutorialAnchorKey`). `ContentView.swift`
   only presents the overlay and stores the anchor dictionary. Copy lives in
   `Language/screens/help_tutorial_core.json`.
