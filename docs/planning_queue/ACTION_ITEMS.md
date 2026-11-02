@@ -29,6 +29,9 @@ item when its outcome is complete. Git retains completed history.
   Consolidate Media are shipped (`FinalierProjectStore`, schema in
   `docs/project_reference/boundaries/project-storage.md`); no legacy
   `.aissproj` compatibility exists by owner decision.
+- Fault injection is proven in `FinalierPackageIOTests` (a kill at every publish
+  step, write and I/O failure at every operation, low storage, cancellation, a
+  corrupt newest generation) and `FinalierProjectStoreTests`.
 - Remaining: prove on a physical device that the last valid generation survives
   interruption, low storage, a crash during publish and an iCloud conflict, and
   that a protected external bookmark relinks after the source volume returns.
@@ -88,10 +91,11 @@ item when its outcome is complete. Git retains completed history.
   `SmartCutOriginalSourceAdapter`), active-child save on card switch and
   restart with surviving media. Owners are in
   `docs/project_reference/boundaries/batch-queue.md`.
-- Remaining: verify duration, FPS and frame correspondence between each LRF
-  proxy and its original MP4 before a combined cut output; support the
-  final-video return from LumaFusion/Final Cut and test the actual exchange
-  formats independently (selecting a file does not prove project compatibility).
+- Duration, FPS and exact frame-boundary checks run before a combined cut output
+  (`BatchCaptionQueueOriginalMediaResolver`, `SmartCutOriginalSourceAdapter`).
+  Remaining: support the final-video return from LumaFusion/Final Cut and test the
+  actual exchange formats independently (selecting a file does not prove project
+  compatibility).
 - Acceptance: inventory and pair the owner's 21 original MP4s and LRFs from My
   iPad/Downloads on the device; the existing 20-proxy evidence does not close
   this gate.
@@ -272,26 +276,21 @@ item when its outcome is complete. Git retains completed history.
 
 ### BUG-006 — Measure suspected launch and lifecycle costs before changing them
 
-- Unmeasured suspicions: `TaptionApp.init` runs the file-layout migration, font
-  catalog reload and E5RT purge synchronously before the first frame;
-  `ContentViewModel.deinit` does not name 19 `Task` properties (save/export
-  tasks may be left running on purpose; the others were classified as weak or
-  must-finish, so no deallocation test is warranted without a measurement);
-  22 `@Published betaDeviceTest*` probes sit unguarded in the shipping model;
-  the playback refresh in `TimelineViewportCanvas` writes `localPlayheadFrame`
-  from an unordered `DispatchQueue.main.async` (at most one frame stale; a naive
-  guard risks the earlier frozen-initial-window bug).
+- Measured with no change warranted: `TaptionApp.init` is 15–51 ms on the owner
+  iPad (`ios/Reports/BUG006/result.md`). The 22 `@Published betaDeviceTest*` probes
+  have no shipping writer: each write is behind a probe request or an automation
+  seam, so they cause no `objectWillChange` churn outside a test.
+- Unmeasured suspicions: the E5RT purge branch when a purge is deferred;
+  `ContentViewModel.deinit` does not name 19 `Task` properties (save/export tasks
+  may be left running on purpose; the others were classified as weak or must-finish);
+  the playback refresh in `TimelineViewportCanvas` writes `localPlayheadFrame` from
+  an unordered `DispatchQueue.main.async` (at most one frame stale; a naive guard
+  risks the earlier frozen-initial-window bug).
 - Known and accepted: the editor `ContentViewModel` is owned by `ContentView`
   as a `@StateObject`, so a run in flight finishes before the model is freed;
   `ContentViewModelReleasedModelRunTests` keeps that case as a `withKnownIssue`.
   Revisit only if multi-window scene teardown during a run shows up in a
   measurement.
-- 2026-10-30 (`ios/Reports/BUG006/result.md`): on the owner iPad, `TaptionApp.init`
-  measured 15–51 ms in total (file layout 8–25 ms, fonts 0.2 ms, E5RT purge not
-  requested), so no launch change is warranted. Still unmeasured: the E5RT purge
-  branch when a purge is deferred, a leaked batch worker model and
-  `objectWillChange` churn from the probes. Change only what a measurement
-  shows; keep each as its own reviewable change.
 
 ## Performance
 
@@ -302,18 +301,10 @@ graph report and `Scripts/validate_version.sh` before it lands):
 
 ### PERF-001 — Trim build and test link surface
 
-- `TaptionTests` re-links every package product although it runs inside
-  `Taption.app`; the only products no test file imports are
-  `TaptionAvatarPolicy` and `TaptionAOMCodecs`, so the saving is small. Prove
-  removal with a test build free of "implemented in both" warnings and the same
-  executed-test counts before changing the project file.
 - The single `#huggingFaceTokenizerLoader()` call in `LocalLLMRuntime.swift`
-  pulls the swift-syntax macro plugin into app and archive builds. Replace it
-  with a hand-written loader only if the LocalLLM runtime tests and a Release
-  archive match the macro's tokenizer behavior.
-- `Packages/TaptionCutAnalysisRuntime/Candidates/1.3.4` holds about 4.4 MB of
-  tracked blobs beside the live xcframework; remove it from HEAD only after the
-  xcframework build script test and the CODEMAP note agree.
+  pulls the swift-syntax macro plugin into app and archive builds. Deferred
+  2026-11-02: a hand-written loader would copy the macro's tokenizer bridge, and no
+  test without an installed model can show it behaves the same.
 
 ## Feature
 
@@ -381,68 +372,24 @@ unless the owner explicitly changes priority. Every new feature must first satis
   the iPad's Settings > Developer > Enable UI Automation switched on (the run
   timed out enabling automation mode); `split-comparison` and a few step lists
   extend below the footer at rest and need a hand scroll check.
-- 2026-10-30 (UI Automation on): `HelpFocusedPagesUITests` walks all 29 + 20
-  pages in en and ko on the iPad. The audit is not clean (en 114/47, ko 162/87
-  issues, `ios/Reports/HLPTW1029A/result.md`): contrast flags on the nav button,
-  phase rows and notes (unverified by eye, animated overlays), ko "0.5배속"
-  label, en "Play button" title, and app-wide fixed fonts (Dynamic Type,
-  recorded but not asserted). Triage by hand, then fix or document each.
-- Remaining: physical iPad and iPhone review of every page and the practice
-  pad by hand, and a VoiceOver pass. A frame-snap close-up was left out: no
-  engine constant to draw it from was found.
-- Core editing tour (committed `6996ce15a`): 17 steps over the editor with a
-  spotlight, dashed arrow and callout card. It auto-shows once per app version
-  (`help.coreTutorial.seenVersion`) and replays from Help's Get Started tab.
-  `HelpCoreTutorialSubtitleUITests` on an iPad with the `start-ch2` reference
-  subtitles passed all 17 steps, progress labels and screenshots. Open: the
-  phone layout, the 8s and 0% steps in that run, a physical-device run, and an
-  automated geometry assertion (the spotlight is checked by screenshot only).
-  The automatic show now waits for the splash to finish and for the editor to
-  be on screen (not the phone home). Open after the review of `6996ce15a`:
-  - Phone portrait: the compact zoom strip passed `publishesTutorialAnchors:
-    false`, so steps 4–5 (zoom in/out, zoom window/fit) showed a centered card
-    with no spotlight. The zoom buttons now publish their anchors in source
-    (`12d7644e1`); the phone spotlight is not yet checked by eye.
-  - The card is always centered and clamped only to the screen edge; on a
-    390 pt phone it can cover the spotlighted special column or subtitle row.
-  - Anchor frames update `ContentView`'s `tutorialAnchors` state on every
-    layout change, even when the tour is not shown. Measure before changing.
-  - Landscape editing: step 11 and 15 may use the embedded layout's
-    `waveformWidgetFrame` instead of the landscape slot.
-  - The bottom-menu offset reads the key window's safe-area inset in a view body.
-  - `cardHeight` starts at 200 pt until the first `onChange`.
-  - UI tests do not assert the spotlight, so these pass silently.
-  - Other XCUITests need `-help.coreTutorial.seenVersion` seeded on a fresh
-    install, or the scrim blocks their first tap.
-
-- Real-parts stage (`12d7644e1`): touch-widget gesture pages for scrub, zoom,
-  boundary align, undo/redo, slice, and the playback, skip, zoom, loop,
-  frame-step, scissors, eraser, tap-timing and pencil buttons assemble the real
-  `SubtitleSegmentsPanelView` and `FooterVideoTransportControlsView` with a
-  no-op fixture (`HelpRealWidgetStage.swift`) in the current theme; fingers and
-  zones are overlaid on the measured real frames. Still the drawn stage:
-  keyboard-open scrub, playback-menu move, lasso, spelling and the whole
-  segment-editing chapter. Checked on the iPad simulator in a dark and a light
-  theme and by 134 Help unit tests; not checked on a physical device or by
-  `HelpFocusedPagesUITests`.
-- Current state of the real-parts and audit work: the finger-count badge sits in the
-  trackpad's lower-left corner, so it stays off the special-button column
-  (`535b82b42`). The slide-8 title reads Play / 재생 and the half-speed label reads
-  절반 속도 (`190199f43`, `05c612df6`). `HelpFocusedPagesUITests` excuses only
-  contrast findings on a 1-2 digit label 14 pt or less tall (the segment-chip
-  numbers). Pixel samples of the remaining touch-widget contrast clusters measure
-  7.6:1 to 16:1 (dark theme, light text on dark), so they are not confirmed color
-  failures. Open decisions: whether to excuse those clusters too, and the gates
-  for the English 'Try it' label on page 9 (1.24:1 inside the footer overlap,
-  needs a look by eye).
-- Not yet verified by eye or on a physical device: the segment-chip exception's
-  effect on the chapter gates (ko/en segment and touch-widget runs still fail),
-  light-theme captures of the move-menu and segment pages, and every page on the
-  iPad Pro 12.9 (`00008112-000964980E45401E`). The current source is installed on
-  that iPad as a Debug build (readback `com.taption.studio` 00.03.50 (356), which is
-  the same version string as the candidate but built from post-candidate source)
-  and launched with the touch-widget Help seam. Screenshots from the device are
-  not yet reviewed.
+- `HelpFocusedPagesUITests` walks all 29 + 20 pages in en and ko with zero audit
+  issues on the iPad simulator (2026-11-02). A contrast finding passes only when the
+  rendered pixels clear 4.5:1; disabled controls and rows clipped at the navigation
+  bar are listed in an attachment rather than judged, which is what the English
+  'Try it' 1.24:1 was. Dynamic Type stays recorded, not asserted.
+- Core editing tour: 17 steps with a spotlight, dashed arrow and callout card,
+  shown once per app version and replayed from Help's Get Started tab.
+  `HelpCoreTutorialSubtitleUITests` asserts a spotlight on screen with the card
+  clear of it at every step on iPad portrait, iPad landscape and an iPhone simulator
+  (`HelpCoreTutorialCardLayout`).
+- Real-parts stage (`12d7644e1`): touch-widget gesture pages assemble the real
+  `SubtitleSegmentsPanelView` and `FooterVideoTransportControlsView` with a no-op
+  fixture (`HelpRealWidgetStage.swift`). Still the drawn stage: keyboard-open scrub,
+  playback-menu move, lasso, spelling and the whole segment-editing chapter.
+- Remaining: physical iPad and iPhone review of every page, the tour and the
+  practice pad by hand, including `split-comparison` scrolling and light-theme move
+  menu and segment pages, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
+  updating `ContentView` state while the tour is hidden before changing it.
 
 ### FEAT-003 — Native LumaFusion package compatibility
 

@@ -37,7 +37,6 @@
 		E8B65A010000000000000005 /* TaptionVideoOutputKit in Frameworks */ = {isa = PBXBuildFile; productRef = E8B65A010000000000000002 /* TaptionVideoOutputKit */; };
 		A2A55A010000000000000003 /* TaptionAvatarPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = A2A55A010000000000000002 /* TaptionAvatarPolicy */; };
 		A2A55A010000000000000004 /* TaptionAvatarPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = A2A55A010000000000000002 /* TaptionAvatarPolicy */; };
-		A2A55A010000000000000005 /* TaptionAvatarPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = A2A55A010000000000000002 /* TaptionAvatarPolicy */; };
 		F1A55A010000000000000003 /* TaptionSpeechPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = F1A55A010000000000000002 /* TaptionSpeechPolicy */; };
 		F1A55A010000000000000004 /* TaptionSpeechPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = F1A55A010000000000000002 /* TaptionSpeechPolicy */; };
 		F1A55A010000000000000005 /* TaptionSpeechPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = F1A55A010000000000000002 /* TaptionSpeechPolicy */; };
@@ -60,7 +59,6 @@
 		D4B1D0010000000000000005 /* TaptionWebMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4B1D0010000000000000002 /* TaptionWebMCodecs */; };
 		D4C1D0010000000000000003 /* TaptionAOMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4C1D0010000000000000002 /* TaptionAOMCodecs */; };
 		D4C1D0010000000000000004 /* TaptionAOMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4C1D0010000000000000002 /* TaptionAOMCodecs */; };
-		D4C1D0010000000000000005 /* TaptionAOMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4C1D0010000000000000002 /* TaptionAOMCodecs */; };
 		F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		FA01D0010000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
@@ -247,14 +245,12 @@
 				CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */,
 				E8B65A010000000000000005 /* TaptionVideoOutputKit in Frameworks */,
-				A2A55A010000000000000005 /* TaptionAvatarPolicy in Frameworks */,
 				F1A55A010000000000000005 /* TaptionSpeechPolicy in Frameworks */,
 				F6A55A010000000000000005 /* TaptionSpeechRuntimeKit in Frameworks */,
 				F7A55A010000000000000005 /* TaptionSubtitleLearningKit in Frameworks */,
 				F8A55A010000000000000005 /* TaptionEditorTestSupport in Frameworks */,
 				D4A1D0010000000000000005 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000005 /* TaptionWebMCodecs in Frameworks */,
-				D4C1D0010000000000000005 /* TaptionAOMCodecs in Frameworks */,
 				C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */,
 				A9A55A010000000000000005 /* TaptionFileSupportKit in Frameworks */,
 			);
@@ -380,14 +376,12 @@
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				E8B65A010000000000000002 /* TaptionVideoOutputKit */,
-				A2A55A010000000000000002 /* TaptionAvatarPolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
 				F6A55A010000000000000002 /* TaptionSpeechRuntimeKit */,
 				F7A55A010000000000000002 /* TaptionSubtitleLearningKit */,
 				F8A55A010000000000000002 /* TaptionEditorTestSupport */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
-				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
 				A9A55A010000000000000002 /* TaptionFileSupportKit */,
 				C4A8E103A7B5498D842F0002 /* SnapshotTesting */,
 			);
