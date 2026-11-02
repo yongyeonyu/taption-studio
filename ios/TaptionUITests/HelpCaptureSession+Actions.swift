@@ -433,25 +433,6 @@ extension HelpCaptureSession {
         return found ? true : fail("never appeared: \(identifier)")
     }
 
-    /// Opens the bundled example video the way a reader does: Help, then the
-    /// "Open the example video" button of the first guide step.
-    @discardableResult
-    func openExampleThroughHelp() -> Bool {
-        guard tap("button.help") else { return false }
-        guard waitFor("button.help.guide.open_sample", timeout: 15) else { return false }
-        // The page can be taller than the screen (picture first): scroll to the button.
-        for _ in 0..<6 {
-            if let frame = resolve(.id("button.help.guide.open_sample")),
-               visible(frame).height >= frame.height - 1 { break }
-            app.swipeUp()
-            pause(0.6)
-        }
-        guard tap("button.help.guide.open_sample") else { return false }
-        let loaded = wait(timeout: 40) { (metric("clipCount") ?? 0) > 0 && (metric("playheadFrame") != nil) }
-        pause(2.0)
-        return loaded ? true : fail("example video never opened")
-    }
-
     /// Presses a transport "next/previous" control `count` times.
     func press(_ identifier: String, times count: Int) {
         for _ in 0..<count { _ = tap(.id(identifier), timeout: 4) }

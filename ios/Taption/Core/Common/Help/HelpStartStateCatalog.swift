@@ -6,13 +6,45 @@ import Foundation
 // video (`HelpTutorialSampleMedia`) plus, where the chapter needs captions, the
 // canonical reference subtitles. This file is the single list of those start
 // states. It is data only: the DEBUG builder (`HelpStartStateBuilder`) turns a
-// recipe into a `.finalier` package, and the capture driver names a recipe in
-// the manifest through `HelpGuideStep.startStateID`.
+// recipe into a `.finalier` package, and the UI tests launch a recipe through
+// `AISS_HELP_START_STATE`.
 //
 // Analysis in a start state (speech ranges, cut boundaries) is the render
 // pipeline's ground truth for the example video, not the output of the app's
 // analyzers. The chapters that demonstrate the analyzers (Create captions)
 // start from a state without analysis and record what the app itself finds.
+
+/// A captured state metric (`HelpStartStateSeam.helpCaptureMetrics`). Integers
+/// (flags are 0/1) and strings only, so a capture can be diffed without ambiguity.
+nonisolated enum HelpGuideMetricValue: Codable, Equatable, Hashable, Sendable {
+    case int(Int)
+    case string(String)
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(Int.self) {
+            self = .int(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else {
+            throw DecodingError.typeMismatch(
+                HelpGuideMetricValue.self,
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "A metric value must be an integer or a string."
+                )
+            )
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .int(let value): try container.encode(value)
+        case .string(let value): try container.encode(value)
+        }
+    }
+}
 
 nonisolated struct HelpStartStateRecipe: Equatable, Sendable {
     let id: String

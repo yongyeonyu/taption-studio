@@ -67,7 +67,7 @@ nonisolated enum HelpGestureSpecCatalog {
         scrub(), slowSearch(), fastShuttle(), pinch(), boundaryAlign(), keyboardScrub(),
         playButton(), skipButtons(), zoomButtons(), slice(.subtitle), slice(.clip),
         undo(), redo(), searchMode(), targetMode(), moveMenu(), stepFrames(), loop(),
-        cutSubtitle(), eraseSelection(), lasso(), spelling(), editText(), handleDrag()
+        cutSubtitle(), eraseSelection(), spelling(), editText(), handleDrag()
     ]
 
     static func spec(for id: String) -> HelpGestureSpec? {
@@ -999,40 +999,6 @@ nonisolated enum HelpGestureSpecCatalog {
             highlighted: 0,
             result: .spelling,
             series: [HelpGestureSeries(.result, [(0, 0), (0.62, 0), (1.3, 1)])]
-        )
-    }
-
-    private static func lasso() -> HelpGestureSpec {
-        let tap: TimeInterval = 0.4
-        let target = railTarget(index: 0, count: 1)
-        let sweepY: CGFloat = 36
-        let sweepStart: TimeInterval = 1.0
-        let sweepEnd: TimeInterval = 2.0
-        return HelpGestureSpec(
-            id: "help-touch-widget-slide-27",
-            category: .buttonAction,
-            scene: .buttons(items: [.symbol("lasso")], highlighted: 0, result: .selectRange),
-            stage: railStage,
-            duration: 3.6,
-            contacts: [
-                tapContact(at: target, down: tap),
-                HelpGestureContact(slot: 0, down: sweepStart, up: sweepEnd + 0.1, path: [
-                    waypoint(sweepStart, 24, sweepY), waypoint(sweepEnd, 336, sweepY)
-                ])
-            ],
-            holdRings: [],
-            ripples: [HelpGestureRipple(center: target, time: tap, fingerCount: 1)],
-            zones: [],
-            series: [
-                HelpGestureSeries(.result, [(0, 0), (sweepStart, 0), (sweepEnd, 1)]),
-                HelpGestureSeries(.popup, [(0, 0), (sweepEnd + 0.1, 0), (sweepEnd + 0.4, 1)])
-            ],
-            phases: [
-                HelpGesturePhase(0, sweepStart - 0.2),
-                HelpGesturePhase(sweepStart - 0.2, sweepEnd + 0.1),
-                HelpGesturePhase(sweepEnd + 0.1, 3.6)
-            ],
-            thresholds: []
         )
     }
 

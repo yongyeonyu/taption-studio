@@ -15,38 +15,8 @@ import XCTest
 /// settings and makes a visible Caption Queue adopt them, which on a device with
 /// the owner's queue is a change to the owner's data.
 final class KoreanCopyVisualCaptureUITests: XCTestCase {
-    /// Guide steps whose title, body or callouts changed in the RB-004 pass.
-    private static let guideStepIDs = [
-        "guide-04-06-split",
-        "guide-06-10-shift-split",
-        "guide-07-02-split-clip",
-        "guide-07-08-silence-cuts",
-        "guide-10-03-transparent-mov"
-    ]
-
     override func setUpWithError() throws {
         continueAfterFailure = true
-    }
-
-    @MainActor
-    func testHelpGuideStepsWithChangedKoreanCopy() throws {
-        for stepID in Self.guideStepIDs {
-            let app = XCUIApplication()
-            app.suppressCoreTutorialForUITests()
-            applyKoreanDefaults(app)
-            // Internal-channel seams: open Help directly, on this guide step.
-            app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
-            app.launchEnvironment["AISS_HELP_GUIDE_STEP"] = stepID
-            app.launch()
-            let title = app.descendants(matching: .any)["label.help.guide.step_title"].firstMatch
-            XCTAssertTrue(title.waitForExistence(timeout: 30), "Help did not open on \(stepID)")
-            attachScreenshot(named: "ko-help-\(stepID)")
-            attachLines(
-                named: "ko-help-\(stepID)",
-                ["step=\(stepID)", "title=\(title.exists ? title.label : "missing")"]
-            )
-            app.terminate()
-        }
     }
 
     @MainActor

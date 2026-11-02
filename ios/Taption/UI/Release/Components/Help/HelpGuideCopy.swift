@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Resolves guide copy (`Language/screens/help_guide.json`) for the viewer.
+/// Resolves tutorial copy (`Language/screens/help_tutorial_core.json`, `help_focused.json`) for the viewer.
 ///
 /// Missing keys return `nil` instead of the key text, so a page for a step whose
 /// copy is not authored yet simply omits that block. `{appName}` and
@@ -18,10 +18,6 @@ struct HelpGuideCopy {
     func text(_ key: String, replacements: [String: String]) -> String? {
         guard let template = text(key) else { return nil }
         return HelpGuideTokenResolver.resolve(template, tokens: replacements)
-    }
-
-    var localize: HelpGuideLocalize {
-        { key in text(key) }
     }
 
     /// Paragraphs of a multi-paragraph body (authored with "\n" between them).

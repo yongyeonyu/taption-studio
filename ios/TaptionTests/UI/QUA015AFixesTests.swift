@@ -80,11 +80,8 @@ struct QUA015AFixesTests {
     // MARK: QA-010 Voice help is not beta-only
 
     @Test func voiceHelpIsAvailableWithoutTheBetaSurface() throws {
-        let mainMenu = HelpGuideSection.mainMenu.topics(
-            from: HelpContent.topics,
-            language: .english
-        )
-        #expect(mainMenu.contains { $0.id == "help-main-menu-voice" })
+        let mainMenu = try #require(HelpContent.topics.first { $0.id == "help-main-menu" })
+        #expect(mainMenu.slides.contains { $0.id == "help-main-menu-voice" })
 
         let help = try sourceText("Taption/UI/Release/Components/Help/HelpScreenView.swift")
         #expect(!help.contains("isBetaMode"))
@@ -101,51 +98,15 @@ struct QUA015AFixesTests {
         #expect(!popup.contains("playheadKnobReRecognizeUnavailableHint"))
     }
 
-    // MARK: QA-005 / QA-001 removed Help entries
-
-    @Test func removedHelpEntriesAreGoneAndGuideCopyStaysOneToOne() throws {
-        let manifest = try #require(HelpGuideManifestLoader.bundled)
-        let ids = Set(manifest.steps.map(\.id))
-        let removedSteps = ["guide-05-04-move-widget", "guide-11-07-voice-segment-vad"]
-        for removed in removedSteps {
-            #expect(!ids.contains(removed))
-            for part in ["title", "goal", "body"] {
-                #expect(
-                    AppLanguageCatalog.authoredText(
-                        variable: "help.guidebook.step.\(removed).\(part)",
-                        language: .english
-                    ) == nil
-                )
-            }
-        }
-        // Every remaining step still has its three copy entries.
-        for step in manifest.steps {
-            for part in ["title", "goal", "body"] {
-                #expect(
-                    AppLanguageCatalog.authoredText(
-                        variable: "help.guidebook.step.\(step.id).\(part)",
-                        language: .english
-                    ) != nil,
-                    "\(step.id) is missing \(part) copy"
-                )
-            }
-        }
-        // No remaining step points at the removed playback-widget-move gesture.
-        #expect(!manifest.steps.contains { $0.gestureSpecID == "help-touch-widget-slide-19" })
-    }
-
     @Test func playbackWidgetMoveHelpSlideIsRemovedFromEverySource() throws {
         let removedSlide = "help-touch-widget-slide-19"
-        #expect(!HelpGestureAnimationPolicy.specs.contains { $0.slideID == removedSlide })
+        #expect(HelpGestureSpecCatalog.spec(for: removedSlide) == nil)
         let touchWidget = try #require(
             HelpContent.topics.first { $0.id == "help-touch-widget" }
         )
         #expect(!touchWidget.slides.contains { $0.id == removedSlide })
         #expect(
             AppLanguageCatalog.authoredText(variable: "helpTouchWidgetSlide19", language: .english) == nil
-        )
-        #expect(
-            !HelpTutorialCatalog.descriptors.contains { $0.gestureSlideIDs.contains(removedSlide) }
         )
     }
 
