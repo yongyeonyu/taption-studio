@@ -263,8 +263,6 @@ struct PadBottomMenuBarView: View {
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
     var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
-    var isLassoEnabled: Bool = false
-    var onLassoSelection: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onSubtitleStyleExport: () -> Void
     var onShowChapterList: () -> Void = {}
@@ -466,8 +464,6 @@ struct PadBottomMenuBarView: View {
                         onEraseClipSegment: onEraseClipSegment,
                         onEraseSubtitleSegment: onEraseSubtitleSegment,
                         onEraserTargetChanged: onEraserTargetChanged,
-                        isLassoEnabled: isLassoEnabled,
-                        onLassoSelection: onLassoSelection,
                         shuttleGuidePlacement: isAtTop ? .below : .above,
                         repositionPlan: repositionPlan
                     )

@@ -314,8 +314,9 @@ graph report and `Scripts/validate_version.sh` before it lands):
 ## Feature
 
 Feature implementation is frozen until all Release blocker outcomes close
-unless the owner explicitly changes priority. Every new feature must first satisfy
-`docs/project_reference/FEATURE_BOUNDARIES.md`.
+unless the owner explicitly changes priority. The owner lifted the freeze on 2026-11-03
+for FEAT-001, FEAT-009, FEAT-012, FEAT-014, FEAT-017 and FEAT-022 only (`HLPLND1103`).
+Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.md`.
 
 ### FEAT-001 — Theme and editor-chrome polish
 
@@ -384,29 +385,24 @@ unless the owner explicitly changes priority. Every new feature must first satis
   language are listed but not judged: disabled controls, rows still clipped after
   scrolling and, mostly, the illustrated summary cards, whose drawing fills the crop.
   Those cards need a look by eye. Dynamic Type stays recorded, not asserted.
-- Core editing tour: 17 steps with a spotlight, dashed arrow and callout card,
-  shown once per app version and replayed from Help's Get Started tab.
-  `HelpCoreTutorialSubtitleUITests` asserts a spotlight on screen with the card
-  clear of it at every step on iPad portrait, iPad landscape and an iPhone simulator
+- Tell tour: a spotlight, connector and callout card, replayed from Help's Get Started
+  tab. `HelpCoreTutorialSubtitleUITests` asserts a spotlight on screen with the card clear
+  of it at every step on iPad portrait, iPad landscape and an iPhone simulator
   (`HelpCoreTutorialCardLayout`).
-- Real-parts stage (`12d7644e1`): touch-widget gesture pages assemble the real
-  `SubtitleSegmentsPanelView` and `FooterVideoTransportControlsView` with a no-op
-  fixture (`HelpRealWidgetStage.swift`). Still the drawn stage: keyboard-open scrub,
-  playback-menu move, lasso, spelling and the whole segment-editing chapter.
-- Owner decision 2026-11-02: Help's touch-widget tab is now a hands-on tutorial on the real
-  editor with the sample (`HelpPracticeTutorial`, 16 steps checked by gesture and result).
-  The gesture pages and "I'll try it" are unreachable; remove them once the tutorial is
-  accepted. Open: the iPad bottom-menu playback-menu move and the lasso special button
-  still exist in code although the owner recalls removing them; decide. Keyboard steps
-  read the software keyboard, so a hardware keyboard must skip them.
-- Owner decisions 2026-11-02, in source after 00.03.53 (359) and not yet on a candidate:
-  a first start runs the feature tour, then the tutorial; each step card previews its
-  gesture with a hand; the last card points to Help for shortcuts; Help is a popup and
-  shows the privacy policy and open source notices again.
-- Open from 359 on the iPad: `HelpPracticeUITests` did not advance at step 2 and XCUITest
-  waited about 60 s for idle each time. Collect the device log before judging the cause.
-- Remaining: physical iPad and iPhone pass of the first start, all 16 tutorial steps and
-  the Help popup by hand, in light theme, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
+- Owner decisions 2026-11-03 (`HLPLND1103`), in source on `main` and not yet on a candidate:
+  the first start is one welcome screen, the six `HelpTourCatalog.firstRun` steps and a
+  finish card, and replaces the 2026-11-02 "tour then tutorial" order. Help lists every
+  touch widget function as chapters with saved progress. Each step advances only on its
+  exact action; a wrong action keeps the card and says what happened. The control column
+  move is taught. The lasso is not: no touch control and no tutorial step. Its keyboard
+  shortcut path was left as it was.
+- The 90-step guide, the old tutorial pages, the gesture pages and "I'll try it" are
+  unreachable and are to be deleted with the lasso copy they still carry.
+- Open from 359 on the owner iPad (`ios/Reports/HLPLND1103/`): `HelpPracticeUITests` did
+  not advance at step 2. `HLPLND1103` keeps card touches out of the gesture watch and turns
+  the idle wait off in the test; rerun it on the device before calling this fixed.
+- Remaining: physical iPad and iPhone pass of the first start, every chapter and the Help
+  popup by hand, in light theme, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
   updating `ContentView` state while the tour is hidden before changing it.
 
 ### FEAT-003 — Native LumaFusion package compatibility
@@ -517,14 +513,16 @@ unless the owner explicitly changes priority. Every new feature must first satis
 
 ### FEAT-013 — Incrementally extract legacy feature Stores
 
+- Owner decision 2026-11-03 (`HLPLND1103`): extract in staged, behavior-preserving waves
+  across the app rather than waiting for a feature or bug to require each boundary. This is
+  still not a rewrite. Timeline core stays under one writer and gets file splits only.
 - Move project, media, timeline, transcript, subtitle, speech-analysis,
   speaker, style, motion, audio and export state out of shared mutable
-  `ContentViewModel` ownership only when the matching approved feature or
-  reproduced bug requires that boundary.
+  `ContentViewModel` ownership in those waves.
 - Each extraction must introduce explicit commands, immutable generated
   snapshots, cancellation and stale-result ownership, persistence compatibility
-  and focused tests before removing the old path. Do not perform a whole-app
-  rewrite or mix extraction with unrelated UI changes.
+  and focused tests before removing the old path. Do not mix extraction with
+  unrelated UI changes.
 
 ### FEAT-014 — Add reusable Style Presets and Brand Kit
 

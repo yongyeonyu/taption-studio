@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "340b5ef6d10e6021dc60b03b",
+  "signature": "d189767676ac1fbfcfc1c8cb",
   "languageFields": [
     "eng",
     "kor",
@@ -30346,7 +30346,7 @@
       "screen": "help_tutorial_core"
     },
     {
-      "variable": "help.practice.zoomWindow.what",
+      "variable": "help.practice.zoomEightSeconds.what",
       "source": "Show the seconds window around the playhead.",
       "eng": "Show the seconds window around the playhead.",
       "kor": "플레이헤드 주변을 초 단위 창으로 보세요.",
@@ -30358,11 +30358,11 @@
       "hin": "N/A",
       "zho": "N/A",
       "emitSource": false,
-      "key": "help.practice.zoomWindow.what",
+      "key": "help.practice.zoomEightSeconds.what",
       "screen": "help_tutorial_core"
     },
     {
-      "variable": "help.practice.zoomWindow.point",
+      "variable": "help.practice.zoomEightSeconds.point",
       "source": "Tap the seconds button, for example 8s.",
       "eng": "Tap the seconds button, for example 8s.",
       "kor": "8s처럼 초가 적힌 버튼을 누르세요.",
@@ -30374,7 +30374,7 @@
       "hin": "N/A",
       "zho": "N/A",
       "emitSource": false,
-      "key": "help.practice.zoomWindow.point",
+      "key": "help.practice.zoomEightSeconds.point",
       "screen": "help_tutorial_core"
     },
     {
@@ -30663,70 +30663,6 @@
       "zho": "N/A",
       "emitSource": false,
       "key": "help.practice.expression.point",
-      "screen": "help_tutorial_core"
-    },
-    {
-      "variable": "help.practice.lasso.what",
-      "source": "Select several subtitles with the lasso.",
-      "eng": "Select several subtitles with the lasso.",
-      "kor": "올가미로 자막 여러 개를 골라 보세요.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "emitSource": false,
-      "key": "help.practice.lasso.what",
-      "screen": "help_tutorial_core"
-    },
-    {
-      "variable": "help.practice.lasso.point",
-      "source": "Tap the lasso button next to the eraser.",
-      "eng": "Tap the lasso button next to the eraser.",
-      "kor": "지우개 옆의 올가미 버튼을 누르세요.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "emitSource": false,
-      "key": "help.practice.lasso.point",
-      "screen": "help_tutorial_core"
-    },
-    {
-      "variable": "help.practice.lassoResolve.what",
-      "source": "Merge, cover or delete the selection.",
-      "eng": "Merge, cover or delete the selection.",
-      "kor": "고른 자막을 병합하거나 덮어쓰거나 삭제해 보세요.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "emitSource": false,
-      "key": "help.practice.lassoResolve.what",
-      "screen": "help_tutorial_core"
-    },
-    {
-      "variable": "help.practice.lassoResolve.point",
-      "source": "Tap one of the actions in the popup.",
-      "eng": "Tap one of the actions in the popup.",
-      "kor": "팝업에서 동작 하나를 누르세요.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "emitSource": false,
-      "key": "help.practice.lassoResolve.point",
       "screen": "help_tutorial_core"
     },
     {
@@ -31143,22 +31079,6 @@
       "zho": "N/A",
       "emitSource": false,
       "key": "help.tour.chapter.tools",
-      "screen": "help_tutorial_core"
-    },
-    {
-      "variable": "help.tour.chapter.selection",
-      "source": "Selection",
-      "eng": "Selection",
-      "kor": "선택",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "emitSource": false,
-      "key": "help.tour.chapter.selection",
       "screen": "help_tutorial_core"
     },
     {
@@ -53676,38 +53596,6 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "screen": "timeline"
-    },
-    {
-      "variable": "special_button.lasso_selection",
-      "source": "Lasso Select",
-      "eng": "Lasso Select",
-      "kor": "올가미 선택",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "emitSource": false,
-      "key": "special_button.lasso_selection",
-      "screen": "timeline"
-    },
-    {
-      "variable": "special_button.lasso_selection.hint",
-      "source": "Selects several subtitles to merge, cover or delete.",
-      "eng": "Selects several subtitles to merge, cover or delete.",
-      "kor": "자막 여러 개를 골라 병합하거나 덮어쓰거나 삭제합니다.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "emitSource": false,
-      "key": "special_button.lasso_selection.hint",
       "screen": "timeline"
     },
     {

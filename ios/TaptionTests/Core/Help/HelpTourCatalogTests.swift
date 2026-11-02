@@ -114,13 +114,12 @@ struct HelpTourCatalogTests {
         let expected: [(String, HelpPracticeResult.Kind?)] = [
             ("scrub", .scrub), ("slowSearch", .slowSearch), ("fastSearch", .fastShuttle),
             ("skipBoundary", nil), ("frameStep", nil),
-            ("pinch", .pinch), ("zoomIn", nil), ("zoomOut", nil), ("zoomWindow", nil), ("zoomFit", nil),
+            ("pinch", .pinch), ("zoomIn", nil), ("zoomOut", nil), ("zoomEightSeconds", nil), ("zoomFit", nil),
             ("sliceSubtitle", .slice), ("sliceClip", .slice), ("handleSlice", nil),
             ("scissorsTarget", nil), ("scissorsCut", nil), ("eraserTarget", nil), ("eraser", nil),
             ("undo", .twoFingerUndo), ("redo", .threeFingerRedo), ("alignBoundary", .twoFingerAlign), ("alignTiming", nil),
             ("play", nil), ("repeatPlayback", nil), ("searchMode", nil), ("controlColumnMove", nil),
             ("subtitleMoveMode", nil), ("marker", nil), ("expression", nil),
-            ("lasso", nil), ("lassoResolve", nil),
             ("pencil", nil), ("keyboardScrub", .scrub), ("keyboardToolbar", nil),
             ("timelineSelect", nil), ("timelineTrim", nil), ("timelineHoldSelect", nil),
             ("clipReorder", nil), ("clipTransition", nil),
@@ -141,7 +140,7 @@ struct HelpTourCatalogTests {
         }
         let order = HelpTourChapter.allCases
         #expect(seen == seen.sorted { order.firstIndex(of: $0)! < order.firstIndex(of: $1)! })
-        #expect(seen == [.navigation, .zoom, .cutting, .history, .tools, .selection, .keyboard, .timeline])
+        #expect(seen == [.navigation, .zoom, .cutting, .history, .tools, .keyboard, .timeline])
     }
 
     /// The first start walks exactly the core six, in this order, each a real practice step.
@@ -165,10 +164,10 @@ struct HelpTourCatalogTests {
     @Test func setupsNameTheirPrecondition() {
         for step in HelpTourCatalog.practice {
             if let setup = step.setup {
-                #expect(!setup.name.isEmpty, step.id)
+                #expect(!setup.name.isEmpty, "\(step.id)")
             }
             if let requirement = step.requirement {
-                #expect(!requirement.result.name.isEmpty, step.id)
+                #expect(!requirement.result.name.isEmpty, "\(step.id)")
             }
         }
     }

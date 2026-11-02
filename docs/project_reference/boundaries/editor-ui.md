@@ -99,10 +99,12 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   `AISS_FORCE_CORE_TUTORIAL=1` (internal channel) shows the tell tour for capture runs.
   The welcome shows from Home only and the same on iPhone's compact home; it counts as
   seen on "Start with my video" at once and on "Learn on a sample" only once the sample
-  opened (a failed open sets the status line and leaves Home as it was). The 17-step tell
-  tour never auto-shows; Help's Get Started tab replays it. Existing installs with
+  opened (a failed open sets the status line and leaves Home as it was). The tell tour
+  never auto-shows; Help's Get Started tab replays it. Existing installs with
   `help.practice.seen` never see the welcome. Proof: `HelpFirstStartTests`,
   `HelpPracticeUITests/testAFirstStartGoesFromWelcomeToTheFirstRunSteps()`.
+- Not taught (owner 2026-11-03): the lasso has no touch control and no tutorial step.
+  `SpecialButtonCatalog.lassoSelection` and its keyboard shortcut path are unchanged.
 - Empty project browser: `ProjectBrowserView`'s "No projects yet" state offers one
   command row (`button.project_browser.start_tutorial`, copy `help.practice.start`) that
   closes the browser and starts the first-run steps on the sample.

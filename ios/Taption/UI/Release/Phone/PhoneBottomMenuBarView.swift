@@ -63,8 +63,6 @@ struct PhoneBottomMenuBarView: View {
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
     var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
-    var isLassoEnabled: Bool = false
-    var onLassoSelection: (() -> Void)? = nil
     let transportLiftAdjustment: CGFloat
     var prospectiveTopTransportLiftAdjustment: CGFloat = 0
     /// Phase 2 (batch 2026-08-04 #10): the ONE floating pill's anchored lift,
@@ -269,8 +267,6 @@ struct PhoneBottomMenuBarView: View {
                         onEraseClipSegment: onEraseClipSegment,
                         onEraseSubtitleSegment: onEraseSubtitleSegment,
                         onEraserTargetChanged: onEraserTargetChanged,
-                        isLassoEnabled: isLassoEnabled,
-                        onLassoSelection: onLassoSelection,
                         shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
                         repositionPlan: repositionPlan,
                         phoneCompactActions: compact,

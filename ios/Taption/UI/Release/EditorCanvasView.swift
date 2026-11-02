@@ -1420,10 +1420,6 @@ struct EditorCanvasView: View {
                     subtitleSplitTrackpadInteractionFrame = nil
                 }
             }
-            .onChange(of: pendingSubtitleSelectionAction?.id) { _, selectionID in
-                // Observation only: the hands-on tutorial reads whether the popup is up.
-                HelpPracticeSignalLedger.shared.recordSelectionAction(isPending: selectionID != nil)
-            }
             .overlay {
                 subtitleSplitOutsideDismissOverlay()
             }

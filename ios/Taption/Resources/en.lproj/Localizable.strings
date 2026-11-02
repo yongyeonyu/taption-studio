@@ -2368,8 +2368,8 @@
 "help.practice.zoomIn.point" = "Tap + above the touch widget.";
 "help.practice.zoomOut.what" = "Zoom out with the - button.";
 "help.practice.zoomOut.point" = "Tap - above the touch widget.";
-"help.practice.zoomWindow.what" = "Show the seconds window around the playhead.";
-"help.practice.zoomWindow.point" = "Tap the seconds button, for example 8s.";
+"help.practice.zoomEightSeconds.what" = "Show the seconds window around the playhead.";
+"help.practice.zoomEightSeconds.point" = "Tap the seconds button, for example 8s.";
 "help.practice.zoomFit.what" = "Fit the whole timeline.";
 "help.practice.zoomFit.point" = "Tap the percentage button.";
 "help.practice.eraserTarget.what" = "Switch what the eraser deletes.";
@@ -2388,10 +2388,6 @@
 "help.practice.marker.point" = "Tap the marker button on the special buttons.";
 "help.practice.expression.what" = "Change the speaker's expression.";
 "help.practice.expression.point" = "Select a subtitle with a speaker, tap the face button and pick an expression.";
-"help.practice.lasso.what" = "Select several subtitles with the lasso.";
-"help.practice.lasso.point" = "Tap the lasso button next to the eraser.";
-"help.practice.lassoResolve.what" = "Merge, cover or delete the selection.";
-"help.practice.lassoResolve.point" = "Tap one of the actions in the popup.";
 "help.practice.keyboardToolbar.what" = "Use the toolbar above the keyboard.";
 "help.practice.keyboardToolbar.point" = "Tap space, delete or a cursor arrow on the toolbar.";
 "help.practice.timelineSelect.what" = "Select a subtitle on the timeline.";
@@ -2418,7 +2414,6 @@
 "help.tour.chapter.cutting" = "Cutting";
 "help.tour.chapter.history" = "Undo and alignment";
 "help.tour.chapter.tools" = "Playback and tools";
-"help.tour.chapter.selection" = "Selection";
 "help.tour.chapter.keyboard" = "Keyboard";
 "help.tour.chapter.timeline" = "Timeline";
 "help.tour.chapter.finish" = "Finish";
@@ -5617,8 +5612,6 @@
 "Reverts the last edit." = "Reverts the last edit.";
 "phoneQuickRedoHint" = "Reapplies the edit you undid.";
 "Reapplies the edit you undid." = "Reapplies the edit you undid.";
-"special_button.lasso_selection" = "Lasso Select";
-"special_button.lasso_selection.hint" = "Selects several subtitles to merge, cover or delete.";
 
 /* Screen: uxd_c1 */
 "uxd.c1.menu.opens_hint" = "Opens {name}";

@@ -2368,8 +2368,8 @@
 "help.practice.zoomIn.point" = "터치 위젯 위의 + 버튼을 누르세요.";
 "help.practice.zoomOut.what" = "- 버튼으로 축소해 보세요.";
 "help.practice.zoomOut.point" = "터치 위젯 위의 - 버튼을 누르세요.";
-"help.practice.zoomWindow.what" = "플레이헤드 주변을 초 단위 창으로 보세요.";
-"help.practice.zoomWindow.point" = "8s처럼 초가 적힌 버튼을 누르세요.";
+"help.practice.zoomEightSeconds.what" = "플레이헤드 주변을 초 단위 창으로 보세요.";
+"help.practice.zoomEightSeconds.point" = "8s처럼 초가 적힌 버튼을 누르세요.";
 "help.practice.zoomFit.what" = "타임라인 전체를 한눈에 보세요.";
 "help.practice.zoomFit.point" = "퍼센트가 적힌 버튼을 누르세요.";
 "help.practice.eraserTarget.what" = "지우개의 대상을 바꿔 보세요.";
@@ -2388,10 +2388,6 @@
 "help.practice.marker.point" = "특수 버튼의 마커 버튼을 누르세요.";
 "help.practice.expression.what" = "화자의 표정을 바꿔 보세요.";
 "help.practice.expression.point" = "화자가 있는 자막을 고르고 얼굴 버튼을 눌러 표정을 고르세요.";
-"help.practice.lasso.what" = "올가미로 자막 여러 개를 골라 보세요.";
-"help.practice.lasso.point" = "지우개 옆의 올가미 버튼을 누르세요.";
-"help.practice.lassoResolve.what" = "고른 자막을 병합하거나 덮어쓰거나 삭제해 보세요.";
-"help.practice.lassoResolve.point" = "팝업에서 동작 하나를 누르세요.";
 "help.practice.keyboardToolbar.what" = "키보드 위의 도구 줄을 써 보세요.";
 "help.practice.keyboardToolbar.point" = "도구 줄에서 띄어쓰기, 지우기 또는 커서 화살표를 누르세요.";
 "help.practice.timelineSelect.what" = "타임라인에서 자막을 골라 보세요.";
@@ -2418,7 +2414,6 @@
 "help.tour.chapter.cutting" = "자르기";
 "help.tour.chapter.history" = "되돌리기와 맞춤";
 "help.tour.chapter.tools" = "재생과 도구";
-"help.tour.chapter.selection" = "선택";
 "help.tour.chapter.keyboard" = "키보드";
 "help.tour.chapter.timeline" = "타임라인 직접 조작";
 "help.tour.chapter.finish" = "마무리";
@@ -5617,8 +5612,6 @@
 "Reverts the last edit." = "마지막 편집을 되돌립니다.";
 "phoneQuickRedoHint" = "되돌린 편집을 다시 적용합니다.";
 "Reapplies the edit you undid." = "되돌린 편집을 다시 적용합니다.";
-"special_button.lasso_selection" = "올가미 선택";
-"special_button.lasso_selection.hint" = "자막 여러 개를 골라 병합하거나 덮어쓰거나 삭제합니다.";
 
 /* Screen: uxd_c1 */
 "uxd.c1.menu.opens_hint" = "{name} 열기";

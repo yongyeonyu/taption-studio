@@ -85,7 +85,6 @@ extension ContentViewModel {
             subtitleMoveModeActivationCount: ledger.subtitleMoveModeActivationCount,
             selectionActionCount: ledger.selectionActionCount,
             lastSelectionActionSource: ledger.lastSelectionActionSource,
-            isSelectionActionPending: ledger.isSelectionActionPending,
             softwareKeyboardToolbarActionCount: ledger.softwareKeyboardToolbarActionCount
         )
     }

@@ -57,7 +57,7 @@ nonisolated enum HelpTourCatalog {
         .do("zoomOut", chapter: .zoom, anchors: [.zoomOut],
             preview: "help-touch-widget-slide-10",
             result: .both(.zoomDecreased, .notViaTouchWidget)),
-        .do("zoomWindow", chapter: .zoom, anchors: [.zoomWindow],
+        .do("zoomEightSeconds", chapter: .zoom, anchors: [.zoomWindow],
             preview: "help-touch-widget-slide-10",
             result: .all(.zoomChanged, .notViaTouchWidget, .zoomNotAtFit)),
         .do("zoomFit", chapter: .zoom, anchors: [.zoomFit],
@@ -120,14 +120,6 @@ nonisolated enum HelpTourCatalog {
             preview: nil,
             result: .all(.subtitleContentChanged, .subtitleCountSame, .noEdit),
             setup: .subtitleSelected),
-        // Selection: the lasso opens the popup; the popup's action closes it.
-        .do("lasso", chapter: .selection, anchors: [.playbackTransport],
-            preview: "help-touch-widget-slide-27",
-            result: .selectionActionOpened("lasso_button")),
-        .do("lassoResolve", chapter: .selection, anchors: [.subtitleTrack],
-            preview: nil,
-            result: .both(.selectionActionClosed, .either(.subtitleRemoved, .subtitleContentChanged)),
-            setup: .selectionActionPending),
         // Keyboard: the software keyboard only; a hardware keyboard skips these.
         .do("pencil", chapter: .keyboard, anchors: [.playbackTransport],
             preview: "help-touch-widget-slide-30",
@@ -195,7 +187,6 @@ nonisolated enum HelpTourChapter: String, CaseIterable, Sendable {
     case history
     /// Playback, repeat, search mode, markers, expressions and the bottom menu.
     case tools
-    case selection
     case keyboard
     /// Direct manipulation of clips and subtitles on the timeline.
     case timeline
@@ -372,9 +363,6 @@ nonisolated struct HelpTourCondition: Sendable {
         $1.softwareKeyboardToolbarActionCount > $0.softwareKeyboardToolbarActionCount
     }
     /// The selection popup went away after being up at the start.
-    static let selectionActionClosed = HelpTourCondition(name: "selectionActionClosed") {
-        $0.isSelectionActionPending && !$1.isSelectionActionPending
-    }
     /// No touch-widget gesture began during the step: the action came from a button or
     /// the timeline itself.
     static let notViaTouchWidget = HelpTourCondition(name: "notViaTouchWidget") {
@@ -446,6 +434,5 @@ nonisolated struct HelpTourSetup: Sendable {
     let holds: @Sendable (_ now: HelpPracticeObservation) -> Bool
 
     static let subtitleSelected = HelpTourSetup(name: "subtitleSelected") { !$0.selectedSubtitleID.isEmpty }
-    static let selectionActionPending = HelpTourSetup(name: "selectionActionPending") { $0.isSelectionActionPending }
     static let twoClips = HelpTourSetup(name: "twoClips") { $0.clipOrder.count >= 2 }
 }

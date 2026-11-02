@@ -113,10 +113,10 @@ AppCoordinator
 - Transcript, Subtitle, Script, Translation, edit decisions, Voice Clip and
   Word Motion remain separate domain meanings even when one derives another.
 
-Extract an existing responsibility only when an approved feature or reproduced
-bug needs that boundary. Project persistence and canonical Transcript are the
-first extraction candidates after current stabilization; do not start a
-whole-app rewrite.
+Extract an existing responsibility when an approved feature or reproduced bug
+needs that boundary, or in a staged behavior-preserving wave the owner approved
+(`FEAT-013`). Project persistence and canonical Transcript are the first
+extraction candidates; do not start a whole-app rewrite.
 
 ## Integration gate
 
@@ -136,5 +136,6 @@ A net-new feature is not ready to merge until:
 
 Do not perform a wholesale legacy refactor merely to satisfy this contract.
 Keep stable behavior intact. Apply the boundary when a new feature begins, and
-extract an existing responsibility only when that feature or a reproduced bug
-requires the same owner. Each extraction remains its own reviewed change.
+extract an existing responsibility when that feature, a reproduced bug or an
+owner-approved wave (`FEAT-013`) requires the same owner. Each extraction remains
+its own reviewed change.

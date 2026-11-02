@@ -25,7 +25,7 @@ struct HelpPracticeTutorialTests {
         subtitleContentSignature: 7, clipCount: 2, visibleClipCount: 2, clipOrder: ["a", "b"],
         transitionCount: 0, undoDepth: 2, redoDepth: 1, searchMode: "normal", sliceTarget: "clip",
         eraserTarget: "clip", selectedSubtitleID: "", markerCount: 0, controlColumnSide: "right",
-        trackpadGestureCount: 4, editCount: 2, selectionActionCount: 1, isSelectionActionPending: false
+        trackpadGestureCount: 4, editCount: 2, selectionActionCount: 1
     )
 
     // MARK: Building blocks
@@ -94,7 +94,7 @@ struct HelpPracticeTutorialTests {
             "zoomOut": Row(
                 pass: Action(change: { $0.zoomScale = 1.2 }),
                 wrong: [Action(change: { $0.zoomScale = 3 })]),
-            "zoomWindow": Row(
+            "zoomEightSeconds": Row(
                 pass: Action(change: { $0.zoomScale = 6 }),
                 wrong: [Action(change: { $0.zoomScale = 1 }), Action(change: widget("pinch", then: { $0.zoomScale = 6 }), gesture: .pinch)]),
             "zoomFit": Row(
@@ -179,15 +179,6 @@ struct HelpPracticeTutorialTests {
             "expression": Row(
                 pass: Action(change: { $0.subtitleContentSignature = 8 }),
                 wrong: [Action(change: edit("transport_eraser_subtitle", then: { $0.subtitleContentSignature = 8; $0.subtitleCount -= 1 }))]),
-            "lasso": Row(
-                pass: Action(change: { $0.selectionActionCount += 1; $0.lastSelectionActionSource = "lasso_button"; $0.isSelectionActionPending = true }),
-                wrong: [Action(change: { $0.selectionActionCount += 1; $0.lastSelectionActionSource = "timeline"; $0.isSelectionActionPending = true })]),
-            "lassoResolve": Row(
-                pass: Action(change: { $0.isSelectionActionPending = false; $0.subtitleCount -= 1 }),
-                wrong: [
-                    Action(change: { $0.isSelectionActionPending = false }),
-                    Action(change: { $0.subtitleCount -= 1 }),
-                ]),
             "pencil": Row(
                 pass: Action(change: { $0.isKeyboardVisible = true }),
                 wrong: [Action(change: widget("pan", then: { $0.isKeyboardVisible = true }), gesture: .scrub)]),
@@ -210,8 +201,8 @@ struct HelpPracticeTutorialTests {
                     Action(change: edit("playhead_slice_handle", then: addedSubtitle)),
                 ]),
             "timelineHoldSelect": Row(
-                pass: Action(change: { $0.selectionActionCount += 1; $0.lastSelectionActionSource = "timeline"; $0.isSelectionActionPending = true }),
-                wrong: [Action(change: { $0.selectionActionCount += 1; $0.lastSelectionActionSource = "lasso_button"; $0.isSelectionActionPending = true })]),
+                pass: Action(change: { $0.selectionActionCount += 1; $0.lastSelectionActionSource = "timeline" }),
+                wrong: [Action(change: { $0.selectionActionCount += 1; $0.lastSelectionActionSource = "keyboard_shortcut" })]),
             "clipReorder": Row(
                 pass: Action(change: { $0.clipOrder = ["b", "a"] }),
                 wrong: [Action(change: addedClip)]),
@@ -239,7 +230,6 @@ struct HelpPracticeTutorialTests {
             var ready = start
             if step.setup != nil {
                 ready.selectedSubtitleID = "s0"
-                ready.isSelectionActionPending = true
             }
             var passed = ready
             row.pass.change(&passed)
@@ -259,10 +249,6 @@ struct HelpPracticeTutorialTests {
         selected.selectedSubtitleID = "s0"
         #expect(try step("timelineTrim").setup?.holds(selected) == true)
         #expect(try step("timelineTrim").setup?.holds(start) == false)
-        var pending = start
-        pending.isSelectionActionPending = true
-        #expect(try step("lassoResolve").setup?.holds(pending) == true)
-        #expect(try step("lassoResolve").setup?.holds(start) == false)
         var oneClip = start
         oneClip.clipOrder = ["a"]
         #expect(try step("clipReorder").setup?.holds(start) == true)
@@ -296,7 +282,7 @@ struct HelpPracticeTutorialTests {
     /// Every finger gesture step previews its gesture; only button and timeline steps may go without.
     @Test func gestureStepsAlwaysHaveAPreview() {
         for step in HelpTourCatalog.practice where step.requirement?.gesture != nil {
-            #expect(step.previewSpecID != nil, step.id)
+            #expect(step.previewSpecID != nil, "\(step.id)")
         }
     }
 
@@ -321,11 +307,10 @@ struct HelpPracticeTutorialTests {
         let ledger = HelpPracticeSignalLedger()
         ledger.recordSelectionActionRequested()
         #expect(ledger.lastSelectionActionSource == "timeline")
-        ledger.nextSelectionActionSource = "lasso_button"
+        ledger.nextSelectionActionSource = "keyboard_shortcut"
         ledger.recordSelectionActionRequested()
-        #expect(ledger.lastSelectionActionSource == "lasso_button")
+        #expect(ledger.lastSelectionActionSource == "keyboard_shortcut")
         #expect(ledger.selectionActionCount == 2)
-        #expect(ledger.isSelectionActionPending)
         // The source is consumed by one request.
         ledger.recordSelectionActionRequested()
         #expect(ledger.lastSelectionActionSource == "timeline")

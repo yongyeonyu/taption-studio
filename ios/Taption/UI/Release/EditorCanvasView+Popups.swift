@@ -650,7 +650,7 @@ extension EditorCanvasView {
         ) else {
             return
         }
-        HelpPracticeSignalLedger.shared.nextSelectionActionSource = "lasso_button"
+        HelpPracticeSignalLedger.shared.nextSelectionActionSource = "keyboard_shortcut"
         requestSubtitleSelectionAction(selection)
     }
 

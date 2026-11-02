@@ -243,12 +243,6 @@ extension EditorCanvasView {
                 EditorStatusEventCenter.post(message)
                 presentCenterToast(message)
             },
-            // HLPLND1103: the lasso's touch control goes through the same dispatcher as
-            // the special rail and the keyboard chord, so all three do one thing.
-            isLassoEnabled: timelineSubtitles.lazy.filter { !$0.isGap }.prefix(2).count >= 2,
-            onLassoSelection: {
-                SpecialButtonActionDispatcher.dispatch(.lassoSelection, using: specialButtonActionHandlers)
-            },
             onSaveSRT: {
                 NotificationCenter.default.post(
                     name: .taptionCommitPendingSubtitleTextEdits,

@@ -69,7 +69,6 @@ nonisolated struct HelpPracticeObservation: Equatable, Sendable {
     var subtitleMoveModeActivationCount = 0
     var selectionActionCount = 0
     var lastSelectionActionSource = ""
-    var isSelectionActionPending = false
     var softwareKeyboardToolbarActionCount = 0
 }
 
@@ -91,7 +90,6 @@ final class HelpPracticeSignalLedger {
     private(set) var subtitleMoveModeActivationCount = 0
     private(set) var selectionActionCount = 0
     private(set) var lastSelectionActionSource = ""
-    private(set) var isSelectionActionPending = false
     private(set) var softwareKeyboardToolbarActionCount = 0
     /// Set by a control that is about to request the selection popup, so the request
     /// itself can name the control instead of the timeline.
@@ -118,12 +116,8 @@ final class HelpPracticeSignalLedger {
         selectionActionCount += 1
         lastSelectionActionSource = nextSelectionActionSource ?? "timeline"
         nextSelectionActionSource = nil
-        isSelectionActionPending = true
     }
 
-    func recordSelectionAction(isPending: Bool) {
-        isSelectionActionPending = isPending
-    }
 
     func recordSoftwareKeyboardToolbarAction() {
         softwareKeyboardToolbarActionCount += 1

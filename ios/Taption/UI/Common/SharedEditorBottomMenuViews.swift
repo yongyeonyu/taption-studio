@@ -240,8 +240,6 @@ struct BottomMenuBarView: View {
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
     var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
-    var isLassoEnabled: Bool = false
-    var onLassoSelection: (() -> Void)? = nil
     let onSaveSRT: () -> Void
     let onSubtitleStyleExport: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
@@ -318,8 +316,6 @@ struct BottomMenuBarView: View {
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
                     onEraserTargetChanged: onEraserTargetChanged,
-                    isLassoEnabled: isLassoEnabled,
-                    onLassoSelection: onLassoSelection,
                     onSaveSRT: onSaveSRT,
                     onSubtitleStyleExport: onSubtitleStyleExport,
                     onShowChapterList: onShowChapterList,
@@ -376,8 +372,6 @@ struct BottomMenuBarView: View {
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
                     onEraserTargetChanged: onEraserTargetChanged,
-                    isLassoEnabled: isLassoEnabled,
-                    onLassoSelection: onLassoSelection,
                     transportLiftAdjustment: transportLiftAdjustment,
                     prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
                     phoneAnchoredPillLift: phoneAnchoredPillLift,
@@ -2092,11 +2086,6 @@ struct FooterVideoTransportControlsView: View {
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
     var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
-    /// HLPLND1103: the lasso's touch control, restored beside the eraser. Icon only;
-    /// its meaning is the `SpecialButtonCatalog.lassoSelection` label and hint. It
-    /// dispatches the same handler the special rail and the keyboard chord use.
-    var isLassoEnabled: Bool = false
-    var onLassoSelection: (() -> Void)? = nil
     /// Main footer only. Top placement puts the guide below the transport;
     /// bottom/keyboard placement puts it above. Edit-mode transports omit it.
     var shuttleGuidePlacement: PlaybackShuttleGuidePlacement? = nil
@@ -2202,14 +2191,6 @@ struct FooterVideoTransportControlsView: View {
         )
     }
 
-    /// Spoken, never drawn: the catalog's label for the lasso.
-    private var lassoLabel: String {
-        appUILocalization.text(
-            key: SpecialButtonCatalog.lassoSelection.localizationKey,
-            source: SpecialButtonCatalog.lassoSelection.fallbackLabel
-        )
-    }
-
     var body: some View {
         buttonLayout {
             if showsFullTransport {
@@ -2287,23 +2268,6 @@ struct FooterVideoTransportControlsView: View {
                         }
                     }
                 )
-                if let onLassoSelection {
-                    VideoTransportButton(
-                        title: lassoLabel,
-                        symbolName: SpecialButtonCatalog.lassoSelection.primarySymbolName,
-                        accessibilityID: "button.video.lasso",
-                        isEnabled: isLassoEnabled,
-                        inactiveIconColor: editorInterfaceSettings.palette.playbackStepInk,
-                        size: resolvedButtonSize,
-                        iconFontSize: iconFontSize,
-                        iconScale: 0.64,
-                        action: onLassoSelection
-                    )
-                    .accessibilityHint(appUILocalization.text(
-                        key: "special_button.lasso_selection.hint",
-                        source: "Selects several subtitles to merge, cover or delete."
-                    ))
-                }
             }
             VideoTransportButton(
                 title: isPlaying ? "||" : "▶",
