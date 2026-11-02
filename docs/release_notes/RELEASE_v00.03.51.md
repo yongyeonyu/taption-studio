@@ -3,8 +3,7 @@
 - Release app version: `00.03.51`
 - Document version: `00.03.51-ios`
 - App build number: `357`
-- Candidate source: the `main` commit that carries this version cut. Later source
-  changes need the next cut.
+- Candidate source: `2bfe46a38`. Later source changes need the next cut.
 
 ## Changes
 
@@ -17,7 +16,11 @@
 
 - 집중 테스트와 시뮬레이터 UI 테스트(버전 컷 직전 소스, `ios/Reports/RMN1101A01/`): 튜어 17단계는 iPad 세로·가로와 iPhone에서 통과, Help 49페이지 감사는 영어·한국어 이슈 0건입니다.
 - 전체 병렬 실행(버전 컷 직전 소스, 부하 평균 약 50~60): 8,880개 중 8,827개 통과, 15개 실패, 37개 건너뜀, 예상 실패 1개입니다. 실패 15개는 직렬 재실행에서 14개 통과, 나머지 1개(`productionWindowSizesKeepAuthoredCutsAcrossBothSeams`)는 단독 실행에서 514초로 통과했습니다.
-- 이 후보의 기기 설치, 읽기 확인, 실기기 동작과 TestFlight 상태는 아직 확인하지 않았습니다.
+- 후보 시뮬레이터: iPhone에서 튜어 17단계, 한국어 Help 49페이지 감사(이슈 0건), Settings/Learning 팝업 기하 통과. iPad에서 숨긴 클립 칩 3건과 같은 팝업 기하 통과. 팝업의 Save는 두 기기 모두 `isHittable=false`로 기록되어 손으로 확인이 필요합니다.
+- iPhone 11 Pro(`00008030-001628201AD2802E`): 후보 Debug 빌드 설치, 읽기 확인 `com.taption.studio` 00.03.51 (357). `FinalierProjectStoreTests`와 `FinalierDeletedClipModelTests` 20개 통과. UI 테스트는 `Timed out while enabling automation mode`로 실행하지 못했습니다. `devicectl`로 Help 페이지 5장을 실행해 찍었고 그중 2장을 눈으로 확인했습니다. 터치 동작은 증명되지 않았습니다.
+- TestFlight(2026-11-02, 소스 `2bfe46a38`, 추적 변경 0): `build_testflight.sh --authorized` rc 0. `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`. 증적 `ios/Reports/TestFlight/00.03.51-357.json`. Internal 그룹 노출과 TestFlight 설치·실행은 아직 확인하지 않았습니다.
+- 의존성 그래프 보고서는 `ios/Reports/RMN1101A01/dependency-graph/`에 생성했습니다.
+- iPad Pro 12.9와 iPhone 18 Pro Max에는 이 후보를 설치하지 않았습니다.
 
 ## Candidate-specific unproved gates
 

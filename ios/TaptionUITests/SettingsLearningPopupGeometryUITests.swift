@@ -16,12 +16,24 @@ final class SettingsLearningPopupGeometryUITests: XCTestCase {
         app.applyTaptionTestDefaults()
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.suppressRestoredCaptionQueuePreviewForUITests()
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        if isPhone {
+            // The phone opens on its home screen, and Settings is in the editor's More menu.
+            app.launchEnvironment["TAPTION_HELP_SHOT"] = "guide-capture"
+            app.launchEnvironment["AISS_HELP_START_STATE"] = "start-ch2"
+            app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = "0"
+        }
         app.launch()
         defer { app.terminate() }
 
-        let settingsButton = element("button.settings", in: app)
-        XCTAssertTrue(settingsButton.waitForExistence(timeout: 45), "Settings button not found")
-        settingsButton.tap()
+        if isPhone {
+            XCTAssertTrue(HelpCaptureSession(app: app, test: self).waitReady(timeout: 90), "start-ch2 never became ready")
+            openSettingsFromPhoneMoreMenu(in: app)
+        } else {
+            let settingsButton = element("button.settings", in: app)
+            XCTAssertTrue(settingsButton.waitForExistence(timeout: 45), "Settings button not found")
+            settingsButton.tap()
+        }
         let panel = app.descendants(matching: .any).matching(identifier: "panel.settings").firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 10), "Settings panel did not open")
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
@@ -54,6 +66,22 @@ final class SettingsLearningPopupGeometryUITests: XCTestCase {
 
         let close = element("button.settings.close", in: app)
         if close.exists { close.tap() }
+    }
+
+    @MainActor
+    private func openSettingsFromPhoneMoreMenu(in app: XCUIApplication) {
+        let more = element("button.phone.tab.more", in: app)
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "Phone More tab not found")
+        more.tap()
+        let popup = element("popup.phone_more_menu", in: app)
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Phone More menu did not open")
+        let settings = element("button.phone_more_menu.settings", in: app)
+        XCTAssertTrue(settings.waitForExistence(timeout: 5), "Settings not in the phone More menu")
+        let scroll = popup.descendants(matching: .scrollView).firstMatch
+        for _ in 0..<8 where !settings.isHittable && scroll.exists {
+            scroll.swipeUp()
+        }
+        settings.tap()
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
