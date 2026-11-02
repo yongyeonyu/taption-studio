@@ -2070,6 +2070,8 @@
 "help.guidebook.gesture.help-gesture-handle-drag.phase.8" = "가운데에서 떼면 아무 일도 일어나지 않습니다.";
 "help.guidebook.practice.header" = "직접 해 보기";
 "help.guidebook.practice.hint" = "패드에 손가락 한 개, 두 개 또는 세 개로 대 보세요. 터치 위젯이 무엇으로 인식하는지, 또는 왜 인식하지 못하는지 알려 줍니다. 프로젝트는 전혀 바뀌지 않습니다.";
+"help.guidebook.tryIt.start" = "직접 해볼게요";
+"help.guidebook.tryIt.stop" = "예시 보기";
 "help.guidebook.practice.idle" = "여기를 터치하세요";
 "help.guidebook.practice.reset" = "지우기";
 "help.guidebook.practice.a11y" = "연습 패드입니다. 터치하면 터치 위젯이 인식하는 동작을 보여 줍니다.";

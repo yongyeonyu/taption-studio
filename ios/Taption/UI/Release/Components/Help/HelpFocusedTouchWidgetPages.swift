@@ -210,10 +210,10 @@ struct HelpGestureMistakeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
             label("xmark.octagon.fill", key: "help.focused.mistake.wrong", color: palette.destructiveAccent)
-            HelpGestureAnimationView(spec: mistake.spec, copy: copy)
+            HelpGestureAnimationView(spec: mistake.spec, copy: copy, offersTryIt: false)
             if let correct = HelpGestureSpecCatalog.spec(for: mistake.correctSpecID) {
                 label("checkmark.circle.fill", key: "help.focused.mistake.right", color: palette.accentPrimary)
-                HelpGestureAnimationView(spec: correct, copy: copy)
+                HelpGestureAnimationView(spec: correct, copy: copy, offersTryIt: false)
             }
         }
     }

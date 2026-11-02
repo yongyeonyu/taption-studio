@@ -318,6 +318,8 @@ struct ContentView: View {
         ) {
             isHelpPresented = false
         }
+        // The editor stays live beneath this cover; its window gestures must not act on it.
+        .background(VideoSurfaceControlExclusion(exemptsOwnScreen: true))
     }
 
     private var companionAccessSheet: some View {

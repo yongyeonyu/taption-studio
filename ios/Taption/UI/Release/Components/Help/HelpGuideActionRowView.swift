@@ -81,7 +81,6 @@ struct HelpGuideActionRowView: View {
             if let spec = HelpGestureSpecCatalog.spec(for: gestureID) {
                 HelpGestureAnimationView(spec: spec, copy: copy)
                 if spec.category == .fingerGesture {
-                    HelpGesturePracticePad(copy: copy)
                     HelpGestureReferenceSection(currentSpecID: spec.id, copy: copy)
                 }
             } else {

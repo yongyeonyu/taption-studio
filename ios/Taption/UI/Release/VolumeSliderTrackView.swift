@@ -270,6 +270,7 @@ extension VolumeSliderTrackUIView: UIGestureRecognizerDelegate {
         // Window 제스처: 슬라이더 영역일 때만 시작
         if gestureRecognizer === windowPanGR || gestureRecognizer === windowTapGR {
             let loc = gestureRecognizer.location(in: window)
+            if let window, VideoSurfaceControlExclusionRegistry.contains(loc, in: window) { return false }
             return isPointInsideSlider(windowPoint: loc)
         }
         return true

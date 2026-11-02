@@ -381,9 +381,6 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
                         HelpGestureAnimationView(spec: spec, copy: copy)
-                        if spec.category == .fingerGesture {
-                            HelpGesturePracticePad(copy: copy)
-                        }
                     }
                     .padding(TaptionPopupMetrics.contentPadding)
                 }

@@ -255,6 +255,13 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard isEnabled else { return false }
+            if let installedWindow,
+               VideoSurfaceControlExclusionRegistry.contains(
+                gestureRecognizer.location(in: installedWindow),
+                in: installedWindow
+               ) {
+                return false
+            }
             guard let tapRecognizer = gestureRecognizer as? UITapGestureRecognizer else {
                 return true
             }

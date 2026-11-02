@@ -303,10 +303,23 @@ final class HelpRealWidgetFixture: ObservableObject {
     private let committedPresentation = SubtitleTimelineCommittedPresentationCoordinator()
     private let keyboardNavigation = EditorTextInputNavigationController()
     let gestureManager = SubtitleFrameTrackGestureManager()
+    var playTime: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never> { playTimePublisher }
 
-    private static let fps = 30.0
-    private static let totalFrames = 360
-    private static let duration = Double(totalFrames) / fps
+    func videoState(frame: Int) -> VideoPresentationState {
+        VideoPresentationState(
+            currentTime: Double(frame) / Self.fps,
+            duration: Self.duration,
+            currentFrame: frame,
+            totalFrames: Self.totalFrames,
+            fps: Self.fps,
+            resolution: Self.resolution,
+            sourceName: "Taption.mp4"
+        )
+    }
+
+    static let fps = 30.0
+    static let totalFrames = 360
+    static let duration = Double(totalFrames) / fps
     private static let resolution = CGSize(width: 640, height: 360)
     private static let sampleTexts = ["Hello", "Welcome", "Thanks", "Okay"]
 
@@ -338,32 +351,87 @@ final class HelpRealWidgetFixture: ObservableObject {
         }
     }
 
-    func context(_ content: HelpRealStageContent) -> TimelinePresentationContext {
+    /// The sample rows and clips one stage content describes.
+    static func sample(_ content: HelpRealStageContent) -> (
+        subtitles: [SubtitleSegment],
+        selectedSubtitleID: UUID?,
+        clips: [AISSProjectMappedClip],
+        selectedClipID: String?,
+        frame: Int
+    ) {
         let subtitles = content.subtitles.enumerated().map { index, range in
             SubtitleSegment(
                 index: index + 1,
-                start: Self.time(forX: range.lowerBound),
-                end: Self.time(forX: range.upperBound),
-                text: Self.sampleTexts[index % Self.sampleTexts.count]
+                start: time(forX: range.lowerBound),
+                end: time(forX: range.upperBound),
+                text: sampleTexts[index % sampleTexts.count]
             )
         }
-        let selected = subtitles.indices.contains(content.selectedSubtitle)
-            ? subtitles[content.selectedSubtitle].id : subtitles.first?.id
-        let frame = Int((Self.time(forX: content.playheadX) * Self.fps).rounded())
-        let videoState = VideoPresentationState(
-            currentTime: Double(frame) / Self.fps,
-            duration: Self.duration,
-            currentFrame: frame,
-            totalFrames: Self.totalFrames,
-            fps: Self.fps,
-            resolution: Self.resolution,
-            sourceName: "Taption.mp4"
+        return (
+            subtitles,
+            subtitles.indices.contains(content.selectedSubtitle)
+                ? subtitles[content.selectedSubtitle].id : subtitles.first?.id,
+            clips(cutX: content.clipCutX, ranges: content.clipRanges),
+            content.selectedClip.map { "help-stage-\($0)" },
+            Int((time(forX: content.playheadX) * fps).rounded())
         )
+    }
+
+    func context(_ content: HelpRealStageContent) -> TimelinePresentationContext {
+        let sample = Self.sample(content)
+        return context(
+            subtitles: sample.subtitles,
+            selected: sample.selectedSubtitleID,
+            clips: sample.clips,
+            selectedClipID: sample.selectedClipID,
+            frame: sample.frame,
+            revision: 0,
+            isPlaying: content.isPlaying,
+            loopActive: content.loopActive,
+            undoCount: content.canUndo ? 1 : 0,
+            redoCount: content.canRedo ? 1 : 0,
+            zoomState: .constant(TimelineZoomState(scale: max(content.zoom * 1.5, TimelineZoomState.fitScale))),
+            viewportState: .constant(TimelineViewportState())
+        )
+    }
+
+    func context(sandbox: HelpTryItSandbox) -> TimelinePresentationContext {
+        context(
+            subtitles: sandbox.subtitles,
+            selected: sandbox.selectedSubtitleID,
+            clips: sandbox.clips,
+            selectedClipID: sandbox.selectedClipID,
+            frame: sandbox.playheadFrame,
+            revision: sandbox.subtitlesRevision,
+            isPlaying: sandbox.isPlaying,
+            loopActive: sandbox.isLoopActive,
+            undoCount: sandbox.undoCount,
+            redoCount: sandbox.redoCount,
+            zoomState: Binding(get: { sandbox.zoomState }, set: { sandbox.zoomState = $0 }),
+            viewportState: Binding(get: { sandbox.viewportState }, set: { sandbox.viewportState = $0 })
+        )
+    }
+
+    private func context(
+        subtitles: [SubtitleSegment],
+        selected: UUID?,
+        clips: [AISSProjectMappedClip],
+        selectedClipID: String?,
+        frame: Int,
+        revision: Int,
+        isPlaying: Bool,
+        loopActive: Bool,
+        undoCount: Int,
+        redoCount: Int,
+        zoomState: Binding<TimelineZoomState>,
+        viewportState: Binding<TimelineViewportState>
+    ) -> TimelinePresentationContext {
+        let videoState = videoState(frame: frame)
         return TimelinePresentationContext(
             subtitles: subtitles,
             subtitleStyleSettings: .desktopDefault,
-            subtitlesRevision: 0,
-            canonicalSubtitlesRevision: 0,
+            subtitlesRevision: revision,
+            canonicalSubtitlesRevision: revision,
             hasTransientSubtitlePresentation: false,
             videoState: videoState,
             playTimePublisher: playTimePublisher,
@@ -379,13 +447,13 @@ final class HelpRealWidgetFixture: ObservableObject {
             selectionFocusToken: nil,
             selectionFollowBehavior: .center,
             navigationFocusFrame: nil,
-            isPlaying: content.isPlaying,
-            playbackClockIsPlaying: content.isPlaying,
-            isSelectedSubtitleLoopPlaybackActive: content.loopActive,
-            canUndoSubtitleEdit: content.canUndo,
-            subtitleUndoCount: content.canUndo ? 1 : 0,
-            canRedoSubtitleEdit: content.canRedo,
-            subtitleRedoCount: content.canRedo ? 1 : 0,
+            isPlaying: isPlaying,
+            playbackClockIsPlaying: isPlaying,
+            isSelectedSubtitleLoopPlaybackActive: loopActive,
+            canUndoSubtitleEdit: undoCount > 0,
+            subtitleUndoCount: undoCount,
+            canRedoSubtitleEdit: redoCount > 0,
+            subtitleRedoCount: redoCount,
             editingSubtitleID: nil,
             focusedEditingSubtitleID: nil,
             editorUIMode: .landscapeNormal,
@@ -405,14 +473,14 @@ final class HelpRealWidgetFixture: ObservableObject {
             playheadVisualState: .normal,
             showsPlayheadLine: true,
             trackpadSliceVisualOffsetY: 0,
-            sliceEditTarget: .subtitle,
+            sliceEditTarget: selectedClipID == nil ? .subtitle : .clip,
             voiceScriptState: VoiceScriptAuthoringState(),
             speechRanges: [],
             cutBoundaryCandidates: .empty,
-            nleTimelineClips: Self.clips(cutX: content.clipCutX, ranges: content.clipRanges),
+            nleTimelineClips: clips,
             selectedNLEClipTransitionPair: nil,
             trackpadSegmentBoundaryIndex: .empty,
-            selectedNLEClipID: content.selectedClip.map { "help-stage-\($0)" },
+            selectedNLEClipID: selectedClipID,
             isPlayheadSnapped: false,
             forceTrackpadPlayheadMovementMode: false,
             homeRecentTrackpadState: nil,
@@ -437,8 +505,8 @@ final class HelpRealWidgetFixture: ObservableObject {
             suppressesInlineTextFocusAcquisition: true,
             // Real zoom is logarithmic and 1 is "fit the whole project"; a
             // normal editing view is zoomed in, so the stage starts at 1.5x.
-            zoomState: .constant(TimelineZoomState(scale: max(content.zoom * 1.5, TimelineZoomState.fitScale))),
-            viewportState: .constant(TimelineViewportState())
+            zoomState: zoomState,
+            viewportState: viewportState
         )
     }
 

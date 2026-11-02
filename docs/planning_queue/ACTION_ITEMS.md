@@ -393,8 +393,14 @@ unless the owner explicitly changes priority. Every new feature must first satis
   `SubtitleSegmentsPanelView` and `FooterVideoTransportControlsView` with a no-op
   fixture (`HelpRealWidgetStage.swift`). Still the drawn stage: keyboard-open scrub,
   playback-menu move, lasso, spelling and the whole segment-editing chapter.
-- Remaining: physical iPad and iPhone review of every page, the tour and the
-  practice pad by hand, including `split-comparison` scrolling and light-theme move
+- "I'll try it" replaces the practice pad on gesture and segment pages (comparison
+  pages stay example-only). The stage runs the editor's real parts on sample data.
+  In the sample only: the overwrite and merge popups, the split window, text editing
+  with the keyboard, the time popup, clip reorder mode, dissolve and silence cuts do
+  not open, so those pages teach by example. On phone width the waveform draws low and
+  ends early on the right; check it on a device.
+- Remaining: physical iPad and iPhone review of every page, the tour and try it
+  by hand, including `split-comparison` scrolling and light-theme move
   menu and segment pages, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
   updating `ContentView` state while the tour is hidden before changing it.
 

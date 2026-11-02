@@ -104,9 +104,6 @@ struct HelpFocusedSegmentPageView: View {
         case .widget:
             if let widgetSpec {
                 HelpGestureAnimationView(spec: widgetSpec, copy: copy)
-                if widgetSpec.category == .fingerGesture {
-                    HelpGesturePracticePad(copy: copy)
-                }
             }
         case .keyboard:
             VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
@@ -142,11 +139,11 @@ struct HelpSplitComparisonView: View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
             if let push = HelpGestureSpecCatalog.spec(for: "help-touch-widget-slide-12") {
                 label("arrow.up.to.line", key: "help.focused.compare.push")
-                HelpGestureAnimationView(spec: push, copy: copy)
+                HelpGestureAnimationView(spec: push, copy: copy, offersTryIt: false)
             }
             if let dwell = HelpGestureSpecCatalog.spec(for: HelpGestureSpecCatalog.handleDragID) {
                 label("timer", key: "help.focused.compare.dwell")
-                HelpGestureAnimationView(spec: dwell, copy: copy)
+                HelpGestureAnimationView(spec: dwell, copy: copy, offersTryIt: false)
             }
         }
     }

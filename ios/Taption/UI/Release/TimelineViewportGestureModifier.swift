@@ -326,6 +326,10 @@ private struct TimelineViewportMultitouchLayer: UIViewRepresentable {
         }
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let host, host.bounds.contains(recognizer.location(in: host)) else { return false }
+            if let window,
+               VideoSurfaceControlExclusionRegistry.contains(recognizer.location(in: window), in: window, owner: host) {
+                return false
+            }
             if let pan = recognizer as? UIPanGestureRecognizer {
                 return TimelineViewportNavigationRecognizerPolicy.allowsHorizontalPan(
                     velocity: pan.velocity(in: window)

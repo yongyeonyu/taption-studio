@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "4af75a2514ee28de979eafa0",
+  "signature": "72d6c9a745929207417ea377",
   "languageFields": [
     "eng",
     "kor",
@@ -22881,6 +22881,38 @@
       "zho": "N/A",
       "emitSource": false,
       "key": "help.guidebook.practice.hint",
+      "screen": "help_guide"
+    },
+    {
+      "variable": "help.guidebook.tryIt.start",
+      "source": "I'll try it",
+      "eng": "I'll try it",
+      "kor": "직접 해볼게요",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.guidebook.tryIt.start",
+      "screen": "help_guide"
+    },
+    {
+      "variable": "help.guidebook.tryIt.stop",
+      "source": "Show the example",
+      "eng": "Show the example",
+      "kor": "예시 보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.guidebook.tryIt.stop",
       "screen": "help_guide"
     },
     {

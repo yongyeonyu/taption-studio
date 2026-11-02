@@ -11,6 +11,15 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   `EditorCanvasView.swift` (root-local `HelpCoreTutorialAnchorKey`). `ContentView.swift`
   only presents the overlay and stores the anchor dictionary. Copy lives in
   `Language/screens/help_tutorial_core.json`.
+- Try it in Help: `Components/Help/HelpTryItSandbox.swift` owns the sample timeline,
+  its undo and the real-parts stage (`WaveformPanelView`, `SubtitleSegmentsPanelView`,
+  `TimelinePlayheadOverlayView`, `FooterVideoTransportControlsView`). The real parts send
+  their real callbacks to it; clip edits go through `NLESingleVideoTrackEditor`. It owns
+  no document, save or media, and it dies with the page.
+  `HelpGestureAnimationView` owns the example/try toggle and the recognised-gesture
+  text from `HelpGesturePracticeClassifier`. `VideoSurfaceControlExclusion` stops the
+  editor's window gestures beneath the tour and Help; `exemptsOwnScreen` lets the Help
+  stage keep its own.
 - Focused Help (`HLPTW1029A`): `HelpScreenView.showsFocusedHelp` shows only the
   touch-widget and segment-editing chapters, plus Shortcuts, legal documents
   and version notes. `Core/Common/Help/HelpFocusedCatalog.swift` owns the page

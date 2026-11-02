@@ -1169,8 +1169,15 @@ enum VideoSurfaceControlExclusionRegistry {
     static func register(_ view: UIView) { views.add(view) }
     static func unregister(_ view: UIView) { views.remove(view) }
 
-    static func contains(_ point: CGPoint, in window: UIWindow) -> Bool {
+    /// `owner` is the view a window recognizer works for. A surface in the same presented
+    /// screen as an `exemptsOwnScreen` exclusion (the Help stage inside Help) keeps its own
+    /// gestures; everything beneath that screen does not.
+    static func contains(_ point: CGPoint, in window: UIWindow, owner: UIView? = nil) -> Bool {
         views.allObjects.contains { view in
+            if let owner, (view as? VideoSurfaceControlExclusionView)?.exemptsOwnScreen == true,
+               let screen = view.owningControllerView, owner.isDescendant(of: screen) {
+                return false
+            }
             guard view.window === window,
                   view.bounds.contains(view.convert(point, from: window)) else { return false }
             var ancestor: UIView? = view
@@ -1183,9 +1190,27 @@ enum VideoSurfaceControlExclusionRegistry {
     }
 }
 
+final class VideoSurfaceControlExclusionView: UIView {
+    var exemptsOwnScreen = false
+}
+
+private extension UIView {
+    var owningControllerView: UIView? {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let controller = current as? UIViewController { return controller.view }
+            responder = current.next
+        }
+        return nil
+    }
+}
+
 struct VideoSurfaceControlExclusion: UIViewRepresentable {
+    var exemptsOwnScreen = false
+
     func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+        let view = VideoSurfaceControlExclusionView()
+        view.exemptsOwnScreen = exemptsOwnScreen
         view.isUserInteractionEnabled = false
         VideoSurfaceControlExclusionRegistry.register(view)
         return view

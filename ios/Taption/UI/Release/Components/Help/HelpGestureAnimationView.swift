@@ -60,14 +60,22 @@ struct HelpGestureAnimationView: View {
 
     let spec: HelpGestureSpec
     let copy: HelpGuideCopy
+    /// Comparison pages show two examples side by side and only play them.
+    let offersTryIt: Bool
 
     @State private var clock: HelpGesturePlaybackClock
+    @State private var sandbox: HelpTryItSandbox?
+    @State private var recorder = HelpPracticeSessionRecorder()
+    @State private var liveSession: HelpPracticeSession?
+    @State private var tryItResult: HelpPracticeResult?
+    @State private var previousTap: HelpPracticePreviousTap?
     @State private var isOnScreen = false
     @State private var resumeAfterInterruption = false
 
-    init(spec: HelpGestureSpec, copy: HelpGuideCopy) {
+    init(spec: HelpGestureSpec, copy: HelpGuideCopy, offersTryIt: Bool = true) {
         self.spec = spec
         self.copy = copy
+        self.offersTryIt = offersTryIt
         _clock = State(initialValue: HelpGesturePlaybackClock(duration: spec.duration))
     }
 
@@ -81,20 +89,25 @@ struct HelpGestureAnimationView: View {
     }
 
     private var timelineIsRunning: Bool {
-        clock.isPlaying && isOnScreen && scenePhase == .active && !reduceMotion
+        clock.isPlaying && isOnScreen && scenePhase == .active && !reduceMotion && sandbox == nil
     }
 
     private var now: TimeInterval { Date.timeIntervalSinceReferenceDate }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !timelineIsRunning)) { context in
-                let time = clock.time(at: context.date.timeIntervalSinceReferenceDate)
-                VStack(alignment: .leading, spacing: 10) {
-                    stageCard(time: time)
-                    controls(time: time)
-                    phaseStrip(time: time)
-                    phaseList(time: time)
+            if let sandbox {
+                tryItContent(sandbox)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !timelineIsRunning)) { context in
+                    let time = clock.time(at: context.date.timeIntervalSinceReferenceDate)
+                    VStack(alignment: .leading, spacing: 10) {
+                        stageCard(time: time)
+                        if offersTryIt { tryItToggle }
+                        controls(time: time)
+                        phaseStrip(time: time)
+                        phaseList(time: time)
+                    }
                 }
             }
             if reduceMotion, let hint = copy.text("help.guidebook.gesture.ui.reducedMotion") {
@@ -135,6 +148,99 @@ struct HelpGestureAnimationView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.help.gesture.\(spec.id)")
+    }
+
+    // MARK: Try it
+
+    private var tryItToggle: some View {
+        let isTrying = sandbox != nil
+        return Button {
+            toggleTryIt()
+        } label: {
+            Label(
+                copy.text(isTrying ? "help.guidebook.tryIt.stop" : "help.guidebook.tryIt.start") ?? "",
+                systemImage: isTrying ? "play.rectangle" : "hand.draw"
+            )
+            .font(.system(size: bodySize, weight: .semibold))
+            .foregroundStyle(isTrying ? palette.accentPrimary : palette.accentOnPrimary)
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+            .frame(maxWidth: .infinity, minHeight: controlSide)
+            .background(isTrying ? palette.subtleControlFill : palette.accentPrimaryStrongFill)
+            .taptionSoftControlChrome(border: isTrying ? palette.border : palette.accentPrimaryStrongFill)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("button.help.gesture.try_it")
+    }
+
+    private func tryItContent(_ sandbox: HelpTryItSandbox) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HelpTryItStage(
+                spec: spec,
+                sandbox: sandbox,
+                onTouches: HelpTryItTouchHandlers(
+                    onBegan: { id, point, time in
+                        recorder.touchBegan(id: id, at: point, time: time)
+                        liveSession = recorder.session
+                    },
+                    onMoved: { id, point, time in
+                        recorder.touchMoved(id: id, to: point, time: time)
+                        liveSession = recorder.session
+                    },
+                    onEnded: { id, point, time in
+                        guard let finished = recorder.touchEnded(id: id, at: point, time: time) else {
+                            liveSession = recorder.session
+                            return
+                        }
+                        let result = HelpGesturePracticeClassifier.classify(
+                            finished, now: finished.endTime ?? 0, previous: previousTap
+                        )
+                        previousTap = HelpGesturePracticeClassifier.previousTap(after: finished, result: result)
+                        tryItResult = result
+                        liveSession = nil
+                    },
+                    onCancelled: {
+                        recorder.cancel()
+                        liveSession = nil
+                    }
+                )
+            )
+            .frame(maxWidth: .infinity)
+            tryItToggle
+            tryItResultLabel
+            phaseList(time: 0)
+        }
+    }
+
+    private var tryItResultLabel: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: liveSession == nil)) { _ in
+            let live = liveSession.flatMap {
+                HelpGesturePracticeClassifier.classify($0, now: CACurrentMediaTime(), previous: previousTap)
+            }
+            let result = live ?? tryItResult
+            let message = result.flatMap { copy.text($0.messageKey, replacements: $0.replacements) }
+                ?? copy.text("help.guidebook.practice.idle") ?? ""
+            Text(message)
+                .font(.system(size: bodySize))
+                .foregroundStyle(palette.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: controlSide, alignment: .leading)
+                .accessibilityIdentifier("label.help.practice.result")
+        }
+    }
+
+    private func toggleTryIt() {
+        if let sandbox {
+            sandbox.stop()
+            self.sandbox = nil
+            recorder = HelpPracticeSessionRecorder()
+            liveSession = nil
+            tryItResult = nil
+            previousTap = nil
+            applyMotionPreference()
+        } else {
+            clock.pause(at: now)
+            sandbox = HelpTryItSandbox(start: HelpRealStageContent.make(spec: spec, frame: spec.frame(at: 0)))
+        }
     }
 
     // MARK: Time

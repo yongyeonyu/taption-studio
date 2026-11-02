@@ -120,7 +120,8 @@ final class HelpFocusedPagesUITests: XCTestCase {
                 let window = app.coordinate(withNormalizedOffset: .zero)
                 window.withOffset(CGVector(dx: centerX, dy: navigationTop - 20))
                     .press(forDuration: 0.05, thenDragTo: window.withOffset(CGVector(dx: centerX, dy: navigationTop - 260)))
-                RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+                // Past the deceleration: the pixels and the audit must see the same scroll position.
+                RunLoop.current.run(until: Date().addingTimeInterval(2.5))
             }
             if page == 1 {
                 // The whole Help screen (header, sidebar, version line) uses fixed

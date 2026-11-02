@@ -2298,6 +2298,36 @@
       "key": "help.guidebook.practice.hint"
     },
     {
+      "variable": "help.guidebook.tryIt.start",
+      "source": "I'll try it",
+      "eng": "I'll try it",
+      "kor": "직접 해볼게요",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.guidebook.tryIt.start"
+    },
+    {
+      "variable": "help.guidebook.tryIt.stop",
+      "source": "Show the example",
+      "eng": "Show the example",
+      "kor": "예시 보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.guidebook.tryIt.stop"
+    },
+    {
       "variable": "help.guidebook.practice.idle",
       "source": "Touch here",
       "eng": "Touch here",

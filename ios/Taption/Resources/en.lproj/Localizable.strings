@@ -2070,6 +2070,8 @@
 "help.guidebook.gesture.help-gesture-handle-drag.phase.8" = "Release at the centre: nothing happens.";
 "help.guidebook.practice.header" = "Try it";
 "help.guidebook.practice.hint" = "Touch the pad with one, two or three fingers. It shows what the touch widget would recognise, or why not. Nothing in your project changes.";
+"help.guidebook.tryIt.start" = "I'll try it";
+"help.guidebook.tryIt.stop" = "Show the example";
 "help.guidebook.practice.idle" = "Touch here";
 "help.guidebook.practice.reset" = "Clear";
 "help.guidebook.practice.a11y" = "Practice pad. Touch it to see what the touch widget recognises.";
