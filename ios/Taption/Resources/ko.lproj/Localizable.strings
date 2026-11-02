@@ -2404,6 +2404,24 @@
 "help.practice.clipReorder.point" = "특수 버튼의 재배열 버튼을 누른 뒤 클립을 끌어 옮기세요.";
 "help.practice.clipTransition.what" = "클립 사이에 전환을 넣어 보세요.";
 "help.practice.clipTransition.point" = "클립을 고른 뒤 특수 버튼의 전환 버튼을 누르세요.";
+"help.welcome.name" = "FINALiER";
+"help.welcome.value" = "터치 위젯 하나로 영상과 자막을 프레임 단위로 자릅니다.";
+"help.welcome.sample" = "샘플로 2분 배우기";
+"help.welcome.own" = "내 영상으로 시작";
+"help.practice.firstRunFinished" = "핵심은 여기까지입니다. 나머지 터치 위젯 기능은 도움말에 챕터별로 있어요. 샘플은 저장되지 않고 닫힙니다.";
+"help.practice.resume" = "이어 하기";
+"help.practice.restart" = "처음부터 다시 하기";
+"help.practice.chapterProgress.accessibility" = "{total}개 중 {done}개 완료";
+"help.tour.chapter.start" = "시작";
+"help.tour.chapter.navigation" = "탐색";
+"help.tour.chapter.zoom" = "확대";
+"help.tour.chapter.cutting" = "자르기";
+"help.tour.chapter.history" = "되돌리기와 맞춤";
+"help.tour.chapter.tools" = "재생과 도구";
+"help.tour.chapter.selection" = "선택";
+"help.tour.chapter.keyboard" = "키보드";
+"help.tour.chapter.timeline" = "타임라인 직접 조작";
+"help.tour.chapter.finish" = "마무리";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "홈";

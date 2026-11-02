@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 
 /// Focused Help (HLPTW1029A): two chapter cards, then one chapter's pages.
@@ -23,7 +24,8 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
     /// Called after the reader navigates, so the host can clear its override.
     let onNavigate: () -> Void
     let onOpenTutorial: (() -> Void)?
-    let onOpenPractice: (() -> Void)?
+    /// Starts or resumes one hands-on chapter over the sample (HLPLND1103).
+    let onOpenPractice: ((HelpTourChapter) -> Void)?
     let onOpenShortcuts: (() -> Void)?
     let footer: Footer
     let detailOverride: DetailOverride
@@ -32,6 +34,8 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
     @State private var selectedPageID = ""
     @State private var showsPageSheet = false
     @State private var homeTab = HomeTab.start
+    /// Bumped after Start over so the chapter rows re-read the progress store.
+    @State private var progressGeneration = 0
 
     init(
         isCompact: Bool,
@@ -40,7 +44,7 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
         hasDetailOverride: Bool = false,
         onNavigate: @escaping () -> Void = {},
         onOpenTutorial: (() -> Void)? = nil,
-        onOpenPractice: (() -> Void)? = nil,
+        onOpenPractice: ((HelpTourChapter) -> Void)? = nil,
         onOpenShortcuts: (() -> Void)? = nil,
         @ViewBuilder footer: () -> Footer,
         @ViewBuilder detailOverride: () -> DetailOverride
@@ -111,7 +115,7 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
                     }
                 case .touchpad:
                     if let onOpenPractice {
-                        homeAction("help.practice.start", systemImage: "hand.draw", copy: copy, action: onOpenPractice)
+                        chapterChecklist(copy: copy, onOpen: onOpenPractice)
                     }
                 case .shortcuts:
                     if let onOpenShortcuts {
@@ -162,6 +166,86 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("button.help.home.action.\(key)")
+    }
+
+    // MARK: Chapter checklist
+
+    /// The hands-on chapters this device can do, with what the reader has really done
+    /// (`HelpTourProgressStore`: a step counts only when its check passed, never on Skip).
+    private var tourChapters: [HelpTourChapterProgress] {
+        let steps = HelpTourCatalog.available(
+            HelpTourCatalog.practice,
+            isPad: UIDevice.current.userInterfaceIdiom == .pad,
+            hasHardwareKeyboard: GCKeyboard.coalesced != nil
+        )
+        return HelpTourProgressStore.chapters(steps: steps, completed: HelpTourProgressStore.completedStepIDs())
+    }
+
+    @ViewBuilder
+    private func chapterChecklist(copy: HelpGuideCopy, onOpen: @escaping (HelpTourChapter) -> Void) -> some View {
+        let chapters = tourChapters
+        let hasProgress = chapters.contains { $0.doneCount > 0 }
+        let resume = HelpTourProgressStore.resumeChapter(in: chapters)
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+            ForEach(chapters) { progress in
+                chapterRow(progress, copy: copy) { onOpen(progress.chapter) }
+            }
+            if hasProgress {
+                HelpGuideFlowLayout(spacing: 8, lineSpacing: 8) {
+                    if let resume {
+                        homeAction("help.practice.resume", systemImage: "play.circle", copy: copy) {
+                            onOpen(resume.chapter)
+                        }
+                    }
+                    homeAction("help.practice.restart", systemImage: "arrow.counterclockwise", copy: copy) {
+                        HelpTourProgressStore.reset()
+                        progressGeneration += 1
+                        if let first = chapters.first { onOpen(first.chapter) }
+                    }
+                }
+                .padding(.top, TaptionDesignMetrics.compactSpacing)
+            }
+        }
+        .id(progressGeneration)
+    }
+
+    private func chapterRow(
+        _ progress: HelpTourChapterProgress,
+        copy: HelpGuideCopy,
+        action: @escaping () -> Void
+    ) -> some View {
+        let count = "\(progress.doneCount)/\(progress.total)"
+        let countLabel = (copy.text("help.practice.chapterProgress.accessibility") ?? "{done}/{total}")
+            .replacingOccurrences(of: "{done}", with: "\(progress.doneCount)")
+            .replacingOccurrences(of: "{total}", with: "\(progress.total)")
+        return Button(action: action) {
+            HStack(spacing: TaptionDesignMetrics.standardSpacing) {
+                Image(systemName: progress.isComplete ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: bodySize, weight: .semibold))
+                    .foregroundStyle(progress.isComplete ? palette.accentPrimary : palette.secondaryText)
+                    .accessibilityHidden(true)
+                Text(copy.text(progress.titleKey) ?? progress.chapter.rawValue)
+                    .font(.system(size: bodySize, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: TaptionDesignMetrics.compactSpacing)
+                Text(verbatim: count)
+                    .font(.system(size: metaSize, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(progress.isComplete ? palette.accentPrimary : palette.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
+            .frame(maxWidth: .infinity, minHeight: minimumHit, alignment: .leading)
+            .background(progress.isComplete ? palette.accentPrimary.opacity(0.12) : palette.subtleControlFill)
+            .taptionSoftControlChrome(border: palette.border)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(countLabel))
+        .accessibilityAddTraits(progress.isComplete ? .isSelected : [])
+        .accessibilityIdentifier("button.help.chapter.\(progress.chapter.rawValue)")
     }
 
     private func card(_ chapter: HelpFocusedChapter, copy: HelpGuideCopy) -> some View {

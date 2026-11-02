@@ -65,7 +65,7 @@ struct HelpScreenView: View {
     @State private var isKeyboardShortcutsPresented = false
     @State private var isVersionDetailsPresented = false
     let onOpenCoreTutorial: (() -> Void)?
-    let onOpenPractice: (() -> Void)?
+    let onOpenPractice: ((HelpTourChapter) -> Void)?
 
     init(
         topics: [HelpTopic] = HelpContent.topics,
@@ -81,7 +81,7 @@ struct HelpScreenView: View {
         guideManifest: HelpGuideManifest? = HelpGuideShipGate.shippableBundledManifest(),
         onOpenTutorialSample: ((URL) -> Void)? = nil,
         onOpenCoreTutorial: (() -> Void)? = nil,
-        onOpenPractice: (() -> Void)? = nil,
+        onOpenPractice: ((HelpTourChapter) -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
         self.onOpenCoreTutorial = onOpenCoreTutorial

@@ -29,6 +29,8 @@ final class HelpCoreTutorialSubtitleUITests: XCTestCase {
         app.launchEnvironment["TAPTION_HELP_SHOT"] = "guide-capture"
         app.launchEnvironment["AISS_HELP_START_STATE"] = "start-ch2"
         app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = "0"
+        // The tour no longer auto-shows on a first start (HLPLND1103); capture asks for it.
+        app.launchEnvironment["AISS_FORCE_CORE_TUTORIAL"] = "1"
         app.launchArguments.append(contentsOf: [
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
             "-help.coreTutorial.seenVersion", "0"
