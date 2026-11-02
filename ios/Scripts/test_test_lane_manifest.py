@@ -28,7 +28,6 @@ KNOWN_REAL_TOUCH = [
     "TaptionUITests/TaptionUITests/testPlayButtonAdvancesVideoClock",
     "TaptionUITests/TaptionUITests/testSelectIPadDownloadsVideoByPrefix",
     "TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail",
-    "TaptionUITests/HelpScreenshotCaptureUITests/testCaptureRequestedHelpScreenshot",
     "TaptionUITests/CutBoundaryDragUITests/testCutBoundaryPinRealDragMovesBoundaryAndLongPressAdds",
     "TaptionUITests/ProjectOpenVideoLoadUITests/testOpeningProjectLoadsVideoAndPlayheadIsUsable",
     "TaptionUITests/ProjectOpenVideoLoadUITests/testProjectBrowserRowTapOpensSavedLargeProject",
