@@ -393,12 +393,12 @@ unless the owner explicitly changes priority. Every new feature must first satis
   `SubtitleSegmentsPanelView` and `FooterVideoTransportControlsView` with a no-op
   fixture (`HelpRealWidgetStage.swift`). Still the drawn stage: keyboard-open scrub,
   playback-menu move, lasso, spelling and the whole segment-editing chapter.
-- "I'll try it" replaces the practice pad on gesture and segment pages (comparison
-  pages stay example-only). The stage runs the editor's real parts on sample data.
-  In the sample only: the overwrite and merge popups, the split window, text editing
-  with the keyboard, the time popup, clip reorder mode, dissolve and silence cuts do
-  not open, so those pages teach by example. On phone width the waveform draws low and
-  ends early on the right; check it on a device.
+- Owner decision 2026-11-02: Help's touch-widget tab is now a hands-on tutorial on the real
+  editor with the sample (`HelpPracticeTutorial`, 16 steps checked by gesture and result).
+  The gesture pages and "I'll try it" are unreachable; remove them once the tutorial is
+  accepted. Open: the iPad bottom-menu playback-menu move and the lasso special button
+  still exist in code although the owner recalls removing them; decide. Keyboard steps
+  read the software keyboard, so a hardware keyboard must skip them.
 - Remaining: physical iPad and iPhone review of every page, the tour and try it
   by hand, including `split-comparison` scrolling and light-theme move
   menu and segment pages, and a VoiceOver pass. Measure the cost of `tutorialAnchors`

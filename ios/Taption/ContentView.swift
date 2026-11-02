@@ -26,6 +26,9 @@ struct ContentView: View {
     @State private var isLaunchSplashComplete = false
     @State private var isHelpPresented = false
     @State private var isCoreTutorialPresented = false
+    @State private var isHelpPracticePresented = false
+    @State private var isHelpPracticeWaitingForHome = false
+    @State private var helpPracticeRestore: (settings: EditorInterfaceSettings, searchMode: PlaybackSearchMode)?
     @State private var tutorialAnchors: [HelpCoreTutorialAnchor: CGRect] = [:]
     @State private var didForceHelpPresentation = false
     @State private var appUILocalization = AppUILocalization.english
@@ -253,6 +256,33 @@ struct ContentView: View {
         }
     }
 
+    /// A project in progress goes through the normal exit, which saves it, before the
+    /// sample opens; the practice itself saves nothing.
+    private func beginHelpPractice() {
+        if model.isHomeScreen {
+            openHelpPractice()
+        } else {
+            isHelpPracticeWaitingForHome = true
+            model.handleExitRequest(source: "help_practice")
+        }
+    }
+
+    private func openHelpPractice() {
+        isHelpPracticeWaitingForHome = false
+        helpPracticeRestore = (
+            model.editorInterfaceSettings,
+            TimelinePlayheadKnobModeStore.shared.playbackSearchMode
+        )
+        isHelpPracticePresented = model.openHelpPracticeSample()
+    }
+
+    private func endHelpPractice() {
+        isHelpPracticePresented = false
+        guard let restore = helpPracticeRestore else { return }
+        helpPracticeRestore = nil
+        model.endHelpPractice(restoring: restore.settings, searchMode: restore.searchMode)
+    }
+
     /// The automatic tour waits until the launch splash is gone and the editor, not
     /// the phone home screen, is on screen: its anchors exist only in the editor.
     /// Preview and Help-capture launches skip the splash, so they count as ready.
@@ -314,6 +344,10 @@ struct ContentView: View {
             onOpenCoreTutorial: {
                 isHelpPresented = false
                 isCoreTutorialPresented = true
+            },
+            onOpenPractice: {
+                isHelpPresented = false
+                beginHelpPractice()
             }
         ) {
             isHelpPresented = false
@@ -756,6 +790,20 @@ struct ContentView: View {
                             model.editorInterfaceSettings.whiteModeEnabled ? .light : .dark
                         )
                     }
+                }
+                .overlay {
+                    if isHelpPracticePresented {
+                        HelpPracticeOverlay(model: model, anchors: tutorialAnchors, onFinish: endHelpPractice)
+                            .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+                            .environment(
+                                \.colorScheme,
+                                model.editorInterfaceSettings.whiteModeEnabled ? .light : .dark
+                            )
+                    }
+                }
+                .onChange(of: model.isHomeScreen) { _, isHome in
+                    guard isHome, isHelpPracticeWaitingForHome else { return }
+                    openHelpPractice()
                 }
                 .onPreferenceChange(HelpCoreTutorialAnchorKey.self) { anchors in
                     tutorialAnchors = anchors

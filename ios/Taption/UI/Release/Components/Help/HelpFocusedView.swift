@@ -23,6 +23,7 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
     /// Called after the reader navigates, so the host can clear its override.
     let onNavigate: () -> Void
     let onOpenTutorial: (() -> Void)?
+    let onOpenPractice: (() -> Void)?
     let onOpenShortcuts: (() -> Void)?
     let footer: Footer
     let detailOverride: DetailOverride
@@ -39,6 +40,7 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
         hasDetailOverride: Bool = false,
         onNavigate: @escaping () -> Void = {},
         onOpenTutorial: (() -> Void)? = nil,
+        onOpenPractice: (() -> Void)? = nil,
         onOpenShortcuts: (() -> Void)? = nil,
         @ViewBuilder footer: () -> Footer,
         @ViewBuilder detailOverride: () -> DetailOverride
@@ -49,6 +51,7 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
         self.hasDetailOverride = hasDetailOverride
         self.onNavigate = onNavigate
         self.onOpenTutorial = onOpenTutorial
+        self.onOpenPractice = onOpenPractice
         self.onOpenShortcuts = onOpenShortcuts
         self.footer = footer()
         self.detailOverride = detailOverride()
@@ -107,14 +110,8 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
                         homeAction("help.tutorial.core.replay", systemImage: "play.circle", copy: copy, action: onOpenTutorial)
                     }
                 case .touchpad:
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: TaptionDesignMetrics.standardSpacing) {
-                            ForEach(HelpFocusedChapter.homeChapters) { card($0, copy: copy) }
-                        }
-                        .frame(minWidth: 560)
-                        VStack(spacing: TaptionDesignMetrics.standardSpacing) {
-                            ForEach(HelpFocusedChapter.homeChapters) { card($0, copy: copy) }
-                        }
+                    if let onOpenPractice {
+                        homeAction("help.practice.start", systemImage: "hand.draw", copy: copy, action: onOpenPractice)
                     }
                 case .shortcuts:
                     if let onOpenShortcuts {

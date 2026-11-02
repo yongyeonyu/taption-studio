@@ -65,6 +65,7 @@ struct HelpScreenView: View {
     @State private var isKeyboardShortcutsPresented = false
     @State private var isVersionDetailsPresented = false
     let onOpenCoreTutorial: (() -> Void)?
+    let onOpenPractice: (() -> Void)?
 
     init(
         topics: [HelpTopic] = HelpContent.topics,
@@ -80,9 +81,11 @@ struct HelpScreenView: View {
         guideManifest: HelpGuideManifest? = HelpGuideShipGate.shippableBundledManifest(),
         onOpenTutorialSample: ((URL) -> Void)? = nil,
         onOpenCoreTutorial: (() -> Void)? = nil,
+        onOpenPractice: (() -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
         self.onOpenCoreTutorial = onOpenCoreTutorial
+        self.onOpenPractice = onOpenPractice
         // Voice tools are enabled for every build (ProductManager.voiceTools),
         // so Help no longer hides the Voice topic behind the beta surface.
         let filteredTopics = topics
@@ -269,6 +272,7 @@ struct HelpScreenView: View {
             hasDetailOverride: selectedLegalTopic != nil,
             onNavigate: { selectedLegalTopicID = nil },
             onOpenTutorial: onOpenCoreTutorial,
+            onOpenPractice: onOpenPractice,
             onOpenShortcuts: {
                 isVersionDetailsPresented = false
                 isKeyboardShortcutsPresented = true

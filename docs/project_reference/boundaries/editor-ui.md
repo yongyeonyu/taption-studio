@@ -11,7 +11,13 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   `EditorCanvasView.swift` (root-local `HelpCoreTutorialAnchorKey`). `ContentView.swift`
   only presents the overlay and stores the anchor dictionary. Copy lives in
   `Language/screens/help_tutorial_core.json`.
-- Try it in Help: `Components/Help/HelpTryItSandbox.swift` owns the sample timeline,
+- Hands-on tutorial: `Core/Common/Help/HelpPracticeTutorial.swift` owns the steps, their
+  copy keys and the pure completion check (the recognised gesture plus a real change in
+  the editor). `Components/Help/HelpPracticeOverlay.swift` owns the card and the read-only
+  touch watch. `ContentViewModel+HelpPractice.swift` owns the throwaway sample copy, the
+  observation and the unsaved exit. `ContentView.swift` only presents it. Help's touch
+  widget tab opens this; the gesture pages below are not reachable from the home.
+- Try it in Help (not reachable): `Components/Help/HelpTryItSandbox.swift` owns the sample timeline,
   its undo and the real-parts stage (`WaveformPanelView`, `SubtitleSegmentsPanelView`,
   `TimelinePlayheadOverlayView`, `FooterVideoTransportControlsView`). The real parts send
   their real callbacks to it; clip edits go through `NLESingleVideoTrackEditor`. It owns
