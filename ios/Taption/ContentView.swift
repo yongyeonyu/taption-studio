@@ -851,7 +851,7 @@ struct ContentView: View {
                             steps: helpPracticeSteps,
                             completedStepIDs: HelpTourProgressStore.completedStepIDs(),
                             isFirstRun: helpPracticeIsFirstRun,
-                            onStepComplete: { HelpTourProgressStore.markCompleted($0) },
+                            onStepComplete: { _ = HelpTourProgressStore.markCompleted($0) },
                             onFinish: endHelpPractice
                         )
                         .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
