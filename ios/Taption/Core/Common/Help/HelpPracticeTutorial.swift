@@ -14,6 +14,24 @@ nonisolated enum HelpPracticeStore {
     }
 }
 
+/// Where the throwaway sample lives, and the one test that keeps it out of the reader's
+/// records: a media session whose subtitle or video sits under this directory is the
+/// tutorial's, so no recent entry, autosave backup or project is made for it.
+nonisolated enum HelpPracticeSampleLocation {
+    static let directoryName = "HelpPractice"
+
+    static func directory(in base: URL = FileManager.default.temporaryDirectory) -> URL {
+        base.appendingPathComponent(directoryName, isDirectory: true)
+    }
+
+    static func contains(_ url: URL?, base: URL = FileManager.default.temporaryDirectory) -> Bool {
+        guard let url else { return false }
+        let root = directory(in: base).standardizedFileURL.path
+        let path = url.standardizedFileURL.path
+        return path == root || path.hasPrefix(root + "/")
+    }
+}
+
 /// What the tutorial reads from the editor. A value, so a step's check is a pure test.
 nonisolated struct HelpPracticeObservation: Equatable, Sendable {
     var playheadFrame = 0

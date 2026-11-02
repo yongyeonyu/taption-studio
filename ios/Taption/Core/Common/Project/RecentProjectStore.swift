@@ -356,6 +356,11 @@ struct RecentProjectStore {
         let subtitlePath = normalizedPath(for: subtitleURL)
         let current = load()
         guard !subtitlePath.isEmpty else { return current }
+        // The Help tutorial's sample is not the reader's work: it never becomes a recent entry.
+        guard !HelpPracticeSampleLocation.contains(subtitleURL),
+              !HelpPracticeSampleLocation.contains(videoURL) else {
+            return current
+        }
         let videoPath = videoURL.map { normalizedPath(for: $0) }
         let photoIdentifier = photoLibraryVideoIdentifier?
             .trimmingCharacters(in: .whitespacesAndNewlines)

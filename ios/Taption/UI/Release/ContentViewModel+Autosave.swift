@@ -203,7 +203,9 @@ extension ContentViewModel {
     func performAutosaveBackup(reason: String) {
         guard !previewMode,
               !isNLEClipReorderPreviewSessionActive,
-              hasAutosaveEligibleEditChanges else {
+              hasAutosaveEligibleEditChanges,
+              // The Help tutorial's sample leaves nothing behind: no backup, so no restore offer.
+              !isHelpPracticeSession else {
             return
         }
 

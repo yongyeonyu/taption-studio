@@ -63,7 +63,8 @@ extension ContentViewModel {
     ) {
         guard loadedAISSProjectURL == nil,
               projectEditableFinalTrackURL == nil,
-              let subtitleURL = activeSRTSaveURL else {
+              let subtitleURL = activeSRTSaveURL,
+              !isHelpPracticeSession else {
             return
         }
         let photoLibraryVideoIdentifier = selectedPhotoLibraryVideoIdentifier?
