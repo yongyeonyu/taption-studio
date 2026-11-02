@@ -49,6 +49,7 @@ final class AutoCaptionSettingsUITests: XCTestCase {
         openMenu(app)
         verifySaved(app, caption: selectedCaption, preset: selectedPreset, cut: selectedCut)
         app.terminate()
+        app.suppressCoreTutorialForUITests()
         app.launch()
         openMenu(app)
         verifySaved(app, caption: selectedCaption, preset: selectedPreset, cut: selectedCut)
@@ -95,6 +96,7 @@ final class AutoCaptionSettingsUITests: XCTestCase {
     @MainActor private func launchFixture() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.suppressCoreTutorialForUITests()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Reports/Fixtures")
         app.launchEnvironment = [

@@ -86,6 +86,7 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"

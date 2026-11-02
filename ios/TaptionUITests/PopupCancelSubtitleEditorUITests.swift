@@ -55,6 +55,7 @@ final class PopupCancelSubtitleEditorUITests: XCTestCase {
         }
         #endif
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         let diagnosticsRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()

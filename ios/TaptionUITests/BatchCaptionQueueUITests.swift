@@ -538,6 +538,7 @@ final class BatchCaptionQueueUITests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: video.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: subtitles.path))
         let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.suppressCoreTutorialForUITests()
         if capturesInputState {
             app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
         }
@@ -790,6 +791,7 @@ final class BatchCaptionQueueUITests: XCTestCase {
         executionTimeAllowance = 600
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         XCUIDevice.shared.orientation = .landscapeRight
         app.launch()
@@ -964,6 +966,7 @@ final class BatchCaptionQueueUITests: XCTestCase {
         continueAfterFailure = false
         Self.disableQuiescenceWaits()
         let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.suppressCoreTutorialForUITests()
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         XCUIDevice.shared.orientation = .landscapeRight
@@ -1023,6 +1026,7 @@ final class BatchCaptionQueueUITests: XCTestCase {
         continueAfterFailure = false
         Self.disableQuiescenceWaits()
         let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.suppressCoreTutorialForUITests()
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         XCUIDevice.shared.orientation = .landscapeRight
@@ -1090,6 +1094,7 @@ final class BatchCaptionQueueUITests: XCTestCase {
         continueAfterFailure = false
         Self.disableQuiescenceWaits()
         let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.suppressCoreTutorialForUITests()
         if resumingExisting { app.activate() }
         else if app.state == .runningBackground || app.state == .runningForeground { app.activate() }
         else { app.launch() }
@@ -1187,6 +1192,7 @@ final class BatchCaptionQueueUITests: XCTestCase {
         Self.disableQuiescenceWaits()
 
         let app = XCUIApplication(bundleIdentifier: "com.taption.studio")
+        app.suppressCoreTutorialForUITests()
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "Taption did not reach foreground")
 

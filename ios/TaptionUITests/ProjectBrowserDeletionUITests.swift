@@ -11,6 +11,7 @@ final class ProjectBrowserDeletionUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY"] = "1"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"

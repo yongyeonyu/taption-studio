@@ -32,6 +32,7 @@ final class KoreanCopyVisualCaptureUITests: XCTestCase {
     func testHelpGuideStepsWithChangedKoreanCopy() throws {
         for stepID in Self.guideStepIDs {
             let app = XCUIApplication()
+            app.suppressCoreTutorialForUITests()
             applyKoreanDefaults(app)
             // Internal-channel seams: open Help directly, on this guide step.
             app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
@@ -51,6 +52,7 @@ final class KoreanCopyVisualCaptureUITests: XCTestCase {
     @MainActor
     func testSubtitleVideoExportMenuTitleInKorean() throws {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         applyKoreanDefaults(app)
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"

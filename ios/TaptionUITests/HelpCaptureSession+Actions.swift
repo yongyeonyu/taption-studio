@@ -61,6 +61,7 @@ extension HelpCaptureSession {
     @discardableResult
     func dismissSystemAlerts() -> Bool {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        springboard.suppressCoreTutorialForUITests()
         let alert = springboard.alerts.firstMatch
         guard alert.exists else { return false }
         for label in ["Don\u{2019}t Allow", "Don't Allow", "허용 안 함", "Not Now", "Cancel", "OK"] {

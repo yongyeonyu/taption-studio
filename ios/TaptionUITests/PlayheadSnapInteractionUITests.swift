@@ -88,6 +88,7 @@ final class PlayheadSnapInteractionUITests: XCTestCase {
 
     private func launchFixture(srtPath: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"

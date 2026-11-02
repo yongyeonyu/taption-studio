@@ -91,11 +91,14 @@ item when its outcome is complete. Git retains completed history.
   `SmartCutOriginalSourceAdapter`), active-child save on card switch and
   restart with surviving media. Owners are in
   `docs/project_reference/boundaries/batch-queue.md`.
-- Duration, FPS and exact frame-boundary checks run before a combined cut output
-  (`BatchCaptionQueueOriginalMediaResolver`, `SmartCutOriginalSourceAdapter`).
-  Remaining: support the final-video return from LumaFusion/Final Cut and test the
-  actual exchange formats independently (selecting a file does not prove project
-  compatibility).
+- Before a combined cut output, duration (within one frame), FPS and rate-exact
+  frame-boundary mapping are checked (`BatchCaptionQueueOriginalMediaResolver`,
+  `SmartCutOriginalSourceAdapter`). Nothing compares the frames themselves, so a
+  proxy offset from its original by a frame or two still passes.
+- Remaining: prove frame correspondence between each LRF proxy and its original
+  MP4 on the owner's pairs; support the final-video return from LumaFusion/Final Cut
+  and test the actual exchange formats independently (selecting a file does not
+  prove project compatibility).
 - Acceptance: inventory and pair the owner's 21 original MP4s and LRFs from My
   iPad/Downloads on the device; the existing 20-proxy evidence does not close
   this gate.
@@ -280,7 +283,9 @@ item when its outcome is complete. Git retains completed history.
   iPad (`ios/Reports/BUG006/result.md`). The 22 `@Published betaDeviceTest*` probes
   have no shipping writer: each write is behind a probe request or an automation
   seam, so they cause no `objectWillChange` churn outside a test.
-- Unmeasured suspicions: the E5RT purge branch when a purge is deferred;
+- Unmeasured suspicions: the E5RT purge branch when a purge is deferred; a leaked
+  batch worker model (`BatchCaptionQueueProcessingAdapter` owns a worker
+  `ContentViewModel`, see `ContentViewModelTests+ReleasedModelRun.swift`);
   `ContentViewModel.deinit` does not name 19 `Task` properties (save/export tasks
   may be left running on purpose; the others were classified as weak or must-finish);
   the playback refresh in `TimelineViewportCanvas` writes `localPlayheadFrame` from
@@ -373,10 +378,12 @@ unless the owner explicitly changes priority. Every new feature must first satis
   timed out enabling automation mode); `split-comparison` and a few step lists
   extend below the footer at rest and need a hand scroll check.
 - `HelpFocusedPagesUITests` walks all 29 + 20 pages in en and ko with zero audit
-  issues on the iPad simulator (2026-11-02). A contrast finding passes only when the
-  rendered pixels clear 4.5:1; disabled controls and rows clipped at the navigation
-  bar are listed in an attachment rather than judged, which is what the English
-  'Try it' 1.24:1 was. Dynamic Type stays recorded, not asserted.
+  issues on the iPad simulator (2026-11-02). A contrast finding on a text row passes
+  only when its rendered text clears 4.5:1 (negative control
+  `testContrastRatioIsNotCarriedByASmallBrightBadge`). About 100 findings per
+  language are listed but not judged: disabled controls, rows still clipped after
+  scrolling and, mostly, the illustrated summary cards, whose drawing fills the crop.
+  Those cards need a look by eye. Dynamic Type stays recorded, not asserted.
 - Core editing tour: 17 steps with a spotlight, dashed arrow and callout card,
   shown once per app version and replayed from Help's Get Started tab.
   `HelpCoreTutorialSubtitleUITests` asserts a spotlight on screen with the card

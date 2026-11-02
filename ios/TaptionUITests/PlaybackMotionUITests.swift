@@ -807,6 +807,7 @@ final class PlaybackMotionUITests: XCTestCase {
     private func launchFixture(interfaceSettingsJSON: String? = nil, language: String = "en",
                                locale: String = "en_US") -> XCUIApplication {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
         app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
@@ -827,6 +828,7 @@ final class PlaybackMotionUITests: XCTestCase {
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         for (key, value) in extraEnvironment {

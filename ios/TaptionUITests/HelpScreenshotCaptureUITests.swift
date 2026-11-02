@@ -779,6 +779,7 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
         let hostBundleID = ProcessInfo.processInfo.environment["HELP_SHOT_HOST_BUNDLE_ID"]
             ?? "com.taption.studio.tests"
         let app = XCUIApplication(bundleIdentifier: hostBundleID)
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         // Deterministic internal-channel launch; the runtime hook is
         // internal-channel + DEBUG gated (runHelpScreenshotScenarioIfRequested).

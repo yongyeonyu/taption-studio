@@ -140,6 +140,7 @@ final class BatchCaptionQueuePhysicalDeviceUITests: XCTestCase {
     @MainActor
     private func launchStagedQueueHost(seedNames: [String]) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: Self.hostBundleIdentifier)
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"

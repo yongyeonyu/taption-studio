@@ -206,6 +206,7 @@ final class RemoteControlUITests: XCTestCase {
             return ["ok": true, "file": name]
         case "springboardTap":
             let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            springboard.suppressCoreTutorialForUITests()
             let button = springboard.buttons[op["label"] as? String ?? ""].firstMatch
             guard button.waitForExistence(timeout: op["timeout"] as? Double ?? 3) else {
                 return ["ok": false, "error": "not found"]

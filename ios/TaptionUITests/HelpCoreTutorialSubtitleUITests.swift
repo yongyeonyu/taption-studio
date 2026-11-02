@@ -18,6 +18,7 @@ final class HelpCoreTutorialSubtitleUITests: XCTestCase {
         let env = ProcessInfo.processInfo.environment
         // `CORE_TOUR_ORIENTATION=landscape` (`TEST_RUNNER_` prefixed through xcodebuild).
         XCUIDevice.shared.orientation = env["CORE_TOUR_ORIENTATION"] == "landscape" ? .landscapeLeft : .portrait
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = env["HELP_CAPTURE_SURFACE"] ?? "release"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"

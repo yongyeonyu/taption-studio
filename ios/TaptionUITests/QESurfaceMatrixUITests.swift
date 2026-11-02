@@ -256,6 +256,7 @@ final class QESurfaceMatrixUITests: XCTestCase {
         ]
 
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"

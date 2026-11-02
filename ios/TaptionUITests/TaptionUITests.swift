@@ -190,6 +190,7 @@ final class TaptionUITests: XCTestCase {
             )
         }
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         let diagnosticsRoot: URL?
         if usesPhysicalDeviceStagedFixture {
             // A physical-device XCTest process cannot read the app's host
@@ -252,6 +253,7 @@ final class TaptionUITests: XCTestCase {
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
         let app = stagedFixtureHostApplication()
+        app.suppressCoreTutorialForUITests()
         currentDiagnosticsRootURL = nil
         app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
@@ -298,6 +300,7 @@ final class TaptionUITests: XCTestCase {
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
         let app = stagedFixtureHostApplication()
+        app.suppressCoreTutorialForUITests()
         currentDiagnosticsRootURL = nil
         app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         let mediaFilename = physicalDeviceStagedEnvironmentValue(
@@ -352,6 +355,7 @@ final class TaptionUITests: XCTestCase {
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
         let app = stagedFixtureHostApplication()
+        app.suppressCoreTutorialForUITests()
         currentDiagnosticsRootURL = nil
         app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         let mediaFilename = physicalDeviceStagedEnvironmentValue(
@@ -401,6 +405,7 @@ final class TaptionUITests: XCTestCase {
 
     private func launchAppForRealDocumentPicker(extraEnvironment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         currentDiagnosticsRootURL = nil
         app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
@@ -4152,6 +4157,7 @@ final class TaptionUITests: XCTestCase {
             "Requires a physical device with an attached hardware keyboard"
         )
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
@@ -8291,6 +8297,7 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testHomeExitButtonKeepsHostingSceneRunning() throws {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
@@ -8312,6 +8319,7 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testHomeExitDestroysSecondarySceneAndRetainsHostingScene() throws {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_UI_TEST_SCENE_COUNT_PROBE"] = "1"
@@ -8390,6 +8398,7 @@ final class TaptionUITests: XCTestCase {
         )
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        springboard.suppressCoreTutorialForUITests()
         let hiddenWindowsPill = springboard.descendants(matching: .any)
             .matching(identifier: "hidden-windows-pill:com.taption.studio")
             .firstMatch
@@ -8412,6 +8421,7 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testFreshLaunchShowsOpenFileInsteadOfFolderPrompt() throws {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
@@ -10636,6 +10646,7 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testAutoCaptionPreparationProgressCreepsAndCapturesFrames() throws {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
@@ -10718,6 +10729,7 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testTemporaryStorageClearReclaimsManagedCaches() throws {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
@@ -10788,6 +10800,7 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testDeleteUnusedWhisperModelsReclaimsStorage() throws {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"

@@ -85,6 +85,7 @@ final class WaveformRulerPlayerContinuityUITests: XCTestCase {
         diagnosticsRoot = root
 
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = videoPath
         app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = srtPath

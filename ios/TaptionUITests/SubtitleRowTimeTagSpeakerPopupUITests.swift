@@ -52,6 +52,7 @@ final class SubtitleRowTimeTagSpeakerPopupUITests: XCTestCase {
         }
         #endif
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         let diagnosticsRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()

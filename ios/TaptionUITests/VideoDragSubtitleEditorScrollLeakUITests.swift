@@ -307,6 +307,7 @@ final class VideoDragSubtitleEditorScrollLeakUITests: XCTestCase {
         )
 
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         let root = diagnosticsBaseRoot()
             .appendingPathComponent(
                 "tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest",

@@ -286,6 +286,7 @@ final class HelpCaptureSession {
 
     static func launch(startState: String) -> XCUIApplication {
         let app = XCUIApplication()
+        app.suppressCoreTutorialForUITests()
         let env = ProcessInfo.processInfo.environment
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = env["HELP_CAPTURE_SURFACE"] ?? "release"
