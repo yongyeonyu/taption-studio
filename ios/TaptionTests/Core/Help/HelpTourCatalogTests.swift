@@ -44,12 +44,15 @@ struct HelpTourCatalogTests {
         }
     }
 
+    /// A do step may go without a preview (a button or timeline step with no gesture
+    /// animation), but a preview it names must exist.
     @Test func doStepsPreviewAKnownGestureSpecAndTellStepsPreviewNothing() throws {
         for step in HelpTourCatalog.all {
             switch step.kind {
             case .do:
-                let specID = try #require(step.previewSpecID, "\(step.id)")
-                #expect(HelpGestureSpecCatalog.spec(for: specID) != nil, "\(step.id) \(specID)")
+                if let specID = step.previewSpecID {
+                    #expect(HelpGestureSpecCatalog.spec(for: specID) != nil, "\(step.id) \(specID)")
+                }
             case .tell:
                 #expect(step.previewSpecID == nil, "\(step.id)")
             }
@@ -109,15 +112,65 @@ struct HelpTourCatalogTests {
 
     @Test func thePracticeTutorialKeepsItsOrderAndGestures() {
         let expected: [(String, HelpPracticeResult.Kind?)] = [
-            ("scrub", .scrub), ("slowSearch", .slowSearch), ("fastSearch", .fastShuttle), ("pinch", .pinch),
-            ("sliceSubtitle", .slice), ("sliceClip", .slice), ("undo", .twoFingerUndo), ("redo", .threeFingerRedo),
-            ("alignBoundary", .twoFingerAlign), ("handleSlice", nil),
-            ("searchMode", nil), ("scissorsTarget", nil), ("scissorsCut", nil), ("eraser", nil),
-            ("pencil", nil), ("keyboardScrub", .scrub),
+            ("scrub", .scrub), ("slowSearch", .slowSearch), ("fastSearch", .fastShuttle),
+            ("skipBoundary", nil), ("frameStep", nil),
+            ("pinch", .pinch), ("zoomIn", nil), ("zoomOut", nil), ("zoomWindow", nil), ("zoomFit", nil),
+            ("sliceSubtitle", .slice), ("sliceClip", .slice), ("handleSlice", nil),
+            ("scissorsTarget", nil), ("scissorsCut", nil), ("eraserTarget", nil), ("eraser", nil),
+            ("undo", .twoFingerUndo), ("redo", .threeFingerRedo), ("alignBoundary", .twoFingerAlign), ("alignTiming", nil),
+            ("play", nil), ("repeatPlayback", nil), ("searchMode", nil), ("controlColumnMove", nil),
+            ("subtitleMoveMode", nil), ("marker", nil), ("expression", nil),
+            ("lasso", nil), ("lassoResolve", nil),
+            ("pencil", nil), ("keyboardScrub", .scrub), ("keyboardToolbar", nil),
+            ("timelineSelect", nil), ("timelineTrim", nil), ("timelineHoldSelect", nil),
+            ("clipReorder", nil), ("clipTransition", nil),
         ]
         #expect(HelpTourCatalog.practice.map(\.id) == expected.map(\.0))
         #expect(HelpTourCatalog.practice.map { $0.requirement?.gesture } == expected.map(\.1))
         #expect(HelpTourCatalog.practice.allSatisfy { $0.kind == .do })
+    }
+
+    /// Help lists the steps by chapter, so the practice list is grouped in chapter order
+    /// and every chapter the touch widget teaches has at least one step.
+    @Test func thePracticeTutorialIsGroupedByChapterInHelpOrder() {
+        let chapters = HelpTourCatalog.practice.map(\.chapter)
+        var seen: [HelpTourChapter] = []
+        for chapter in chapters where seen.last != chapter {
+            #expect(!seen.contains(chapter), "chapter \(chapter) appears twice")
+            seen.append(chapter)
+        }
+        let order = HelpTourChapter.allCases
+        #expect(seen == seen.sorted { order.firstIndex(of: $0)! < order.firstIndex(of: $1)! })
+        #expect(seen == [.navigation, .zoom, .cutting, .history, .tools, .selection, .keyboard, .timeline])
+    }
+
+    /// The first start walks exactly the core six, in this order, each a real practice step.
+    @Test func theFirstRunIsTheCoreSix() {
+        #expect(HelpTourCatalog.firstRun.map(\.id) == ["scrub", "pinch", "sliceSubtitle", "undo", "pencil", "play"])
+        #expect(HelpTourCatalog.firstRunIDs.allSatisfy { id in HelpTourCatalog.practice.contains { $0.id == id } })
+    }
+
+    /// A hardware keyboard drops only the software keyboard's steps; pad and phone see the rest.
+    @Test func availabilityDropsTheSoftwareKeyboardStepsWithAHardwareKeyboard() {
+        let all = HelpTourCatalog.practice
+        let withHardware = HelpTourCatalog.available(all, isPad: true, hasHardwareKeyboard: true)
+        #expect(withHardware.map(\.id) == all.filter { !$0.availability.needsSoftwareKeyboard }.map(\.id))
+        #expect(HelpTourCatalog.available(all, isPad: true, hasHardwareKeyboard: false).count == all.count)
+        #expect(HelpTourCatalog.available(all, isPad: false, hasHardwareKeyboard: false).count == all.count)
+        let firstRun = HelpTourCatalog.available(HelpTourCatalog.firstRun, isPad: false, hasHardwareKeyboard: true)
+        #expect(firstRun.map(\.id) == ["scrub", "pinch", "sliceSubtitle", "undo", "play"])
+    }
+
+    /// Every step that sets up a precondition names one that a later observation can meet.
+    @Test func setupsNameTheirPrecondition() {
+        for step in HelpTourCatalog.practice {
+            if let setup = step.setup {
+                #expect(!setup.name.isEmpty, step.id)
+            }
+            if let requirement = step.requirement {
+                #expect(!requirement.result.name.isEmpty, step.id)
+            }
+        }
     }
 
     @Test func conditionsCombine() {
@@ -132,7 +185,7 @@ struct HelpTourCatalogTests {
     /// The keyboard steps are the only ones a hardware keyboard makes meaningless.
     @Test func onlyTheKeyboardStepsNeedTheSoftwareKeyboard() {
         let needs = HelpTourCatalog.all.filter(\.availability.needsSoftwareKeyboard).map(\.id)
-        #expect(needs == ["pencil", "keyboardScrub"])
+        #expect(needs == ["pencil", "keyboardScrub", "keyboardToolbar"])
         #expect(HelpTourCatalog.all.allSatisfy { $0.availability.pad && $0.availability.phone })
     }
 

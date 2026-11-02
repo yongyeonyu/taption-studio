@@ -599,6 +599,8 @@ struct TimelineTrackpadView: View {
             claimsHomeRecentList: claimsHomeRecentList,
             claimsSubtitleSplitTapAction: claimsSplitTapAction
         )
+        // Read-only publication of the same route for the hands-on tutorial's poll.
+        HelpPracticeSignalLedger.shared.recordTrackpadGesture(gesture, route: route.rawValue)
         AutomationLogger.shared.log(
             "trackpad_gesture_route_resolved",
             fields: [

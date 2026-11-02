@@ -17,10 +17,17 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   preview spec and a requirement on every `.do` step, listed anchors or an explicit none.
   Nothing hard-codes a step count; the UI test reads the total from the progress label.
 - **How to add a tutorial step.** Three places, in this order:
-  1. One entry in `HelpTourCatalog.swift`, in the list and position where it belongs:
-     `.tell(id, chapter:, anchors:)` or `.do(id, chapter:, anchors:, preview:, gesture:,
-     result:, availability:)`. A new result that an existing `HelpTourCondition` does not
-     express is one more named static on `HelpTourCondition`.
+  1. One entry in `HelpTourCatalog.swift`, in the list and position where it belongs
+     (the practice list is grouped by chapter in `HelpTourChapter` order, and a step must
+     leave the sample as the next step needs it): `.tell(id, chapter:, anchors:)` or
+     `.do(id, chapter:, anchors:, preview:, gesture:, result:, availability:, setup:)`.
+     `preview` may be `nil` for a button or timeline step. `result` combines the editor's
+     real change with its route or source (`touchWidgetRoute("pan")`,
+     `editSource("transport_scissors")`, `notViaTouchWidget`), so another action cannot
+     pass the step; a new result that an existing `HelpTourCondition` does not express is
+     one more named static on `HelpTourCondition`. `setup` names what must already be on
+     screen before the start observation is taken. The first start's six are
+     `HelpTourCatalog.firstRunIDs`.
   2. Two entries in `Language/screens/help_tutorial_core.json` with English and Korean:
      `help.tutorial.core.<id>.title/body` for a tell step, `help.practice.<id>.what/point`
      for a do step. Then `python3 ios/Scripts/build_localization.py write` and `check`;
@@ -28,7 +35,11 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   3. Only when the result needs a signal the editor does not publish yet: one field on
      `HelpPracticeObservation` and its value in
      `ContentViewModel+HelpPractice.swift`'s `helpPracticeObservation(isKeyboardVisible:)`.
-     Observation is read-only; it never changes timeline behavior.
+     A signal that lives in view state goes through `HelpPracticeSignalLedger` (one
+     assignment where the editor already acts: the touch widget's resolved route in
+     `TimelineTrackpadView.logTrackpadGestureRoute`, slice and erase sources, the
+     `<<`+`>>` chord, the selection popup, the software keyboard toolbar). Observation is
+     read-only and unpublished; it never changes timeline behavior or a gesture boundary.
   A new anchor region is a `HelpCoreTutorialAnchor` case that `EditorCanvasView.swift` or
   the control publishes with `helpCoreTutorialAnchor(_:)`. Run `HelpTourCatalogTests`
   and `HelpPracticeTutorialTests`; they fail on a missing copy key, spec or requirement.

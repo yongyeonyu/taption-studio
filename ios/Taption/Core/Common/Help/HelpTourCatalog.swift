@@ -26,48 +26,162 @@ nonisolated enum HelpTourCatalog {
         .tell("done", chapter: .finish, anchors: .none),
     ]
 
-    /// The hands-on tutorial over the real editor, in order. A gesture step passes only
-    /// when the touch widget recognised that gesture and the editor really changed.
+    /// The hands-on tutorial over the real editor, grouped by chapter in Help's order. A
+    /// step passes only for the asked action: the touch widget's recognised gesture when
+    /// the step is a gesture, the editor's own route or source for the action, and a real
+    /// change in the editor. Each step leaves the sample as the next one needs it.
     static let practice: [HelpTourStep] = [
-        .do("scrub", chapter: .navigation, anchors: [.clipTimeline, .subtitleTrack],
-            preview: "help-touch-widget-slide-1", gesture: .scrub, result: .playheadMoved),
-        .do("slowSearch", chapter: .navigation, anchors: [.clipTimeline, .subtitleTrack],
-            preview: "help-touch-widget-slide-2", gesture: .slowSearch, result: .playheadMoved),
-        .do("fastSearch", chapter: .navigation, anchors: [.clipTimeline, .subtitleTrack],
-            preview: "help-touch-widget-slide-3", gesture: .fastShuttle, result: .playheadMoved),
-        .do("pinch", chapter: .zoom, anchors: [.clipTimeline, .subtitleTrack],
-            preview: "help-touch-widget-slide-4", gesture: .pinch, result: .zoomChanged),
-        .do("sliceSubtitle", chapter: .cutting, anchors: [.subtitleTrack],
-            preview: "help-touch-widget-slide-11", gesture: .slice, result: .subtitleAdded),
-        .do("sliceClip", chapter: .cutting, anchors: [.clipTimeline],
-            preview: "help-touch-widget-slide-12", gesture: .slice, result: .clipAdded),
-        .do("undo", chapter: .history, anchors: [.clipTimeline, .subtitleTrack],
-            preview: "help-touch-widget-slide-13", gesture: .twoFingerUndo, result: .undoDepthFell),
-        .do("redo", chapter: .history, anchors: [.clipTimeline, .subtitleTrack],
-            preview: "help-touch-widget-slide-14", gesture: .threeFingerRedo, result: .redoDepthFell),
-        .do("alignBoundary", chapter: .history, anchors: [.clipTimeline, .subtitleTrack],
-            preview: "help-touch-widget-slide-5", gesture: .twoFingerAlign, result: .subtitleBoundariesChanged),
+        // Navigation: the touch widget moves the playhead three ways; the buttons jump.
+        .do("scrub", chapter: .navigation, anchors: [.touchWidget],
+            preview: "help-touch-widget-slide-1", gesture: .scrub,
+            result: .both(.playheadMoved, .touchWidgetRoute("pan"))),
+        .do("slowSearch", chapter: .navigation, anchors: [.touchWidget],
+            preview: "help-touch-widget-slide-2", gesture: .slowSearch,
+            result: .both(.playheadMoved, .touchWidgetRoute("precise_scrub"))),
+        .do("fastSearch", chapter: .navigation, anchors: [.touchWidget],
+            preview: "help-touch-widget-slide-3", gesture: .fastShuttle,
+            result: .both(.playheadMoved, .touchWidgetRoute("shuttle"))),
+        .do("skipBoundary", chapter: .navigation, anchors: [.specialPrevious, .specialNext],
+            preview: "help-touch-widget-slide-9",
+            result: .all(.playheadMoved, .notViaTouchWidget, .playheadOnSubtitleBoundary)),
+        .do("frameStep", chapter: .navigation, anchors: [.playbackTransport],
+            preview: "help-touch-widget-slide-20",
+            result: .both(.playheadMoved, .notViaTouchWidget)),
+        // Zoom: pinch, then the four buttons. Fit ends at the fit scale.
+        .do("pinch", chapter: .zoom, anchors: [.touchWidget],
+            preview: "help-touch-widget-slide-4", gesture: .pinch,
+            result: .both(.zoomChanged, .touchWidgetRoute("pinch"))),
+        .do("zoomIn", chapter: .zoom, anchors: [.zoomIn],
+            preview: "help-touch-widget-slide-10",
+            result: .both(.zoomIncreased, .notViaTouchWidget)),
+        .do("zoomOut", chapter: .zoom, anchors: [.zoomOut],
+            preview: "help-touch-widget-slide-10",
+            result: .both(.zoomDecreased, .notViaTouchWidget)),
+        .do("zoomWindow", chapter: .zoom, anchors: [.zoomWindow],
+            preview: "help-touch-widget-slide-10",
+            result: .all(.zoomChanged, .notViaTouchWidget, .zoomNotAtFit)),
+        .do("zoomFit", chapter: .zoom, anchors: [.zoomFit],
+            preview: "help-touch-widget-slide-10",
+            result: .both(.zoomReachedFit, .notViaTouchWidget)),
+        // Cutting: two-finger slices, the handle, then the scissors and eraser with their holds.
+        .do("sliceSubtitle", chapter: .cutting, anchors: [.touchWidget, .subtitleTrack],
+            preview: "help-touch-widget-slide-11", gesture: .slice,
+            result: .both(.subtitleAdded, .editSource("timeline_trackpad_two_finger"))),
+        .do("sliceClip", chapter: .cutting, anchors: [.touchWidget, .clipTimeline],
+            preview: "help-touch-widget-slide-12", gesture: .slice,
+            result: .both(.clipAdded, .editSource("timeline_trackpad_two_finger"))),
         .do("handleSlice", chapter: .cutting, anchors: [.clipTimeline, .subtitleTrack],
-            preview: HelpGestureSpecCatalog.handleDragID, result: .subtitleAdded),
-        .do("searchMode", chapter: .tools, anchors: [.playbackTransport],
-            preview: "help-touch-widget-slide-17", result: .searchModeChanged),
+            preview: HelpGestureSpecCatalog.handleDragID,
+            result: .both(.subtitleAdded, .editSource("playhead_slice_handle"))),
         .do("scissorsTarget", chapter: .cutting, anchors: [.playbackTransport],
-            preview: "help-touch-widget-slide-18", result: .sliceTargetChanged),
+            preview: "help-touch-widget-slide-18",
+            result: .both(.sliceTargetChanged, .notViaTouchWidget)),
         .do("scissorsCut", chapter: .cutting, anchors: [.playbackTransport],
-            preview: "help-touch-widget-slide-24", result: .either(.subtitleAdded, .clipAdded)),
+            preview: "help-touch-widget-slide-24",
+            result: .both(.either(.subtitleAdded, .clipAdded), .editSource("transport_scissors"))),
+        .do("eraserTarget", chapter: .cutting, anchors: [.playbackTransport],
+            preview: "help-touch-widget-slide-18",
+            result: .both(.eraserTargetChanged, .notViaTouchWidget)),
         .do("eraser", chapter: .cutting, anchors: [.playbackTransport],
-            preview: "help-touch-widget-slide-26", result: .either(.subtitleRemoved, .visibleClipRemoved)),
+            preview: "help-touch-widget-slide-26",
+            result: .both(.either(.subtitleRemoved, .visibleClipRemoved), .editSourcePrefix("transport_eraser"))),
+        // History and alignment.
+        .do("undo", chapter: .history, anchors: [.touchWidget],
+            preview: "help-touch-widget-slide-13", gesture: .twoFingerUndo, result: .undoDepthFell),
+        .do("redo", chapter: .history, anchors: [.touchWidget],
+            preview: "help-touch-widget-slide-14", gesture: .threeFingerRedo, result: .redoDepthFell),
+        .do("alignBoundary", chapter: .history, anchors: [.touchWidget, .subtitleTrack],
+            preview: "help-touch-widget-slide-5", gesture: .twoFingerAlign,
+            result: .both(.subtitleBoundariesChanged, .touchWidgetRoute("two_finger_boundary_alignment"))),
+        .do("alignTiming", chapter: .history, anchors: [.playbackTransport],
+            preview: nil,
+            result: .all(.subtitleBoundariesChanged, .subtitleCountSame, .notViaTouchWidget, .noEdit)),
+        // Playback and tools.
+        .do("play", chapter: .tools, anchors: [.playbackTransport],
+            preview: "help-touch-widget-slide-8",
+            result: .both(.playbackToggled, .notViaTouchWidget)),
+        .do("repeatPlayback", chapter: .tools, anchors: [.specialRepeat],
+            preview: "help-touch-widget-slide-22",
+            result: .loopPlaybackToggled),
+        .do("searchMode", chapter: .tools, anchors: [.playbackTransport],
+            preview: "help-touch-widget-slide-17",
+            result: .both(.searchModeChanged, .notViaTouchWidget)),
+        .do("controlColumnMove", chapter: .tools, anchors: [.specialPlayback, .specialColumn],
+            preview: "help-touch-widget-slide-19",
+            result: .controlColumnMoved),
+        .do("subtitleMoveMode", chapter: .tools, anchors: [.specialPrevious, .specialNext],
+            preview: nil,
+            result: .all(.subtitleMoveModeUsed, .subtitleBoundariesChanged, .subtitleCountSame),
+            setup: .subtitleSelected),
+        .do("marker", chapter: .tools, anchors: [.specialMarkerMemo],
+            preview: nil,
+            result: .markerAdded),
+        .do("expression", chapter: .tools, anchors: [.specialSpeakerExpression],
+            preview: nil,
+            result: .all(.subtitleContentChanged, .subtitleCountSame, .noEdit),
+            setup: .subtitleSelected),
+        // Selection: the lasso opens the popup; the popup's action closes it.
+        .do("lasso", chapter: .selection, anchors: [.playbackTransport],
+            preview: "help-touch-widget-slide-27",
+            result: .selectionActionOpened("lasso_button")),
+        .do("lassoResolve", chapter: .selection, anchors: [.subtitleTrack],
+            preview: nil,
+            result: .both(.selectionActionClosed, .either(.subtitleRemoved, .subtitleContentChanged)),
+            setup: .selectionActionPending),
+        // Keyboard: the software keyboard only; a hardware keyboard skips these.
         .do("pencil", chapter: .keyboard, anchors: [.playbackTransport],
-            preview: "help-touch-widget-slide-30", result: .keyboardAppeared, availability: .softwareKeyboard),
-        .do("keyboardScrub", chapter: .keyboard, anchors: [.clipTimeline, .subtitleTrack],
+            preview: "help-touch-widget-slide-30",
+            result: .both(.keyboardAppeared, .notViaTouchWidget), availability: .softwareKeyboard),
+        .do("keyboardScrub", chapter: .keyboard, anchors: [.touchWidget],
             preview: "help-touch-widget-slide-7", gesture: .scrub,
-            result: .both(.keyboardVisible, .playheadMoved), availability: .softwareKeyboard),
+            result: .all(.keyboardVisible, .playheadMoved, .touchWidgetRoute("pan")),
+            availability: .softwareKeyboard),
+        .do("keyboardToolbar", chapter: .keyboard, anchors: [.playbackTransport],
+            preview: nil,
+            result: .both(.keyboardVisible, .softwareKeyboardToolbarUsed), availability: .softwareKeyboard),
+        // Direct manipulation on the timeline.
+        .do("timelineSelect", chapter: .timeline, anchors: [.subtitleTrack],
+            preview: nil,
+            result: .both(.subtitleSelectionChanged, .notViaTouchWidget)),
+        .do("timelineTrim", chapter: .timeline, anchors: [.subtitleTrack],
+            preview: nil,
+            result: .all(.subtitleBoundariesChanged, .subtitleCountSame, .notViaTouchWidget, .noEdit),
+            setup: .subtitleSelected),
+        .do("timelineHoldSelect", chapter: .timeline, anchors: [.subtitleTrack],
+            preview: nil,
+            result: .selectionActionOpened("timeline")),
+        .do("clipReorder", chapter: .timeline, anchors: [.specialClipReorder, .clipTimeline],
+            preview: nil,
+            result: .clipOrderChanged, setup: .twoClips),
+        .do("clipTransition", chapter: .timeline, anchors: [.specialClipTransition, .clipTimeline],
+            preview: nil,
+            result: .transitionAdded, setup: .twoClips),
     ]
+
+    /// The first start's short path: the core six, in this order, taken from `practice`.
+    static let firstRunIDs = ["scrub", "pinch", "sliceSubtitle", "undo", "pencil", "play"]
+
+    static var firstRun: [HelpTourStep] {
+        firstRunIDs.compactMap { id in practice.first { $0.id == id } }
+    }
 
     static var all: [HelpTourStep] { coreTour + practice }
 
     static func step(_ id: String) -> HelpTourStep? {
         all.first { $0.id == id }
+    }
+
+    /// The steps this device can do: phone or pad steps, and the software keyboard's
+    /// steps only when no hardware keyboard is attached.
+    static func available(
+        _ steps: [HelpTourStep],
+        isPad: Bool,
+        hasHardwareKeyboard: Bool
+    ) -> [HelpTourStep] {
+        steps.filter { step in
+            (isPad ? step.availability.pad : step.availability.phone)
+                && !(hasHardwareKeyboard && step.availability.needsSoftwareKeyboard)
+        }
     }
 }
 
@@ -144,7 +258,7 @@ nonisolated struct HelpTourStep: Identifiable, Sendable {
         _ id: String,
         chapter: HelpTourChapter,
         anchors: HelpTourAnchors,
-        preview: String,
+        preview: String?,
         gesture: HelpPracticeResult.Kind? = nil,
         result: HelpTourCondition,
         availability: HelpTourAvailability = .everywhere,
@@ -194,19 +308,37 @@ nonisolated struct HelpTourRequirement: Sendable {
 }
 
 /// A named test over the start and current observations. Named so a failing step says
-/// which result it waited for; combined with `either`/`both` for steps with two exits.
+/// which result it waited for; combined with `either`/`both`/`all` for steps with two exits.
 nonisolated struct HelpTourCondition: Sendable {
     let name: String
     let holds: @Sendable (_ start: HelpPracticeObservation, _ now: HelpPracticeObservation) -> Bool
 
     static let playheadMoved = HelpTourCondition(name: "playheadMoved") { $0.playheadFrame != $1.playheadFrame }
+    /// The playhead now sits on a subtitle start or end: where `<<`/`>>` land.
+    static let playheadOnSubtitleBoundary = HelpTourCondition(name: "playheadOnSubtitleBoundary") {
+        $1.subtitleBoundaries.contains($1.playheadFrame)
+    }
     static let zoomChanged = HelpTourCondition(name: "zoomChanged") { $0.zoomScale != $1.zoomScale }
+    static let zoomIncreased = HelpTourCondition(name: "zoomIncreased") { $1.zoomScale > $0.zoomScale }
+    static let zoomDecreased = HelpTourCondition(name: "zoomDecreased") { $1.zoomScale < $0.zoomScale }
+    static let zoomReachedFit = HelpTourCondition(name: "zoomReachedFit") {
+        $0.zoomScale != $1.zoomScale && $1.zoomScale == TimelineZoomState.fitScale
+    }
+    static let zoomNotAtFit = HelpTourCondition(name: "zoomNotAtFit") { $1.zoomScale != TimelineZoomState.fitScale }
     static let subtitleAdded = HelpTourCondition(name: "subtitleAdded") { $1.subtitleCount > $0.subtitleCount }
     static let subtitleRemoved = HelpTourCondition(name: "subtitleRemoved") { $1.subtitleCount < $0.subtitleCount }
+    static let subtitleCountSame = HelpTourCondition(name: "subtitleCountSame") { $1.subtitleCount == $0.subtitleCount }
+    static let subtitleContentChanged = HelpTourCondition(name: "subtitleContentChanged") {
+        $0.subtitleContentSignature != $1.subtitleContentSignature
+    }
     static let clipAdded = HelpTourCondition(name: "clipAdded") { $1.clipCount > $0.clipCount }
     static let visibleClipRemoved = HelpTourCondition(name: "visibleClipRemoved") {
         $1.visibleClipCount < $0.visibleClipCount
     }
+    static let clipOrderChanged = HelpTourCondition(name: "clipOrderChanged") {
+        $0.clipOrder != $1.clipOrder && Set($0.clipOrder) == Set($1.clipOrder)
+    }
+    static let transitionAdded = HelpTourCondition(name: "transitionAdded") { $1.transitionCount > $0.transitionCount }
     static let undoDepthFell = HelpTourCondition(name: "undoDepthFell") { $1.undoDepth < $0.undoDepth }
     static let redoDepthFell = HelpTourCondition(name: "redoDepthFell") { $1.redoDepth < $0.redoDepth }
     static let subtitleBoundariesChanged = HelpTourCondition(name: "subtitleBoundariesChanged") {
@@ -214,12 +346,72 @@ nonisolated struct HelpTourCondition: Sendable {
     }
     static let searchModeChanged = HelpTourCondition(name: "searchModeChanged") { $0.searchMode != $1.searchMode }
     static let sliceTargetChanged = HelpTourCondition(name: "sliceTargetChanged") { $0.sliceTarget != $1.sliceTarget }
+    static let eraserTargetChanged = HelpTourCondition(name: "eraserTargetChanged") { $0.eraserTarget != $1.eraserTarget }
     /// The keyboard came up during the step.
     static let keyboardAppeared = HelpTourCondition(name: "keyboardAppeared") {
         $1.isKeyboardVisible && !$0.isKeyboardVisible
     }
     /// The keyboard is up now, however it got there.
     static let keyboardVisible = HelpTourCondition(name: "keyboardVisible") { $1.isKeyboardVisible }
+    static let subtitleSelectionChanged = HelpTourCondition(name: "subtitleSelectionChanged") {
+        $0.selectedSubtitleID != $1.selectedSubtitleID && !$1.selectedSubtitleID.isEmpty
+    }
+    static let playbackToggled = HelpTourCondition(name: "playbackToggled") { $0.isPlaying != $1.isPlaying }
+    static let loopPlaybackToggled = HelpTourCondition(name: "loopPlaybackToggled") {
+        $0.isLoopPlaybackActive != $1.isLoopPlaybackActive
+    }
+    static let markerAdded = HelpTourCondition(name: "markerAdded") { $1.markerCount > $0.markerCount }
+    static let controlColumnMoved = HelpTourCondition(name: "controlColumnMoved") {
+        $0.controlColumnSide != $1.controlColumnSide
+    }
+    /// The `<<`+`>>` chord entered move mode during the step.
+    static let subtitleMoveModeUsed = HelpTourCondition(name: "subtitleMoveModeUsed") {
+        $1.subtitleMoveModeActivationCount > $0.subtitleMoveModeActivationCount
+    }
+    static let softwareKeyboardToolbarUsed = HelpTourCondition(name: "softwareKeyboardToolbarUsed") {
+        $1.softwareKeyboardToolbarActionCount > $0.softwareKeyboardToolbarActionCount
+    }
+    /// The selection popup went away after being up at the start.
+    static let selectionActionClosed = HelpTourCondition(name: "selectionActionClosed") {
+        $0.isSelectionActionPending && !$1.isSelectionActionPending
+    }
+    /// No touch-widget gesture began during the step: the action came from a button or
+    /// the timeline itself.
+    static let notViaTouchWidget = HelpTourCondition(name: "notViaTouchWidget") {
+        $0.trackpadGestureCount == $1.trackpadGestureCount
+    }
+    /// No slice or erase command ran during the step.
+    static let noEdit = HelpTourCondition(name: "noEdit") { $0.editCount == $1.editCount }
+
+    /// The touch widget resolved `gesture` to the canonical playhead during the step; the
+    /// names are the ones `TimelineTrackpadView.logTrackpadGestureRoute` records.
+    static func touchWidgetRoute(_ gesture: String) -> HelpTourCondition {
+        HelpTourCondition(name: "touchWidgetRoute(\(gesture))") {
+            $1.trackpadGestureCount > $0.trackpadGestureCount
+                && $1.lastTrackpadGesture == gesture
+                && $1.lastTrackpadRoute == "canonical_playhead"
+        }
+    }
+
+    /// A slice or erase ran during the step from exactly this source.
+    static func editSource(_ source: String) -> HelpTourCondition {
+        HelpTourCondition(name: "editSource(\(source))") {
+            $1.editCount > $0.editCount && $1.lastEditSource == source
+        }
+    }
+
+    static func editSourcePrefix(_ prefix: String) -> HelpTourCondition {
+        HelpTourCondition(name: "editSourcePrefix(\(prefix))") {
+            $1.editCount > $0.editCount && $1.lastEditSource.hasPrefix(prefix)
+        }
+    }
+
+    /// The selection popup was requested during the step from this control.
+    static func selectionActionOpened(_ source: String) -> HelpTourCondition {
+        HelpTourCondition(name: "selectionActionOpened(\(source))") {
+            $1.selectionActionCount > $0.selectionActionCount && $1.lastSelectionActionSource == source
+        }
+    }
 
     static func either(_ a: HelpTourCondition, _ b: HelpTourCondition) -> HelpTourCondition {
         HelpTourCondition(name: "\(a.name)|\(b.name)") { a.holds($0, $1) || b.holds($0, $1) }
@@ -228,10 +420,15 @@ nonisolated struct HelpTourCondition: Sendable {
     static func both(_ a: HelpTourCondition, _ b: HelpTourCondition) -> HelpTourCondition {
         HelpTourCondition(name: "\(a.name)&\(b.name)") { a.holds($0, $1) && b.holds($0, $1) }
     }
+
+    static func all(_ conditions: HelpTourCondition...) -> HelpTourCondition {
+        HelpTourCondition(name: conditions.map(\.name).joined(separator: "&")) { start, now in
+            conditions.allSatisfy { $0.holds(start, now) }
+        }
+    }
 }
 
-/// Where a step applies. The overlays do not filter on it yet; the hardware-keyboard
-/// skip and phone-only steps read it later.
+/// Where a step applies. The overlay filters on it through `HelpTourCatalog.available`.
 nonisolated struct HelpTourAvailability: Equatable, Sendable {
     var pad = true
     var phone = true
@@ -247,4 +444,8 @@ nonisolated struct HelpTourAvailability: Equatable, Sendable {
 nonisolated struct HelpTourSetup: Sendable {
     let name: String
     let holds: @Sendable (_ now: HelpPracticeObservation) -> Bool
+
+    static let subtitleSelected = HelpTourSetup(name: "subtitleSelected") { !$0.selectedSubtitleID.isEmpty }
+    static let selectionActionPending = HelpTourSetup(name: "selectionActionPending") { $0.isSelectionActionPending }
+    static let twoClips = HelpTourSetup(name: "twoClips") { $0.clipOrder.count >= 2 }
 }

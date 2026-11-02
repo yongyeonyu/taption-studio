@@ -27,9 +27,17 @@ extension ContentViewModel {
         }
     }
 
+    /// Read-only: every value is taken from what the editor already publishes, or from
+    /// `HelpPracticeSignalLedger`, which the editor writes where it already acts.
     func helpPracticeObservation(isKeyboardVisible: Bool) -> HelpPracticeObservation {
         let rows = subtitles.filter { !$0.isGap && !$0.isBlankSubtitle }
         let fps = videoState.normalizedFPS
+        let ledger = HelpPracticeSignalLedger.shared
+        var content = Hasher()
+        for row in rows {
+            content.combine(row.text)
+            content.combine(String(describing: row.speakerAvatarLinePerformances))
+        }
         return HelpPracticeObservation(
             playheadFrame: videoState.currentFrame,
             zoomScale: timelineInteraction.zoomState.scale,
@@ -38,13 +46,34 @@ extension ContentViewModel {
                 let range = FrameClockSync.segmentFrameRange(for: row, fps: fps)
                 return [range.lowerBound, range.upperBound]
             },
+            subtitleContentSignature: content.finalize(),
             clipCount: nleTimelineClips.count,
             visibleClipCount: nleTimelineDrawnClips.count,
+            clipOrder: nleTimelineClips.filter(\.isVideoTimelineClip).map(\.id),
+            transitionCount: nleClipTransitions.count,
             undoDepth: subtitleUndoCount,
             redoDepth: subtitleRedoCount,
             searchMode: "\(TimelinePlayheadKnobModeStore.shared.playbackSearchMode)",
             sliceTarget: "\(editorInterfaceSettings.playheadSliceAction)",
-            isKeyboardVisible: isKeyboardVisible
+            eraserTarget: "\(editorInterfaceSettings.playheadEraserTarget)",
+            isKeyboardVisible: isKeyboardVisible,
+            selectedSubtitleID: selectedSubtitleID?.uuidString ?? "",
+            selectedClipID: selectedNLEClipID ?? "",
+            isPlaying: isPlaying,
+            isLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
+            markerCount: timelineMarkers.markers.count,
+            controlColumnSide: editorInterfaceSettings.trackpadToolColumnSide.rawValue,
+            repositionTarget: EditorWidgetRepositionController.shared.activeTarget?.rawValue ?? "",
+            trackpadGestureCount: ledger.trackpadGestureCount,
+            lastTrackpadGesture: ledger.lastTrackpadGesture,
+            lastTrackpadRoute: ledger.lastTrackpadRoute,
+            editCount: ledger.editCount,
+            lastEditSource: ledger.lastEditSource,
+            subtitleMoveModeActivationCount: ledger.subtitleMoveModeActivationCount,
+            selectionActionCount: ledger.selectionActionCount,
+            lastSelectionActionSource: ledger.lastSelectionActionSource,
+            isSelectionActionPending: ledger.isSelectionActionPending,
+            softwareKeyboardToolbarActionCount: ledger.softwareKeyboardToolbarActionCount
         )
     }
 

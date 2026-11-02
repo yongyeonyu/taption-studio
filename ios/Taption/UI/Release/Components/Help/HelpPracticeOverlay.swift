@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -12,6 +13,9 @@ struct HelpPracticeOverlay: View {
 
     @ObservedObject var model: ContentViewModel
     let anchors: [HelpCoreTutorialAnchor: CGRect]
+    /// The steps to walk, before this device's availability filter. Help's chapters pass
+    /// `HelpTourCatalog.practice`; the first start passes `HelpTourCatalog.firstRun`.
+    var steps: [HelpTourStep] = HelpTourCatalog.practice
     let onFinish: () -> Void
 
     @State private var index = 0
@@ -23,18 +27,30 @@ struct HelpPracticeOverlay: View {
     @State private var lastGesture: HelpPracticeResult?
     @State private var previousTap: HelpPracticePreviousTap?
     @State private var cardHeight: CGFloat = 160
+    /// The card in window coordinates: touches that start here (Skip, Finish) are the
+    /// reader talking to the coach, not a gesture for the editor, so the watch skips them.
+    @State private var cardFrame: CGRect = .zero
+    /// Bumps once per wrong recognised action; the ring pulses once on each change.
+    @State private var wrongActionPulse = 0
+    @State private var isPulsing = false
 
-    private let steps = HelpTourCatalog.practice
-    private var step: HelpTourStep { steps[index] }
+    private var availableSteps: [HelpTourStep] {
+        HelpTourCatalog.available(
+            steps,
+            isPad: UIDevice.current.userInterfaceIdiom == .pad,
+            hasHardwareKeyboard: GCKeyboard.coalesced != nil
+        )
+    }
+    private var step: HelpTourStep { availableSteps[min(index, availableSteps.count - 1)] }
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
     var body: some View {
         GeometryReader { proxy in
-            let target = isFinished ? nil : targetFrame()
+            let target = isFinished || availableSteps.isEmpty ? nil : targetFrame()
             // Always at the top: the fingers need the touch widget and the transport below.
             let cardWidth = min(proxy.size.width - 32, 560)
             let topInset = proxy.safeAreaInsets.top + 8
-            let cardFrame = CGRect(
+            let cardRect = CGRect(
                 x: (proxy.size.width - cardWidth) / 2,
                 y: max(topInset, 56),
                 width: cardWidth,
@@ -45,24 +61,47 @@ struct HelpPracticeOverlay: View {
                 // editor stays readable; it takes no touch, the fingers reach the editor.
                 HelpTourChrome(
                     target: target,
-                    card: cardFrame,
+                    card: cardRect,
                     side: .above,
                     size: proxy.size,
                     dim: .practice,
                     palette: palette
                 )
+                if let target {
+                    // One pulse on a wrong action, over the chrome's still ring.
+                    let ring = HelpConnectorGeometry.spotlight(around: target, metrics: .standard)
+                    RoundedRectangle(cornerRadius: HelpTourChromeMetrics.standard.spotlightCornerRadius, style: .continuous)
+                        .stroke(palette.accentPrimary, lineWidth: HelpTourChromeMetrics.standard.strokeWidth)
+                        .frame(width: ring.width, height: ring.height)
+                        .position(x: ring.midX, y: ring.midY)
+                        .scaleEffect(isPulsing ? 1.04 : 1)
+                        .opacity(isPulsing ? 1 : 0)
+                        .animation(.easeInOut(duration: 0.18), value: isPulsing)
+                        .allowsHitTesting(false)
+                }
+                targetProbe(target: target)
                 card
                     .frame(width: cardWidth, alignment: .leading)
                     .background(palette.popupBackground)
                     .taptionSoftControlChrome(border: palette.border)
                     .background(VideoSurfaceControlExclusion())
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { cardHeight = $0 }
-                    .position(x: cardFrame.midX, y: cardFrame.midY)
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { cardFrame = $0 }
+                    .position(x: cardRect.midX, y: cardRect.midY)
             }
-            .background(HelpPracticeTouchObserver(onBegan: began, onMoved: moved, onEnded: ended, onCancelled: cancelled))
+            .background(HelpPracticeTouchObserver(
+                ignoredFrame: cardFrame,
+                onBegan: began, onMoved: moved, onEnded: ended, onCancelled: cancelled
+            ))
         }
         .ignoresSafeArea()
         .task(id: index) { await watch() }
+        .task(id: wrongActionPulse) {
+            guard wrongActionPulse > 0 else { return }
+            isPulsing = true
+            try? await Task.sleep(for: .milliseconds(200))
+            isPulsing = false
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             isKeyboardVisible = true
         }
@@ -79,7 +118,7 @@ struct HelpPracticeOverlay: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if isFinished {
+            if isFinished || availableSteps.isEmpty {
                 Text(text("help.practice.finished"))
                     .font(.system(size: bodySize, weight: .semibold))
                     .foregroundStyle(palette.primaryText)
@@ -88,7 +127,7 @@ struct HelpPracticeOverlay: View {
             } else {
                 Text(text("help.tutorial.core.stepCount")
                     .replacingOccurrences(of: "{current}", with: "\(index + 1)")
-                    .replacingOccurrences(of: "{total}", with: "\(steps.count)"))
+                    .replacingOccurrences(of: "{total}", with: "\(availableSteps.count)"))
                     .font(.system(size: bodySize, weight: .semibold))
                     .foregroundStyle(palette.accentPrimary)
                     .accessibilityIdentifier("label.help.practice.progress")
@@ -139,12 +178,21 @@ struct HelpPracticeOverlay: View {
         .accessibilityIdentifier("panel.help.practice")
     }
 
-    /// Says what the touch widget saw when it was not what the step asks for.
+    /// Says what the touch widget saw when it was not what the step asks for. A button
+    /// step expects a tap, so any other recognised gesture is the wrong action there.
     private var feedback: String? {
-        guard let lastGesture, let expected = step.requirement?.gesture, lastGesture.kind != expected else { return nil }
+        guard let lastGesture, Self.isWrongAction(lastGesture.kind, for: step) else { return nil }
         let message = appUILocalization.text(key: lastGesture.messageKey, source: "")
         // The classifier's keys already carry their braces.
         return lastGesture.replacements.reduce(message) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
+    }
+
+    /// Pure, so the table test can check it: a recognised gesture other than the step's
+    /// gesture, or a finger gesture on a button step, does not advance and is reported.
+    static func isWrongAction(_ gesture: HelpPracticeResult.Kind, for step: HelpTourStep) -> Bool {
+        guard gesture != .waiting, gesture != .notRecognized else { return false }
+        if let expected = step.requirement?.gesture { return gesture != expected }
+        return gesture != .tap && gesture != .doubleTap
     }
 
     private func button(
@@ -170,15 +218,40 @@ struct HelpPracticeOverlay: View {
         step.anchors.regions.compactMap { anchors[$0] }.reduce(CGRect?.none) { $0?.union($1) ?? $1 }
     }
 
+    /// Automation-only: the ring is drawn, so a UI test reads its frame here instead of
+    /// guessing where the touch widget is.
+    @ViewBuilder
+    private func targetProbe(target: CGRect?) -> some View {
+        if ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1" {
+            let label: String = target.map {
+                String(format: "%.1f|%.1f|%.1f|%.1f", locale: Locale(identifier: "en_US_POSIX"), $0.minX, $0.minY, $0.width, $0.height)
+            } ?? "none"
+            Color.clear
+                .frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityIdentifier("probe.help.practice.target")
+                .accessibilityLabel(Text(verbatim: label))
+        }
+    }
+
     // MARK: Checking
 
     /// Polls rather than observing every published value: the editor stays free of
     /// tutorial work on its input path, and a tenth of a second is soon enough to praise.
+    /// A step with a `setup` waits for it before taking its start observation, so what the
+    /// reader does to get ready is not mistaken for the step itself.
     private func watch() async {
         didComplete = false
         lastGesture = nil
-        start = model.helpPracticeObservation(isKeyboardVisible: isKeyboardVisible)
+        start = nil
+        guard !availableSteps.isEmpty else { return }
         while !Task.isCancelled, !isFinished {
+            if start == nil {
+                let now = model.helpPracticeObservation(isKeyboardVisible: isKeyboardVisible)
+                if step.setup?.holds(now) ?? true { start = now }
+                try? await Task.sleep(for: .milliseconds(100))
+                continue
+            }
             try? await Task.sleep(for: .milliseconds(100))
             guard let start, !didComplete else { continue }
             let now = model.helpPracticeObservation(isKeyboardVisible: isKeyboardVisible)
@@ -193,10 +266,20 @@ struct HelpPracticeOverlay: View {
     }
 
     private func advance() {
-        if index + 1 < steps.count {
+        if index + 1 < availableSteps.count {
             index += 1
         } else {
             isFinished = true
+        }
+    }
+
+    /// Keeps the card and pulses the ring when the touch widget saw something other than
+    /// the asked action; the step does not move on.
+    private func noteGesture(_ result: HelpPracticeResult) {
+        let wasWrong = lastGesture.map { Self.isWrongAction($0.kind, for: step) } ?? false
+        lastGesture = result
+        if Self.isWrongAction(result.kind, for: step), !wasWrong {
+            wrongActionPulse += 1
         }
     }
 
@@ -211,7 +294,7 @@ struct HelpPracticeOverlay: View {
         if let session = recorder.session,
            let live = HelpGesturePracticeClassifier.classify(session, now: time, previous: previousTap),
            live.isRecognized {
-            lastGesture = live
+            noteGesture(live)
         }
     }
 
@@ -219,7 +302,7 @@ struct HelpPracticeOverlay: View {
         guard let finished = recorder.touchEnded(id: id, at: point, time: time) else { return }
         let result = HelpGesturePracticeClassifier.classify(finished, now: finished.endTime ?? time, previous: previousTap)
         previousTap = HelpGesturePracticeClassifier.previousTap(after: finished, result: result)
-        lastGesture = result
+        noteGesture(result)
     }
 
     private func cancelled() {
@@ -227,14 +310,18 @@ struct HelpPracticeOverlay: View {
     }
 }
 
-/// Watches every touch in the window without taking one from the editor.
+/// Watches every touch in the window without taking one from the editor. Touches that
+/// begin inside `ignoredFrame` (the coach's card) are left out entirely, so a tap on Skip
+/// never becomes the first half of a double tap for the next step.
 private final class HelpPracticeTouchRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
     var onBegan: ((Int, CGPoint, TimeInterval) -> Void)?
     var onMoved: ((Int, CGPoint, TimeInterval) -> Void)?
     var onEnded: ((Int, CGPoint, TimeInterval) -> Void)?
     var onCancelled: (() -> Void)?
+    var ignoredFrame: CGRect = .zero
 
     private var identifiers: [ObjectIdentifier: Int] = [:]
+    private var ignored: Set<ObjectIdentifier> = []
     private var nextIdentifier = 0
     private var liveCount = 0
 
@@ -263,14 +350,19 @@ private final class HelpPracticeTouchRecognizer: UIGestureRecognizer, UIGestureR
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
+            let location = touch.location(in: view)
+            if ignoredFrame.contains(location) {
+                ignored.insert(ObjectIdentifier(touch))
+                continue
+            }
             liveCount += 1
-            onBegan?(identifier(for: touch), touch.location(in: view), touch.timestamp)
+            onBegan?(identifier(for: touch), location, touch.timestamp)
         }
         state = state == .possible ? .began : .changed
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        for touch in touches {
+        for touch in touches where !ignored.contains(ObjectIdentifier(touch)) {
             onMoved?(identifier(for: touch), touch.location(in: view), touch.timestamp)
         }
         state = .changed
@@ -278,8 +370,10 @@ private final class HelpPracticeTouchRecognizer: UIGestureRecognizer, UIGestureR
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
+            let key = ObjectIdentifier(touch)
+            if ignored.remove(key) != nil { continue }
             onEnded?(identifier(for: touch), touch.location(in: view), touch.timestamp)
-            identifiers[ObjectIdentifier(touch)] = nil
+            identifiers[key] = nil
             liveCount = max(0, liveCount - 1)
         }
         state = liveCount == 0 ? .ended : .changed
@@ -287,6 +381,7 @@ private final class HelpPracticeTouchRecognizer: UIGestureRecognizer, UIGestureR
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         identifiers = [:]
+        ignored = []
         liveCount = 0
         onCancelled?()
         state = .cancelled
@@ -294,12 +389,14 @@ private final class HelpPracticeTouchRecognizer: UIGestureRecognizer, UIGestureR
 
     override func reset() {
         identifiers = [:]
+        ignored = []
         liveCount = 0
         super.reset()
     }
 }
 
 private struct HelpPracticeTouchObserver: UIViewRepresentable {
+    let ignoredFrame: CGRect
     let onBegan: (Int, CGPoint, TimeInterval) -> Void
     let onMoved: (Int, CGPoint, TimeInterval) -> Void
     let onEnded: (Int, CGPoint, TimeInterval) -> Void
@@ -322,6 +419,7 @@ private struct HelpPracticeTouchObserver: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: HostView, context: Context) {
+        uiView.recognizer.ignoredFrame = ignoredFrame
         uiView.recognizer.onBegan = onBegan
         uiView.recognizer.onMoved = onMoved
         uiView.recognizer.onEnded = onEnded

@@ -2360,6 +2360,50 @@
 "help.practice.end" = "끝내기";
 "help.practice.done" = "잘했어요";
 "help.practice.finished" = "터치 위젯 연습을 모두 마쳤어요. 끝내면 예제는 저장되지 않고 닫힙니다. 단축키는 필요할 때 도움말에서 찾아보세요.";
+"help.practice.skipBoundary.what" = "다음 경계로 건너뛰어 보세요.";
+"help.practice.skipBoundary.point" = "특수 버튼의 << 또는 >>를 누르세요.";
+"help.practice.frameStep.what" = "한 프레임씩 옮겨 보세요.";
+"help.practice.frameStep.point" = "< 또는 >를 누르세요. 꾹 누르면 계속 움직입니다.";
+"help.practice.zoomIn.what" = "+ 버튼으로 확대해 보세요.";
+"help.practice.zoomIn.point" = "터치 위젯 위의 + 버튼을 누르세요.";
+"help.practice.zoomOut.what" = "- 버튼으로 축소해 보세요.";
+"help.practice.zoomOut.point" = "터치 위젯 위의 - 버튼을 누르세요.";
+"help.practice.zoomWindow.what" = "플레이헤드 주변을 초 단위 창으로 보세요.";
+"help.practice.zoomWindow.point" = "8s처럼 초가 적힌 버튼을 누르세요.";
+"help.practice.zoomFit.what" = "타임라인 전체를 한눈에 보세요.";
+"help.practice.zoomFit.point" = "퍼센트가 적힌 버튼을 누르세요.";
+"help.practice.eraserTarget.what" = "지우개의 대상을 바꿔 보세요.";
+"help.practice.eraserTarget.point" = "지우개 버튼을 꾹 누르면 자막과 클립이 바뀝니다.";
+"help.practice.alignTiming.what" = "가장 가까운 경계를 플레이헤드에 맞춰 보세요.";
+"help.practice.alignTiming.point" = "재생 버튼 옆의 I 버튼을 누르세요.";
+"help.practice.play.what" = "재생하고 멈춰 보세요.";
+"help.practice.play.point" = "재생 버튼을 누르세요.";
+"help.practice.repeatPlayback.what" = "선택한 자막을 반복 재생해 보세요.";
+"help.practice.repeatPlayback.point" = "특수 버튼의 반복 버튼을 누르세요.";
+"help.practice.controlColumnMove.what" = "조작 열을 반대쪽으로 옮겨 보세요.";
+"help.practice.controlColumnMove.point" = "특수 재생 버튼을 1초 꾹 누른 뒤 옆으로 미세요.";
+"help.practice.subtitleMoveMode.what" = "<<와 >>를 함께 눌러 자막을 옮겨 보세요.";
+"help.practice.subtitleMoveMode.point" = "자막을 고른 뒤 <<와 >>를 함께 누르고, 하나만 계속 누르면 움직입니다.";
+"help.practice.marker.what" = "플레이헤드 위치에 마커를 추가해 보세요.";
+"help.practice.marker.point" = "특수 버튼의 마커 버튼을 누르세요.";
+"help.practice.expression.what" = "화자의 표정을 바꿔 보세요.";
+"help.practice.expression.point" = "화자가 있는 자막을 고르고 얼굴 버튼을 눌러 표정을 고르세요.";
+"help.practice.lasso.what" = "올가미로 자막 여러 개를 골라 보세요.";
+"help.practice.lasso.point" = "지우개 옆의 올가미 버튼을 누르세요.";
+"help.practice.lassoResolve.what" = "고른 자막을 병합하거나 덮어쓰거나 삭제해 보세요.";
+"help.practice.lassoResolve.point" = "팝업에서 동작 하나를 누르세요.";
+"help.practice.keyboardToolbar.what" = "키보드 위의 도구 줄을 써 보세요.";
+"help.practice.keyboardToolbar.point" = "도구 줄에서 띄어쓰기, 지우기 또는 커서 화살표를 누르세요.";
+"help.practice.timelineSelect.what" = "타임라인에서 자막을 골라 보세요.";
+"help.practice.timelineSelect.point" = "자막 블록을 누르세요.";
+"help.practice.timelineTrim.what" = "자막의 가장자리를 다듬어 보세요.";
+"help.practice.timelineTrim.point" = "선택한 자막의 가장자리를 끌어 보세요.";
+"help.practice.timelineHoldSelect.what" = "자막을 꾹 눌러 범위를 골라 보세요.";
+"help.practice.timelineHoldSelect.point" = "자막 블록을 꾹 누른 채 옆 자막까지 끌어 보세요.";
+"help.practice.clipReorder.what" = "클립 순서를 바꿔 보세요.";
+"help.practice.clipReorder.point" = "특수 버튼의 재배열 버튼을 누른 뒤 클립을 끌어 옮기세요.";
+"help.practice.clipTransition.what" = "클립 사이에 전환을 넣어 보세요.";
+"help.practice.clipTransition.point" = "클립을 고른 뒤 특수 버튼의 전환 버튼을 누르세요.";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "홈";
@@ -5555,6 +5599,8 @@
 "Reverts the last edit." = "마지막 편집을 되돌립니다.";
 "phoneQuickRedoHint" = "되돌린 편집을 다시 적용합니다.";
 "Reapplies the edit you undid." = "되돌린 편집을 다시 적용합니다.";
+"special_button.lasso_selection" = "올가미 선택";
+"special_button.lasso_selection.hint" = "자막 여러 개를 골라 병합하거나 덮어쓰거나 삭제합니다.";
 
 /* Screen: uxd_c1 */
 "uxd.c1.menu.opens_hint" = "{name} 열기";

@@ -20,11 +20,94 @@ nonisolated struct HelpPracticeObservation: Equatable, Sendable {
     var zoomScale = 1.0
     var subtitleCount = 0
     var subtitleBoundaries: [Int] = []
+    /// Texts and speaker avatar choices of the real subtitles, folded to one number so a
+    /// cover (overwrite) or an expression change is visible without the rows.
+    var subtitleContentSignature = 0
     var clipCount = 0
     var visibleClipCount = 0
+    /// The video clips in timeline order; a reorder changes it without changing the count.
+    var clipOrder: [String] = []
+    var transitionCount = 0
     var undoDepth = 0
     var redoDepth = 0
     var searchMode = ""
     var sliceTarget = ""
+    var eraserTarget = ""
     var isKeyboardVisible = false
+    var selectedSubtitleID = ""
+    var selectedClipID = ""
+    var isPlaying = false
+    var isLoopPlaybackActive = false
+    var markerCount = 0
+    var controlColumnSide = ""
+    /// `WidgetRepositionGesturePolicy.Target.rawValue` while a widget is held for moving.
+    var repositionTarget = ""
+    // Mirrored from `HelpPracticeSignalLedger`: the editor's own routes and sources.
+    var trackpadGestureCount = 0
+    var lastTrackpadGesture = ""
+    var lastTrackpadRoute = ""
+    var editCount = 0
+    var lastEditSource = ""
+    var subtitleMoveModeActivationCount = 0
+    var selectionActionCount = 0
+    var lastSelectionActionSource = ""
+    var isSelectionActionPending = false
+    var softwareKeyboardToolbarActionCount = 0
+}
+
+/// Observation-only mirror of editor signals the tutorial cannot read from
+/// `ContentViewModel`: the touch widget's resolved route, the source of a slice or erase,
+/// the special-area move-mode chord, the selection popup and the software keyboard
+/// toolbar. Written on the main thread where the editor already acts (one assignment,
+/// no publishing, no view invalidation) and read by the tutorial's poll. It changes no
+/// behaviour: nothing reads it back into the editor.
+final class HelpPracticeSignalLedger {
+    static let shared = HelpPracticeSignalLedger()
+
+    private(set) var trackpadGestureCount = 0
+    private(set) var lastTrackpadGesture = ""
+    /// `TouchWidgetTrackpadGestureRoute.rawValue` of the last touch-widget gesture.
+    private(set) var lastTrackpadRoute = ""
+    private(set) var editCount = 0
+    private(set) var lastEditSource = ""
+    private(set) var subtitleMoveModeActivationCount = 0
+    private(set) var selectionActionCount = 0
+    private(set) var lastSelectionActionSource = ""
+    private(set) var isSelectionActionPending = false
+    private(set) var softwareKeyboardToolbarActionCount = 0
+    /// Set by a control that is about to request the selection popup, so the request
+    /// itself can name the control instead of the timeline.
+    var nextSelectionActionSource: String?
+
+    init() {}
+
+    func recordTrackpadGesture(_ gesture: String, route: String) {
+        trackpadGestureCount += 1
+        lastTrackpadGesture = gesture
+        lastTrackpadRoute = route
+    }
+
+    func recordEdit(source: String) {
+        editCount += 1
+        lastEditSource = source
+    }
+
+    func recordSubtitleMoveMode(isActive: Bool) {
+        if isActive { subtitleMoveModeActivationCount += 1 }
+    }
+
+    func recordSelectionActionRequested() {
+        selectionActionCount += 1
+        lastSelectionActionSource = nextSelectionActionSource ?? "timeline"
+        nextSelectionActionSource = nil
+        isSelectionActionPending = true
+    }
+
+    func recordSelectionAction(isPending: Bool) {
+        isSelectionActionPending = isPending
+    }
+
+    func recordSoftwareKeyboardToolbarAction() {
+        softwareKeyboardToolbarActionCount += 1
+    }
 }
