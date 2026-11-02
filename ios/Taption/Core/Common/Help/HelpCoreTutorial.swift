@@ -1,54 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// The core editing tour shown on first install or after an update, and replayed
-/// from Help's Get started tab. Copy lives in the localization catalog
-/// (English source; Korean authored; other languages translated automatically).
-nonisolated enum HelpCoreTutorialStep: String, CaseIterable, Identifiable, Sendable {
-    case welcome
-    case playback
-    case specialColumn
-    case zoomButtons
-    case zoomWindow
-    case specialSkip
-    case specialPlayRepeat
-    case specialMarkerSpeaker
-    case specialClipEdit
-    case specialHistory
-    case clip
-    case subtitleSegment
-    case subtitleText
-    case subtitleTiming
-    case splitMerge
-    case generate
-    case done
-
-    var id: String { rawValue }
-
-    var titleKey: String { "help.tutorial.core.\(rawValue).title" }
-    var bodyKey: String { "help.tutorial.core.\(rawValue).body" }
-
-    /// The editor regions this step points at. The spotlight covers their union.
-    /// Steps without one get a centered card.
-    var anchors: [HelpCoreTutorialAnchor] {
-        switch self {
-        case .welcome, .done: []
-        case .playback: [.playbackTransport]
-        case .specialColumn: [.specialColumn]
-        case .zoomButtons: [.zoomIn, .zoomOut]
-        case .zoomWindow: [.zoomWindow, .zoomFit]
-        case .specialSkip: [.specialPrevious, .specialNext]
-        case .specialPlayRepeat: [.specialPlayback, .specialRepeat]
-        case .specialMarkerSpeaker: [.specialMarkerMemo, .specialSpeakerExpression]
-        case .specialClipEdit: [.specialClipReorder, .specialClipTransition]
-        case .specialHistory: [.specialUndo, .specialRedo]
-        case .clip, .splitMerge: [.clipTimeline]
-        case .subtitleSegment, .subtitleText, .subtitleTiming: [.subtitleTrack]
-        case .generate: [.bottomMenu]
-        }
-    }
-}
-
 /// Real editor regions a tour step can point at. The editor canvas publishes
 /// their frames in its root coordinate space.
 enum HelpCoreTutorialAnchor: Hashable, Sendable {

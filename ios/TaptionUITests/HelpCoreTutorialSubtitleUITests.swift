@@ -2,7 +2,7 @@ import XCTest
 
 /// HLPTW1029A: runs the core editing tour over the example project with its
 /// reference subtitles (start state `start-ch2`), so the subtitle steps spotlight
-/// real subtitle segments. Walks all 17 steps with Next, checks the progress
+/// real subtitle segments. Walks every step with Next, checks the progress
 /// label, and attaches a screenshot of each step. Opens no file picker.
 ///
 /// The tour auto-shows once per app version; the launch argument below resets
@@ -43,12 +43,16 @@ final class HelpCoreTutorialSubtitleUITests: XCTestCase {
         let panel = app.descendants(matching: .any).matching(identifier: "panel.help.tutorial.core").firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 20), "core tour did not auto-show")
 
-        let total = 17
+        // The step count comes from the app's own progress label: the catalog is not
+        // importable here, and a hard-coded total went stale with every added step.
+        let progress = app.descendants(matching: .any)
+            .matching(identifier: "label.help.tutorial.core.progress").firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 10), "progress label missing at step 1")
+        let total = try XCTUnwrap(Self.total(in: progress.label), "unreadable progress label: \(progress.label)")
+        XCTAssertGreaterThan(total, 1, "the tour needs more than one step")
         for step in 1...total {
             // The spotlight and arrow fade in after the card moves; wait for them before capturing.
             RunLoop.current.run(until: Date().addingTimeInterval(2.5))
-            let progress = app.descendants(matching: .any)
-                .matching(identifier: "label.help.tutorial.core.progress").firstMatch
             XCTAssertTrue(progress.waitForExistence(timeout: 10), "progress label missing at step \(step)")
             XCTAssertEqual(progress.label, "Step \(step) of \(total)", "wrong progress at step \(step)")
 
@@ -70,6 +74,12 @@ final class HelpCoreTutorialSubtitleUITests: XCTestCase {
         XCTAssertTrue(finish.waitForExistence(timeout: 10), "Finish missing on the last step")
         finish.tap()
         XCTAssertTrue(panel.waitForNonExistence(timeout: 10), "tour did not close after Finish")
+    }
+
+    /// Reads `N` from the English `Step 1 of N` label.
+    static func total(in label: String) -> Int? {
+        guard let range = label.range(of: " of ") else { return nil }
+        return Int(label[range.upperBound...].trimmingCharacters(in: .whitespaces))
     }
 
     /// The first and last steps are centered cards. Every other step must have a

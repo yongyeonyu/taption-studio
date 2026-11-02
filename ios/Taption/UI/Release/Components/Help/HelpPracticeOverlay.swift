@@ -24,8 +24,8 @@ struct HelpPracticeOverlay: View {
     @State private var previousTap: HelpPracticePreviousTap?
     @State private var cardHeight: CGFloat = 160
 
-    private let steps = HelpPracticeStep.allCases
-    private var step: HelpPracticeStep { steps[index] }
+    private let steps = HelpTourCatalog.practice
+    private var step: HelpTourStep { steps[index] }
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
     var body: some View {
@@ -85,23 +85,23 @@ struct HelpPracticeOverlay: View {
                     .accessibilityIdentifier("label.help.practice.progress")
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(text(step.whatKey))
+                        Text(text(step.headlineKey))
                             .font(.system(size: bodySize, weight: .semibold))
                             .foregroundStyle(palette.primaryText)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(text(step.pointKey))
+                        Text(text(step.detailKey))
                             .font(.system(size: bodySize))
                             .foregroundStyle(palette.chromeInk(0.85))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if let spec = HelpGestureSpecCatalog.spec(for: step.previewSpecID) {
+                    if let specID = step.previewSpecID, let spec = HelpGestureSpecCatalog.spec(for: specID) {
                         HelpGestureLoopThumbnail(
                             spec: spec,
                             copy: HelpGuideCopy(localization: appUILocalization),
                             showsHand: true
                         )
-                        .id(step)
+                        .id(step.id)
                         .frame(width: 190)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
@@ -132,7 +132,7 @@ struct HelpPracticeOverlay: View {
 
     /// Says what the touch widget saw when it was not what the step asks for.
     private var feedback: String? {
-        guard let lastGesture, let expected = step.expectedGesture, lastGesture.kind != expected else { return nil }
+        guard let lastGesture, let expected = step.requirement?.gesture, lastGesture.kind != expected else { return nil }
         let message = appUILocalization.text(key: lastGesture.messageKey, source: "")
         // The classifier's keys already carry their braces.
         return lastGesture.replacements.reduce(message) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
@@ -158,7 +158,7 @@ struct HelpPracticeOverlay: View {
     }
 
     private func targetFrame() -> CGRect? {
-        step.anchors.compactMap { anchors[$0] }.reduce(CGRect?.none) { $0?.union($1) ?? $1 }
+        step.anchors.regions.compactMap { anchors[$0] }.reduce(CGRect?.none) { $0?.union($1) ?? $1 }
     }
 
     // MARK: Checking

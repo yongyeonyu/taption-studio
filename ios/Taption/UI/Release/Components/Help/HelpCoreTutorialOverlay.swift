@@ -63,8 +63,8 @@ struct HelpCoreTutorialOverlay: View {
     private let arrowLength: CGFloat = 36
     private let edgeMargin: CGFloat = 24
 
-    private var steps: [HelpCoreTutorialStep] { HelpCoreTutorialStep.allCases }
-    private var step: HelpCoreTutorialStep { steps[index] }
+    private var steps: [HelpTourStep] { HelpTourCatalog.coreTour }
+    private var step: HelpTourStep { steps[index] }
     private var isLast: Bool { index == steps.count - 1 }
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
@@ -91,7 +91,7 @@ struct HelpCoreTutorialOverlay: View {
 
     /// The union of the current step's published anchor frames, or nil when none is on screen.
     private func targetFrame() -> CGRect? {
-        step.anchors.compactMap { anchors[$0] }.reduce(CGRect?.none) { partial, frame in
+        step.anchors.regions.compactMap { anchors[$0] }.reduce(CGRect?.none) { partial, frame in
             partial?.union(frame) ?? frame
         }
     }
@@ -176,12 +176,12 @@ struct HelpCoreTutorialOverlay: View {
                 .font(.system(size: bodySize, weight: .semibold))
                 .foregroundStyle(palette.accentPrimary)
                 .accessibilityIdentifier("label.help.tutorial.core.progress")
-            Text(appUILocalization.text(key: step.titleKey, source: ""))
+            Text(appUILocalization.text(key: step.headlineKey, source: ""))
                 .font(.system(size: titleSize, weight: .semibold))
                 .foregroundStyle(palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(appUILocalization.text(key: step.bodyKey, source: ""))
+            Text(appUILocalization.text(key: step.detailKey, source: ""))
                 .font(.system(size: bodySize))
                 .foregroundStyle(palette.chromeInk(0.9))
                 .fixedSize(horizontal: false, vertical: true)

@@ -4,16 +4,47 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 
 ## Help guide navigation
 
-- Core editing tour (`HLPTW1029A`): `Core/Common/Help/HelpCoreTutorial.swift` owns
-  the 17 steps, their anchors and `HelpCoreTutorialStore` (once-per-version gate,
-  `help.coreTutorial.seenVersion`). `Components/Help/HelpCoreTutorialOverlay.swift`
+- Tutorial step catalog (`HLPLND1103`): `Core/Common/Help/HelpTourCatalog.swift` is the
+  one place a step is declared. `HelpTourCatalog.coreTour` and `.practice` are ordered
+  lists of `HelpTourStep` values: `id` (also the copy key stem), `chapter`, `kind`
+  (`.tell` explains, `.do` waits), `anchors` (`.none` for a centered card, otherwise the
+  `HelpCoreTutorialAnchor` regions the spotlight unions), `previewSpecID`, `requirement`
+  (the touch widget's gesture, if any, plus a named `HelpTourCondition` over the start
+  and current `HelpPracticeObservation`), `availability` (iPad/iPhone, software keyboard)
+  and an optional `setup` precondition. The overlays read these lists and nothing else
+  about a step; the gates in `ContentView.swift` are unchanged. Catalog-wide checks live
+  in `HelpTourCatalogTests`: unique ids, English and Korean copy for every step, a known
+  preview spec and a requirement on every `.do` step, listed anchors or an explicit none.
+  Nothing hard-codes a step count; the UI test reads the total from the progress label.
+- **How to add a tutorial step.** Three places, in this order:
+  1. One entry in `HelpTourCatalog.swift`, in the list and position where it belongs:
+     `.tell(id, chapter:, anchors:)` or `.do(id, chapter:, anchors:, preview:, gesture:,
+     result:, availability:)`. A new result that an existing `HelpTourCondition` does not
+     express is one more named static on `HelpTourCondition`.
+  2. Two entries in `Language/screens/help_tutorial_core.json` with English and Korean:
+     `help.tutorial.core.<id>.title/body` for a tell step, `help.practice.<id>.what/point`
+     for a do step. Then `python3 ios/Scripts/build_localization.py write` and `check`;
+     never edit the generated catalog or `Localizable.strings`.
+  3. Only when the result needs a signal the editor does not publish yet: one field on
+     `HelpPracticeObservation` and its value in
+     `ContentViewModel+HelpPractice.swift`'s `helpPracticeObservation(isKeyboardVisible:)`.
+     Observation is read-only; it never changes timeline behavior.
+  A new anchor region is a `HelpCoreTutorialAnchor` case that `EditorCanvasView.swift` or
+  the control publishes with `helpCoreTutorialAnchor(_:)`. Run `HelpTourCatalogTests`
+  and `HelpPracticeTutorialTests`; they fail on a missing copy key, spec or requirement.
+- Core editing tour (`HLPTW1029A`): `Core/Common/Help/HelpCoreTutorial.swift` owns the
+  anchor regions, the card placement and `HelpCoreTutorialStore` (once-per-version gate,
+  `help.coreTutorial.seenVersion`); its steps are `HelpTourCatalog.coreTour`.
+  `Components/Help/HelpCoreTutorialOverlay.swift`
   owns the spotlight, arrow and card and publishes nothing. Anchor frames come from
   `EditorCanvasView.swift` (root-local `HelpCoreTutorialAnchorKey`). `ContentView.swift`
   only presents the overlay and stores the anchor dictionary. Copy lives in
   `Language/screens/help_tutorial_core.json`.
-- Hands-on tutorial: `Core/Common/Help/HelpPracticeTutorial.swift` owns the steps, their
-  copy keys and the pure completion check (the recognised gesture plus a real change in
-  the editor). `Components/Help/HelpPracticeOverlay.swift` owns the card and the read-only
+- Hands-on tutorial: `Core/Common/Help/HelpPracticeTutorial.swift` owns
+  `HelpPracticeObservation` (what the editor publishes to a step's check) and
+  `HelpPracticeStore`; its steps and their completion checks (the recognised gesture plus
+  a real change in the editor) are `HelpTourCatalog.practice`.
+  `Components/Help/HelpPracticeOverlay.swift` owns the card and the read-only
   touch watch. `ContentViewModel+HelpPractice.swift` owns the throwaway sample copy, the
   observation, the unsaved exit and keeping the sample out of recent projects.
   `ContentView.swift` only presents it. Help's touch widget tab opens this; the gesture

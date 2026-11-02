@@ -9,37 +9,42 @@ struct HelpPracticeTutorialTests {
         clipCount: 1, visibleClipCount: 1, undoDepth: 2, redoDepth: 1
     )
 
-    @Test func slowSearchNeedsTheGestureAndAMovedPlayhead() {
+    private func step(_ id: String) throws -> HelpTourStep {
+        try #require(HelpTourCatalog.step(id), "\(id)")
+    }
+
+    @Test func slowSearchNeedsTheGestureAndAMovedPlayhead() throws {
         var moved = start
         moved.playheadFrame = 120
-        #expect(HelpPracticeStep.slowSearch.isComplete(from: start, to: moved, lastGesture: .slowSearch))
+        #expect(try step("slowSearch").isComplete(from: start, to: moved, lastGesture: .slowSearch))
         // The playhead moved, but by a normal scrub: this is the wrong gesture.
-        #expect(!HelpPracticeStep.slowSearch.isComplete(from: start, to: moved, lastGesture: .scrub))
+        #expect(try !step("slowSearch").isComplete(from: start, to: moved, lastGesture: .scrub))
         // The right gesture with nothing changed is not done either.
-        #expect(!HelpPracticeStep.slowSearch.isComplete(from: start, to: start, lastGesture: .slowSearch))
+        #expect(try !step("slowSearch").isComplete(from: start, to: start, lastGesture: .slowSearch))
     }
 
-    @Test func undoAndRedoReadTheHistoryDepths() {
+    @Test func undoAndRedoReadTheHistoryDepths() throws {
         var undone = start
         undone.undoDepth = 1
-        #expect(HelpPracticeStep.undo.isComplete(from: start, to: undone, lastGesture: .twoFingerUndo))
+        #expect(try step("undo").isComplete(from: start, to: undone, lastGesture: .twoFingerUndo))
         var redone = start
         redone.redoDepth = 0
-        #expect(HelpPracticeStep.redo.isComplete(from: start, to: redone, lastGesture: .threeFingerRedo))
-        #expect(!HelpPracticeStep.redo.isComplete(from: start, to: redone, lastGesture: .twoFingerUndo))
+        #expect(try step("redo").isComplete(from: start, to: redone, lastGesture: .threeFingerRedo))
+        #expect(try !step("redo").isComplete(from: start, to: redone, lastGesture: .twoFingerUndo))
     }
 
-    @Test func aSliceMustAddToTheAskedTrack() {
+    @Test func aSliceMustAddToTheAskedTrack() throws {
         var moreClips = start
         moreClips.clipCount = 2
-        #expect(HelpPracticeStep.sliceClip.isComplete(from: start, to: moreClips, lastGesture: .slice))
-        #expect(!HelpPracticeStep.sliceSubtitle.isComplete(from: start, to: moreClips, lastGesture: .slice))
+        #expect(try step("sliceClip").isComplete(from: start, to: moreClips, lastGesture: .slice))
+        #expect(try !step("sliceSubtitle").isComplete(from: start, to: moreClips, lastGesture: .slice))
     }
 
     @Test func everyStepHasAPreviewAnimationWithFingers() throws {
-        for step in HelpPracticeStep.allCases {
-            let spec = try #require(HelpGestureSpecCatalog.spec(for: step.previewSpecID), "\(step)")
-            #expect(spec.maximumFingerCount >= 1, "\(step)")
+        for step in HelpTourCatalog.practice {
+            let specID = try #require(step.previewSpecID, "\(step.id)")
+            let spec = try #require(HelpGestureSpecCatalog.spec(for: specID), "\(step.id)")
+            #expect(spec.maximumFingerCount >= 1, "\(step.id)")
         }
     }
 
@@ -51,12 +56,19 @@ struct HelpPracticeTutorialTests {
         #expect(!HelpPracticeStore.shouldAutoStart(defaults: defaults))
     }
 
-    @Test func buttonStepsNeedNoGesture() {
+    @Test func buttonStepsNeedNoGesture() throws {
         var switched = start
         switched.sliceTarget = "clip"
-        #expect(HelpPracticeStep.scissorsTarget.isComplete(from: start, to: switched, lastGesture: nil))
+        #expect(try step("scissorsTarget").isComplete(from: start, to: switched, lastGesture: nil))
         var keyboard = start
         keyboard.isKeyboardVisible = true
-        #expect(HelpPracticeStep.pencil.isComplete(from: start, to: keyboard, lastGesture: nil))
+        #expect(try step("pencil").isComplete(from: start, to: keyboard, lastGesture: nil))
+    }
+
+    /// A tell step has nothing to wait for, so it can never be reported done.
+    @Test func tellStepsAreNeverComplete() throws {
+        var moved = start
+        moved.playheadFrame = 120
+        #expect(try !step("welcome").isComplete(from: start, to: moved, lastGesture: .scrub))
     }
 }
