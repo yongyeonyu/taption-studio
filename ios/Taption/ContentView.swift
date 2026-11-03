@@ -520,7 +520,7 @@ struct ContentView: View {
                     .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
                     .environment(\.appUILocalization, appUILocalization)
             }
-            .debugStackErased()
+            .stackErased()
         }
     }
 
@@ -776,10 +776,10 @@ struct ContentView: View {
 
     // Debug (-Onone) builds keep every nested modifier temporary alive, so this
     // chain plus `editorCanvasView` exceeded the 1 MB main-thread stack on device
-    // (launch crash, build 340/341). Erasing the type per layer in Debug keeps
-    // peak usage near 0.6 MB; Release keeps the concrete type.
+    // (launch crash, build 340/341). Release overflowed the same way on opening media
+    // (build 360), so every configuration erases the type per layer.
     private var mainNavigationPresentationBase: some View {
-        mainNavigationPresentationBaseUnerased.debugStackErased()
+        mainNavigationPresentationBaseUnerased.stackErased()
     }
 
     private var mainNavigationPresentationBaseUnerased: some View {
@@ -973,7 +973,7 @@ struct ContentView: View {
     }
 
     private var mainNavigationLumaPromptBase: some View {
-        mainNavigationLumaPromptBaseUnerased.debugStackErased()
+        mainNavigationLumaPromptBaseUnerased.stackErased()
     }
 
     private var mainNavigationLumaPromptBaseUnerased: some View {
@@ -1003,7 +1003,7 @@ struct ContentView: View {
     }
 
     private var mainNavigationAlertBase: some View {
-        mainNavigationAlertBaseUnerased.debugStackErased()
+        mainNavigationAlertBaseUnerased.stackErased()
     }
 
     private var mainNavigationAlertBaseUnerased: some View {
@@ -1161,7 +1161,7 @@ struct ContentView: View {
     }
 
     private var batchCaptionQueueImportBase: some View {
-        batchCaptionQueueImportBaseUnerased.debugStackErased()
+        batchCaptionQueueImportBaseUnerased.stackErased()
     }
 
     private var batchCaptionQueueImportBaseUnerased: some View {
@@ -1572,7 +1572,7 @@ struct ContentView: View {
     }
 
     private var mainNavigationInteractionBase: some View {
-        mainNavigationInteractionBaseUnerased.debugStackErased()
+        mainNavigationInteractionBaseUnerased.stackErased()
     }
 
     private var mainNavigationInteractionBaseUnerased: some View {
@@ -1676,7 +1676,7 @@ struct ContentView: View {
     }
 
     private var mainNavigationNotificationBase: some View {
-        mainNavigationNotificationBaseUnerased.debugStackErased()
+        mainNavigationNotificationBaseUnerased.stackErased()
     }
 
     private var mainNavigationNotificationBaseUnerased: some View {
@@ -3761,13 +3761,11 @@ private struct LumaProjectExportPickerView: UIViewControllerRepresentable {
 
 
 private extension View {
-    @ViewBuilder
-    func debugStackErased() -> some View {
-        #if DEBUG
+    /// Keeps each layer's huge concrete type off the 1 MB device main stack. Needed in
+    /// every configuration: without it the Release editor overflows on opening media,
+    /// which the simulator's 8 MB stack hides.
+    func stackErased() -> AnyView {
         AnyView(self)
-        #else
-        self
-        #endif
     }
 }
 

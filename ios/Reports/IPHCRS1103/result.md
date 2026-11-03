@@ -3,7 +3,7 @@
 ## Cause
 
 Opening media enters the editor, which overflows the 1 MB device main stack in the Release build.
-`Thread stack size exceeded` in three iPhone 18 Pro Max logs from build 360 (`Taption-2026-11-03-153454/153514/153603.ips`).
+`Thread stack size exceeded` in all four iPhone 18 Pro Max logs from build 360 (2026-11-03 15:34:19 to 15:36:03; one kept here, `Taption-2026-11-03-153454.ips`).
 The AnyView erasure in `ContentView` was Debug-only; Release kept the concrete type and this cycle's additions pushed it over.
 The sample, Photos and Files all reach this editor. The simulator's 8 MB stack hid it, and no Release build ran on a device before the upload.
 

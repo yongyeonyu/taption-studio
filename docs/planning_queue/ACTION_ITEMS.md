@@ -384,7 +384,7 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   tab. `HelpCoreTutorialSubtitleUITests` asserts a spotlight on screen with the card clear
   of it at every step on iPad portrait, iPad landscape and an iPhone simulator
   (`HelpCoreTutorialCardLayout`).
-- Owner decisions 2026-11-03 (`HLPLND1103`), on candidate 00.03.54 (360):
+- Owner decisions 2026-11-03 (`HLPLND1103`), on candidate 00.03.55 (361):
   the first start is one welcome screen, the six `HelpTourCatalog.firstRun` steps and a
   finish card, and replaces the 2026-11-02 "tour then tutorial" order. Help lists every
   touch widget function as chapters with saved progress. Each step advances only on its
@@ -394,7 +394,11 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 - The stop at step 2 reproduced on the owner iPad on 359. Cause: a long press toggles precise
   search and the mode outlasts the drag, so a held drag on one step turned it off on the
   next. Navigation steps now start in normal search; the UI test passes on the simulator.
-  The device rerun has not run: the runner timed out enabling automation mode.
+  The named gesture test passed on the owner iPhone 18 Pro Max (`IPHCRS1103`); the iPad rerun
+  has not run: the runner timed out enabling automation mode.
+- 360 crashed on opening any media on iPhone: the Release editor overflowed the 1 MB device
+  main stack (`ios/Reports/IPHCRS1103/`). Fixed in 00.03.55 (361). Peak on the first-run path
+  is 768-832 KB; check Release on a device or a stack-limited simulator before each upload.
 - Remaining: physical iPad and iPhone pass of the first start, every chapter and the Help
   popup by hand, in light theme, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
   updating `ContentView` state while the tour is hidden before changing it.
