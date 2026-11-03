@@ -22,13 +22,20 @@ phrase *is* the authorization; a scheduled or unattended run is not.
 | # | Stage | Script | Failure exit |
 |---|---|---|---|
 | 1 | pre-flight (credentials + candidate) | `testflight_preflight.sh` | 10–15 |
-| 2 | archive | `archive_testflight.sh` | 20 |
-| 3 | export IPA | `export_testflight_ipa.sh` | 21 |
-| 4 | upload | `upload_testflight.sh` | 18 |
-| 5 | verify delivery | `verify_testflight_upload.sh` | 19 |
+| 2 | Release stack gate | `check_release_stack.sh` | 23 |
+| 3 | archive | `archive_testflight.sh` | 20 |
+| 4 | export IPA | `export_testflight_ipa.sh` | 21 |
+| 5 | upload | `upload_testflight.sh` | 18 |
+| 6 | verify delivery | `verify_testflight_upload.sh` | 19 |
 
-Stages 2–3 run under the shared build lock (`build_lock.sh`), released before
+Stages 2–4 run under the shared build lock (`build_lock.sh`), released before
 upload so a long upload does not block another build.
+
+Stage 2 runs the Release app on an iPhone simulator with an 896 KB main stack and
+opens the sample. A device has about 1008 KB and the simulator 8 MB, so an ordinary
+simulator test cannot see this overflow; build 360 shipped one. The gate has no skip
+flag. Run it alone with `ios/Scripts/check_release_stack.sh`; `--stack-kb` and
+`--only-testing` measure other limits and paths.
 
 ## Credentials
 

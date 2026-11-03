@@ -21,6 +21,7 @@
 #
 # Exit codes follow ios/Scripts/lib/appstoreconnect.sh (10-19), plus:
 #   20 archive failed   21 export failed   22 not authorized to upload
+#   23 Release stack gate failed (see check_release_stack.sh)
 #
 # Usage:
 #   ios/Scripts/build_testflight.sh                    # archive + IPA, no upload
@@ -53,7 +54,7 @@ while [[ $# -gt 0 ]]; do
     # uncommitted edits. A real run must not use it — archive_testflight.sh
     # rejects an archive built from a dirty tree, and rightly so.
     --skip-tree-check) SKIP_TREE=1; shift ;;
-    -h|--help) sed -n '2,32p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -81,7 +82,7 @@ step() { printf '\n== %s\n' "$1"; }
 # this is how a delivery is re-checked after Apple finishes processing - or
 # after the verifier itself was fixed.
 run_verification_and_evidence() {
-# --- 4. verification ---------------------------------------------------------
+# --- 5. verification ---------------------------------------------------------
 step "verify delivery"
 mkdir -p "$ASC_EVIDENCE_DIR"
 if "$SCRIPT_DIR/verify_testflight_upload.sh" --from-upload-log "$UPLOAD_LOG" --wait \
@@ -91,7 +92,7 @@ else
   VERIFY_OK=0
 fi
 
-# --- 5. evidence -------------------------------------------------------------
+# --- 6. evidence -------------------------------------------------------------
 step "evidence"
 "$ASC_PYTHON" - "$EVIDENCE_PATH" "$STARTED_AT" "$VERSION" "$BUILD" "$BUNDLE_ID" \
   "$ISSUER_ID" "$KEY_ID" "$ARCHIVE_PATH" "$IPA_PATH" "$IPA_LINE" "$UPLOAD_LOG" \
@@ -203,7 +204,15 @@ VERSION="$(printf '%s\n' "$PROJECT_SETTINGS" | sed -n 's/^MARKETING_VERSION=//p'
 BUILD="$(printf '%s\n' "$PROJECT_SETTINGS" | sed -n 's/^CURRENT_PROJECT_VERSION=//p')"
 EVIDENCE_PATH="$(asc_evidence_path "$VERSION" "$BUILD")"
 
-# --- 2. archive + export under the shared build lock --------------------------
+# --- 2. Release stack gate -----------------------------------------------------
+# Simulator UI tests cannot see a device stack overflow, and build 360 shipped one.
+step "Release stack gate"
+if ! "$SCRIPT_DIR/check_release_stack.sh"; then
+  echo "Stopping: the Release stack gate failed. Nothing was archived or uploaded." >&2
+  exit 23
+fi
+
+# --- 3. archive + export under the shared build lock --------------------------
 step "build lock"
 if ! taption_build_lock_acquire; then
   echo "Could not acquire the build lock; another build owns it." >&2
@@ -243,7 +252,7 @@ echo "IPA verified: $IPA_LINE"
 taption_build_lock_release
 echo "lock released"
 
-# --- 3. upload (authorization required) --------------------------------------
+# --- 4. upload (authorization required) --------------------------------------
 if [[ "$AUTHORIZED" != "1" ]]; then
   echo
   echo "Archive and IPA are ready; upload was NOT attempted."

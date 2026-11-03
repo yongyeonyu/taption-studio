@@ -398,7 +398,10 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   has not run: the runner timed out enabling automation mode.
 - 360 crashed on opening any media on iPhone: the Release editor overflowed the 1 MB device
   main stack (`ios/Reports/IPHCRS1103/`). Fixed in 00.03.55 (361). Peak on the first-run path
-  is 768-832 KB; check Release on a device or a stack-limited simulator before each upload.
+  is 768-832 KB. `build_testflight.sh` now stops at `check_release_stack.sh` (896 KB).
+- Open: `BasicFlowSmokeUITests/testBasicFlowEditModeTypeAndExit` fails with "Return should end
+  subtitle text input" on the iPad simulator in Debug and Release and on the iPhone simulator
+  in Release. Not a stack failure. Unknown whether the app or the test is wrong.
 - Remaining: physical iPad and iPhone pass of the first start, every chapter and the Help
   popup by hand, in light theme, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
   updating `ContentView` state while the tour is hidden before changing it.
