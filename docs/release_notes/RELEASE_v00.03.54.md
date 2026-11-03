@@ -20,6 +20,7 @@
 - 시뮬레이터(컷 직전 소스, `ios/Reports/HLPLND1103/`): `HelpPracticeUITests/testAStepPassesOnlyForTheAskedGesture()`, `HelpTourCatalogTests`, `HelpPracticeTutorialTests` 통과.
 - 시뮬레이터(2단계 수정 직전 소스): `testAFirstStartGoesFromWelcomeToTheFirstRunSteps()`, `testHelpIsAPopupWithItsLegalDocuments()`, `HelpCoreTutorialSubtitleUITests`, 나머지 도움말 단위 테스트 통과.
 - 전체 단위 테스트와 전체 UI 테스트는 이 후보에서 돌리지 않았습니다.
+- TestFlight: 업로드 완료, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`(전달 ID `8ae48e09-6a01-4c91-a2e6-7de2035950d2`, `ios/Reports/TestFlight/00.03.54-360.json`). Internal 그룹의 빌드·테스터 표시는 확인하지 않았습니다.
 - 이 후보의 설치, 읽기 확인, 실기기 동작은 아직 확인하지 않았습니다. iPad 재테스트는 자동화 모드 시간 초과로 실행되지 않았습니다.
 
 ## Candidate-specific unproved gates

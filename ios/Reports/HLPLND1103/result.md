@@ -64,3 +64,9 @@ stays touchable; bundled sample with no download gate; Help home as a checklist 
 ## Scope of candidate 00.03.54 (360)
 
 - In: Help phase and owner changes. Not started on owner direction to upload first: FEAT-001, 009, 012, 014, 017, 022 and the refactor waves.
+
+## TestFlight
+
+- 00.03.54 (360) from `1c8688156`: IPA readback matches, Apple accepted the upload, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
+  delivery `8ae48e09-6a01-4c91-a2e6-7de2035950d2` (`ios/Reports/TestFlight/00.03.54-360.json`).
+- Not proved: Internal group build and tester visibility, device install, launch and behavior.
