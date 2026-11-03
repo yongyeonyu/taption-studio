@@ -6,7 +6,7 @@ import Foundation
 // The drawn timeline used by the segment-editing pages: a clip row and a
 // subtitle row whose blocks, handles and markers move along keyframed curves.
 // It is one more `HelpGestureScene`, so the finger contacts, phases, scrubber
-// and Reduce Motion stills of `HelpGestureAnimationView` work unchanged. Data
+// and Reduce Motion stills of `HelpGestureSceneRenderer` work unchanged. Data
 // only: no sentences, no colours.
 //
 // Coordinates are stage points on the same 360-wide stage as the gestures.

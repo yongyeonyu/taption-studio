@@ -354,37 +354,22 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 
 - Owner decision 2026-10-29: Help teaches only the touch widget and segment
   (subtitle and clip) editing, in detail and animated; Shortcuts, legal
-  documents and version notes stay. The 90-step guide, tutorial and topic
-  reference are hidden, not deleted, so the `HLP015G503` capture work
-  (`ios/Reports/HLP015G503/result.md`) is paused. Its blocked 04-06/07-02 and
-  the 05-03 chain came from the capture metric `toolTarget` reading the canvas
-  selection instead of the scissors setting; fixed in `HelpStartStateSeam`.
-- Step 1 (shell) is in source: two chapter cards, 24 gesture pages from
-  `HelpGestureSpecCatalog`, 18 segment pages reusing guide steps
-  (`ios/Reports/HLPTW1029A/result.md`, simulator Korean/English, regular and
-  forced-compact).
-- Step 3 (touch-widget map, one-page summary, three mistake comparisons,
-  practice pad on finger-gesture pages) is in source.
-- Step 2 (scene engine) and step 4 (segment pages) are in source: all 18
-  segment pages draw `.segments(HelpSegmentScene)` through the gesture player
-  instead of the old English captures.
-- Step 4b/5 in source: method tabs (timeline / touch widget / keyboard, from
-  the step's manifest gesture and shortcuts), hidden-clip restore page, the
-  two-finger push vs handle dwell comparison, legal back label.
-- 2026-10-30 night (`ios/Reports/HLPTW1029A/result.md`): every page was
-  launched on the owner iPad through the page seam and photographed (Korean,
-  no layout break); iPhone width was checked on a simulator. Open: the
-  per-page accessibility audit and tap-through (`HelpFocusedPagesUITests`) need
-  the iPad's Settings > Developer > Enable UI Automation switched on (the run
-  timed out enabling automation mode); `split-comparison` and a few step lists
-  extend below the footer at rest and need a hand scroll check.
-- `HelpFocusedPagesUITests` walks all 29 + 20 pages in en and ko with zero audit
-  issues on the iPad simulator (2026-11-02). A contrast finding on a text row passes
-  only when its rendered text clears 4.5:1 (negative control
-  `testContrastRatioIsNotCarriedByASmallBrightBadge`). About 100 findings per
-  language are listed but not judged: disabled controls, rows still clipped after
-  scrolling and, mostly, the illustrated summary cards, whose drawing fills the crop.
-  Those cards need a look by eye. Dynamic Type stays recorded, not asserted.
+  documents and version notes stay. Owner decision 2026-11-03 (`HLPLND1103`
+  lane C): the catalog-driven tutorial replaces the focused pages, so the
+  90-step guide, the recorded tutorial, the topic reference, the focused
+  gesture and segment pages, the try-it sandbox and the feature animations were
+  deleted with their bundles (`Resources/HelpGuide`, `HelpNatureBlue[KO]`,
+  `Assets.xcassets/HelpGuide`), copy, tests, UI tests and capture scripts. The
+  `HLP015G503` capture work is closed; its start states
+  (`HelpStartStateCatalog`, `HelpStartStateSeam`, `HelpCaptureSession`) stay for
+  the device UI tests.
+- Steps 1-5 (chapter cards, gesture pages, segment scenes, map, summary,
+  mistakes, practice pad, method tabs, comparison page) shipped in
+  `ios/Reports/HLPTW1029A/result.md` and were superseded by the catalog-driven
+  tutorial (`HelpTourCatalog`, Help home tabs); their code and the open
+  per-page audit (`HelpFocusedPagesUITests`) were deleted on 2026-11-03.
+  Remaining Help surface: Help home (Get Started, Touch Widget checklist,
+  Shortcuts), legal documents, version notes.
 - Tell tour: a spotlight, connector and callout card, replayed from Help's Get Started
   tab. `HelpCoreTutorialSubtitleUITests` asserts a spotlight on screen with the card clear
   of it at every step on iPad portrait, iPad landscape and an iPhone simulator

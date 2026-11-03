@@ -19,21 +19,6 @@ struct HelpGestureSpecTests {
         try #require(HelpGestureSpecCatalog.spec(for: id))
     }
 
-    // MARK: Coverage
-
-    @Test func everyManifestGestureSpecIDHasASpec() throws {
-        let manifest = try #require(HelpGuideManifestLoader.bundled)
-        let used = Set(manifest.steps.compactMap(\.gestureSpecID))
-        #expect(used.count >= 22)
-        let known = Set(Self.specs.map(\.id))
-        #expect(used.subtracting(known).isEmpty, "manifest ids without a spec: \(used.subtracting(known))")
-        // Unused specs are the reference-only handle drag and the playback-menu move
-        // (its manifest step was dropped after the specs were written).
-        #expect(known.subtracting(used).isSubset(of: [HelpGestureSpecCatalog.handleDragID, "help-touch-widget-slide-19"]))
-        #expect(used.contains("help-touch-widget-slide-11") && used.contains("help-touch-widget-slide-3"))
-        #expect(Set(Self.specs.map(\.id)).count == Self.specs.count)
-    }
-
     @Test func fingerCountsMatchTheGesture() throws {
         let counts: [String: Int] = [
             "help-touch-widget-slide-1": 1, "help-touch-widget-slide-2": 1,
@@ -348,21 +333,9 @@ struct HelpGestureSpecTests {
                 for index in spec.phases.indices {
                     #expect(copy.text(spec.phaseKey(index)) != nil, "\(language) \(spec.phaseKey(index))")
                 }
-                // No leftover `{...}` after the spec's own numbers are filled in.
-                for index in spec.phases.indices {
-                    let label = HelpGestureAnimationText.phaseLabel(spec, index, copy: copy)
-                    #expect(Self.placeholders(in: label).isEmpty, "\(language) \(spec.id) phase \(index + 1): \(label)")
-                }
             }
             for key in [
-                "help.guidebook.gesture.ui.play", "help.guidebook.gesture.ui.pause",
-                "help.guidebook.gesture.ui.halfSpeed", "help.guidebook.gesture.ui.position",
-                "help.guidebook.gesture.ui.reducedMotion", "help.guidebook.gesture.ui.unit.points",
-                "help.guidebook.gesture.ui.unit.seconds", "help.guidebook.gesture.ui.reference.header",
-                "help.guidebook.gesture.ui.phase.a11y", "help.guidebook.gesture.ui.phase.value",
-                "help.guidebook.gesture.ui.fingers.1", "help.guidebook.gesture.ui.fingers.2",
-                "help.guidebook.gesture.ui.fingers.3", "help.guidebook.keyboard.a11y",
-                "help.guidebook.keyboard.main", "help.guidebook.keyboard.modifier"
+                "help.guidebook.gesture.ui.unit.points", "help.guidebook.gesture.ui.unit.seconds"
             ] {
                 #expect(copy.text(key) != nil, "\(language) \(key)")
             }
@@ -401,7 +374,7 @@ struct HelpGestureSpecTests {
         let copy = Self.copy(.english)
         for spec in Self.specs {
             var texts = [copy.text(spec.titleKey) ?? "", copy.text(spec.noteKey) ?? ""]
-            texts += spec.phases.indices.map { HelpGestureAnimationText.phaseLabel(spec, $0, copy: copy) }
+            texts += spec.phases.indices.map { copy.text(spec.phaseKey($0)) ?? "" }
             for text in texts {
                 for banned in ["green bean", "purple bean", "bean"] {
                     #expect(!text.lowercased().contains(banned), "\(spec.id): \(text)")
@@ -409,9 +382,8 @@ struct HelpGestureSpecTests {
             }
         }
         // The handle is always called the playhead handle.
-        let handleText = (0..<8).map {
-            HelpGestureAnimationText.phaseLabel(HelpGestureSpecCatalog.spec(for: HelpGestureSpecCatalog.handleDragID)!, $0, copy: copy)
-        }.joined(separator: " ")
+        let handle = HelpGestureSpecCatalog.spec(for: HelpGestureSpecCatalog.handleDragID)!
+        let handleText = handle.phases.indices.map { copy.text(handle.phaseKey($0)) ?? "" }.joined(separator: " ")
         #expect(handleText.contains("playhead handle"))
     }
 
@@ -421,25 +393,13 @@ struct HelpGestureSpecTests {
         #expect((copy.text(handle.titleKey) ?? "").contains("플레이헤드 손잡이"))
         for spec in Self.specs {
             var texts = [copy.text(spec.titleKey) ?? "", copy.text(spec.noteKey) ?? ""]
-            texts += spec.phases.indices.map { HelpGestureAnimationText.phaseLabel(spec, $0, copy: copy) }
+            texts += spec.phases.indices.map { copy.text(spec.phaseKey($0)) ?? "" }
             for text in texts {
                 for banned in ["콩", "핸들"] {
                     #expect(!text.contains(banned), "\(spec.id): \(text)")
                 }
             }
         }
-    }
-
-    @Test func accessibilityDescriptionListsEveryLocalizedPhase() throws {
-        let slice = try spec("help-touch-widget-slide-11")
-        let copy = Self.copy(.english)
-        let description = HelpGestureAnimationText.accessibilityDescription(slice, copy: copy)
-        #expect(description.contains(copy.text(slice.titleKey) ?? "?"))
-        for index in slice.phases.indices {
-            #expect(description.contains(HelpGestureAnimationText.phaseLabel(slice, index, copy: copy)))
-        }
-        #expect(description.contains("34"), "the catch travel comes from the constant")
-        #expect(description.contains("80"), "the push travel comes from the constant")
     }
 
     @Test func numberFormatTrimsTrailingZeros() {

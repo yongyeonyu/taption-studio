@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Help guide display tokens
 //
-// Guide copy (Language/screens/help_guide.json) never spells the product name or
+// Tutorial copy (Language/screens/help_tutorial_core.json) never spells the product name or
 // the support address. It carries `{appName}` / `{supportEmail}` and this file
 // is the ONLY place the real values live, so a brand or contact change is one
 // edit here (the values match the privacy policy copy in help.json).

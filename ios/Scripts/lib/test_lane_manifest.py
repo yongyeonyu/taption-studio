@@ -158,9 +158,6 @@ REAL_TOUCH_XCUI_TESTS: list[str] = [
     "TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail",
     "TaptionUITests/PlayheadSnapInteractionUITests/testDragEndDiamondToCenteredPlayheadKeepsSnapTouchingTail",
 
-    # --- Screenshot capture over the real UI (capture-then-analyze precedent) ---
-    "TaptionUITests/HelpScreenshotCaptureUITests/testCaptureRequestedHelpScreenshot",
-
     # Speaker-style popup: real iPad touch over all four slots, stable controls,
     # save, outside-tap cancel and reopen; destructive speaker actions excluded.
     "TaptionUITests/TaptionUITests/testSpeakerStylePopupCoversAllSlotsAndSaveCancelReopen",

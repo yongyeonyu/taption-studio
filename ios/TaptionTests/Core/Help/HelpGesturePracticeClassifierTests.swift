@@ -366,13 +366,6 @@ struct HelpGesturePracticeClassifierTests {
                 let template = copy.localization.text(key: key, source: "")
                 #expect(template != key && !template.isEmpty, "\(language) \(key)")
             }
-            for key in [
-                "help.guidebook.practice.header", "help.guidebook.practice.hint",
-                "help.guidebook.practice.idle", "help.guidebook.practice.reset",
-                "help.guidebook.practice.a11y", "help.guidebook.practice.result.none"
-            ] {
-                #expect(copy.text(key) != nil, "\(language) \(key)")
-            }
             // A real result resolves to a message with no placeholder left.
             let result = try classify(sessions[2])
             let message = copy.text(result.messageKey, replacements: result.replacements) ?? ""

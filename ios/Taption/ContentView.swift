@@ -367,15 +367,10 @@ struct ContentView: View {
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
-            automaticTranslations: appUILocalization.automaticTranslations,
             keyboardShortcutOverrides: model.keyboardShortcutOverrides,
             keyboardShortcutProjectChords: model.editorInterfaceSettings.specialButtonKeyBindings.map(\.chord),
             onSetKeyboardShortcutOverride: model.setKeyboardShortcutOverride,
             onResetKeyboardShortcutOverrides: model.resetKeyboardShortcutOverrides,
-            onOpenTutorialSample: { url in
-                isHelpPresented = false
-                model.handleImportedFiles([url])
-            },
             onOpenCoreTutorial: {
                 isHelpPresented = false
                 isCoreTutorialPresented = true

@@ -81,40 +81,6 @@ struct HelpGestureSceneRenderer {
         drawFingerBadge(frame, in: &ctx)
     }
 
-    /// Fingers, zones and readouts only, for stages whose backdrop is the real
-    /// app UI (`HelpRealWidgetStage`). Points of the drawn scene are moved onto
-    /// the real trackpad and rows through `geometry`.
-    func drawOverlay(
-        _ frame: HelpGestureFrame,
-        in context: inout GraphicsContext,
-        size: CGSize,
-        geometry: HelpRealStageGeometry
-    ) {
-        let scale = size.width / spec.stage.width
-        var ctx = context
-        ctx.scaleBy(x: scale, y: scale)
-        let mapped = frame.mapped { geometry.map($0, scene: spec.scene) }
-        if case .moveMenu = spec.scene {
-            drawMoveMenuGuides(mapped, in: &ctx, leadingLabels: true)
-        } else {
-            drawZones(mapped, in: &ctx, leadingLabels: true)
-        }
-        drawReadouts(mapped, in: &ctx)
-        if case .slice(let target, _) = spec.scene {
-            drawBean(frame, target: target, centerX: geometry.playheadX, mapY: geometry.beanY, in: &ctx)
-        }
-        if case .segments(let scene) = spec.scene {
-            drawSegmentOverlay(frame, scene: scene, geometry: geometry, in: &ctx)
-        }
-        drawRings(mapped, in: &ctx)
-        drawRipples(mapped, in: &ctx)
-        drawFingers(mapped, in: &ctx)
-        // Keep the count inside the real trackpad's lower-left corner so it never
-        // covers the special-button column on the right.
-        let badgeCenter = CGPoint(x: geometry.trackpad.minX + 34, y: geometry.trackpad.maxY - 18)
-        drawFingerBadge(mapped, in: &ctx, center: badgeCenter)
-    }
-
     // MARK: Primitives
 
     private var keyboardSurface: CGRect { CGRect(x: 8, y: 84, width: 344, height: 62) }
@@ -807,61 +773,6 @@ struct HelpGestureSceneRenderer {
             }
         case .ghost:
             break
-        }
-    }
-
-    /// The pieces of a segment scene that the real subtitle and clip rows
-    /// cannot show: silent gaps, drag ghosts, transitions, markers, handles
-    /// and popups. The solid blocks are the real rows.
-    private func drawSegmentOverlay(
-        _ frame: HelpGestureFrame,
-        scene: HelpSegmentScene,
-        geometry: HelpRealStageGeometry,
-        in ctx: inout GraphicsContext
-    ) {
-        let time = frame.time
-        for block in scene.blocks where block.style != .solid {
-            drawSegmentBlock(block, at: time, row: geometry.rowRect(block.track), in: &ctx)
-        }
-        for marker in scene.markers {
-            let visible = marker.visible.value(at: time)
-            guard visible > 0.01 else { continue }
-            let row = geometry.rowRect(marker.track)
-            let x = CGFloat(marker.x.value(at: time))
-            var line = Path()
-            line.move(to: CGPoint(x: x, y: row.minY + 2))
-            line.addLine(to: CGPoint(x: x, y: row.maxY - 2))
-            ctx.stroke(line, with: .color(palette.accentWarning.opacity(visible)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            if let symbol = marker.symbol {
-                drawSymbol(symbol, in: symbolRect(center: CGPoint(x: x, y: row.minY - 6), side: 12), ctx: &ctx, color: palette.accentWarning.opacity(visible))
-            }
-        }
-        for handle in scene.handles {
-            let visible = handle.visible.value(at: time)
-            guard visible > 0.01 else { continue }
-            let row = geometry.rowRect(handle.track)
-            let x = CGFloat(handle.x.value(at: time))
-            let active = handle.active.value(at: time)
-            let color = (active > 0.5 ? palette.accentWarning : palette.primaryText).opacity(visible)
-            let symbol: String
-            let center: CGPoint
-            switch handle.kind {
-            case .arrowStart:
-                symbol = "arrowtriangle.left.fill"
-                center = CGPoint(x: x + 7, y: row.midY)
-            case .arrowEnd:
-                symbol = "arrowtriangle.right.fill"
-                center = CGPoint(x: x - 7, y: row.midY)
-            case .diamond:
-                symbol = "diamond.fill"
-                center = CGPoint(x: x, y: row.midY)
-            }
-            let side: CGFloat = 12 + 4 * CGFloat(active)
-            ctx.fill(Path(ellipseIn: symbolRect(center: center, side: side + 8)), with: .color(palette.panelBackgroundAlt.opacity(0.85 * visible)))
-            drawSymbol(symbol, in: symbolRect(center: center, side: side), ctx: &ctx, color: color)
-        }
-        for panel in scene.panels {
-            drawSegmentPanel(panel, at: time, in: &ctx)
         }
     }
 

@@ -13,8 +13,8 @@ struct HelpScreenshotScenarioRegistryTests {
     /// badge-only ("the owner captures those by hand"), which is why they were
     /// outside this registry. Deleting their `?` badges moved them into the main
     /// Help list, but they stay outside the automated registry on purpose —
-    /// their slides are rendered by `HelpFeatureAnimationView` (procedural
-    /// before/after animation), not by captured screenshots. Only the topics the
+    /// their slides were procedural before/after animations, not captured
+    /// screenshots. Only the topics the
     /// screenshot pipeline actually illustrates belong here.
     private static let automaticallyCapturedTopicIDs: Set<String> = [
         "help-getting-started",
@@ -106,25 +106,6 @@ struct HelpScreenshotScenarioRegistryTests {
     }
 
     // MARK: - Tutorial-step table (HLP916T001)
-
-    /// The tutorial table is keyed by STEP ID, not by the asset image name, and
-    /// must cover exactly the steps `HelpTutorialCatalog` declares. A step
-    /// without a scenario is the bug that made every tutorial still fail closed
-    /// with "marker not reached".
-    @Test func tutorialRegistryCoversEveryTutorialStep() {
-        let catalogIDs = Set(HelpTutorialCatalog.descriptors.map(\.id))
-        let registryIDs = Set(HelpScreenshotScenarioRegistry.tutorialStepIDs)
-
-        #expect(catalogIDs.count == 28)
-        #expect(HelpScreenshotScenarioRegistry.tutorialScenarios.count == 28)
-        #expect(registryIDs == catalogIDs, "Every tutorial step needs a capture scenario")
-
-        // Uniqueness: scenariosByImageName is built with uniqueKeys.
-        #expect(
-            HelpScreenshotScenarioRegistry.tutorialScenariosByImageName.count
-                == HelpScreenshotScenarioRegistry.tutorialScenarios.count
-        )
-    }
 
     /// The capture host waits on `help.shot.ready.<stepID>`, so the marker has
     /// to derive from the step id — never from the underscore asset name.

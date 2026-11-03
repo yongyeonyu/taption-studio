@@ -112,50 +112,29 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   medium/large sheet on iPhone, with a full-window `VideoSurfaceControlExclusion`
   beneath so the dimmed area cannot reach the editor's window gestures. The focused home
   keeps the privacy policy and open source notices at its foot.
-- Try it in Help (not reachable): `Components/Help/HelpTryItSandbox.swift` owns the sample timeline,
-  its undo and the real-parts stage (`WaveformPanelView`, `SubtitleSegmentsPanelView`,
-  `TimelinePlayheadOverlayView`, `FooterVideoTransportControlsView`). The real parts send
-  their real callbacks to it; clip edits go through `NLESingleVideoTrackEditor`. It owns
-  no document, save or media, and it dies with the page.
-  `HelpGestureAnimationView` owns the example/try toggle and the recognised-gesture
-  text from `HelpGesturePracticeClassifier`. `VideoSurfaceControlExclusion` stops the
-  editor's window gestures beneath the tour and Help; `exemptsOwnScreen` is for a stage
-  inside its exclusion's own screen.
-- Focused Help (`HLPTW1029A`): `HelpScreenView.showsFocusedHelp` shows only the
-  touch-widget and segment-editing chapters, plus Shortcuts, legal documents
-  and version notes. `Core/Common/Help/HelpFocusedCatalog.swift` owns the page
-  list (data only: gesture spec ids and reused guide step ids);
-  `UI/Release/Components/Help/HelpFocusedView.swift` owns chapter/page
-  selection. Its touch-widget home tab is the hands-on chapter checklist: one row per
-  `HelpTourChapter` with practice steps on this device (`button.help.chapter.<id>`,
-  name, `n/m`, completed state) that starts or resumes that chapter through
-  `onOpenPractice(chapter)`, plus Resume and Start over for the whole set once anything
-  is done. The linear guide, tutorial and topic reference below stay in the
-  bundle but are not shown. Segment pages draw `HelpSegmentScene` (a
-  `HelpGestureScene` case, data in `HelpSegmentSpecCatalog`) through the
-  gesture player when a spec exists, else the step's capture.
-  `AISS_HELP_FOCUSED_PAGE` opens one page on the internal channel. Proof:
-  `HelpFocusedCatalogTests`, `HelpSegmentSpecTests`.
-- `Core/Common/Help/HelpContent.swift` owns stable four-section and per-slide
-  navigation identities. Labels and descriptions come from `Language/screens/help.json`.
-- `UI/Release/Components/Help/HelpScreenView.swift` owns section/item selection
-  and renders one selected guide slide. Existing legal and reference topics
-  remain accessible; guide selection does not mutate editor or project state.
-- Existing Help translation/cache owners retain language persistence. Recorded
-  UI media must match the selected action, language and theme; navigation alone
-  is not proof of recorded or physical action playback.
-- Focused navigation/copy proof belongs to `HelpScreenViewTests.swift`.
-- Missing Help metadata falls back to independently generated localized
-  strings under the same stable slide IDs, without a second authored copy.
-- `HelpContent.swift` also owns recorded-example frame selection (12 fps,
-  forward/reverse and direct-input hold). `HelpScreenView.swift` owns the
-  selected example's cancellable image loading and playback lifecycle, with
-  no player, project or persistence mutation. Local `Resources/Help*.bundle`
-  assets retain capture provenance; only matching action/language/theme
-  variants are selected. Missing variants retain the existing illustration.
-- `UI/Release/Components/Help/HelpGestureOverlayView.swift` owns the drawn
-  trackpad-gesture overlay on recorded tutorial clips (step → gesture mapping,
-  touch-widget region, reduce-motion resting pose). It is presentation only.
+- Help home (`HLPTW1029A`, `HLPLND1103` lane C): `UI/Release/Components/Help/HelpScreenView.swift`
+  owns the header, the Shortcuts button, the legal documents (privacy policy and
+  open source notices through `detailView(for:)`) and the version notes;
+  `HelpFocusedView.swift` owns the three home tabs. Get Started replays the core
+  tour (`onOpenTutorial`); Touch Widget is the hands-on chapter checklist: one
+  row per `HelpTourChapter` with practice steps on this device
+  (`button.help.chapter.<id>`, name, `n/m`, completed state) that starts or
+  resumes that chapter through `onOpenPractice(chapter)`, plus Resume and Start
+  over for the whole set once anything is done; Shortcuts opens the keyboard
+  reference. The 90-step guide, the recorded tutorial pages, the focused
+  gesture and segment pages, the try-it sandbox and the feature animations were
+  deleted on 2026-11-03 (owner approval) together with their bundles, copy,
+  tests and capture scripts; `HelpGestureSceneRenderer`, `HelpGestureSpec`,
+  `HelpGestureSpecCatalog` and `HelpSegmentScene` stay for the practice
+  previews (`HelpGestureLoopThumbnail`). `VideoSurfaceControlExclusion` stops
+  the editor's window gestures beneath the tour and Help.
+- `Core/Common/Help/HelpContent.swift` owns `HelpTopic`/`HelpSlide`, the
+  version catalog and the two legal fail-safe topics; topic copy comes from
+  `Language/screens/help.json`, which keeps every topic for the Help
+  translation cache even though only the legal documents open from Help.
+- Existing Help translation/cache owners (`HelpLanguage.swift`) retain language
+  persistence; the legal documents stay in their reviewed source language.
+- Help translation and version-note proof belongs to `HelpScreenViewTests.swift`.
 - `Core/Common/Help/HelpTutorialSampleMedia.swift` only locates the bundled
   Help example (`Resources/HelpSample/`: `finalier_sample_intro.mp4`, 960x540,
   30 fps, 1692 frames, narrated by two provider library voices;
@@ -164,7 +143,7 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   existing file-import path (`ContentViewModel.handleImportedFiles`); Help
   itself never mutates the project. The reference subtitles are deliberately
   not a companion name, so the video opens without subtitles.
-- Help guide chapter start states (`HLP015G503`): `Core/Common/Help/HelpStartStateCatalog.swift`
+- Chapter start states (`HLP015G503`): `Core/Common/Help/HelpStartStateCatalog.swift`
   owns the twelve recipes (data only). DEBUG-only `UX/Release/HelpStartStateBuilder.swift`
   writes them as `.finalier` packages through `FinalierProjectStore.publish`
   (the example video is staged beside the packages; ids and save time are fixed).
@@ -174,12 +153,11 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   app's own state (`status.beta_device_test` accessibility value prefixed
   `help_capture_state:`, optional file `AISS_HELP_CAPTURE_STATE_PATH`). Start-state
   analysis is the render pipeline's ground truth, not analyzer output.
-- Ship gate: `Core/Common/Help/HelpGuideShipGate.swift` (pure rules) and
-  `Components/Help/HelpGuideShipGateLive.swift` (asset catalog, shortcut and gesture
-  catalogs, localization). The public channel (`AppChannel.release`) presents the
-  guide only when no step violates a rule; internal builds keep placeholders for
-  review. `ios/Scripts/check_help_guide_ship_gate.py` applies the same rules to the
-  repository for release closeout.
+- The start states are launched by `TaptionUITests/HelpCaptureSession.swift`
+  (`HelpCaptureSession.launch(startState:)`, `waitReady`), which the Help and
+  settings UI tests share; `HelpGuideMetricValue` lives in
+  `HelpStartStateCatalog.swift`. The guide ship gate and its script were deleted
+  with the guide.
 
 ## Software keyboard subtitle toolbar
 

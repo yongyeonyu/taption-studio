@@ -924,10 +924,6 @@ extension ContentViewModel {
         proofLogger: BetaDeviceTestFileEventLogger
     ) async -> [EditingLatencyExecutedCase] {
         let repetitionCount = 6
-        let helpFrameData = Bundle.main.url(
-            forResource: "HelpNatureBlue",
-            withExtension: "bundle"
-        ).flatMap { try? Data(contentsOf: $0.appendingPathComponent("frame-000.jpg")) }
         let cases: [(String, String, String, @MainActor () -> Void)] = [
             ("M1", "Settings open: temporary workspace usage", "settings_closed", {
                 self.refreshTemporaryWorkspaceUsage()
@@ -950,12 +946,6 @@ extension ContentViewModel {
             ("M7", "Help open: model handler and topic catalog", "help_closed", {
                 self.openHelp()
                 _ = HelpContent.topics.count
-            }),
-            ("M8", "Help recorded frame: main-actor image create and decode", "help_playing", {
-                // HelpScreenView reads the frame off-main, then creates the
-                // UIImage on main; the JPEG decode lands in the next render.
-                guard let helpFrameData else { return }
-                _ = UIImage(data: helpFrameData)?.preparingForDisplay()
             })
         ]
         var outcomes: [EditingLatencyExecutedCase] = []
