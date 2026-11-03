@@ -137,7 +137,8 @@ final class HelpPracticeUITests: XCTestCase {
         let stepTwo = progress.label
         XCTAssertNotEqual(stepTwo, stepOne, "Skip did not advance")
 
-        // The same drag is right for step 2.
+        // The same drag is right for step 2: the step starts in normal search, so the hold
+        // enters precise search even though the wrong drag above left it on.
         drag()
         // XCUITest returns late from a drag, so the short praise may already have passed;
         // the step moving on is what proves the check.

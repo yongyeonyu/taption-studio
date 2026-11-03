@@ -260,6 +260,9 @@ struct HelpPracticeOverlay: View {
         lastGesture = nil
         start = nil
         guard !availableSteps.isEmpty else { return }
+        if !isFinished, step.startsInNormalSearchMode {
+            TimelinePlayheadKnobModeStore.shared.setPlaybackSearchMode(.normal)
+        }
         while !Task.isCancelled, !isFinished {
             if start == nil {
                 let now = model.helpPracticeObservation(isKeyboardVisible: isKeyboardVisible)

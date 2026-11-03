@@ -223,6 +223,16 @@ nonisolated struct HelpTourStep: Identifiable, Sendable {
     /// The explanation: the tour's `.body`, the hands-on tutorial's `.point`.
     var detailKey: String { "\(copyKeyPrefix).\(kind == .tell ? "body" : "point")" }
 
+    /// A long press on the touch widget toggles precise search and the mode outlasts the
+    /// drag, so a step that teaches moving the playhead starts from normal search: otherwise
+    /// the hold the slow-search step asks for would turn precise search off.
+    var startsInNormalSearchMode: Bool {
+        switch requirement?.gesture {
+        case .scrub, .slowSearch, .fastShuttle: return true
+        default: return false
+        }
+    }
+
     /// Done only when the editor really changed, and by the asked gesture when there is
     /// one: moving the playhead some other way does not pass the slow-search step.
     func isComplete(

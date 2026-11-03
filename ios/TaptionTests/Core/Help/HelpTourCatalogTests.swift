@@ -23,6 +23,14 @@ struct HelpTourCatalogTests {
         #expect(Set(all).count == all.count)
     }
 
+    @Test func stepsThatMoveThePlayheadStartInNormalSearchMode() throws {
+        for id in ["scrub", "slowSearch", "fastSearch", "keyboardScrub"] {
+            #expect(try #require(HelpTourCatalog.step(id)).startsInNormalSearchMode, "\(id)")
+        }
+        // The search-mode step changes the mode itself, so it must keep what it finds.
+        #expect(try !#require(HelpTourCatalog.step("searchMode")).startsInNormalSearchMode)
+    }
+
     @Test func everyStepHasAuthoredCopyInEnglishAndKorean() {
         for step in HelpTourCatalog.all {
             for language in languages {
