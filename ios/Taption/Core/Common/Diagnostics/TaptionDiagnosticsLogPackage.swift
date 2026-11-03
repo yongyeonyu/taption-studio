@@ -295,7 +295,7 @@ enum TaptionExternalBugReportPolicy {
     static let maximumRecordsPerStream = 100
     static let maximumRecordByteCount = 4_096
     static let attachmentMIMEType = "application/gzip"
-    static let supportBccAddress = "builday365@gmail.com"
+    static let supportBccAddress = "support@bokkiyaw.com"
 }
 
 enum TaptionExternalBugReportSanitizer {

@@ -12,7 +12,7 @@ nonisolated enum HelpGuideTokens {
     static let supportEmailToken = "{supportEmail}"
 
     static let appName = "FINALiER"
-    static let supportEmail = "builday365@gmail.com"
+    static let supportEmail = "hello@bokkiyaw.com"
 
     /// Token -> display value for the shipping build.
     static let defaults: [String: String] = [

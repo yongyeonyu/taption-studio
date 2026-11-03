@@ -257,7 +257,7 @@ struct HelpGuideManifestTests {
         let text = "Open {appName}. Write to {supportEmail}. {appName} again."
         #expect(
             HelpGuideTokenResolver.resolve(text)
-                == "Open FINALiER. Write to builday365@gmail.com. FINALiER again."
+                == "Open FINALiER. Write to hello@bokkiyaw.com. FINALiER again."
         )
         #expect(HelpGuideTokens.appName == "FINALiER")
         #expect(HelpGuideTokenResolver.resolve("no tokens") == "no tokens")

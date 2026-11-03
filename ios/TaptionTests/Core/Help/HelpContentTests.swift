@@ -552,7 +552,7 @@ struct HelpContentTests {
 
         #expect(english.slides.count == 10)
         #expect(englishText.contains("yongyeon yu"))
-        #expect(englishText.contains("builday365@gmail.com"))
+        #expect(englishText.contains("hello@bokkiyaw.com"))
         #expect(englishText.contains("previous 24 hours"))
         #expect(englishText.contains("mail composer closes"))
         #expect(englishText.contains("first released publicly on the app store"))
@@ -561,7 +561,7 @@ struct HelpContentTests {
         #expect(!englishText.contains("pending legal owner confirmation"))
         #expect(korean.slides.count == english.slides.count)
         #expect(koreanText.contains("Yongyeon Yu"))
-        #expect(koreanText.contains("builday365@gmail.com"))
+        #expect(koreanText.contains("hello@bokkiyaw.com"))
         #expect(koreanText.contains("이전 24시간"))
         #expect(koreanText.contains("Mail 작성 화면이 닫히면"))
     }
