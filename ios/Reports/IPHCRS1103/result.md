@@ -31,4 +31,9 @@ Release app on the iPhone 18 Pro simulator, stack limit patched in the Mach-O:
 - Photos and Files import had no automated run. Owner hand check on the same install: both normal.
 - iPad, iPhone 11 Pro: no run of the fix. iPad 360 was not observed.
 - Deeper editor paths than the first-run path may use more stack.
-- Upload state: see `docs/release_notes/RELEASE_v00.03.55.md`.
+- TestFlight install, launch and media opening of 361. The device results above are a development-signed build of the same source.
+
+## TestFlight
+
+- 00.03.55 (361) from `58f5a121a`: IPA readback matches, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, delivery `366dcff2-5621-4582-883e-3260804bf494` (`ios/Reports/TestFlight/00.03.55-361.json`). ASC API: build 361 `VALID`, linked to the `Internal` group.
+- `19b351975` was pushed without the source because a bad path failed the whole `git add`; `58f5a121a` carries it.

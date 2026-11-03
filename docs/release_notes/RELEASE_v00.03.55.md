@@ -17,7 +17,8 @@
 - 대표님 손 확인(같은 설치본): 사진 앱 영상 선택과 폴더 파일 열기 정상.
 - 시뮬레이터 Release, 스택 제한: 1008·896·832 KB 통과, 768 KB 크래시. 첫 시작 경로 기준이며 더 깊은 편집 경로는 재지 않았습니다.
 - 전체 단위 테스트와 전체 UI 테스트는 이 후보에서 돌리지 않았습니다.
-- 이 후보의 TestFlight 업로드와 처리 상태, 설치, 읽기 확인은 아직 기록되지 않았습니다.
+- TestFlight: `58f5a121a`에서 아카이브, IPA 읽기 확인 일치, 업로드 완료, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`(전달 ID `366dcff2-5621-4582-883e-3260804bf494`, `ios/Reports/TestFlight/00.03.55-361.json`). App Store Connect API에서 빌드 361이 `VALID`이고 `Internal` 그룹에 연결됨을 확인했습니다.
+- TestFlight로 받은 361의 설치, 실행, 영상 열기는 아직 확인하지 않았습니다. 위 실기기 결과는 같은 소스를 개발 서명으로 빌드한 앱의 결과입니다.
 
 ## Candidate-specific unproved gates
 
