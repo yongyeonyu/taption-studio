@@ -48,7 +48,7 @@ nonisolated enum HelpGuideMetricValue: Codable, Equatable, Hashable, Sendable {
 
 nonisolated struct HelpStartStateRecipe: Equatable, Sendable {
     let id: String
-    /// Owning chapter id in `help_guide_manifest.json`.
+    /// Owning chapter id of the former guide (`ch01-start` ... `ch12-...`), kept as the state's label.
     let chapterID: String
     /// English description for reviewers (not shipped copy).
     let summary: String

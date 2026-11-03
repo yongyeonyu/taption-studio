@@ -4,7 +4,7 @@ import TaptionCoreEngine
 
 // MARK: - Help gesture spec catalog
 //
-// One spec per `gestureSpecID` used by `help_guide_manifest.json`, plus the
+// One spec per touch-widget gesture the tutorial previews (`HelpTourStep.previewSpecID`), plus the
 // reference-only playhead-handle drag. Every number a spec shows comes from an
 // engine policy constant listed in `HelpGestureConstants`; the specs never type
 // a threshold twice.
