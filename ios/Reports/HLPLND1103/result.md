@@ -48,3 +48,9 @@ stays touchable; bundled sample with no download gate; Help home as a checklist 
 ## Evidence after the lasso removal
 
 - Focused Help unit tests, iPad simulator: 66 of 66 passed in 6 suites (`lane-help.xcresult`). Not yet run on a device.
+
+## Contact addresses (owner 2026-11-03)
+
+- Privacy contact `hello@bokkiyaw.com`, bug report Bcc `support@bokkiyaw.com`. `HelpContentTests`, `HelpGuideManifestTests`,
+  `BugReportShareTests`: 55 of 55 passed on the iPad simulator (`lane-contact.xcresult`). Mailbox delivery is not verified.
+- iPad XCUITest rerun on the fix: runner timed out enabling automation mode (`ipad-help-practice2.xcresult`). No test ran; no verdict on step 2.
