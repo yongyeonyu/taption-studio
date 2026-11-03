@@ -54,3 +54,13 @@ stays touchable; bundled sample with no download gate; Help home as a checklist 
 - Privacy contact `hello@bokkiyaw.com`, bug report Bcc `support@bokkiyaw.com`. `HelpContentTests`, `HelpGuideManifestTests`,
   `BugReportShareTests`: 55 of 55 passed on the iPad simulator (`lane-contact.xcresult`). Mailbox delivery is not verified.
 - iPad XCUITest rerun on the fix: runner timed out enabling automation mode (`ipad-help-practice2.xcresult`). No test ran; no verdict on step 2.
+
+## Step 2 cause and fix
+
+- A long press toggles precise search and the mode outlasts the drag. Reproduced on the simulator (`sim-help-ui.xcresult`, failed at
+  step 2). `HelpTourStep.startsInNormalSearchMode` resets the mode at the step's start: the same test passes (`sim-help-ui2.xcresult`, 26 of 26).
+  Device rerun not done.
+
+## Scope of candidate 00.03.54 (360)
+
+- In: Help phase and owner changes. Not started on owner direction to upload first: FEAT-001, 009, 012, 014, 017, 022 and the refactor waves.
