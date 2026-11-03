@@ -849,21 +849,8 @@ private struct HelpTranslationEntry {
             [
                 HelpTranslationEntry(id: topicTitleID(topic), text: topic.title),
                 HelpTranslationEntry(id: topicSummaryID(topic), text: topic.summary)
-            ] + topic.slides.flatMap { slide in
-                [
-                    HelpTranslationEntry(id: slideDescriptionID(slide), text: slide.description),
-                    // Guide-list slide titles (`help.guide.item.<slideID>`) are
-                    // resolved through `automaticTranslations`, not from `HelpTopic`,
-                    // so they must be their own translatable entry or the guide
-                    // stays English while the topic bodies translate.
-                    HelpTranslationEntry(
-                        id: "help.guide.item.\(slide.id)",
-                        text: AppUILocalization.english.text(
-                            key: "help.guide.item.\(slide.id)",
-                            source: topic.title
-                        )
-                    )
-                ]
+            ] + topic.slides.map { slide in
+                HelpTranslationEntry(id: slideDescriptionID(slide), text: slide.description)
             }
         }
     }

@@ -364,11 +364,9 @@ enum HelpTranslationCache {
         let languageID: String
         let sourceSignature: String
         let topics: [HelpTopic]
-        /// Raw on-device translation map (entry id -> translated text), including
-        /// `help.guide.item.<slideID>` guide-title keys that are NOT carried on
-        /// `HelpTopic` and therefore cannot be recovered from `topics` alone.
-        /// Without this the Help guide list reverted to English even after the
-        /// topic bodies were translated. Optional so caches written before
+        /// Raw on-device translation map (entry id -> translated text), kept
+        /// beside `topics` so a cached language restores every translated entry
+        /// without re-running the translation task. Optional so caches written before
         /// 2026-09-17 keep decoding (older payloads simply yield no guide-title
         /// translations until the next re-translation).
         let values: [String: String]?

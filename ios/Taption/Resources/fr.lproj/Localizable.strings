@@ -22,16 +22,6 @@
 "Chapters" = "Chapitres";
 
 /* Screen: help */
-"help.recorded.replay" = "Revoir";
-"help.recorded.pause" = "Pause";
-"help.recorded.frame" = "Image de l’exemple";
-"help.recorded.notice" = "Lecture enregistrée de l’éditeur. Le cercle illustre la navigation ; il ne modifie pas votre projet.";
-"help.guide.previous" = "Précédent";
-"help.guide.next" = "Suivant";
-"help.guide.section.mainMenu" = "Menu principal";
-"help.guide.section.touchWidget" = "Widget tactile";
-"help.guide.section.specialButtons" = "Boutons spéciaux";
-"help.guide.section.canvasBars" = "Barres de canevas";
 "helpVersionLibrariesTitle" = "Libraries";
 "help.version.libraries" = "Libraries";
 "Libraries" = "Libraries";
