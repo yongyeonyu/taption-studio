@@ -79,6 +79,9 @@ item when its outcome is complete. Git retains completed history.
   in the Auto Caption menu, which on the owner's device makes the visible Caption
   Queue adopt the settings. `AutoCaptionSettingsUITests` now matches the new
   wording instead of the old `변경사항 없습니다`.
+  The guide those passes checked was deleted on 2026-11-03, so the guide findings above no
+  longer apply. The tutorial, welcome and chapter copy in
+  `Language/screens/help_tutorial_core.json` is new and has had no owner read.
   Still open: the owner's own review pass this item requires.
 
 ## Osmo collection workflow
@@ -161,6 +164,11 @@ item when its outcome is complete. Git retains completed history.
   review notes, price, privacy declarations and submission readiness only for
   the selected public candidate. Account-side state does not close source or
   physical behavior gates.
+- The app and the public site now give `hello@bokkiyaw.com` for privacy requests and
+  `support@bokkiyaw.com` for support and bug report Bcc. Confirm both mailboxes receive mail
+  before a public candidate. The App Store Connect app name must also read FINALiER.
+- The FINALiER page on bokkiyaw.com has no app screens yet. Take them from a candidate with
+  the bundled sample only; production deploy belongs to the site's owner session.
 
 ### PV-005 — Physically validate the adopted sealed cut analysis v1.1
 
@@ -316,6 +324,8 @@ graph report and `Scripts/validate_version.sh` before it lands):
 Feature implementation is frozen until all Release blocker outcomes close
 unless the owner explicitly changes priority. The owner lifted the freeze on 2026-11-03
 for FEAT-001, FEAT-009, FEAT-012, FEAT-014, FEAT-017 and FEAT-022 only (`HLPLND1103`).
+None of the six has started; the same owner request later sent the current source to
+TestFlight first.
 Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.md`.
 
 ### FEAT-001 — Theme and editor-chrome polish
@@ -381,8 +391,6 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   exact action; a wrong action keeps the card and says what happened. The control column
   move is taught. The lasso is not: no touch control and no tutorial step. Its keyboard
   shortcut path was left as it was.
-- The 90-step guide, the old tutorial pages, the gesture pages and "I'll try it" are
-  unreachable and are to be deleted with the lasso copy they still carry.
 - Open from 359 on the owner iPad (`ios/Reports/HLPLND1103/`): `HelpPracticeUITests` did
   not advance at step 2. `HLPLND1103` keeps card touches out of the gesture watch and turns
   the idle wait off in the test; rerun it on the device before calling this fixed.
@@ -501,6 +509,7 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 - Owner decision 2026-11-03 (`HLPLND1103`): extract in staged, behavior-preserving waves
   across the app rather than waiting for a feature or bug to require each boundary. This is
   still not a rewrite. Timeline core stays under one writer and gets file splits only.
+  No wave has started.
 - Move project, media, timeline, transcript, subtitle, speech-analysis,
   speaker, style, motion, audio and export state out of shared mutable
   `ContentViewModel` ownership in those waves.

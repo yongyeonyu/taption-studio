@@ -4,6 +4,21 @@ import Testing
 
 @MainActor
 struct HelpScreenViewTests {
+    private let sampleTopics = [
+        HelpTopic(
+            id: "quick-start",
+            title: "Quick Start",
+            summary: "Source summary",
+            slides: [
+                HelpSlide(
+                    id: "quick-start-slide-1",
+                    imageName: "help_sample",
+                    description: "Open a file."
+                )
+            ]
+        )
+    ]
+
     @Test func koreanHelpUsesAuthoredCatalogWithoutTranslationTask() {
         let plan = HelpScreenView.translationDisplayPlan(
             for: .korean,
