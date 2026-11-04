@@ -59,3 +59,8 @@ Simulator, uncommitted source:
 - Rerun with a relaunch check: `tour4-ipad.xcresult` 78/78 on iPad 11; `tour4-iphone.xcresult` 1/1 on iPhone 17 Pro. The test finishes the tour, relaunches and finds "예시 프로젝트" in the recent projects panel by accessibility label; the relaunch screenshot shows the splash, so the name is not visually observed.
 - `check_release_stack.sh`: passed at 896 KB on STK-iPhone17Pro, on this source. `build_localization.py check`: passes.
 - iPhone 11 Pro: owner said to leave it alone; no device run. Device behavior of the tour is not proved.
+
+## TestFlight 00.03.57 (363)
+
+- Commits `7c5453e18`, `438c664c6`, not pushed. Stack gate passed at 896 KB, IPA readback matches, Apple accepted, `BUILD=VALID`, `IMPORT=VALID`, delivery `8417e39b-e10f-48c1-91df-3b547245154a` (`ios/Reports/TestFlight/00.03.57-363.json`).
+- Not proved: Internal group visibility, device install, launch and behavior.

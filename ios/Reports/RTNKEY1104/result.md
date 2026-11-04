@@ -56,3 +56,20 @@ No source or test change is kept. The earlier single probe where the field disap
 - Trial reverted: `EditorCanvasView.swift`, `EditorCanvasView+Popups.swift`, `BasicFlowSmokeUITests.swift`. The test still fails as before.
 - Kept: the corrected Return comment in `EditModeSubtitleOverlayEditingPolicy.swift`, per `SubtitleEditingTerminalExitTrigger`.
 - Open cause of the difference: the simulator flow taps the field after forced entry; the owner flow enters through the pencil. Pencil probes failed on an automation error. Not separated.
+
+## Pencil entry variants with traces (2026-11-04)
+
+iPad 11 simulator, Debug, source `438c664c6`, one run each (`trial4.xcresult`, `trial4-traces/`, `trial-hide-variants.patch`; the trial is reverted). Hide tapped by coordinate to avoid the accessibility scroll error.
+
+| Variant | Keyboard after the tap | Field | Collapse to 68.5 pt | `software_keyboard_dismiss_intent_classified` |
+|---|---|---|---|---|
+| a: pencil, Hide | present 1 to 9 s | stays | no | 0 |
+| b: pencil, type, Hide | present 1 to 9 s | stays | no | 0 |
+| c: pencil, tap field, Hide | gone at 1 s, back by 2 to 3 s | stays | yes | 0 |
+| d: pencil, tap field, type, Hide | gone at 1 s, back by 2 to 3 s | stays | yes | 0 |
+
+- In no variant did the terminal Hide route run, so the failing assertion is reached without a user hide being classified.
+- a and b show no collapse, so the tap may not have registered as Hide. No verdict on them.
+- In c and d the likely Hide event ends at a 68.5 pt keyboard height with the text view still first responder and no resign, then the retention responder raises the keyboard again. Attribution of that event to the Hide tap is inferred from timing.
+- Leading explanation, not proved: on this simulator Hide collapses to a short bar without resigning, which a device without a hardware keyboard would not do. This would fit the owner's iPad result. The simulator's hardware keyboard state during the headless run was not read.
+- Not distinguished: an app bug where a collapse re-raises the keyboard. No source or test change is kept. Next measurement: `testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce` on a device, which also answers whether editing ends.

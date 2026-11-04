@@ -324,8 +324,9 @@ graph report and `Scripts/validate_version.sh` before it lands):
 Feature implementation is frozen until all Release blocker outcomes close
 unless the owner explicitly changes priority. The owner lifted the freeze on 2026-11-03
 for FEAT-001, FEAT-009, FEAT-012, FEAT-014, FEAT-017 and FEAT-022 only (`HLPLND1103`).
-None of the six has started; the same owner request later sent the current source to
-TestFlight first.
+All six are in source with simulator evidence only (`SUPDGN1104`, `MEDMGR1104`, `STYPRS1104`,
+`REVPKG1104`, `AVTPCK1104`, `THMPOL1104`). No physical device has run them, and each entry keeps its
+remaining gates. Check that existing avatar packs survive on a device before the next upload.
 Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.md`.
 
 ### FEAT-001 — Theme and editor-chrome polish
@@ -335,6 +336,23 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   shared transport/bottom-menu component treatment under one palette and
   metrics ownership change. Preserve interaction, hit targets, accessibility
   and shared iPad/iPhone behavior.
+- `THMPOL1104` (2026-11-04, in source, uncommitted): measured first. The
+  5,402 text/graphic pairs of all 36 built-in themes and the custom seed
+  already clear 4.5:1 / 3:1 (`ios/Reports/THMPOL1104/contrast-before/`), and
+  typography already resolves through the semantic tokens, so no contrast or
+  type change was needed. Two owner-level changes only: `popupBorder`
+  (`EditorChromePalette.swift`) is the theme ink at a wash instead of the
+  primary accent, so popup command rows, secondary popup buttons and the
+  playhead bubble stop competing with the one primary button and the
+  selected state; and the default theme's `timeline.waveform.onDark` is a
+  warm parchment (`#E3D9B6`) instead of cool grey so the waveform reads as
+  gold-family rather than as a second near-white ink. Ownership is
+  unchanged. Before/after PNGs and the pair table: `ios/Reports/THMPOL1104/`.
+- Open: owner visual review on device (gate not closed by simulator
+  screenshots); the default theme's cool-neutral surfaces, the transport
+  island's per-leaf hues (play/pause/edit are search-mode signals pinned by
+  tests) and bottom-menu vs transport weight were measured and deliberately
+  left as authored.
 
 ### FEAT-002 — iPhone portrait editing restructure
 
@@ -404,6 +422,8 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   simulator the keyboard comes back within 1-5 s and the field stays, also with the seam made
   one-shot. The owner's iPad through the pencil does not bring the keyboard back. `SubtitleEditingTerminalExitTrigger`
   says a hide ends editing, so also check on a device whether editing really ends.
+  Pencil entry traces show no user hide classified on the simulator; the collapse to a 68.5 pt bar may be
+  simulator behavior (unproved). Next: `testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce` on a device.
 - Remaining: physical iPad and iPhone pass of the first start, every chapter and the Help
   popup by hand, in light theme, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
   updating `ContentView` state while the tour is hidden before changing it.
@@ -480,6 +500,18 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   silently accepting the wrong asset.
 - Support Photos, Files and external SSD sources while preserving security
   scope and the native package's external-versus-managed media choice.
+- `MEDMGR1104` (2026-11-04, not committed): Project menu → Media Manager popup
+  (`UI/Release/Features/FinalierMedia/FinalierMediaManager*.swift`) lists the
+  saved project's records (status, mode, size, frames/fps, geometry, timeline
+  use), relinks at any time behind a filename/duration/FPS/geometry/fingerprint
+  comparison with explicit confirmation on any warning, copies into the project
+  with progress and a working cancel, removes unreferenced external references
+  after confirmation (never the file), and shows/clears the existing temporary
+  workspace. Simulator proof only. Open: managed-blob removal (no package API;
+  listed, not removable), proxy copy as a user action, Photos relink, external
+  SSD physical proof, byte-level copy progress, audio-only probe (asks for
+  confirmation in the Media Manager; the open-time relink sheet still accepts
+  it unvalidated), relink of a managed record still rewrites it as external.
 
 ### FEAT-010 — Expand reliable export profiles and media contracts
 
@@ -508,11 +540,11 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 
 ### FEAT-012 — Add consented support diagnostics export
 
-- Keep diagnostics local by default. A user-initiated support package may
-  include version/SHA, device/OS, model versions, resource state, error codes
-  and count/hash-only project structure after the user reviews and consents.
-- Exclude media, subtitle/transcript text and voice references. Support upload
-  cancellation, server retention disclosure and local/server deletion.
+- In source (`SUPDGN1104`): reviewed, consented package with version/SHA, device/OS, model
+  versions, resource state, event codes and count/hash project structure, sent through
+  Mail or the share sheet. Physical Mail and share proof remain.
+- Upload cancellation, server retention and server deletion wait for a server, which
+  does not exist.
 
 ### FEAT-013 — Incrementally extract legacy feature Stores
 
@@ -535,6 +567,19 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 - A Brand Kit must remain editable, versioned and portable without rewriting
   canonical subtitle text or timing. Preview, project reopen, video burn-in and
   professional-editor export must resolve the same preset generation.
+- `STYPRS1104` (2026-11-04, not committed): the preset overlay that already
+  existed in `SubtitleStylePanelView+Presets.swift` had no entry point and a
+  fixed 360/460 pt card; the store was an unversioned bare array. Now: My
+  Defaults → Style Presets opens a viewport-sized overlay with save, apply,
+  rename, duplicate, delete behind confirmation, Brand Kit export (share sheet)
+  and import (Files picker, 1 MB bound, strict decode, clamped values).
+  Library is one versioned app-storage document with a save generation; a
+  newer or unreadable file is never overwritten. Apply goes through
+  `applySubtitleStylePreset` → `applySubtitleStyleSettings` plus a style-only
+  undo entry, so preview, project snapshot and export read the same value
+  (`ContentViewModelTests+StylePresets`). Word Motion defaults stay out until
+  FEAT-008 exists; no in-app kit name editor. Evidence:
+  `ios/Reports/STYPRS1104/result.md`.
 
 ### FEAT-015 — Add independent Translation tracks
 
@@ -564,6 +609,24 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 - Reimport comments through stable project and segment identities, show
   conflicts instead of overwriting newer edits, and exclude source media or
   transcript content unless the owner explicitly selected it for the package.
+- `REVPKG1104` (2026-11-04, not committed): Project menu / phone More menu →
+  Review Package popup (`UI/Release/Features/ReviewPackage/`, core in
+  `Core/Common/Review/`). Exports one self-contained HTML the reviewer opens in
+  any browser offline (strict CSP with hashed script, every project string
+  escaped, no remote URL, localized en/ko): cue numbers, frame-derived
+  timecodes, findings, a comment box per cue and a Save button that downloads
+  one comments file. Caption text/speakers and media are opt-in, off by
+  default, with a plain statement of the contents; media is the timeline's
+  referenced originals zipped beside `index.html` through `NSFileCoordinator`.
+  Export saves first, builds from the in-memory FPS-corrected subtitles and
+  shares through the share sheet; the temp file is removed afterwards. Import
+  (Files picker, bounded 2 MB, strict records, bad records counted) is refused
+  for another project; comments are reconciled by segment id plus frames and a
+  salted text hash into current/changed/vanished and stored per project in app
+  storage. Reimport never edits subtitles. Simulator proof only. Open: a
+  rendered proxy instead of the originals, comment resolve/reply state, seeking
+  the playhead from a comment, physical-device proof, legacy FCPXML projects
+  without a sidecar re-key rows on open so their comments show as conflicts.
 
 ### FEAT-018 — Defer Storyboard and Publishing handoff until core stability
 
@@ -621,21 +684,37 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   `Avatars/Talking` with optional same-named `Avatars/Expression` import,
   approved built-ins, project embedding, cue-level manual performance, slow
   FCPXML reopen and video export now share this identity.
-- Complete arbitrary-square import and normalization without assuming a fixed
-  source resolution. Add orientation correction, logical 5-by-5 splitting,
-  subject/crop/boundary diagnostics and a preview with non-destructive scale,
-  X/Y adjustment, reset and individual tile replacement.
+- Arbitrary-square import and normalization are in source (`AVTPCK1104`,
+  simulator proof only): `SpeakerAvatarSheetNormalizer` applies orientation,
+  bounds the read (64 MB, 8,192 px, ImageIO downsample), splits the square into
+  logical 5-by-5 cells, renders non-destructive scale / X / Y with reset and
+  per-tile replacement, and reports per-tile edge / safe-circle / empty
+  diagnostics plus an opaque-background check before the strict validator. The
+  Avatar Packs popup (Project menu, phone More menu) owns the draft and the
+  library list. Open: Photos album as a source for the new popup (the Style
+  panel importer keeps its album route), a per-tile adjustment, device proof.
 - Keep Avatar Generation separate from Avatar Processing and Pack Management.
   Add versioned reference sheets, style-specific provider-neutral prompts,
   copy/save guidance and disclosure without requiring one external provider or
   uploading the original identity photo from FINALiER.
-- Define the reusable `.taptionavatar` library contract for rename, duplicate,
-  delete, import and export. Preserve immutable versions referenced by projects
-  and add migration coverage before exposing cross-device pack sharing.
-- Close the remaining power-loss window between committing the main project
-  manifest and replacing `AvatarCharacters` by moving the complete `.assets`
-  generation to one recoverable directory transaction. Synchronous failures
-  already roll back canonical project files and discard staged avatar data.
+- The `.taptionavatar` library contract is in source (`AVTPCK1104`):
+  `SpeakerAvatarPackLibrary` renames (display name only; character and version
+  immutable), duplicates (new `avatar-pack-` character, same fingerprint
+  version), deletes (pack plus its synced Talking/Expression PNGs; a project
+  keeps its embedded copy and `restore` reinstalls it), exports and strictly
+  imports the fixed-role container (`SpeakerAvatarPackFile`: bounded lengths,
+  SHA-256 per sheet, schema 1 manifest, re-validated sheets, version must equal
+  the content fingerprint, no entry names). Legacy image-sheet packs are covered
+  by `SpeakerAvatarPackLibraryTests`. Cross-device sharing beyond the file
+  itself stays open.
+- The `AvatarCharacters` working-set commit is one journaled directory
+  transaction (`AVTPCK1104`): journal after the generation commit, park the
+  previous directory, install the stage, remove the parked copy, remove the
+  journal; `recoverInterruptedCommits` runs before every stage and restore.
+  `SpeakerAvatarProjectAssetTransactionTests` interrupts after each step, in
+  isolation and through `FinalierProjectStore.publish`, and proves the opened
+  project still restores its pack. No `.finalier` format change was needed; the
+  package generation remains the only truth and the working copy converges to it.
 - Add subtitle intent/emphasis and VAD/audio-energy role selection only after
   the import/library transaction is proven. Keep semantic-role output,
   silence-neutral behavior and per-subtitle override without changing
