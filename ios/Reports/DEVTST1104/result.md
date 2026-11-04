@@ -33,3 +33,9 @@ The device filesystem holds `FINALiER` and `Finalier` as separate folders, so it
 ## Not proved
 
 Real keyboard hide, Mail, real import through a picker, TestFlight 364 install, iPad device, memory and thermal limits.
+
+## Candidate 00.03.59 (365)
+
+- Carries the preset name fix. Version checkpoint and `StylePresetsUITests` passed on the iPhone simulator (`cut365.xcresult`).
+- IPA readback matches, Apple accepted, `BUILD=VALID`, `IMPORT=VALID`, delivery `30e2418d-70ee-4ffc-b32e-4bc2ef8ff1db`, Release stack gate 896 KB (`ios/Reports/TestFlight/00.03.59-365.json`).
+- Not proved: Internal group visibility, TestFlight install and launch, the fix on a device through the uploaded binary.

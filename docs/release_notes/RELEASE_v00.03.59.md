@@ -19,6 +19,8 @@
 - 그 실행에서 `ReviewPackageUITests`는 테스트가 Mac 경로를 읽어 실패했습니다. 테스트를 고친 뒤 기기에서 다시 돌리지 않았습니다.
 - `BasicFlowSmokeUITests/testBasicFlowEditModeTypeAndExit`는 원인 미확정으로 실패 중입니다(`ios/Reports/RTNKEY1104/`).
 - 전체 단위 테스트와 전체 UI 테스트는 이 후보에서 돌리지 않았습니다.
+- 이 후보의 버전 체크포인트와 `StylePresetsUITests`는 iPhone 시뮬레이터에서 통과했습니다(`ios/Reports/DEVTST1104/cut365.xcresult`).
+- 업로드: IPA 판독 일치, Apple 수락, `BUILD=VALID`, `IMPORT=VALID`, Release 스택 게이트 896KB(`ios/Reports/TestFlight/00.03.59-365.json`). Internal 그룹 표시와 설치는 확인하지 못했습니다.
 
 ## Candidate-specific unproved gates
 
