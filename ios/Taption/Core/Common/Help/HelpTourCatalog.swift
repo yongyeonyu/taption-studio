@@ -7,24 +7,29 @@ import Foundation
 nonisolated enum HelpTourCatalog {
     /// The tell-only feature tour, in the order the overlay walks it.
     static let coreTour: [HelpTourStep] = [
+        .tell("exampleRecent", chapter: .start, anchors: [.recentExample]),
+        .tell(exampleOpenStepID, chapter: .start, anchors: [.openProject]),
         .tell("welcome", chapter: .start, anchors: .none),
         .tell("playback", chapter: .tools, anchors: [.playbackTransport]),
-        .tell("specialColumn", chapter: .tools, anchors: [.specialColumn]),
-        .tell("zoomButtons", chapter: .zoom, anchors: [.zoomIn, .zoomOut]),
-        .tell("zoomWindow", chapter: .zoom, anchors: [.zoomWindow, .zoomFit]),
-        .tell("specialSkip", chapter: .navigation, anchors: [.specialPrevious, .specialNext]),
-        .tell("specialPlayRepeat", chapter: .tools, anchors: [.specialPlayback, .specialRepeat]),
-        .tell("specialMarkerSpeaker", chapter: .tools, anchors: [.specialMarkerMemo, .specialSpeakerExpression]),
-        .tell("specialClipEdit", chapter: .timeline, anchors: [.specialClipReorder, .specialClipTransition]),
-        .tell("specialHistory", chapter: .history, anchors: [.specialUndo, .specialRedo]),
+        .tell("specialColumn", chapter: .tools, anchors: [.specialColumn], prefersLeadingCard: true),
+        .tell("zoomButtons", chapter: .zoom, anchors: [.zoomIn, .zoomOut], prefersLeadingCard: true),
+        .tell("zoomWindow", chapter: .zoom, anchors: [.zoomWindow, .zoomFit], prefersLeadingCard: true),
+        .tell("specialSkip", chapter: .navigation, anchors: [.specialPrevious, .specialNext], prefersLeadingCard: true),
+        .tell("specialPlayRepeat", chapter: .tools, anchors: [.specialPlayback, .specialRepeat], prefersLeadingCard: true),
+        .tell("specialMarkerSpeaker", chapter: .tools, anchors: [.specialMarkerMemo, .specialSpeakerExpression], prefersLeadingCard: true),
+        .tell("specialClipEdit", chapter: .timeline, anchors: [.specialClipReorder, .specialClipTransition], prefersLeadingCard: true),
+        .tell("specialHistory", chapter: .history, anchors: [.specialUndo, .specialRedo], prefersLeadingCard: true),
         .tell("clip", chapter: .timeline, anchors: [.clipTimeline]),
         .tell("subtitleSegment", chapter: .timeline, anchors: [.subtitleTrack]),
         .tell("subtitleText", chapter: .timeline, anchors: [.subtitleTrack]),
         .tell("subtitleTiming", chapter: .timeline, anchors: [.subtitleTrack]),
         .tell("splitMerge", chapter: .cutting, anchors: [.clipTimeline]),
-        .tell("generate", chapter: .tools, anchors: [.bottomMenu]),
+        .tell("generate", chapter: .tools, anchors: [.autoCaption]),
         .tell("done", chapter: .finish, anchors: .none),
     ]
+
+    /// The tour step whose Next opens the example project from Home.
+    static let exampleOpenStepID = "exampleOpen"
 
     /// The hands-on tutorial over the real editor, grouped by chapter in Help's order. A
     /// step passes only for the asked action: the touch widget's recognised gesture when
@@ -217,6 +222,8 @@ nonisolated struct HelpTourStep: Identifiable, Sendable {
     let availability: HelpTourAvailability
     /// What the editor must already show before the step's start observation is taken.
     let setup: HelpTourSetup?
+    /// The tour places the card left of the target, so the connector enters at its left centre.
+    var prefersLeadingCard = false
 
     /// The bold line: the tour's `.title`, the hands-on tutorial's `.what`.
     var headlineKey: String { "\(copyKeyPrefix).\(kind == .tell ? "title" : "what")" }
@@ -247,11 +254,13 @@ nonisolated struct HelpTourStep: Identifiable, Sendable {
         _ id: String,
         chapter: HelpTourChapter,
         anchors: HelpTourAnchors,
-        availability: HelpTourAvailability = .everywhere
+        availability: HelpTourAvailability = .everywhere,
+        prefersLeadingCard: Bool = false
     ) -> HelpTourStep {
         HelpTourStep(
             id: id, chapter: chapter, kind: .tell, copyKeyPrefix: "help.tutorial.core.\(id)",
-            anchors: anchors, previewSpecID: nil, requirement: nil, availability: availability, setup: nil
+            anchors: anchors, previewSpecID: nil, requirement: nil, availability: availability, setup: nil,
+            prefersLeadingCard: prefersLeadingCard
         )
     }
 

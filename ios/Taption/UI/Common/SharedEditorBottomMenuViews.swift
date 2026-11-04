@@ -827,6 +827,7 @@ struct STTRecognitionMenuButton: View {
                 )
             )
         )
+        .helpCoreTutorialAnchor(.autoCaption)
         // On iPad the progressive blue label fill must remain visible while
         // recognition advances. A solid blue override is reserved for compact
         // layouts that intentionally hide inline progress.

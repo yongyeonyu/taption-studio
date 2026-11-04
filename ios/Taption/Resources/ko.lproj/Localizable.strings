@@ -1272,6 +1272,12 @@
 "help.tutorial.core.stepCount" = "{total}단계 중 {current}단계";
 "help.home.tab.start" = "시작하기";
 "help.home.tab.touchpad" = "터치 위젯";
+"help.tutorial.core.exampleRecent.title" = "예시 프로젝트로 시작합니다";
+"help.tutorial.core.exampleRecent.body" = "최근 작업은 이 목록에 남고, 예시 프로젝트도 여기에 있습니다. 항목을 누르면 열립니다.";
+"help.tutorial.core.exampleOpen.title" = "프로젝트 열기로도 열 수 있습니다";
+"help.tutorial.core.exampleOpen.body" = "다른 곳에 저장한 프로젝트 파일은 이 버튼으로 엽니다. 이제 예시 프로젝트를 열어 이어 가겠습니다.";
+"help.tutorial.core.openExample" = "예시 프로젝트 열기";
+"help.tutorial.core.exampleProjectName" = "예시 프로젝트";
 "help.home.tab.privacy.short" = "개인정보";
 "help.home.tab.licenses.short" = "오픈소스";
 "help.home.tab.shortcuts" = "단축키";

@@ -40,6 +40,44 @@ extension ContentViewModel {
         }
     }
 
+    /// Keeps the example project in recent projects, at the top so its row is on screen,
+    /// and returns its entry. Nil, with the status line set, when it cannot be staged.
+    @discardableResult
+    func prepareHelpExampleProject(displayName: String) -> RecentProjectEntry? {
+        guard let video = HelpTutorialSampleMedia.bundledVideoURL(),
+              let subtitles = HelpTutorialSampleMedia.bundledReferenceSubtitleURL(),
+              let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            statusMessage = AppUIStrings.srtLoadFailed(HelpExampleProjectLocation.subtitleFileName)
+            return nil
+        }
+        do {
+            let staged = try HelpExampleProjectLocation.stage(video: video, subtitles: subtitles, in: base)
+            let existing = recentProjects.first { HelpExampleProjectLocation.isExample(path: $0.path) }
+            if let existing, existing.path != staged.subtitles.path {
+                recentProjects = recentProjectStore.removeProject(id: existing.id)
+            }
+            recentProjects = recentProjectStore.recordMediaSession(
+                subtitleURL: staged.subtitles,
+                videoURL: staged.video,
+                photoLibraryVideoIdentifier: nil,
+                displayName: displayName,
+                autosaveContext: existing?.autosaveContext,
+                lastTemporarySaveAt: existing?.lastTemporarySaveAt
+            )
+            return recentProjects.first { HelpExampleProjectLocation.isExample(path: $0.path) }
+        } catch {
+            statusMessage = AppUIStrings.srtLoadFailed(error.localizedDescription)
+            return nil
+        }
+    }
+
+    /// Opens the example project through the same path as its recent row.
+    func openHelpExampleProject(displayName: String) -> Bool {
+        guard let entry = prepareHelpExampleProject(displayName: displayName) else { return false }
+        openRecentProject(entry)
+        return true
+    }
+
     /// Read-only: every value is taken from what the editor already publishes, or from
     /// `HelpPracticeSignalLedger`, which the editor writes where it already acts.
     func helpPracticeObservation(isKeyboardVisible: Bool) -> HelpPracticeObservation {

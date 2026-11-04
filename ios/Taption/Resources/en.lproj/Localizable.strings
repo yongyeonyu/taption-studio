@@ -1272,6 +1272,12 @@
 "help.tutorial.core.stepCount" = "Step {current} of {total}";
 "help.home.tab.start" = "Get started";
 "help.home.tab.touchpad" = "Touch Widget";
+"help.tutorial.core.exampleRecent.title" = "Start with the example project";
+"help.tutorial.core.exampleRecent.body" = "Recent work stays in this list, and so does the example project. Tap a row to open it.";
+"help.tutorial.core.exampleOpen.title" = "Open Project works too";
+"help.tutorial.core.exampleOpen.body" = "Use this button for project files saved elsewhere. Now open the example project to continue.";
+"help.tutorial.core.openExample" = "Open example project";
+"help.tutorial.core.exampleProjectName" = "Example project";
 "help.home.tab.privacy.short" = "Privacy";
 "help.home.tab.licenses.short" = "Licenses";
 "help.home.tab.shortcuts" = "Shortcuts";

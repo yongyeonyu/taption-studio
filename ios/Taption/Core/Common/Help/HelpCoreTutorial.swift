@@ -28,6 +28,11 @@ enum HelpCoreTutorialAnchor: Hashable, Sendable {
     case specialRedo
     /// The touch widget's gesture surface, where the hands-on tutorial's finger steps happen.
     case touchWidget
+    /// The example project's row in Home's recent projects.
+    case recentExample
+    case openProject
+    /// The bottom menu's automatic captioning button.
+    case autoCaption
 }
 
 /// Where the tour's card goes for one step. Pure, so a phone-sized layout is
@@ -45,12 +50,15 @@ nonisolated struct HelpCoreTutorialCardLayout: Equatable, Sendable {
 
     /// Prefers the side of the target with more room, then the other, then beside
     /// it. When nothing clears the target, the placement covering the least of it wins.
+    /// `prefersLeading` tries the left of the target first, so the connector enters at
+    /// its left centre; a screen with no room there falls back to the same order.
     static func place(
         target: CGRect?,
         cardSize: CGSize,
         in container: CGSize,
         margin: CGFloat,
-        gap: CGFloat
+        gap: CGFloat,
+        prefersLeading: Bool = false
     ) -> HelpCoreTutorialCardLayout {
         let centeredX = (container.width - cardSize.width) / 2
         guard let target else {
@@ -80,12 +88,16 @@ nonisolated struct HelpCoreTutorialCardLayout: Equatable, Sendable {
         var candidates = vertical
         let leadingWidth = min(cardSize.width, target.minX - gap - margin)
         if leadingWidth >= minimumSideWidth {
-            candidates.append(sized(
+            let leading = sized(
                 .leading,
                 target.minX - gap - leadingWidth,
                 target.midY - cardSize.height / 2,
                 leadingWidth
-            ))
+            )
+            if prefersLeading, leading.overlapArea(with: target) == 0 {
+                return leading
+            }
+            candidates.append(leading)
         }
         let trailingWidth = min(cardSize.width, container.width - target.maxX - gap - margin)
         if trailingWidth >= minimumSideWidth {

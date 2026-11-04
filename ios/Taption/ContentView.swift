@@ -26,6 +26,10 @@ struct ContentView: View {
     @State private var isLaunchSplashComplete = false
     @State private var isHelpPresented = false
     @State private var isCoreTutorialPresented = false
+    @State private var isCoreTourWaitingForHome = false
+    @State private var coreTourStepIndex = 0
+    /// Home's tour targets: Home sits outside the canvas that gathers the others.
+    @State private var homeTutorialAnchors: [HelpCoreTutorialAnchor: CGRect] = [:]
     @State private var isHelpPracticePresented = false
     @State private var isHelpPracticeWaitingForHome = false
     @State private var isHelpWelcomePresented = false
@@ -260,6 +264,28 @@ struct ContentView: View {
         }
     }
 
+    private var helpExampleProjectName: String {
+        appUILocalization.text(key: "help.tutorial.core.exampleProjectName", source: "")
+    }
+
+    /// The tour starts on Home, where it shows how to open a project. A project in progress
+    /// goes through the normal exit first, which saves it.
+    private func beginCoreTour() {
+        if model.isHomeScreen {
+            presentCoreTour()
+        } else {
+            isCoreTourWaitingForHome = true
+            model.handleExitRequest(source: "help_tour")
+        }
+    }
+
+    private func presentCoreTour() {
+        isCoreTourWaitingForHome = false
+        model.prepareHelpExampleProject(displayName: helpExampleProjectName)
+        coreTourStepIndex = 0
+        isCoreTutorialPresented = true
+    }
+
     /// A project in progress goes through the normal exit, which saves it, before the
     /// sample opens; the practice itself saves nothing.
     private func beginHelpPractice(steps: [HelpTourStep], isFirstRun: Bool) {
@@ -316,6 +342,7 @@ struct ContentView: View {
     private func chooseFirstStart(_ choice: HelpFirstStartPolicy.Choice) {
         var didOpenSample = false
         if choice == .learnOnSample {
+            model.prepareHelpExampleProject(displayName: helpExampleProjectName)
             helpPracticeSteps = HelpTourCatalog.firstRun
             helpPracticeIsFirstRun = true
             didOpenSample = openHelpPractice()
@@ -373,7 +400,7 @@ struct ContentView: View {
             onResetKeyboardShortcutOverrides: model.resetKeyboardShortcutOverrides,
             onOpenCoreTutorial: {
                 isHelpPresented = false
-                isCoreTutorialPresented = true
+                beginCoreTour()
             },
             onOpenPractice: { chapter in
                 isHelpPresented = false
@@ -824,7 +851,14 @@ struct ContentView: View {
                 }
                 .overlay {
                     if isCoreTutorialPresented {
-                        HelpCoreTutorialOverlay(anchors: tutorialAnchors) {
+                        HelpCoreTutorialOverlay(
+                            anchors: tutorialAnchors.merging(homeTutorialAnchors) { canvas, _ in canvas },
+                            index: $coreTourStepIndex,
+                            onOpenExample: {
+                                guard model.isHomeScreen else { return true }
+                                return model.openHelpExampleProject(displayName: helpExampleProjectName)
+                            }
+                        ) {
                             HelpCoreTutorialStore.markSeen(currentVersion: AppVersion.current)
                             isCoreTutorialPresented = false
                         }
@@ -868,7 +902,9 @@ struct ContentView: View {
                 }
                 .onChange(of: model.isHomeScreen) { _, isHome in
                     guard isHome else { return }
-                    if isHelpPracticeWaitingForHome {
+                    if isCoreTourWaitingForHome {
+                        presentCoreTour()
+                    } else if isHelpPracticeWaitingForHome {
                         openHelpPractice()
                     } else {
                         presentFirstStartIfNeeded()
@@ -876,6 +912,10 @@ struct ContentView: View {
                 }
                 .onPreferenceChange(HelpCoreTutorialAnchorKey.self) { anchors in
                     tutorialAnchors = anchors
+                }
+                .onPreferenceChange(HelpCoreTutorialGlobalFrameKey.self) { frames in
+                    let home = frames.filter { [.recentExample, .openProject, .autoCaption].contains($0.key) }
+                    if home != homeTutorialAnchors { homeTutorialAnchors = home }
                 }
                 .onAppear(perform: presentFirstStartIfNeeded)
                 .onChange(of: isLaunchSplashComplete) { _, _ in presentFirstStartIfNeeded() }

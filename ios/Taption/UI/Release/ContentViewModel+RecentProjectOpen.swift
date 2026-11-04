@@ -74,11 +74,15 @@ extension ContentViewModel {
             return
         }
 
+        // The example project keeps its localized name instead of its file name.
+        let exampleName = HelpExampleProjectLocation.isExample(path: subtitleURL.path)
+            ? recentProjects.first { HelpExampleProjectLocation.isExample(path: $0.path) }?.displayName
+            : nil
         recentProjects = recentProjectStore.recordMediaSession(
             subtitleURL: subtitleURL,
             videoURL: selectedVideoURL,
             photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
-            displayName: subtitleAutosaveSourceDisplayName,
+            displayName: exampleName ?? subtitleAutosaveSourceDisplayName,
             autosaveContext: subtitleAutosaveContext,
             lastTemporarySaveAt: lastTemporarySaveAt
         )

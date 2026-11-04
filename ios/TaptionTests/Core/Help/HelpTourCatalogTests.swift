@@ -82,6 +82,13 @@ struct HelpTourCatalogTests {
         #expect(HelpTourCatalog.practice.allSatisfy { $0.anchors != .none })
     }
 
+    @Test func theSpecialButtonStepsEnterTheirTargetFromTheLeft() {
+        #expect(HelpTourCatalog.coreTour.filter(\.prefersLeadingCard).map(\.id) == [
+            "specialColumn", "zoomButtons", "zoomWindow", "specialSkip",
+            "specialPlayRepeat", "specialMarkerSpeaker", "specialClipEdit", "specialHistory",
+        ])
+    }
+
     @Test func doStepsHaveARequirementAndTellStepsHaveNone() {
         for step in HelpTourCatalog.all {
             switch step.kind {
@@ -95,6 +102,8 @@ struct HelpTourCatalogTests {
     /// UI test walk; moving a step is a product decision, not a side effect of an edit.
     @Test func theCoreTourKeepsItsOrderAndAnchors() {
         let expected: [(String, [HelpCoreTutorialAnchor])] = [
+            ("exampleRecent", [.recentExample]),
+            ("exampleOpen", [.openProject]),
             ("welcome", []),
             ("playback", [.playbackTransport]),
             ("specialColumn", [.specialColumn]),
@@ -110,7 +119,7 @@ struct HelpTourCatalogTests {
             ("subtitleText", [.subtitleTrack]),
             ("subtitleTiming", [.subtitleTrack]),
             ("splitMerge", [.clipTimeline]),
-            ("generate", [.bottomMenu]),
+            ("generate", [.autoCaption]),
             ("done", []),
         ]
         #expect(HelpTourCatalog.coreTour.map(\.id) == expected.map(\.0))

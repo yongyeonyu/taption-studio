@@ -100,7 +100,10 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   The welcome shows from Home only and the same on iPhone's compact home; it counts as
   seen on "Start with my video" at once and on "Learn on a sample" only once the sample
   opened (a failed open sets the status line and leaves Home as it was). The tell tour
-  never auto-shows; Help's Get Started tab replays it. Existing installs with
+  never auto-shows; Help's Get Started tab replays it. It starts on Home: a project in
+  progress goes through the normal exit first, then `HelpExampleProjectLocation` keeps a
+  lasting copy of the sample in recent projects, the first two steps show the recent row and
+  Open Project, and the second step's button opens the example through `openRecentProject`. Existing installs with
   `help.practice.seen` never see the welcome. Proof: `HelpFirstStartTests`,
   `HelpPracticeUITests/testAFirstStartGoesFromWelcomeToTheFirstRunSteps()`.
 - Not taught (owner 2026-11-03): the lasso has no touch control and no tutorial step.

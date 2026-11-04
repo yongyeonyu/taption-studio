@@ -161,6 +161,7 @@ struct HomeRecentProjectsView: View {
                         onRemoveMediaSession: onRemoveMediaSession
                     )
                     .accessibilityIdentifier("button.recent_project.\(index)")
+                    .helpCoreTutorialAnchor(HelpExampleProjectLocation.isExample(path: entry.path) ? .recentExample : nil)
                 }
             }
         }
@@ -1047,6 +1048,7 @@ struct CompactPhoneHomeView: View {
                             accent: editorInterfaceSettings.palette.accentPrimary,
                             action: onOpenProjectFile
                         )
+                        .helpCoreTutorialAnchor(.openProject)
 
                         compactHomeActionButton(
                             title: uiText(AppUIStrings.helpMenuTitle),

@@ -90,6 +90,57 @@ final class HelpPracticeUITests: XCTestCase {
         XCTAssertFalse(screen.waitForExistence(timeout: 2), "the footer button closes Help")
     }
 
+    /// The tour starts on Home with how to open a project, opens the example, and leaves
+    /// it in recent projects. Every step is captured for the connector check.
+    @MainActor
+    func testTheTourOpensTheExampleProjectFirst() throws {
+        let app = XCUIApplication()
+        app.applyTaptionTestDefaults()
+        app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"])
+        app.suppressRestoredCaptionQueuePreviewForUITests()
+        app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        defer { app.terminate() }
+        let replay = element("button.help.home.action.help.tutorial.core.replay", in: app)
+        XCTAssertTrue(replay.waitForExistence(timeout: 30), "replay missing")
+        replay.tap()
+        let progress = element("label.help.tutorial.core.progress", in: app)
+        XCTAssertTrue(progress.waitForExistence(timeout: 10), "tour missing")
+        XCTAssertTrue(element("button.recent_project.0", in: app).waitForExistence(timeout: 5), "the example is not in recent projects")
+        let next = element("button.help.tutorial.core.next", in: app)
+        var step = 1
+        while next.waitForExistence(timeout: 5) {
+            RunLoop.current.run(until: Date().addingTimeInterval(step == 3 ? 4 : 1.5))
+            attach(String(format: "tour-%02d", step), app)
+            XCTAssertTrue(progress.label.hasSuffix(" \(step)단계"), "wrong step: \(progress.label), expected \(step)")
+            next.tap()
+            step += 1
+        }
+        XCTAssertTrue(element("button.help.tutorial.core.finish", in: app).exists, "tour did not reach its last step")
+        XCTAssertGreaterThan(step, 15, "the tour stopped early")
+        element("button.help.tutorial.core.finish", in: app).tap()
+        app.terminate()
+
+        // Opening the example must not rename its recent project row.
+        let relaunched = XCUIApplication()
+        relaunched.applyTaptionTestDefaults()
+        relaunched.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        relaunched.launchArguments.append(contentsOf: ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"])
+        relaunched.suppressRestoredCaptionQueuePreviewForUITests()
+        relaunched.launch()
+        relaunched.setValue(false, forKey: "idleAnimationWaitEnabled")
+        defer { relaunched.terminate() }
+        let exampleRow = element("panel.recent_projects", in: relaunched)
+            .descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "예시 프로젝트"))
+            .firstMatch
+        let found = exampleRow.waitForExistence(timeout: 30)
+        attach("tour-relaunch", relaunched)
+        XCTAssertTrue(found, "the example lost its name in recent projects")
+    }
+
     /// Reads the ring's frame from the overlay's automation probe (`x|y|w|h`, or `none`).
     private func targetFrame(in app: XCUIApplication) -> CGRect? {
         let probe = element("probe.help.practice.target", in: app)

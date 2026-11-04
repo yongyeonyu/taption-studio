@@ -665,6 +665,7 @@ struct PadBottomMenuBarView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(uiText(AppUIStrings.projectMenuTitle))
         .accessibilityIdentifier("button.project_menu")
+        .helpCoreTutorialAnchor(.openProject)
         .bottomMenuItemAffordance(
             itemID: .openProject,
             title: uiText(AppUIStrings.projectMenuTitle),

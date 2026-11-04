@@ -54,10 +54,13 @@ struct HelpCoreTutorialOverlay: View {
 
     /// Editor region frames, in the editor's coordinate space.
     let anchors: [HelpCoreTutorialAnchor: CGRect]
+    /// Owned by the host: opening the example leaves Home, which rebuilds this view.
+    @Binding var index: Int
+    /// Opens the example project; false keeps the tour on this step.
+    var onOpenExample: () -> Bool = { true }
     /// Called once when the tour ends, by Done or Skip.
     let onFinish: () -> Void
 
-    @State private var index = 0
     @State private var cardHeight: CGFloat = 200
 
     private let chromeMetrics = HelpTourChromeMetrics.standard
@@ -149,6 +152,10 @@ struct HelpCoreTutorialOverlay: View {
                     textButton("help.tutorial.core.finish", identifier: "button.help.tutorial.core.finish", prominent: true) {
                         onFinish()
                     }
+                } else if step.id == HelpTourCatalog.exampleOpenStepID {
+                    textButton("help.tutorial.core.openExample", identifier: "button.help.tutorial.core.next", prominent: true) {
+                        if onOpenExample() { index += 1 }
+                    }
                 } else {
                     textButton("help.tutorial.core.next", identifier: "button.help.tutorial.core.next", prominent: true) {
                         index += 1
@@ -178,7 +185,8 @@ struct HelpCoreTutorialOverlay: View {
             cardSize: CGSize(width: cardWidth(size), height: cardHeight),
             in: size,
             margin: edgeMargin,
-            gap: chromeMetrics.spotlightInset + arrowLength
+            gap: chromeMetrics.spotlightInset + arrowLength,
+            prefersLeading: step.prefersLeadingCard
         )
     }
 
@@ -192,6 +200,8 @@ struct HelpCoreTutorialOverlay: View {
             Text(appUILocalization.text(key: key, source: ""))
                 .font(.system(size: bodySize, weight: .semibold))
                 .foregroundStyle(prominent ? palette.accentOnPrimary : palette.accentPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                 .frame(minHeight: minimumHit)
                 .background(prominent ? palette.accentPrimaryStrongFill : palette.subtleControlFill)

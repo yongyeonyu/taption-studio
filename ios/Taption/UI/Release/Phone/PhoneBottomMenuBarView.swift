@@ -414,6 +414,7 @@ struct PhoneBottomMenuBarView: View {
                     : nil,
                 action: onSTTRecognitionMenu
             )
+            .helpCoreTutorialAnchor(.autoCaption)
         case .openVideo, .projectExport, .projectImport, .projectOpen,
              .save, .subtitleExport,
              .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo,

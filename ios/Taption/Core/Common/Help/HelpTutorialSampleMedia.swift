@@ -37,3 +37,35 @@ nonisolated enum HelpTutorialSampleMedia {
             ?? bundle.url(forResource: name, withExtension: ext)
     }
 }
+
+/// The example project the feature tour opens: a lasting copy of the bundled sample that
+/// stays in recent projects like any other work. The hands-on tutorial keeps its own
+/// throwaway copy (`HelpPracticeSampleLocation`).
+nonisolated enum HelpExampleProjectLocation {
+    static let directoryName = "HelpExampleProject"
+    static let subtitleFileName = "\(HelpTutorialSampleMedia.videoResourceName).srt"
+
+    static func directory(in base: URL) -> URL {
+        base.appendingPathComponent(directoryName, isDirectory: true)
+    }
+
+    /// Copies what is missing and leaves existing files alone, so the reader's edits stay.
+    static func stage(video: URL, subtitles: URL, in base: URL) throws -> (video: URL, subtitles: URL) {
+        let directory = directory(in: base)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let stagedVideo = directory.appendingPathComponent(video.lastPathComponent)
+        let stagedSubtitles = directory.appendingPathComponent(subtitleFileName)
+        if !FileManager.default.fileExists(atPath: stagedVideo.path) {
+            try FileManager.default.copyItem(at: video, to: stagedVideo)
+        }
+        if !FileManager.default.fileExists(atPath: stagedSubtitles.path) {
+            try FileManager.default.copyItem(at: subtitles, to: stagedSubtitles)
+        }
+        return (stagedVideo, stagedSubtitles)
+    }
+
+    /// By suffix: an app update moves the container, so a stored path's prefix can be old.
+    static func isExample(path: String) -> Bool {
+        path.hasSuffix("/\(directoryName)/\(subtitleFileName)")
+    }
+}

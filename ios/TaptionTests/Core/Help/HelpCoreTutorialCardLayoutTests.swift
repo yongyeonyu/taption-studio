@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Taption
 
@@ -11,6 +12,44 @@ struct HelpCoreTutorialCardLayoutTests {
 
     private func place(_ target: CGRect?, card: CGSize, in size: CGSize) -> HelpCoreTutorialCardLayout {
         HelpCoreTutorialCardLayout.place(target: target, cardSize: card, in: size, margin: 24, gap: 44)
+    }
+
+    @Test func aLeadingPreferenceEntersTheTargetAtItsLeftCentre() throws {
+        let column = CGRect(x: 900, y: 700, width: 100, height: 300)
+        let card = CGSize(width: 360, height: 220)
+        let layout = HelpCoreTutorialCardLayout.place(
+            target: column, cardSize: card, in: pad, margin: 24, gap: 44, prefersLeading: true
+        )
+        #expect(layout.side == .leading)
+        let connector = try #require(HelpConnectorGeometry.connector(card: layout.frame, target: column, side: layout.side))
+        let spot = HelpConnectorGeometry.spotlight(around: column)
+        #expect(connector.tip.y == column.midY)
+        #expect(connector.tip.x < spot.minX)
+    }
+
+    @Test func aLeadingPreferenceFallsBackWhenTheLeftHasNoRoom() {
+        let wide = CGRect(x: 20, y: 700, width: 350, height: 60)
+        let layout = HelpCoreTutorialCardLayout.place(
+            target: wide, cardSize: phoneCard, in: phone, margin: 24, gap: 44, prefersLeading: true
+        )
+        #expect(layout.side == .above)
+    }
+
+    @Test func theExampleProjectKeepsItsEditsAndIsFoundBySuffix() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let video = base.appendingPathComponent("v.mp4")
+        let subtitles = base.appendingPathComponent("s.srt")
+        try Data("v".utf8).write(to: video)
+        try Data("original".utf8).write(to: subtitles)
+        let staged = try HelpExampleProjectLocation.stage(video: video, subtitles: subtitles, in: base)
+        try Data("edited".utf8).write(to: staged.subtitles)
+        let again = try HelpExampleProjectLocation.stage(video: video, subtitles: subtitles, in: base)
+        #expect(try String(contentsOf: again.subtitles, encoding: .utf8) == "edited")
+        #expect(HelpExampleProjectLocation.isExample(path: again.subtitles.path))
+        #expect(HelpExampleProjectLocation.isExample(path: "/old/container/HelpExampleProject/\(HelpExampleProjectLocation.subtitleFileName)"))
+        #expect(!HelpExampleProjectLocation.isExample(path: subtitles.path))
     }
 
     @Test func aStepWithoutATargetIsCentered() {
