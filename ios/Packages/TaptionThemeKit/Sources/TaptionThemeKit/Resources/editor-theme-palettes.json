@@ -213,7 +213,7 @@
         "timeline": {
           "waveform": {
             "onLight": "#A4AAAF",
-            "onDark": "#D0D6DC"
+            "onDark": "#E3D9B6"
           },
           "subtitleSegment": {
             "selection": {

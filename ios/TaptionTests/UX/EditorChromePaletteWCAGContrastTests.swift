@@ -168,6 +168,32 @@ struct EditorChromePaletteWCAGContrastTests {
         #expect(failures.isEmpty, "\(failures.count) failures: \(failures.prefix(40))")
     }
 
+    /// FEAT-001 (`THMPOL1104`): popup command rows and secondary popup buttons
+    /// draw `popupBorder` at 0.65 over `popupBackground`. The hairline is the
+    /// theme ink at a wash now, not the primary accent, so every built-in
+    /// theme (and the custom seed) must keep it perceptible at the rendered
+    /// strength and distinct from the accent that selection and the primary
+    /// action keep. The waveform of the default theme is the one leaf this
+    /// request recolored; it must still out-rank accent B on the panel.
+    @Test func popupRowHairlineIsNeutralAndPerceptibleOnEveryTheme() throws {
+        let decorativeFloor = 1.6
+        var measured = 0
+        for (name, palette) in try Self.palettes() {
+            let rendered = ContrastMath.composite(palette.popupBorder.opacity(0.65), over: palette.popupBackground)
+            let ratio = ContrastMath.ratio(of: rendered, on: palette.popupBackground)
+            measured += 1
+            #expect(ratio >= decorativeFloor, "\(name).popupRowHairline \(ratio):1")
+            #expect(palette.popupBorder != palette.accentPrimaryBorder, "\(name) popup hairline is still the accent")
+        }
+        #expect(measured == 37)
+
+        let gold = EditorChromePalette(isWhiteModeEnabled: false, accentTheme: .blue)
+        let waveform = ContrastMath.ratio(of: gold.waveformAccent, on: gold.panelBackground)
+        let accentB = ContrastMath.ratio(of: EditorAccentTheme.blue.accentB, on: gold.panelBackground)
+        #expect(waveform > accentB)
+        #expect(waveform >= Self.graphic)
+    }
+
     /// Negative control: the same matrix must fail a deliberately broken
     /// palette, and the custom-palette render path must clamp it.
     @Test func matrixCatchesALowContrastCustomPaletteAndRenderingClampsIt() throws {

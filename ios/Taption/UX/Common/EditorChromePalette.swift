@@ -820,8 +820,17 @@ struct EditorChromePalette: Equatable {
 
     var popupBackground: Color { surfaceDesign.elevated }
 
+    /// Hairline for popup command rows, secondary popup buttons and the
+    /// playhead bubble. FEAT-001 (`THMPOL1104`): this used to be the primary
+    /// accent, so every row of a menu wore the same gold outline as the one
+    /// primary button and the selected state. It is now the theme's own ink
+    /// at a wash, so warm palettes keep warm hairlines;
+    /// the accent stays reserved for selection, the primary action and
+    /// `accentPrimaryBorder` call sites that mean emphasis. Call sites keep
+    /// multiplying it (0.65 enabled / 0.28 disabled), so the authored wash is
+    /// the full-strength hairline, not the rendered one.
     var popupBorder: Color {
-        accentPrimaryBorder
+        primaryText.opacity(isWhiteModeEnabled ? 0.66 : 0.34)
     }
 
     /// Floating chrome always uses the theme's raised surface.
