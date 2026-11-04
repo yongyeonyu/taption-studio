@@ -50,7 +50,7 @@ struct HelpOpenSourceNoticesView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(palette.scrollSurface(replacingDark: palette.appBackground))
+        .background(Color.clear)
         .accessibilityIdentifier("panel.help.open_source_notices")
     }
 
@@ -208,7 +208,7 @@ struct HelpPrivacyPolicyView: View {
                 .padding(HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
                 .accessibilityIdentifier("text.help.privacy_policy")
         }
-        .background(palette.scrollSurface(replacingDark: palette.appBackground))
+        .background(Color.clear)
         .accessibilityIdentifier("panel.help.privacy_policy")
     }
 

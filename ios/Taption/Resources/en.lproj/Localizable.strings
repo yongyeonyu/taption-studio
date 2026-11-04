@@ -1272,6 +1272,8 @@
 "help.tutorial.core.stepCount" = "Step {current} of {total}";
 "help.home.tab.start" = "Get started";
 "help.home.tab.touchpad" = "Touch Widget";
+"help.home.tab.privacy.short" = "Privacy";
+"help.home.tab.licenses.short" = "Licenses";
 "help.home.tab.shortcuts" = "Shortcuts";
 "help.practice.scrub.what" = "Drag one finger on the touch widget to move the playhead.";
 "help.practice.scrub.point" = "Start moving right away.";

@@ -108,20 +108,21 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 - Empty project browser: `ProjectBrowserView`'s "No projects yet" state offers one
   command row (`button.project_browser.start_tutorial`, copy `help.practice.start`) that
   closes the browser and starts the first-run steps on the sample.
-- Help is a popup: `ContentView.swift` presents it as a form sheet on iPad and a
-  medium/large sheet on iPhone, with a full-window `VideoSurfaceControlExclusion`
-  beneath so the dimmed area cannot reach the editor's window gestures. The focused home
-  keeps the privacy policy and open source notices at its foot.
+- Help is a popup with Settings' panel size (`PopupViewportPolicy.primaryEditorLayout`),
+  tabs and footer button: `ContentView.swift` overlays it with a full-window
+  `VideoSurfaceControlExclusion` beneath so the dimmed area cannot reach the editor's window
+  gestures. Five tabs show their content directly: Get Started, Touch Widget, Shortcuts,
+  Privacy Policy, Open Source Notices. The footer holds one Close button.
 - Help home (`HLPTW1029A`, `HLPLND1103` lane C): `UI/Release/Components/Help/HelpScreenView.swift`
-  owns the header, the Shortcuts button, the legal documents (privacy policy and
-  open source notices through `detailView(for:)`) and the version notes;
-  `HelpFocusedView.swift` owns the three home tabs. Get Started replays the core
+  owns the panel, the header, the footer and the legal documents (privacy policy and
+  open source notices through `detailView(for:)`);
+  `HelpFocusedView.swift` owns the five tabs. Get Started replays the core
   tour (`onOpenTutorial`); Touch Widget is the hands-on chapter checklist: one
   row per `HelpTourChapter` with practice steps on this device
   (`button.help.chapter.<id>`, name, `n/m`, completed state) that starts or
   resumes that chapter through `onOpenPractice(chapter)`, plus Resume and Start
-  over for the whole set once anything is done; Shortcuts opens the keyboard
-  reference. The 90-step guide, the recorded tutorial pages, the focused
+  over for the whole set once anything is done; Shortcuts shows the keyboard
+  reference directly. The 90-step guide, the recorded tutorial pages, the focused
   gesture and segment pages, the try-it sandbox and the feature animations were
   deleted on 2026-11-03 (owner approval) together with their bundles, copy,
   tests and capture scripts; `HelpGestureSceneRenderer`, `HelpGestureSpec`,

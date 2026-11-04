@@ -385,8 +385,6 @@ struct ContentView: View {
         ) {
             isHelpPresented = false
         }
-        .presentationSizing(.form)
-        .presentationDetents([.medium, .large])
     }
 
     private var companionAccessSheet: some View {
@@ -813,9 +811,6 @@ struct ContentView: View {
                     }
                 }
                 .overlay(alignment: .topLeading) { betaDeviceTestAccessibilityOverlay }
-                .sheet(isPresented: $isHelpPresented) {
-                    helpScreenCover
-                }
                 // The editor stays live beneath the popup; its window gestures must not act
                 // on the popup or on the dimmed area around it.
                 .overlay {
@@ -823,6 +818,8 @@ struct ContentView: View {
                         VideoSurfaceControlExclusion()
                             .ignoresSafeArea()
                             .allowsHitTesting(false)
+                        helpScreenCover
+                            .transition(.opacity)
                     }
                 }
                 .overlay {

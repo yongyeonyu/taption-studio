@@ -1,133 +1,129 @@
 import GameController
 import SwiftUI
 
-/// Help home (HLPTW1029A, HLPLND1103): three tabs over the catalog-driven
-/// tutorial, then the legal documents in the host's footer.
+struct HelpFocusedLegalTab: Hashable {
+    let id: String
+    let title: String
+    /// The tab label where five full titles do not fit (iPhone).
+    let compactTitleKey: String?
+}
+
+/// Help's tabs and their content (HLPTW1029A, HLPLND1103, HLPPOP1104).
 ///
-/// Get Started replays the core tour, Touchpad lists the hands-on chapters with
-/// what the reader has really done, Shortcuts opens the keyboard reference.
-/// Legal documents open in place of the home through `detailOverride`.
-struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
+/// Get Started replays the core tour, Touch Widget lists the hands-on chapters with
+/// what the reader has really done, Shortcuts is the keyboard reference, and each
+/// legal document has its own tab.
+struct HelpFocusedView<Shortcuts: View, LegalDocument: View>: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ScaledMetric(relativeTo: .body) private var bodySize = TaptionTypographyMetrics.bodyFontSize
     @ScaledMetric(relativeTo: .body) private var metaSize = TaptionTypographyMetrics.metadataFontSize
     @ScaledMetric(relativeTo: .body) private var minimumHit: CGFloat = 44
 
-    let isCompact: Bool
     let localization: AppUILocalization
-    let shortcutOverrides: [KeyboardShortcutCatalog.Override]
-    /// When true the page area shows `detailOverride` (legal documents).
-    let hasDetailOverride: Bool
-    /// Called after the reader navigates, so the host can clear its override.
-    let onNavigate: () -> Void
+    let stackSpacing: CGFloat
+    let legalTopics: [HelpFocusedLegalTab]
     let onOpenTutorial: (() -> Void)?
     /// Starts or resumes one hands-on chapter over the sample (HLPLND1103).
     let onOpenPractice: ((HelpTourChapter) -> Void)?
-    let onOpenShortcuts: (() -> Void)?
-    let footer: Footer
-    let detailOverride: DetailOverride
+    let shortcuts: Shortcuts
+    let legalDocument: (String) -> LegalDocument
 
-    @State private var homeTab = HomeTab.start
+    @State private var selectedTab = HomeTab.start
     /// Bumped after Start over so the chapter rows re-read the progress store.
     @State private var progressGeneration = 0
 
     init(
-        isCompact: Bool,
         localization: AppUILocalization,
-        shortcutOverrides: [KeyboardShortcutCatalog.Override] = [],
-        hasDetailOverride: Bool = false,
-        onNavigate: @escaping () -> Void = {},
+        stackSpacing: CGFloat,
+        legalTopics: [HelpFocusedLegalTab],
         onOpenTutorial: (() -> Void)? = nil,
         onOpenPractice: ((HelpTourChapter) -> Void)? = nil,
-        onOpenShortcuts: (() -> Void)? = nil,
-        @ViewBuilder footer: () -> Footer,
-        @ViewBuilder detailOverride: () -> DetailOverride
+        @ViewBuilder shortcuts: () -> Shortcuts,
+        @ViewBuilder legalDocument: @escaping (String) -> LegalDocument
     ) {
-        self.isCompact = isCompact
         self.localization = localization
-        self.shortcutOverrides = shortcutOverrides
-        self.hasDetailOverride = hasDetailOverride
-        self.onNavigate = onNavigate
+        self.stackSpacing = stackSpacing
+        self.legalTopics = legalTopics
         self.onOpenTutorial = onOpenTutorial
         self.onOpenPractice = onOpenPractice
-        self.onOpenShortcuts = onOpenShortcuts
-        self.footer = footer()
-        self.detailOverride = detailOverride()
+        self.shortcuts = shortcuts()
+        self.legalDocument = legalDocument
     }
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
-    /// The three home tabs: the core tour, the touch widget chapter, shortcuts.
-    enum HomeTab: String, CaseIterable, Identifiable {
+    enum HomeTab: Hashable {
         case start, touchpad, shortcuts
+        case legal(HelpFocusedLegalTab)
+    }
 
-        var id: String { rawValue }
-        var titleKey: String {
-            switch self {
-            case .start: return "help.home.tab.start"
-            case .touchpad: return "help.home.tab.touchpad"
-            case .shortcuts: return "help.home.tab.shortcuts"
+    private var tabs: [HomeTab] {
+        [.start, .touchpad, .shortcuts] + legalTopics.map(HomeTab.legal)
+    }
+
+    private func tabTitle(_ tab: HomeTab, copy: HelpGuideCopy) -> String {
+        switch tab {
+        case .start: return copy.text("help.home.tab.start") ?? ""
+        case .touchpad: return copy.text("help.home.tab.touchpad") ?? ""
+        case .shortcuts: return copy.text("help.home.tab.shortcuts") ?? ""
+        case .legal(let topic):
+            if horizontalSizeClass == .compact, let key = topic.compactTitleKey, let short = copy.text(key) {
+                return short
             }
+            return topic.title
+        }
+    }
+
+    private func tabIdentifier(_ tab: HomeTab) -> String {
+        switch tab {
+        case .start: return "button.help.home.tab.start"
+        case .touchpad: return "button.help.home.tab.touchpad"
+        case .shortcuts: return "button.help.home.tab.shortcuts"
+        case .legal(let topic): return "button.help.legal.\(topic.id)"
         }
     }
 
     var body: some View {
         let copy = HelpGuideCopy(localization: localization)
-        Group {
-            if hasDetailOverride {
-                detailOverride
-            } else {
-                home(copy: copy)
-            }
+        VStack(alignment: .leading, spacing: stackSpacing) {
+            CompactPopupSegmentedControl(
+                items: tabs,
+                selectedItem: selectedTab,
+                title: { tabTitle($0, copy: copy) },
+                showsPremiumBadge: { _ in false },
+                accessibilityIdentifier: { tabIdentifier($0) },
+                onSelect: { selectedTab = $0 }
+            )
+            .frame(maxWidth: .infinity, alignment: .center)
+
+            tabContent(copy: copy)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.help.focused")
     }
 
-    // MARK: Home
-
-    private func home(copy: HelpGuideCopy) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
-                homeTabs(copy: copy)
-                switch homeTab {
-                case .start:
-                    if let onOpenTutorial {
-                        homeAction("help.tutorial.core.replay", systemImage: "play.circle", copy: copy, action: onOpenTutorial)
-                    }
-                case .touchpad:
-                    if let onOpenPractice {
-                        chapterChecklist(copy: copy, onOpen: onOpenPractice)
-                    }
-                case .shortcuts:
-                    if let onOpenShortcuts {
-                        homeAction("help.home.tab.shortcuts", systemImage: "keyboard", copy: copy, action: onOpenShortcuts)
-                    }
-                }
-                footer
+    @ViewBuilder
+    private func tabContent(copy: HelpGuideCopy) -> some View {
+        switch selectedTab {
+        case .start:
+            if let onOpenTutorial {
+                homeAction("help.tutorial.core.replay", systemImage: "play.circle", copy: copy, action: onOpenTutorial)
             }
-            .padding(TaptionPopupMetrics.contentPadding)
-        }
-    }
-
-    private func homeTabs(copy: HelpGuideCopy) -> some View {
-        HStack(spacing: TaptionDesignMetrics.standardSpacing) {
-            ForEach(HomeTab.allCases) { tab in
-                let selected = tab == homeTab
-                Button {
-                    homeTab = tab
-                } label: {
-                    Text(copy.text(tab.titleKey) ?? "")
-                        .font(.system(size: bodySize, weight: .semibold))
-                        .foregroundStyle(selected ? palette.accentOnPrimary : palette.accentPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(selected ? palette.accentPrimaryStrongFill : palette.subtleControlFill)
-                        .taptionSoftControlChrome(border: selected ? palette.accentPrimaryStrongFill : palette.border)
+        case .touchpad:
+            if let onOpenPractice {
+                // Fits the panel without scrolling; larger text or a phone can still scroll.
+                ScrollView {
+                    chapterChecklist(copy: copy, onOpen: onOpenPractice)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("button.help.home.tab.\(tab.rawValue)")
+                .scrollBounceBehavior(.basedOnSize)
             }
+        case .shortcuts:
+            shortcuts
+        case .legal(let topic):
+            legalDocument(topic.id)
         }
     }
 
@@ -137,17 +133,8 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
         copy: HelpGuideCopy,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Label(copy.text(key) ?? "", systemImage: systemImage)
-                .font(.system(size: bodySize, weight: .semibold))
-                .foregroundStyle(palette.accentPrimary)
-                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
-                .frame(minHeight: 44)
-                .background(palette.subtleControlFill)
-                .taptionSoftControlChrome(border: palette.border)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("button.help.home.action.\(key)")
+        TaptionPopupCommandRow(title: copy.text(key) ?? "", systemImage: systemImage, action: action)
+            .accessibilityIdentifier("button.help.home.action.\(key)")
     }
 
     // MARK: Chapter checklist
@@ -168,12 +155,12 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
         let chapters = tourChapters
         let hasProgress = chapters.contains { $0.doneCount > 0 }
         let resume = HelpTourProgressStore.resumeChapter(in: chapters)
-        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
             ForEach(chapters) { progress in
                 chapterRow(progress, copy: copy) { onOpen(progress.chapter) }
             }
             if hasProgress {
-                HelpGuideFlowLayout(spacing: 8, lineSpacing: 8) {
+                HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                     if let resume {
                         homeAction("help.practice.resume", systemImage: "play.circle", copy: copy) {
                             onOpen(resume.chapter)
@@ -185,7 +172,6 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
                         if let first = chapters.first { onOpen(first.chapter) }
                     }
                 }
-                .padding(.top, TaptionDesignMetrics.compactSpacing)
             }
         }
         .id(progressGeneration)
@@ -218,7 +204,7 @@ struct HelpFocusedView<Footer: View, DetailOverride: View>: View {
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
-            .frame(maxWidth: .infinity, minHeight: minimumHit, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: max(minimumHit, TaptionPopupMetrics.rowHeight), alignment: .leading)
             .background(progress.isComplete ? palette.accentPrimary.opacity(0.12) : palette.subtleControlFill)
             .taptionSoftControlChrome(border: palette.border)
             .contentShape(Rectangle())

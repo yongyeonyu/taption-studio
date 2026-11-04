@@ -39,7 +39,6 @@ struct HelpScreenView: View {
     var onResetKeyboardShortcutOverrides: () -> Bool = { false }
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var selectedLegalTopicID: String?
     @State private var selectedLanguage: HelpLanguage = .english
     @State private var sourceTopics: [HelpTopic]
     @State private var displayedTopics: [HelpTopic]
@@ -50,7 +49,6 @@ struct HelpScreenView: View {
     @State private var translatedEntryCache: [HelpLanguage: [String: String]]
     @State private var pendingTranslationLanguage: HelpLanguage?
     @State private var translationConfiguration: TranslationSession.Configuration?
-    @State private var isKeyboardShortcutsPresented = false
     @State private var isVersionDetailsPresented = false
     let onOpenCoreTutorial: (() -> Void)?
     let onOpenPractice: ((HelpTourChapter) -> Void)?
@@ -84,31 +82,45 @@ struct HelpScreenView: View {
     }
 
     var body: some View {
+        // The same scrim, panel size, tabs and footer button as Settings.
         GeometryReader { proxy in
-            let forceCompact = ProcessInfo.processInfo.environment["AISS_FORCE_COMPACT_HELP"] == "1"
-            let compact = horizontalSizeClass == .compact || proxy.size.width < 680 || forceCompact
+            let popupLayout = PopupViewportPolicy.primaryEditorLayout(
+                compact: horizontalSizeClass == .compact,
+                viewport: proxy.size
+            )
+            ZStack {
+                editorInterfaceSettings.palette.overlayScrim
+                    .ignoresSafeArea()
+                    .onTapGesture(perform: onClose)
 
-            VStack(spacing: 0) {
-                HelpHeaderView(
-                    versionLabel: versionLabel,
-                    showsVersion: false,
-                    onShowVersions: {
-                        isKeyboardShortcutsPresented = false
-                        isVersionDetailsPresented = true
-                    },
-                    onClose: onClose
+                VStack(alignment: .leading, spacing: popupLayout.stackSpacing) {
+                    HelpHeaderView(onClose: onClose)
+
+                    focusedBody(stackSpacing: popupLayout.stackSpacing)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+                    closeFooter
+                        .padding(.horizontal, popupLayout.footerSupplementalInset)
+                        .padding(.bottom, popupLayout.footerSupplementalInset)
+                        .frame(minHeight: popupLayout.footerControlHeight)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
+                }
+                .frame(
+                    width: popupLayout.panelSize.width - popupLayout.panelInset * 2,
+                    height: popupLayout.panelSize.height - popupLayout.panelInset * 2,
+                    alignment: .topLeading
                 )
-
-                keyboardShortcutsMenu
-
-                focusedBody(compact: compact)
+                .padding(popupLayout.panelInset)
+                .frame(width: popupLayout.panelSize.width, height: popupLayout.panelSize.height)
+                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .accessibilityIdentifier("screen.help")
+                .accessibilityAction(.escape, onClose)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(editorInterfaceSettings.palette.appBackground)
-            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("screen.help")
         .translationTask(translationConfiguration) { session in
             await translateHelpTopics(with: session)
         }
@@ -119,17 +131,6 @@ struct HelpScreenView: View {
             applyLanguage(nextLanguage)
         }
         .overlay {
-            if isKeyboardShortcutsPresented {
-                KeyboardShortcutsHelpView(
-                    onDismiss: { isKeyboardShortcutsPresented = false },
-                    overrides: keyboardShortcutOverrides,
-                    projectChords: keyboardShortcutProjectChords,
-                    onSetOverride: onSetKeyboardShortcutOverride,
-                    onResetAll: onResetKeyboardShortcutOverrides
-                )
-                .transition(.opacity)
-                .zIndex(1)
-            }
             if isVersionDetailsPresented {
                 HelpVersionDetailsView(groups: HelpVersionCatalog.groups) {
                     isVersionDetailsPresented = false
@@ -153,152 +154,60 @@ struct HelpScreenView: View {
         displayedTopics.filter { HelpLegalTopicPolicy.requiresReviewedSource($0) }
     }
 
-    private var selectedLegalTopic: HelpTopic? {
-        guard let selectedLegalTopicID else { return nil }
-        return legalTopics.first(where: { $0.id == selectedLegalTopicID })
-    }
-
     // MARK: Focused Help
 
-    /// HLPTW1029A / HLPLND1103: Help is the tutorial home (core tour, hands-on
-    /// chapters, Shortcuts) plus the legal documents and version notes.
-    private func focusedBody(compact: Bool) -> some View {
+    /// HLPTW1029A / HLPLND1103 / HLPPOP1104: five tabs in one panel. Each tab shows
+    /// its content directly: the core tour, the hands-on chapters, the keyboard
+    /// reference and the two legal documents.
+    private func focusedBody(stackSpacing: CGFloat) -> some View {
         HelpFocusedView(
-            isCompact: compact,
             localization: AppUILocalization(
                 language: selectedLanguage,
                 automaticTranslations: guideAutomaticTranslations(for: selectedLanguage)
             ),
-            shortcutOverrides: keyboardShortcutOverrides,
-            hasDetailOverride: selectedLegalTopic != nil,
-            onNavigate: { selectedLegalTopicID = nil },
+            stackSpacing: stackSpacing,
+            legalTopics: legalTopics.map {
+                HelpFocusedLegalTab(id: $0.id, title: $0.title, compactTitleKey: Self.legalTabCompactKey($0.id))
+            },
             onOpenTutorial: onOpenCoreTutorial,
             onOpenPractice: onOpenPractice,
-            onOpenShortcuts: {
-                isVersionDetailsPresented = false
-                isKeyboardShortcutsPresented = true
+            shortcuts: {
+                KeyboardShortcutsHelpView(
+                    overrides: keyboardShortcutOverrides,
+                    projectChords: keyboardShortcutProjectChords,
+                    onSetOverride: onSetKeyboardShortcutOverride,
+                    onResetAll: onResetKeyboardShortcutOverrides
+                )
             },
-            footer: { legalFooter },
-            detailOverride: {
-                if let topic = selectedLegalTopic {
-                    VStack(spacing: 0) {
-                        legalBackBar
-                        detailView(for: topic)
-                    }
+            legalDocument: { id in
+                if let topic = legalTopics.first(where: { $0.id == id }) {
+                    // The documents carry their own page margin; the panel already has one.
+                    detailView(for: topic)
+                        .environment(\.horizontalSizeClass, .compact)
+                        .padding(.horizontal, -HelpLayoutMetrics.horizontalMargin(.compact))
                 }
             }
         )
     }
 
-    @ViewBuilder
-    private var legalFooter: some View {
-        if !legalTopics.isEmpty {
-            VStack(alignment: .leading, spacing: 5) {
-                DividerLine()
-                    .frame(height: 1)
-                    .padding(.horizontal, TaptionDesignMetrics.snugSpacing)
-                    .padding(.vertical, TaptionDesignMetrics.compactSpacing)
-                ForEach(legalTopics) { topic in
-                    legalButton(topic)
-                }
-            }
-            .padding(.bottom, TaptionDesignMetrics.roomySpacing)
+    private static func legalTabCompactKey(_ topicID: String) -> String? {
+        switch topicID {
+        case "help-privacy-policy": return "help.home.tab.privacy.short"
+        case "help-open-source-licenses": return "help.home.tab.licenses.short"
+        default: return nil
         }
     }
 
-    private var legalBackBar: some View {
-        let metrics = TaptionButtonFamily.listRowAction.metrics
-        return HStack {
-            Button {
-                selectedLegalTopicID = nil
-            } label: {
-                HStack(spacing: 6) {
-                    Text("<-")
-                    Text(AppUILocalization(language: selectedLanguage).text(key: "help.focused.legal.back", source: ""))
-                }
-                .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
-                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
-                .padding(.horizontal, metrics.horizontalPadding)
-                .frame(minHeight: metrics.minimumHitHeight)
-                .background(editorInterfaceSettings.palette.subtleControlFill)
-                .taptionSoftControlChrome(border: editorInterfaceSettings.palette.border)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("button.help.tutorial_back")
-
-            Spacer()
-        }
-        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
-        .padding(.vertical, TaptionDesignMetrics.compactSpacing)
-    }
-
-    private func legalButton(_ topic: HelpTopic) -> some View {
-        let selected = topic.id == selectedLegalTopicID
-        let metrics = TaptionButtonFamily.listRowAction.metrics
-        return Button {
-            selectedLegalTopicID = topic.id
-        } label: {
-            Text(topic.title)
-                .font(.system(size: metrics.fontSize, weight: .semibold))
-                .foregroundStyle(selected
-                    ? editorInterfaceSettings.palette.accentPrimary
-                    : editorInterfaceSettings.palette.chromeInk(0.76))
-                .fixedSize(horizontal: false, vertical: true)
-                // UXD015H P21: the label sits inside the row's own border; the
-                // 10 pt outer padding alone put the text against the stroke.
-                .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
-                .frame(maxWidth: .infinity, minHeight: metrics.minimumHitHeight, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: metrics.cornerRadius)
-                        .fill(selected
-                            ? editorInterfaceSettings.palette.accentPrimary.opacity(0.12)
-                            : editorInterfaceSettings.palette.chromeWash(0.025))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: metrics.cornerRadius)
-                        .stroke(selected
-                            ? editorInterfaceSettings.palette.accentPrimary.opacity(0.78)
-                            : editorInterfaceSettings.palette.chromeInk(0.10), lineWidth: 1)
-                )
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
-        .accessibilityIdentifier("button.help.legal.\(topic.id)")
-    }
-
-    private var keyboardShortcutsMenu: some View {
-        HStack {
-            keyboardShortcutsButton
+    private var closeFooter: some View {
+        HStack(spacing: TaptionPopupMetrics.actionSpacing) {
             Spacer(minLength: 0)
-        }
-        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
-        .padding(.vertical, TaptionPopupMetrics.rowSpacing)
-    }
-
-    private var keyboardShortcutsButton: some View {
-        let metrics = TaptionButtonFamily.listRowAction.metrics
-        let palette = editorInterfaceSettings.palette
-        return Button {
-            isVersionDetailsPresented = false
-            isKeyboardShortcutsPresented = true
-        } label: {
-            Label(
-                appUILocalization.text(key: "shortcuts.help.menu", source: ""),
-                systemImage: "keyboard"
+            SettingsPopupFooterActionButton(
+                title: appUILocalization.text("Close"),
+                accessibilityID: "button.help.footer_close",
+                isProminent: true,
+                action: onClose
             )
-            .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
-            .foregroundStyle(palette.accentPrimary)
-            .padding(.horizontal, metrics.horizontalPadding)
-            .frame(minHeight: metrics.minimumHitHeight)
-            .background(palette.subtleControlFill)
-            .taptionSoftControlChrome(border: palette.border)
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(appUILocalization.text(
-            key: AppUIStrings.shortcutsHelpRowActionKey,
-            source: AppUIStrings.shortcutsHelpRowAction
-        ))
-        .accessibilityIdentifier("button.help.keyboard_shortcuts")
     }
 
     private func applyLanguage(_ language: HelpLanguage) {
@@ -529,147 +438,28 @@ enum HelpLayoutMetrics {
 private struct HelpHeaderView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    let versionLabel: String
-    /// The focused help hides the version notes with the other extras.
-    var showsVersion: Bool = true
-    let onShowVersions: () -> Void
     let onClose: () -> Void
 
-    private var subtitle: String {
-        appUILocalization.text(AppUIStrings.helpScreenSubtitle)
-    }
-
     var body: some View {
-        Group {
-            if horizontalSizeClass == .compact {
-                compactBody
-            } else {
-                regularBody
+        HStack {
+            Text(appUILocalization.text(AppUIStrings.helpScreenTitle))
+                .taptionPopupTextStyle(.title, palette: editorInterfaceSettings.palette)
+                .lineLimit(1)
+            Spacer()
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    .contentShape(Rectangle())
             }
-        }
-        .padding(.horizontal, HelpLayoutMetrics.horizontalMargin(horizontalSizeClass))
-        .padding(.vertical, TaptionDesignMetrics.standardSpacing)
-        .background(editorInterfaceSettings.palette.appBackground)
-        .overlay(alignment: .bottom) {
-            DividerLine()
-        }
-    }
-
-    private var titleText: some View {
-        Text(appUILocalization.text(AppUIStrings.helpScreenTitle))
-            .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
-            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            .lineLimit(1)
-    }
-
-    private var subtitleText: some View {
-        Text(subtitle)
-            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .regular))
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
-            .lineLimit(2)
-    }
-
-    private var regularBody: some View {
-        HStack(alignment: .center, spacing: TaptionDesignMetrics.standardSpacing) {
-            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
-                titleText
-                // Hidden in compact height (iPhone landscape) to leave room for the page.
-                if verticalSizeClass != .compact {
-                    subtitleText
-                }
-            }
-
-            Spacer(minLength: TaptionDesignMetrics.standardSpacing)
-
-            if showsVersion { versionButton(isCompact: false) }
-            closeButton
-        }
-    }
-
-    /// IPHN019A1: on iPhone portrait the title shares its row only with the
-    /// close button; the subtitle and the full version label get their own
-    /// lines instead of truncating beside them.
-    private var compactBody: some View {
-        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
-            HStack(alignment: .center, spacing: TaptionDesignMetrics.standardSpacing) {
-                titleText
-                Spacer(minLength: TaptionDesignMetrics.standardSpacing)
-                closeButton
-            }
-            if verticalSizeClass != .compact {
-                subtitleText
-            }
-            if showsVersion { versionButton(isCompact: true) }
-        }
-    }
-
-    // UXD015H C30: the version label opens the version details, so it
-    // carries an info glyph and a hint instead of looking like static text.
-    private func versionButton(isCompact: Bool) -> some View {
-        Button(action: onShowVersions) {
-            HStack(spacing: TaptionDesignMetrics.microSpacing) {
-                Image(systemName: "info.circle")
-                    .accessibilityHidden(true)
-                Text("\(appUILocalization.text(AppUIStrings.helpVersionTitle)) \(versionLabel)")
-                    .lineLimit(isCompact ? 2 : 1)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: isCompact)
-            }
-            .font(TaptionTypographyMetrics.timecodeFont(
-                size: TaptionTypographyMetrics.timecodeFontSize,
-                weight: .semibold
-            ))
-            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.82))
-            .padding(.horizontal, isCompact ? 0 : TaptionDesignMetrics.compactSpacing)
-            .frame(minHeight: isCompact ? TaptionControlMetrics.minimumTouchTargetHeight : 32)
-            .background(isCompact ? Color.clear : editorInterfaceSettings.palette.accentPrimary.opacity(0.08))
-            .modifier(HelpVersionChrome(
-                isVisible: !isCompact,
-                border: editorInterfaceSettings.palette.accentPrimary.opacity(0.35)
-            ))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(appUILocalization.text(
-            key: "uxd.c2.help.version.hint",
-            source: "Shows what changed in each version."
-        ))
-        // Keep the stable identifier used by the device Help smoke test.
-        .accessibilityIdentifier("label.help.version")
-    }
-
-    // UXD015H C34: same soft chrome and button-family font as the other
-    // popup footers instead of a square, bold one-off.
-    private var closeButton: some View {
-        Button(action: onClose) {
-            Text(appUILocalization.text(AppUIStrings.helpCloseTitle))
-                .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .padding(.horizontal, TaptionButtonFamily.listRowAction.metrics.horizontalPadding)
-                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
-                .background(editorInterfaceSettings.palette.subtleControlFill)
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("button.help.close")
-    }
-}
-
-/// The boxed version badge belongs to the regular header; the compact header
-/// shows the same button as a plain line.
-private struct HelpVersionChrome: ViewModifier {
-    let isVisible: Bool
-    let border: Color
-
-    func body(content: Content) -> some View {
-        if isVisible {
-            content.taptionSoftControlChrome(border: border)
-        } else {
-            content
+            .buttonStyle(.plain)
+            .padding(.vertical, -(TaptionControlMetrics.minimumTouchTargetHeight - TaptionTypographyMetrics.screenTitleFontSize * 1.3) / 2)
+            .accessibilityLabel(appUILocalization.text("Close"))
+            .accessibilityIdentifier("button.help.close")
         }
     }
 }

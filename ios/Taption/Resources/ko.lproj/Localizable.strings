@@ -1272,6 +1272,8 @@
 "help.tutorial.core.stepCount" = "{total}단계 중 {current}단계";
 "help.home.tab.start" = "시작하기";
 "help.home.tab.touchpad" = "터치 위젯";
+"help.home.tab.privacy.short" = "개인정보";
+"help.home.tab.licenses.short" = "오픈소스";
 "help.home.tab.shortcuts" = "단축키";
 "help.practice.scrub.what" = "한 손가락으로 터치 위젯을 밀어 플레이헤드를 옮겨 보세요.";
 "help.practice.scrub.point" = "닿자마자 바로 미세요.";

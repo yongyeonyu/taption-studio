@@ -69,12 +69,25 @@ final class HelpPracticeUITests: XCTestCase {
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCTAssertLessThan(screen.frame.width, app.windows.firstMatch.frame.width, "Help must not fill the screen")
         }
-        let licenses = element("button.help.legal.help-open-source-licenses", in: app)
-        XCTAssertTrue(licenses.waitForExistence(timeout: 5), "open source notices missing")
-        XCTAssertTrue(element("button.help.legal.help-privacy-policy", in: app).exists, "privacy policy missing")
-        licenses.tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        attach("help-licenses", app)
+        XCTAssertFalse(element("button.help.keyboard_shortcuts", in: app).exists, "Shortcuts is a tab, not a second button")
+        for (tab, shot) in [
+            ("button.help.home.tab.touchpad", "help-touchpad"),
+            ("button.help.home.tab.shortcuts", "help-shortcuts"),
+            ("button.help.legal.help-privacy-policy", "help-privacy"),
+            ("button.help.legal.help-open-source-licenses", "help-licenses"),
+        ] {
+            let button = element(tab, in: app)
+            XCTAssertTrue(button.waitForExistence(timeout: 5), "\(tab) missing")
+            button.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            attach(shot, app)
+            if tab == "button.help.home.tab.shortcuts" {
+                XCTAssertTrue(element("scroll.keyboard_shortcuts", in: app).waitForExistence(timeout: 5), "the tab shows the shortcuts directly")
+            }
+        }
+        XCTAssertTrue(element("button.help.footer_close", in: app).exists, "footer close missing")
+        element("button.help.footer_close", in: app).tap()
+        XCTAssertFalse(screen.waitForExistence(timeout: 2), "the footer button closes Help")
     }
 
     /// Reads the ring's frame from the overlay's automation probe (`x|y|w|h`, or `none`).

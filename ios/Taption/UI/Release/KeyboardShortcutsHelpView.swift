@@ -3,9 +3,8 @@ import SwiftUI
 /// Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
 /// A discoverable, scrollable cheat sheet listing every hardware-keyboard
 /// shortcut the editor handles. Renders `KeyboardShortcutReference` so the
-/// list stays a single source of truth. Presented as a modal overlay.
+/// list stays a single source of truth. Shown in the Help popup's Shortcuts tab.
 struct KeyboardShortcutsHelpView: View {
-    let onDismiss: () -> Void
     var overrides: [KeyboardShortcutCatalog.Override] = []
     var projectChords: [SpecialButtonKeyChord] = []
     var onSetOverride: (String, SpecialButtonKeyChord?) -> Bool = { _, _ in false }
@@ -13,58 +12,31 @@ struct KeyboardShortcutsHelpView: View {
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var recordingActionID: String?
     @State private var shortcutMessage: String?
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
-    private var panelWidth: CGFloat {
-        horizontalSizeClass == .compact ? 340 : 620
-    }
-
     var body: some View {
-        GeometryReader { proxy in
-            ZStack {
-                palette.overlayScrim
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onDismiss)
-                    .accessibilityHidden(true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(loc("shortcuts.guide.introduction", ""))
+                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                    .foregroundStyle(palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("label.keyboard_shortcuts.introduction")
 
-                VStack(spacing: 0) {
-                    header
-                    Divider().background(palette.border)
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            Text(loc("shortcuts.guide.introduction", ""))
-                                .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
-                                .foregroundStyle(palette.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("label.keyboard_shortcuts.introduction")
-
-                            ForEach(KeyboardShortcutCatalog.helpSections(overrides: overrides)) { section in
-                                sectionView(section)
-                            }
-                            remappableShortcutSection
-                            if Self.showsCustomShortcutSection(for: editorInterfaceSettings) {
-                                customShortcutSection
-                            }
-                        }
-                        .padding(16)
-                    }
-                    .background(palette.scrollSurface(replacingDark: Color.clear))
-                    .accessibilityIdentifier("scroll.keyboard_shortcuts")
+                ForEach(KeyboardShortcutCatalog.helpSections(overrides: overrides)) { section in
+                    sectionView(section)
                 }
-                .frame(width: min(panelWidth, max(0, proxy.size.width - 24)))
-                .frame(height: min(680, max(0, proxy.size.height - 24)))
-                .taptionMainScreenPopupChrome(palette: palette)
-                .accessibilityElement(children: .contain)
-                .accessibilityAddTraits(.isModal)
-                .accessibilityIdentifier("popup.keyboard_shortcuts")
-                .accessibilityAction(.escape) { onDismiss() }
+                remappableShortcutSection
+                if Self.showsCustomShortcutSection(for: editorInterfaceSettings) {
+                    customShortcutSection
+                }
             }
         }
+        .background(palette.scrollSurface(replacingDark: Color.clear))
+        .accessibilityIdentifier("scroll.keyboard_shortcuts")
         .overlay(alignment: .bottom) {
             if recordingActionID != nil {
                 KeyboardShortcutCaptureView { chord in
@@ -247,32 +219,6 @@ struct KeyboardShortcutsHelpView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("section.keyboard_shortcuts.custom")
-    }
-
-    private var header: some View {
-        HStack {
-            Text("⌨️ \(loc(AppUIStrings.shortcutsHelpTitleKey, AppUIStrings.shortcutsHelpTitle))")
-                .font(.system(
-                    size: TaptionTypographyMetrics.screenTitleFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(palette.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            Button(action: onDismiss) {
-                Text(loc("help.close", AppUIStrings.helpCloseTitle))
-                    .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
-                    .foregroundStyle(palette.accentPrimaryStroke)
-                    .padding(.horizontal, 12)
-                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .background(palette.subtleControlFill)
-                    .taptionSoftControlChrome(border: palette.border)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("button.keyboard_shortcuts.done")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
     }
 
     private func sectionView(_ section: KeyboardShortcutReference.Section) -> some View {

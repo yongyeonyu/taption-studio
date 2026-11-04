@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "d8f57fd8c27fd489a4576224",
+  "signature": "b9832673d205f34de1b60e95",
   "languageFields": [
     "eng",
     "kor",
@@ -14108,6 +14108,38 @@
       "zho": "N/A",
       "emitSource": false,
       "key": "help.home.tab.touchpad",
+      "screen": "help_tutorial_core"
+    },
+    {
+      "variable": "help.home.tab.privacy.short",
+      "source": "help.home.tab.privacy.short",
+      "eng": "Privacy",
+      "kor": "개인정보",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.home.tab.privacy.short",
+      "screen": "help_tutorial_core"
+    },
+    {
+      "variable": "help.home.tab.licenses.short",
+      "source": "help.home.tab.licenses.short",
+      "eng": "Licenses",
+      "kor": "오픈소스",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.home.tab.licenses.short",
       "screen": "help_tutorial_core"
     },
     {
