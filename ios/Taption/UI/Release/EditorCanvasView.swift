@@ -483,6 +483,8 @@ struct EditorCanvasView: View {
     /// Builds the same log package without any upload, for the offline
     /// 문제 신고 share sheet.
     let onPrepareBugReportLogPackage: () async throws -> URL
+    /// The same sanitized text in memory, for review before consent.
+    let onPrepareBugReportReviewText: () throws -> String
     let onHelp: () -> Void
     let onExit: () -> Void
     let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> SubtitleSegmentMergeProposal?

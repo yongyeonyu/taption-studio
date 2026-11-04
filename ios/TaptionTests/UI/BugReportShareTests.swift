@@ -217,6 +217,104 @@ struct BugReportShareTests {
         #expect(!fileManager.fileExists(atPath: packageURL.path))
     }
 
+    @Test func snapshotPrintsCountsAndHashesAndNoProjectLine() {
+        let empty = BugReportSupportSnapshot()
+        #expect(empty.reportLines.contains("open_project=none"))
+        #expect(empty.reportLines.contains("installed_model_count=0"))
+
+        let name = "Private Interview.finalier"
+        let snapshot = BugReportSupportSnapshot(
+            thermalState: "serious",
+            isLowPowerModeEnabled: true,
+            installedModels: [
+                .init(id: "zeta", version: "2"),
+                .init(id: "alpha", version: "1")
+            ],
+            openProject: .init(
+                identityToken: DiagnosticsUserContentMask.token(name),
+                subtitleCount: 12,
+                clipCount: 3,
+                sourceFPS: 29.97,
+                totalFrames: 900,
+                pixelWidth: 1_920,
+                pixelHeight: 1_080
+            )
+        )
+        let text = snapshot.reportLines.joined(separator: "\n")
+        #expect(text.contains("thermal_state=serious"))
+        #expect(text.contains("low_power_mode=true"))
+        #expect(text.contains("project_subtitle_count=12"))
+        #expect(text.contains("project_clip_count=3"))
+        #expect(text.contains("project_pixel_size=1920x1080"))
+        #expect(text.contains("open_project=\(DiagnosticsUserContentMask.token(name))"))
+        #expect(!text.contains("Private"))
+        let alpha = snapshot.reportLines.firstIndex(of: "installed_model=alpha version=1")
+        let zeta = snapshot.reportLines.firstIndex(of: "installed_model=zeta version=2")
+        #expect(alpha != nil && zeta != nil && alpha! < zeta!)
+    }
+
+    @Test func reviewTextIsTheTextThePackageCarries() throws {
+        let fileManager = FileManager.default
+        let base = fileManager.temporaryDirectory
+            .appendingPathComponent("BugReportShareTests-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: base) }
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        let timestamp = AutomationLogger.timestampString(from: now.addingTimeInterval(-10))
+        let log = base.appendingPathComponent("latest.jsonl")
+        let secret = "private-project@example.com"
+        try Data("{\"event\":\"editor_input\",\"timestamp\":\"\(timestamp)\",\"text\":\"\(secret)\"}\n".utf8)
+            .write(to: log)
+        let snapshot = BugReportSupportSnapshot(thermalState: "nominal")
+
+        let review = try TaptionExternalBugReportPackageBuilder.makeReportText(
+            fileManager: fileManager,
+            now: now,
+            automationLogURL: log,
+            interactionLogURL: log,
+            metricSummaryLines: [],
+            supportSnapshot: snapshot
+        )
+        #expect(review.contains("schema=taption.external-support.v2"))
+        #expect(review.contains("commit_sha="))
+        #expect(review.contains("thermal_state=nominal"))
+        #expect(!review.contains(secret))
+        // Reviewing writes nothing; only the package call creates a file.
+        let reportsDirectory = TaptionTemporaryWorkspace
+            .diagnosticsDirectory(fileManager: fileManager, baseDirectoryURL: base)
+            .appendingPathComponent("ExternalReports", isDirectory: true)
+        #expect(!fileManager.fileExists(atPath: reportsDirectory.path))
+
+        let packageURL = try TaptionExternalBugReportPackageBuilder.makePackage(
+            fileManager: fileManager,
+            baseDirectoryURL: base,
+            now: now,
+            automationLogURL: log,
+            interactionLogURL: log,
+            metricSummaryLines: [],
+            supportSnapshot: snapshot
+        )
+        let restored = try #require(
+            TaptionGzip.decompressed(
+                Data(contentsOf: packageURL),
+                maximumOutputByteCount: TaptionExternalBugReportPolicy.maximumUncompressedByteCount
+            )
+        )
+        // Disk totals are read live on each call; everything else must match.
+        func withoutLiveDiskTotals(_ text: String) -> [Substring] {
+            text.split(separator: "\n").filter {
+                !$0.hasPrefix("free_disk_bytes=") && !$0.hasPrefix("container_total_bytes=")
+            }
+        }
+        #expect(withoutLiveDiskTotals(String(decoding: restored, as: UTF8.self)) == withoutLiveDiskTotals(review))
+    }
+
+    @Test func shareItemDefaultsToKeepingItsFileAndTheReportOptsIntoRemoval() {
+        let url = URL(fileURLWithPath: "/tmp/report.txt.gz")
+        #expect(!DiagnosticsLogPackageShareItem(fileURL: url).removesFileAfterSharing)
+        #expect(DiagnosticsLogPackageShareItem(fileURL: url, removesFileAfterSharing: true).removesFileAfterSharing)
+    }
+
     @Test func theMailFlowAddsNoNetworkCodeAndUsesExternalPackageOnly() throws {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -250,7 +348,7 @@ struct BugReportShareTests {
             encoding: .utf8
         )
         #expect(contentView.contains("onPrepareBugReportLogPackage: {"))
-        #expect(contentView.contains("try TaptionExternalBugReportPackageBuilder.makePackage()"))
+        #expect(contentView.contains("try TaptionExternalBugReportPackageBuilder.makePackage("))
         #expect(contentView.contains("try await model.exportDiagnosticsLogPackageToICloud().destinationURL"))
     }
 }

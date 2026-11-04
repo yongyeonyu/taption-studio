@@ -3464,7 +3464,14 @@ struct ContentView: View {
                 try await model.exportDiagnosticsLogPackageToICloud().destinationURL
             },
             onPrepareBugReportLogPackage: {
-                try TaptionExternalBugReportPackageBuilder.makePackage()
+                try TaptionExternalBugReportPackageBuilder.makePackage(
+                    supportSnapshot: model.bugReportSupportSnapshot
+                )
+            },
+            onPrepareBugReportReviewText: {
+                try TaptionExternalBugReportPackageBuilder.makeReportText(
+                    supportSnapshot: model.bugReportSupportSnapshot
+                )
             },
             onHelp: { presentHelp() },
             onExit: {

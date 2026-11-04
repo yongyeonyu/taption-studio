@@ -447,14 +447,16 @@ enum TaptionExternalBugReportPackageBuilder {
         case readbackFailed
     }
 
-    static func makePackage(
+    /// The exact sanitized report text, held in memory so Settings can show it
+    /// for review before consent without creating a package on disk.
+    static func makeReportText(
         fileManager: FileManager = .default,
-        baseDirectoryURL: URL? = nil,
         now: Date = Date(),
         automationLogURL: URL? = nil,
         interactionLogURL: URL? = nil,
-        metricSummaryLines: [String]? = nil
-    ) throws -> URL {
+        metricSummaryLines: [String]? = nil,
+        supportSnapshot: BugReportSupportSnapshot = BugReportSupportSnapshot()
+    ) throws -> String {
         let automationURL = automationLogURL ?? AutomationLogger.shared.logURL
         let interactionURL = interactionLogURL ?? InteractionDiagnosticsLogger.shared.logURL
         AutomationLogger.shared.flush()
@@ -476,12 +478,32 @@ enum TaptionExternalBugReportPackageBuilder {
             TaptionExternalBugReportSanitizer.sanitizedMetricSummary($0, now: now)
         }
 
-        let contents = packageContents(
+        return packageContents(
             now: now,
             automationLines: automationLines,
             interactionLines: interactionLines,
             metricLines: metricLines,
+            supportSnapshot: supportSnapshot,
             fileManager: fileManager
+        )
+    }
+
+    static func makePackage(
+        fileManager: FileManager = .default,
+        baseDirectoryURL: URL? = nil,
+        now: Date = Date(),
+        automationLogURL: URL? = nil,
+        interactionLogURL: URL? = nil,
+        metricSummaryLines: [String]? = nil,
+        supportSnapshot: BugReportSupportSnapshot = BugReportSupportSnapshot()
+    ) throws -> URL {
+        let contents = try makeReportText(
+            fileManager: fileManager,
+            now: now,
+            automationLogURL: automationLogURL,
+            interactionLogURL: interactionLogURL,
+            metricSummaryLines: metricSummaryLines,
+            supportSnapshot: supportSnapshot
         )
         let uncompressed = Data(contents.utf8)
         guard uncompressed.count <= TaptionExternalBugReportPolicy.maximumUncompressedByteCount else {
@@ -501,7 +523,7 @@ enum TaptionExternalBugReportPackageBuilder {
         try TaptionTemporaryWorkspace.ensureDirectory(directory, fileManager: fileManager)
         removeAbandonedPackages(in: directory, now: now, fileManager: fileManager)
         let outputURL = directory.appendingPathComponent(
-            "TaptionSupport-\(filenameTimestamp(from: now)).txt.gz",
+            "FINALiERSupport-\(filenameTimestamp(from: now)).txt.gz",
             isDirectory: false
         )
         try compressed.write(to: outputURL, options: .atomic)
@@ -526,6 +548,7 @@ enum TaptionExternalBugReportPackageBuilder {
         automationLines: [String],
         interactionLines: [String],
         metricLines: [String],
+        supportSnapshot: BugReportSupportSnapshot,
         fileManager: FileManager
     ) -> String {
         let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -534,20 +557,22 @@ enum TaptionExternalBugReportPackageBuilder {
         }
         var lines = [
             "# FINALiER External Support Report",
-            "schema=taption.external-support.v1",
+            "schema=taption.external-support.v2",
             "generated_at=\(AutomationLogger.timestampString(from: now))",
             "covered_seconds=\(Int(TaptionExternalBugReportPolicy.coveredTime))",
             "app_version=\(AppVersion.bundleShortVersion)",
             "build_number=\(AppVersion.bundleBuildNumber)",
+            "commit_sha=\(BuildInfo.commitSHA)",
             "system_name=\(UIDevice.current.systemName)",
             "system_version=\(UIDevice.current.systemVersion)",
             "device_class=\(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")",
             "locale=\(Locale.current.identifier)",
             "free_disk_bytes=\(BugReportEnvironment.freeDiskBytes(fileManager: fileManager).map(String.init) ?? "unavailable")",
             "container_total_bytes=\(containerBytes.map(String.init) ?? "unavailable")",
-            "redaction=forced",
-            ""
+            "redaction=forced"
         ]
+        lines += supportSnapshot.reportLines
+        lines.append("")
         appendSection("recent_app_events", lines: automationLines, to: &lines)
         appendSection("recent_interaction_events", lines: interactionLines, to: &lines)
         appendSection("recent_crash_hang_summaries", lines: metricLines, to: &lines)
@@ -587,7 +612,9 @@ enum TaptionExternalBugReportPackageBuilder {
             includingPropertiesForKeys: [.contentModificationDateKey],
             options: [.skipsHiddenFiles]
         ) else { return }
-        for url in urls where url.lastPathComponent.hasPrefix("TaptionSupport-") {
+        // `TaptionSupport-` is the name earlier builds left behind.
+        for url in urls where url.lastPathComponent.hasPrefix("FINALiERSupport-")
+            || url.lastPathComponent.hasPrefix("TaptionSupport-") {
             let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
                 .contentModificationDate ?? .distantPast
             if now.timeIntervalSince(modified) > TaptionExternalBugReportPolicy.coveredTime {

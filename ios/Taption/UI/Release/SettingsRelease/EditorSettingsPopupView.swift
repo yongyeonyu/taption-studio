@@ -95,6 +95,8 @@ struct EditorSettingsPopupView: View {
     let onPrepareDiagnosticsLogPackage: () -> Void
     /// Opens Mail only after this view's non-persisted consent gate succeeds.
     var onShareBugReport: (CGRect) -> Void = { _ in }
+    var onExportBugReportFile: () -> Void = {}
+    var onReviewBugReport: () -> String? = { nil }
     var subtitleLearningCaptions: [SubtitleSegment] = []
     var subtitleLearningSourceRevision = 0
     var subtitleLearningSourceFPS = FrameClockSync.defaultFPS
@@ -126,6 +128,7 @@ struct EditorSettingsPopupView: View {
     @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.factoryDefaultRate
     @State var bugReportShareAnchor: CGRect = .zero
     @State var bugReportConsentSession = BugReportConsentSession()
+    @State var bugReportReviewText: String?
     @State var customThemeDraft: EditorThemeCustomPalette?
     @State var customThemeHexDrafts: [String: String] = [:]
     @State var customThemeEditorSnapshot: EditorInterfaceSettings?

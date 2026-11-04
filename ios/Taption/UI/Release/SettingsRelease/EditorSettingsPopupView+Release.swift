@@ -1688,13 +1688,39 @@ extension EditorSettingsPopupView {
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-                Text(uiText(AppUIStrings.bugReportConsentDetail))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.bodyFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let bugReportReviewText {
+                    BugReportReviewTextView(
+                        text: bugReportReviewText,
+                        textColor: UIColor(editorInterfaceSettings.palette.primaryText)
+                    )
+                    .frame(height: 220)
+                    .background(editorInterfaceSettings.palette.subtleControlFill)
+                    .accessibilityIdentifier("text.settings.report_problem.review")
+                } else {
+                    Text(uiText(AppUIStrings.bugReportConsentDetail))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.bodyFontSize,
+                            weight: .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Button(
+                    uiText(
+                        bugReportReviewText == nil
+                            ? AppUIStrings.bugReportReviewContentsTitle
+                            : AppUIStrings.bugReportHideContentsTitle
+                    ),
+                    action: toggleBugReportReview
+                )
+                .font(.system(
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("button.settings.report_problem.review")
 
                 Button {
                     var session = bugReportConsentSession
@@ -1737,6 +1763,14 @@ extension EditorSettingsPopupView {
                     )
                     Spacer(minLength: 0)
                     SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.bugReportShareFileTitle),
+                        accessibilityID: "button.settings.report_problem.share_file",
+                        isProminent: false,
+                        action: submitBugReportFileConsent
+                    )
+                    .disabled(!bugReportConsentSession.isGranted)
+                    .opacity(bugReportConsentSession.isGranted ? 1 : 0.45)
+                    SettingsPopupFooterActionButton(
                         title: uiText(AppUIStrings.bugReportOpenMailTitle),
                         accessibilityID: "button.settings.report_problem.open_mail",
                         isProminent: true,
@@ -1761,6 +1795,24 @@ extension EditorSettingsPopupView {
         var session = bugReportConsentSession
         session.cancel()
         bugReportConsentSession = session
+        bugReportReviewText = nil
+    }
+
+    func toggleBugReportReview() {
+        if bugReportReviewText == nil {
+            bugReportReviewText = onReviewBugReport()
+                ?? uiText(AppUIStrings.bugReportPreparationFailedMessage)
+        } else {
+            bugReportReviewText = nil
+        }
+    }
+
+    func submitBugReportFileConsent() {
+        var session = bugReportConsentSession
+        guard session.consumeSubmission() else { return }
+        bugReportConsentSession = session
+        bugReportReviewText = nil
+        onExportBugReportFile()
     }
 
     func submitBugReportConsent() {
@@ -1768,6 +1820,7 @@ extension EditorSettingsPopupView {
         guard session.consumeSubmission() else { return }
         let anchor = bugReportShareAnchor
         bugReportConsentSession = session
+        bugReportReviewText = nil
         onShareBugReport(anchor)
     }
 

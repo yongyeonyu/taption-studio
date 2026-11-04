@@ -4,6 +4,7 @@ import UIKit
 struct DiagnosticsLogPackageShareItem: Identifiable, Equatable {
     let id = UUID()
     let fileURL: URL
+    var removesFileAfterSharing = false
 }
 
 struct DiagnosticsLogShareSheet: UIViewControllerRepresentable {
@@ -14,6 +15,26 @@ struct DiagnosticsLogShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_: UIActivityViewController, context _: Context) {}
+}
+
+/// Read-only and text-kit backed: a report can reach 1 MB, which a SwiftUI
+/// `Text` would lay out in one blocking pass.
+struct BugReportReviewTextView: UIViewRepresentable {
+    let text: String
+    let textColor: UIColor
+
+    func makeUIView(context _: Context) -> UITextView {
+        let view = UITextView()
+        view.isEditable = false
+        view.backgroundColor = .clear
+        view.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context _: Context) {
+        if view.text != text { view.text = text }
+        view.textColor = textColor
+    }
 }
 
 struct DiagnosticsLogSharePresentationModifier: ViewModifier {
@@ -28,6 +49,10 @@ struct DiagnosticsLogSharePresentationModifier: ViewModifier {
         content
             .sheet(item: $shareItem) { item in
                 DiagnosticsLogShareSheet(fileURL: item.fileURL)
+            }
+            .onChange(of: shareItem) { previous, current in
+                guard current == nil, let previous, previous.removesFileAfterSharing else { return }
+                TaptionExternalBugReportPackageBuilder.removePackage(previous.fileURL)
             }
             .alert(
                 appUILocalization.text(AppUIStrings.diagnosticsLogPackageCompletedTitle),

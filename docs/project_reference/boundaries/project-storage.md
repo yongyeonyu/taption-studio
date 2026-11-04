@@ -259,6 +259,12 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   Bcc addressing, attachment MIME/readback, result classification and cleanup.
   Apple Mail owns sender-account selection and the final Send/Cancel action;
   Taption does not claim delivery and cannot force an iCloud sender.
+- `BugReportSupportSnapshot` owns the count-and-hash project facts, model versions and
+  device resource state the report adds (`SUPDGN1104`). The review button shows the
+  builder's exact text from memory and writes no file. The share-sheet route exists
+  for a device with no Mail account; `DiagnosticsLogSharePresentationModifier` removes
+  that file when the sheet closes. There is no server, so upload cancellation and
+  server retention do not apply until one exists.
 - The root `ContentView`/`EditorCanvasView` callbacks only request a freshly
   sanitized package after consent. Focused proof starts with external-package
   redaction/window/size tests and consent, Mail-unavailable, Bcc, MIME and

@@ -1289,6 +1289,31 @@ extension EditorCanvasView {
         }
     }
 
+    /// Consent has already been granted by Settings. The share sheet is the
+    /// route for a device with no Mail account; its dismissal removes the file.
+    func exportBugReportFile() {
+        Task { @MainActor in
+            do {
+                let packageURL = try await onPrepareBugReportLogPackage()
+                diagnosticsLogPackageShareItem = DiagnosticsLogPackageShareItem(
+                    fileURL: packageURL,
+                    removesFileAfterSharing: true
+                )
+                AutomationLogger.shared.log(
+                    "bug_report_share_result",
+                    fields: ["status": .string("prepared")]
+                )
+            } catch {
+                diagnosticsLogExportErrorMessage = AppUIStrings.bugReportPreparationFailedMessage
+                isDiagnosticsLogExportErrorPresented = true
+                AutomationLogger.shared.log(
+                    "bug_report_share_result",
+                    fields: ["status": .string("failed")]
+                )
+            }
+        }
+    }
+
     /// Consent has already been granted by Settings. Mail availability is
     /// checked before the external-only package is created.
     func shareBugReportPackage(anchor _: CGRect) {
@@ -1529,6 +1554,12 @@ extension EditorCanvasView {
                     },
                     onShareBugReport: { anchor in
                         shareBugReportPackage(anchor: anchor)
+                    },
+                    onExportBugReportFile: {
+                        exportBugReportFile()
+                    },
+                    onReviewBugReport: {
+                        try? onPrepareBugReportReviewText()
                     },
                     subtitleLearningCaptions: timelineSubtitles,
                     subtitleLearningSourceRevision: subtitleSourceRevision,
