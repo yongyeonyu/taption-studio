@@ -549,6 +549,28 @@ struct ContentView: View {
         }
     }
 
+    /// Media Manager (`MEDMGR1104`): model-driven like the export popup; the
+    /// overlay observes the feature coordinator itself so nothing is added to
+    /// `EditorCanvasView`'s stored properties.
+    private var finalierMediaManagerOverlay: some View {
+        FinalierMediaManagerOverlayView(
+            coordinator: model.finalierMediaManager,
+            isEnabled: !model.previewMode,
+            cacheUsage: model.temporaryWorkspaceUsage,
+            onPresent: { model.presentFinalierMediaManager() },
+            onClearCache: {
+                Task { @MainActor in
+                    await model.clearTemporaryWorkspace(additionalWorkActive: {
+                        batchCaptionQueue.isRunning || batchCaptionQueue.isStopping
+                    })
+                }
+            }
+        )
+        .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+        .environment(\.appUILocalization, appUILocalization)
+        .zIndex(1_100)
+    }
+
     @ViewBuilder
     private var projectExportPopupOverlay: some View {
         if !model.previewMode, model.isProjectExportPopupPresented {
@@ -1939,6 +1961,7 @@ struct ContentView: View {
             .overlay { projectBrowserOverlay }
             .overlay { projectExportPopupOverlay }
             .overlay { finalierMediaRelinkOverlay }
+            .overlay { finalierMediaManagerOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
             .overlay { subtitleDamageRepairPopupOverlay }
             // `TGL8S4M2Q7`: every shipping SwiftUI Toggle inherits the same

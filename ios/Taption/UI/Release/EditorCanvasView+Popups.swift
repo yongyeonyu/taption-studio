@@ -1423,6 +1423,15 @@ extension EditorCanvasView {
                         isProjectMenuPopupPresented = false
                         onOpenProjectFile()
                     },
+                    onOpenMediaManager: {
+                        // MEDMGR1104: the model presents the popup; a notification
+                        // keeps this host free of another stored closure.
+                        isProjectMenuPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionPresentFinalierMediaManager,
+                            object: nil
+                        )
+                    },
                     onDismiss: {
                         isProjectMenuPopupPresented = false
                     }
@@ -1486,6 +1495,13 @@ extension EditorCanvasView {
                     onOpenProjectFile: {
                         isPhoneMoreMenuPopupPresented = false
                         onOpenProjectFile()
+                    },
+                    onOpenMediaManager: {
+                        isPhoneMoreMenuPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionPresentFinalierMediaManager,
+                            object: nil
+                        )
                     },
                     onExportFCPXML: { mode in
                         isPhoneMoreMenuPopupPresented = false

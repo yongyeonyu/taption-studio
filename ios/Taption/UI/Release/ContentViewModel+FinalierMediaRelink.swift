@@ -132,7 +132,8 @@ extension ContentViewModel {
     /// The new generation changed only `media.json`; reopening it is the one
     /// path that re-resolves media URLs for the editor. Only the currently loaded
     /// package is reopened; the relink sheet state is preserved across the reopen.
-    private func reopenFinalierProjectAfterMediaChange(_ packageURL: URL) {
+    /// Also the Media Manager's reopen hook (`ContentViewModel+FinalierMediaManager`).
+    func reopenFinalierProjectAfterMediaChange(_ packageURL: URL) {
         guard let loaded = loadedAISSProjectURL,
               loaded.standardizedFileURL.path == packageURL.standardizedFileURL.path
         else { return }

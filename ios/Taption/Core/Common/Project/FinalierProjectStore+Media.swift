@@ -19,6 +19,11 @@ nonisolated enum FinalierMediaRelinkError: Error, Equatable, Sendable {
     case durationMismatch(expectedFrames: Int, foundFrames: Int?)
     case frameRateMismatch(expected: String, found: String?)
     case nothingToConsolidate
+    /// Media Manager removal refused: a timeline clip still references the record.
+    case recordReferenced(UUID)
+    /// Media Manager removal refused: dropping a managed record would orphan its
+    /// `Media/<mediaID>/` bytes and no package API removes them (`MEDMGR1104`).
+    case managedRemovalUnsupported(UUID)
 }
 
 nonisolated enum FinalierMediaRelinkWarning: Equatable, Sendable {
@@ -77,7 +82,7 @@ extension FinalierProjectStore {
         let attributes = try fileManager.attributesOfItem(atPath: replacementURL.path)
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         var warnings: [FinalierMediaRelinkWarning] = []
-        let outcome = try publishCatalogChange(packageURL: url, environment: environment) { catalog, _ in
+        let outcome = try publishCatalogChange(packageURL: url, environment: environment) { catalog, _, _ in
             guard let index = catalog.records.firstIndex(where: { $0.mediaID == mediaID }) else {
                 throw FinalierMediaRelinkError.recordNotFound(mediaID)
             }
@@ -155,7 +160,7 @@ extension FinalierProjectStore {
         // not refuse every already-copied record as an existing destination.
         var createdDirectories: [URL] = []
         do {
-            return try publishCatalogChange(packageURL: url, environment: environment, isCancelled: isCancelled) { catalog, package in
+            return try publishCatalogChange(packageURL: url, environment: environment, isCancelled: isCancelled) { catalog, package, _ in
             let packageURL = package.url
             var sources: [(index: Int, url: URL, size: Int64)] = []
             for (index, record) in catalog.records.enumerated() where record.mode == .external {
@@ -210,13 +215,43 @@ extension FinalierProjectStore {
         }
     }
 
+    /// Media Manager (`MEDMGR1104`): drops `external` records no timeline clip
+    /// references from `media.json` in one generation. Only the project's
+    /// reference goes; the source file on disk is never touched. A referenced
+    /// record or a `managed` record is refused before anything is published, so
+    /// a refused call leaves the catalog unchanged.
+    static func removeUnreferencedMediaRecords(
+        packageURL url: URL,
+        mediaIDs: Set<UUID>,
+        environment: FinalierPackageEnvironment = FinalierPackageEnvironment()
+    ) throws -> FinalierSaveOutcome {
+        try publishCatalogChange(packageURL: url, environment: environment) { catalog, _, document in
+            let decoded = try FinalierDocumentMapper.decode(document)
+            let referenced = FinalierMediaInventory.referencedMediaIDs(clips: decoded.timeline.clips)
+            for mediaID in mediaIDs.sorted(by: { $0.uuidString < $1.uuidString }) {
+                guard let record = catalog.records.first(where: { $0.mediaID == mediaID }) else {
+                    throw FinalierMediaRelinkError.recordNotFound(mediaID)
+                }
+                guard !referenced.contains(mediaID.uuidString.lowercased()) else {
+                    throw FinalierMediaRelinkError.recordReferenced(mediaID)
+                }
+                guard record.mode == .external else {
+                    throw FinalierMediaRelinkError.managedRemovalUnsupported(mediaID)
+                }
+            }
+            catalog.records.removeAll { mediaIDs.contains($0.mediaID) }
+        }
+    }
+
     /// Publishes the head document again with a transformed `media.json`. Every
     /// other canonical slot and every blob is reused from the head generation.
+    /// `mutate` also receives the head document (read-only) so a caller can
+    /// check the timeline before changing the catalog.
     private static func publishCatalogChange(
         packageURL url: URL,
         environment: FinalierPackageEnvironment,
         isCancelled: @escaping FinalierCancellationCheck = { false },
-        _ mutate: (inout TaptionFinalierMediaCatalog, FinalierPackage) throws -> Void
+        _ mutate: (inout TaptionFinalierMediaCatalog, FinalierPackage, TaptionFinalierDocument) throws -> Void
     ) throws -> FinalierSaveOutcome {
         let packageURL = FinalierProjectPaths.canonicalPackageURL(url)
         let didAccess = packageURL.startAccessingSecurityScopedResource()
@@ -228,7 +263,7 @@ extension FinalierProjectStore {
                 let opened = try package.open()
                 var document = opened.head.document
                 var catalog = document.media
-                try mutate(&catalog, package)
+                try mutate(&catalog, package, document)
                 try catalog.validate()
                 document.media = catalog
                 let blobs = opened.head.generation.blobs.map {

@@ -396,6 +396,8 @@ struct ProjectMenuPopupView: View {
     let onPresentProjectExport: () -> Void
     let onImportProjectFile: () -> Void
     let onOpenProjectFile: () -> Void
+    /// Media Manager (`MEDMGR1104`).
+    let onOpenMediaManager: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -473,6 +475,17 @@ struct ProjectMenuPopupView: View {
                         action: onOpenProjectFile
                     )
                     .accessibilityIdentifier("button.project_menu.open")
+
+                    TaptionPopupCommandRow(
+                        title: appUILocalization.text(AppUIStrings.projectMenuMediaManager),
+                        systemImage: "film.stack",
+                        opensDestinationHint: BottomMenuNavigationHint.text(
+                            title: appUILocalization.text(AppUIStrings.projectMenuMediaManager),
+                            localization: appUILocalization
+                        ),
+                        action: onOpenMediaManager
+                    )
+                    .accessibilityIdentifier("button.project_menu.media_manager")
                 }
             }
             .padding(TaptionPopupMetrics.contentPadding)
@@ -521,6 +534,8 @@ struct PhoneMoreMenuPopupView: View {
     let onPresentProjectExport: () -> Void
     let onImportProjectFile: () -> Void
     let onOpenProjectFile: () -> Void
+    /// Media Manager (`MEDMGR1104`).
+    let onOpenMediaManager: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     let onExit: () -> Void
@@ -651,6 +666,18 @@ struct PhoneMoreMenuPopupView: View {
                 systemImage: "folder",
                 action: onOpenProjectFile
             )
+            // Beside Open, not a catalog action: this row opens no tab destination.
+            TaptionPopupCommandRow(
+                title: appUILocalization.text(AppUIStrings.projectMenuMediaManager),
+                systemImage: "film.stack",
+                opensDestinationHint: BottomMenuNavigationHint.text(
+                    title: appUILocalization.text(AppUIStrings.projectMenuMediaManager),
+                    localization: appUILocalization
+                ),
+                showsRowChrome: false,
+                action: onOpenMediaManager
+            )
+            .accessibilityIdentifier("button.phone_more_menu.media_manager")
         case .fcpxmlIPad:
             if showsFCPXMLMenu {
                 sectionLabel(AppUIStrings.fcpxmlExportMenuTitle)

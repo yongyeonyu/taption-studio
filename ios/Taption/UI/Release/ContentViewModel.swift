@@ -370,6 +370,9 @@ final class ContentViewModel: ObservableObject {
     /// Media records the last `.finalier` open could not resolve; drives the
     /// Relink / Consolidate Media sheet (`ContentViewModel+FinalierMediaRelink`).
     @Published var finalierMediaRelinkRequest: FinalierMediaRelinkRequest?
+    /// Media Manager popup owner (`MEDMGR1104`); the model only bridges it in
+    /// `ContentViewModel+FinalierMediaManager`.
+    let finalierMediaManager = FinalierMediaManagerCoordinator()
     /// Set when the ingest probe refuses a source no decoder on this device can
     /// present (WebM/Matroska, or a track AVFoundation cannot open). Without it
     /// the refusal is invisible: the phone Home screen has no status footer, so

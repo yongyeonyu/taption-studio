@@ -388,6 +388,23 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   renders it from `ContentView.swift` (copy in `Language/screens/pkg_b.json`).
   After a relink or consolidate the loaded project is reopened from the new
   generation.
+- Media Manager (`MEDMGR1104`): the Project menu row posts
+  `.taptionPresentFinalierMediaManager`; `ContentView` mounts
+  `FinalierMediaManagerOverlayView`, which observes
+  `UI/Release/Features/FinalierMedia/FinalierMediaManagerCoordinator.swift`
+  directly (no new `EditorCanvasView` stored property). The coordinator owns the
+  popup state, the compare-then-confirm relink (`FinalierMediaRelinkComparison`
+  in `Core/Common/Project/FinalierMediaInventory.swift`: duration/FPS mismatch is
+  still rejected by `validateReplacement`; file name, geometry, fingerprint or an
+  unreadable probe need explicit confirmation), the cancellable copy
+  (`consolidateMedia`, detached-task handle cancelled from the popup; a
+  cancelled copy publishes nothing) and confirmed reference removal
+  (`FinalierProjectStore.removeUnreferencedMediaRecords`: external records no
+  clip references, deleted-but-kept clips count as references; the source file
+  is never touched; a managed record is refused because no package API removes
+  its bytes). `ContentViewModel+FinalierMediaManager.swift` only supplies the
+  probe, the reopen hook and the log. Cache size reuses
+  `temporaryWorkspaceUsage` / `clearTemporaryWorkspace`; no second cache owner.
 - Export derivatives. `SRTExport.contents`, `WebVTTFormatter.format` and
   `FinalCutProjectExport.makeXML` read the in-memory/published document at the
   chosen generation and write only to a user destination or `Derived/exports/`,

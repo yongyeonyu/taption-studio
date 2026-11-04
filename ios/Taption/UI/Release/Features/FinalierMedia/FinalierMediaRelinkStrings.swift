@@ -43,6 +43,8 @@ extension AppUIStrings {
             case .fileMissing(let name): return (projectLoadFailed(name), [:])
             case .recordNotFound: return (projectLoadFailed("media record"), [:])
             case .nothingToConsolidate: return (finalierMediaNothingToConsolidateMessage, [:])
+            case .recordReferenced: return (finalierMediaManagerRejectedReferencedMessage, [:])
+            case .managedRemovalUnsupported: return (finalierMediaManagerRejectedManagedMessage, [:])
             }
         }
         if let packageError = error as? FinalierPackageError,
