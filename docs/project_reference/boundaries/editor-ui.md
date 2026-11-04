@@ -233,6 +233,44 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 - System document/Photos pickers and permission alerts retain their native
   owners. No menu state, persistence or editing logic moves to ContentViewModel.
 
+## Style Presets and Brand Kit boundary (`STYPRS1104`)
+
+- A preset is a named, complete `SubtitleStyleSettings` snapshot. The library
+  is project-independent app storage
+  (`Application Support/FINALiER/SubtitleStyle/style_presets.json`), one
+  versioned document (`format`, `schemaVersion`, `generation`, `name`,
+  `presets`) written atomically. Project packages never carry presets and the
+  `.finalier` schema is unchanged.
+- `SubtitleStylePresetStore` never destroys what it cannot read: a newer
+  `schemaVersion` loads as an empty, locked library and blocks saving; an
+  unparsable file is moved to a `style_presets.unreadable-*.json` sidecar
+  before the first write. The legacy bare-array file still loads. Reads and
+  writes go through `SubtitleStylePresetStore.resolvedURL`, which reuses an
+  existing parent spelled in another case (`FinalierProjectPaths` creates
+  `Application Support/Finalier`; the simulator sandbox cannot create or find
+  `FINALiER` beside it). `SubtitleStyleUserSettingsStore` still uses the raw
+  `FINALiER` path and fails the same way on the simulator; not changed here.
+- The Brand Kit is that same document exported through the share sheet and
+  imported through the Files picker. Import is untrusted input: bounded to
+  1 MB before parsing, strict record shape, foreign `format` rejected, newer
+  `schemaVersion` rejected, every value clamped through
+  `SubtitleStyleSettings.normalized`, ids outside `[A-Za-z0-9._-]{1,64}`
+  replaced, count capped at 50. No path or URL field exists or is followed.
+  Same id updates in place; new ids append.
+- `StylePresetLibraryCoordinator` (`UI/Release/Features/StylePresets/`) owns
+  overlay state and every library mutation: save, rename, duplicate, delete
+  behind an inline confirmation, export, import, messages. The panel renders it
+  and sizes the card to the viewport (no fixed width).
+- Applying a preset goes through `ContentViewModel.applySubtitleStylePreset`,
+  which calls the existing `applySubtitleStyleSettings` and then registers a
+  style-only history entry (`registerSubtitleStyleEdit`). Subtitle text,
+  timing, frames and speaker identity are untouched; undo restores the previous
+  style. Preview, project snapshot (`currentProjectUserSettingsAsset`), burn-in
+  and FCPXML/SRT export all read `subtitleStyleSettings`, so they resolve the
+  same applied preset by construction.
+- Out of scope here: Word Motion defaults (FEAT-008 does not exist), an
+  in-app Brand Kit name editor, and iCloud sync of the library.
+
 ## Subtitle proofreading boundary
 
 - `Core/Engine/Policy/SubtitleProofreadingPolicy.swift` owns Unicode-safe word

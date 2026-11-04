@@ -152,6 +152,8 @@ extension SubtitleStylePopupView {
             return [.png]
         case .customFont:
             return customFontImportContentTypes
+        case .brandKit:
+            return [.json]
         }
     }
 
@@ -169,6 +171,8 @@ extension SubtitleStylePopupView {
             handleAvatarImportResult(result)
         case .customFont:
             handleCustomFontImportResult(result)
+        case .brandKit:
+            handleBrandKitImportResult(result)
         }
     }
 

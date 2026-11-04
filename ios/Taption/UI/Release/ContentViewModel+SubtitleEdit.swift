@@ -382,6 +382,26 @@ extension ContentViewModel {
         subtitleEditHistoryFocusTarget = nil
     }
 
+    /// Registers a style-only edit (`STYPRS1104` preset apply) in the shared
+    /// history: an empty subtitle splice plus the two style snapshots, so undo
+    /// restores the previous look without touching text, timing or speakers.
+    func registerSubtitleStyleEdit(
+        before: SubtitleStyleSettings,
+        after: SubtitleStyleSettings
+    ) {
+        guard before.normalized != after.normalized else { return }
+        subtitleEditHistory.registerChange(
+            before: subtitles,
+            after: subtitles,
+            beforeSubtitleStyle: before.normalized,
+            afterSubtitleStyle: after.normalized,
+            navigationAnchor: subtitleHistoryNavigationAnchor
+        )
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = nil
+    }
+
     func registerSubtitleEdit(before: [SubtitleSegment]) {
         // Source-subtitle structure: translate this commit into source-frame
         // overlay revisions, re-derive the displayed array from projection, and

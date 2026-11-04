@@ -3373,6 +3373,11 @@ struct ContentView: View {
                 model.applySubtitleStyleSettings(settings)
                 model.requestProjectSave()
             },
+            onApplySubtitleStylePreset: { preset in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.applySubtitleStylePreset(preset)
+                model.requestProjectSave()
+            },
             onSaveAndExportSubtitleStyle: { destination, settings, saveFormat in
                 guard !batchCaptionQueue.isForegroundDocumentLocked, !captionOutputChoice.isActive,
                       !model.isSubtitleVideoExportInProgress, !model.autoCaptionMenuRunState.isRunning,

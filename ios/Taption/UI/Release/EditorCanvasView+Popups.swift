@@ -1637,6 +1637,12 @@ extension EditorCanvasView {
                         onApplySubtitleStyle(settings)
                         isSubtitleStylePopupPresented = false
                     },
+                    onApplyPreset: { preset in
+                        guard !isDocumentEditingBlocked else { return }
+                        liveSubtitleStyleSettings = nil
+                        onApplySubtitleStylePreset(preset)
+                        isSubtitleStylePopupPresented = false
+                    },
                     onLoadUserDefault: {
                         onLoadSubtitleStyleUserSettings()
                     },

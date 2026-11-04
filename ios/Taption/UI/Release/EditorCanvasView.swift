@@ -449,6 +449,8 @@ struct EditorCanvasView: View {
     let onConfirmSubtitleImportRepair: () -> Void
     let onCancelSubtitleImportRepair: () -> Void
     let onApplySubtitleStyle: (SubtitleStyleSettings) -> Void
+    /// `STYPRS1104`: preset apply commits through the model's undoable adapter.
+    var onApplySubtitleStylePreset: (SubtitleStylePreset) -> Void = { _ in }
     let onSaveAndExportSubtitleStyle: (
         SubtitleStyleFooterExportDestination,
         SubtitleStyleSettings,

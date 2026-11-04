@@ -12,6 +12,7 @@ struct SubtitleStyleFileExportRequest: Identifiable, Equatable {
 enum SubtitleStyleFileImportRoute: String, Identifiable, Equatable {
     case avatar
     case customFont
+    case brandKit
 
     var id: String { rawValue }
 }
@@ -107,6 +108,10 @@ struct SubtitleStylePopupView: View {
     let onRequestPremiumFeature: (PremiumFeature) -> Void
     let onChange: (SubtitleStyleSettings) -> Void
     let onApply: (SubtitleStyleSettings) -> Void
+    /// Preset apply (`STYPRS1104`): the model registers an undoable style edit
+    /// and commits through the same `applySubtitleStyleSettings` path as
+    /// `onApply`. nil falls back to `onApply`.
+    let onApplyPreset: ((SubtitleStylePreset) -> Void)?
     let onLoadUserDefault: () -> SubtitleStyleSettings
     let onSaveUserDefault: (SubtitleStyleSettings) -> Void
     /// The speaker tab owns subtitle presentation and the detailed voice-profile
@@ -148,10 +153,9 @@ struct SubtitleStylePopupView: View {
     @State var activeFontSelectionTarget: SubtitleStyleFontSelectionTarget?
     @State var customFontImportMessage: String?
     @State var isSaveConfirmationPresented = false
-    @State var presetLibrary = SubtitleStylePresetLibrary.empty
+    @StateObject var presetCoordinator = StylePresetLibraryCoordinator()
     @State var isPresetOverlayPresented = false
-    @State var presetNameDraft = ""
-    @State var presetErrorMessage: String?
+    @State var activeBrandKitExportRequest: SubtitleStyleFileExportRequest?
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) var accessibilityReduceMotion
@@ -169,6 +173,7 @@ struct SubtitleStylePopupView: View {
         onRequestPremiumFeature: @escaping (PremiumFeature) -> Void = { _ in },
         onChange: @escaping (SubtitleStyleSettings) -> Void = { _ in },
         onApply: @escaping (SubtitleStyleSettings) -> Void,
+        onApplyPreset: ((SubtitleStylePreset) -> Void)? = nil,
         onLoadUserDefault: @escaping () -> SubtitleStyleSettings = { .desktopDefault },
         onSaveUserDefault: @escaping (SubtitleStyleSettings) -> Void = { _ in },
         subtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat = .plain,
@@ -192,6 +197,7 @@ struct SubtitleStylePopupView: View {
         self.onRequestPremiumFeature = onRequestPremiumFeature
         self.onChange = onChange
         self.onApply = onApply
+        self.onApplyPreset = onApplyPreset
         self.onLoadUserDefault = onLoadUserDefault
         self.onSaveUserDefault = onSaveUserDefault
         self.onSetSubtitleSaveFormat = onSetSubtitleSaveFormat
@@ -563,6 +569,12 @@ struct SubtitleStylePopupView: View {
                 }
             )
             .ignoresSafeArea()
+        }
+        .sheet(item: $activeBrandKitExportRequest) { request in
+            DiagnosticsLogShareSheet(fileURL: request.fileURL)
+                .onDisappear {
+                    presetCoordinator.discardExportFile(request.fileURL)
+                }
         }
         .onDisappear {
             discardAvatarReferenceTemplateExport(
@@ -1216,6 +1228,10 @@ struct SubtitleStylePopupView: View {
                         draft: draft, subtitleSaveFormat: draftSubtitleSaveFormat
                     ))
                 }
+                Button(uiText(AppUIStrings.subtitleStylePresetsOverlayTitle)) {
+                    openPresetLibrary()
+                }
+                .accessibilityIdentifier("button.subtitle_style.presets.open")
             } label: {
                 HStack(spacing: TaptionDesignMetrics.microSpacing) {
                     Text(uiText(AppUIStrings.subtitleStyleMyDefaultsTitle))
