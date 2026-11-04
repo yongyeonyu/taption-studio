@@ -19,13 +19,17 @@
 
 - 시뮬레이터 Debug: 기능별 보고서 `ios/Reports/SUPDGN1104/`, `MEDMGR1104/`, `STYPRS1104/`, `REVPKG1104/`, `AVTPCK1104/`, `THMPOL1104/`.
 - 여섯 기능을 합친 iPad 11 회귀 묶음 127건 통과(`ios/Reports/THMPOL1104/regression-ipad.xcresult`).
-- 실기기에서는 여섯 기능을 실행하지 않았습니다.
+- 업로드 뒤 수정본 개발 빌드로 iPhone 18 Pro Max에서 일부를 실행했습니다(`ios/Reports/DEVTST1104/result.md`). 업로드된 빌드 자체는 설치하지 않았습니다.
 - `BasicFlowSmokeUITests/testBasicFlowEditModeTypeAndExit`는 원인 미확정으로 실패 중입니다(`ios/Reports/RTNKEY1104/`).
 - 전체 단위 테스트와 전체 UI 테스트는 이 후보에서 돌리지 않았습니다.
 
+## Known defect in this upload
+
+- iPhone 세로 화면에서 스타일 프리셋 이름 입력칸에 키보드가 뜨지 않습니다. 수정은 소스에 있고 이 업로드에는 없습니다(`ios/Reports/DEVTST1104/result.md`).
+
 ## Candidate-specific unproved gates
 
-- **기존 아바타 팩이 실기기에서 그대로 보이는지.** 저장 위치 코드를 건드렸습니다(`AVTPCK1104`).
+- 실제 사용자 팩이 있는 기기에서 업데이트 뒤 팩 유지. 구버전 위치의 테스트 팩은 iPhone 18에서 목록과 삭제를 확인했습니다.
 - TestFlight로 받은 361~364의 설치, 실행, 영상 열기.
 - 편집 중 미디어 복사와 재연결 뒤 내용 유지, 프로젝트 재열기 뒤 실행 취소.
 - Mail 작성 화면, 실제 공유 대상, 파일 선택으로 키트·의견·아바타 팩 가져오기.

@@ -90,6 +90,9 @@ extension SubtitleStylePopupView {
             .padding(.bottom, verticalInset + safeArea.bottom)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        // On phone portrait this overlay sits over the video stage, whose
+        // window-level tap owner would otherwise take the name field's tap.
+        .background(VideoSurfaceControlExclusion())
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) {

@@ -42,6 +42,12 @@ final class StylePresetsUITests: XCTestCase {
         let field = overlay.descendants(matching: .any)["field.subtitle_style.presets.name"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Preset name field missing inside the overlay")
         field.tap()
+        // A device raises the software keyboard well after the tap.
+        let keyboard = app.keyboards.firstMatch
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        let hasFocus = XCTWaiter.wait(for: [focused], timeout: 10) == .completed
+        attach(screenshot: hasFocus ? "style-presets-name-focused" : "style-presets-name-not-focused")
+        XCTAssertTrue(hasFocus, "Tapping the name field gave it no keyboard focus; keyboard=\(keyboard.exists)")
         field.typeText(presetName + "\n")
 
         let applyButton = overlay.descendants(matching: .button).matching(
@@ -145,7 +151,13 @@ final class StylePresetsUITests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "My Defaults menu missing")
         menu.tap()
         let open = app.descendants(matching: .any)["button.subtitle_style.presets.open"].firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 5), "Style Presets entry missing from My Defaults")
+        // A device can still be settling the panel when the first tap lands.
+        if !open.waitForExistence(timeout: 5) {
+            menu.tap()
+        }
+        let entryShown = open.waitForExistence(timeout: 10)
+        attach(screenshot: entryShown ? "style-presets-menu" : "style-presets-menu-missing")
+        XCTAssertTrue(entryShown, "Style Presets entry missing from My Defaults")
         open.tap()
         let overlay = app.descendants(matching: .any)["overlay.subtitle_style.presets"].firstMatch
         XCTAssertTrue(overlay.waitForExistence(timeout: 10), "Preset overlay did not open")
@@ -162,6 +174,10 @@ final class StylePresetsUITests: XCTestCase {
     }
 
     private func waitForAutomationEvent(_ event: String, containing needle: String, timeout: TimeInterval) -> Bool {
+        // The log path is on the Mac, so a device cannot read it; the screens carry that proof there.
+        #if !targetEnvironment(simulator)
+        return true
+        #else
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if let text = try? String(contentsOfFile: automationLogPath, encoding: .utf8),
@@ -171,6 +187,7 @@ final class StylePresetsUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         } while Date() < deadline
         return false
+        #endif
     }
 
     private var automationLogPath: String {

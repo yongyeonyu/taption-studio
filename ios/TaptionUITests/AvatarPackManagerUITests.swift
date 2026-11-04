@@ -9,6 +9,61 @@ import XCTest
 /// takes an adjustment and a reset, saves to the library and lists the new pack.
 /// Every query is scoped to the popup container.
 final class AvatarPackManagerUITests: XCTestCase {
+    /// Device-only proof, run by selector after copying a pack named `Legacy Fixture` to
+    /// `Application Support/FINALiER/AvatarPacks`, where earlier builds kept packs. Removes it through the UI.
+    @MainActor
+    func testAPackInTheLegacyFolderIsListedAndDeletes() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Physical device only: a simulator volume cannot hold the second folder spelling")
+        #else
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.applyTaptionTestDefaults()
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["TAPTION_HELP_SHOT"] = "guide-capture"
+        app.launchEnvironment["AISS_HELP_START_STATE"] = "start-ch2"
+        app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = "0"
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(HelpCaptureSession(app: app, test: self).waitReady(timeout: 120), "start-ch2 never became ready")
+        let more = app.descendants(matching: .any)["button.phone.tab.more"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "Missing phone More tab")
+        more.tap()
+        let sheet = app.descendants(matching: .any)["popup.phone_more_menu"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Phone More menu did not open")
+        let row = sheet.descendants(matching: .any)["button.phone_more_menu.avatar_packs"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Avatar Packs row missing")
+        let scroll = sheet.descendants(matching: .scrollView).firstMatch
+        for _ in 0..<8 where !row.isHittable && scroll.exists {
+            scroll.swipeUp()
+        }
+        row.tap()
+        let popup = app.descendants(matching: .any)["popup.avatar_pack_manager"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 10), "Avatar Packs popup did not open")
+        let legacy = popup.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", "Legacy Fixture")
+        ).firstMatch
+        let listed = legacy.waitForExistence(timeout: 15)
+        let listShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        listShot.name = listed ? "legacy-pack-listed" : "legacy-pack-missing"
+        listShot.lifetime = .keepAlways
+        add(listShot)
+        XCTAssertTrue(listed, "The pack in the legacy folder is not listed:\n\(popup.debugDescription.prefix(2_000))")
+
+        let fixtureRow = popup.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "row.avatar_pack_manager.image-sheet-ec7d684010b155cf")
+        ).firstMatch
+        XCTAssertTrue(fixtureRow.exists, "Fixture row missing")
+        fixtureRow.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.avatar_pack_manager.delete.")
+        ).firstMatch.tap()
+        let confirm = popup.descendants(matching: .any)["button.avatar_pack_manager.confirm_delete"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Delete confirmation missing")
+        confirm.tap()
+        XCTAssertTrue(legacy.waitForNonExistence(timeout: 10), "The fixture is still listed after delete")
+        #endif
+    }
+
     @MainActor
     func testImportsAnArbitrarySquareSheetAdjustsAndSavesItToTheLibrary() throws {
         continueAfterFailure = false
