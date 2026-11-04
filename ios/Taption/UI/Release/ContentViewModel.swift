@@ -376,6 +376,9 @@ final class ContentViewModel: ObservableObject {
     /// Review Package popup owner (`REVPKG1104`); the model only bridges it in
     /// `ContentViewModel+ReviewPackage`.
     let reviewPackage = ReviewPackageCoordinator()
+    /// Avatar Packs popup owner (`AVTPCK1104`); the model only bridges it in
+    /// `ContentViewModel+AvatarPackManager`.
+    let avatarPackManager = AvatarPackManagerCoordinator()
     /// Set when the ingest probe refuses a source no decoder on this device can
     /// present (WebM/Matroska, or a track AVFoundation cannot open). Without it
     /// the refusal is invisible: the phone Home screen has no status footer, so

@@ -464,6 +464,51 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   its bytes). `ContentViewModel+FinalierMediaManager.swift` only supplies the
   probe, the reopen hook and the log. Cache size reuses
   `temporaryWorkspaceUsage` / `clearTemporaryWorkspace`; no second cache owner.
+- Avatar Packs (`AVTPCK1104`, FEAT-022 items 1 to 3). Three owners, none in
+  `ContentViewModel`:
+  - `Core/Common/Utilities/SpeakerAvatarSheetNormalizer.swift` turns an
+    arbitrary square image into the strict 1,800 sheet: bounded read (64 MB, 8,192
+    px declared side, orientation applied, downsampled through ImageIO instead of
+    a full decode), logical 5-by-5 split of the oriented source, non-destructive
+    `SpeakerAvatarSheetAdjustment` (scale, X/Y in logical cell pixels, reset) and
+    per-tile replacement rendered per clipped cell, then per-tile diagnostics
+    (populated, touches the cell edge, outside the radius-174 circle, subject
+    bounds) plus a sheet-level transparent-background check. Output always goes
+    through `SpeakerAvatarPackValidator`; the strict 1,800 path and the
+    content-fingerprint identity are untouched.
+  - `Core/Common/Utilities/SpeakerAvatarPackLibrary.swift` owns the
+    `.taptionavatar` file (fixed-role container: magic, header JSON with the pack
+    manifest and SHA-256 of each sheet, Talking PNG, Expression PNG; no entry
+    names, so nothing can name a path) and the library operations rename
+    (manifest display name only; the character and version never change),
+    duplicate (new `avatar-pack-` character, same content fingerprint version),
+    delete (pack directory plus the user Talking/Expression PNGs of a synced
+    image-sheet pack, so the sync cannot resurrect it), export and strict import
+    (bounded lengths, hash match, manifest schema 1, fixed sheet file names,
+    sheets re-validated, tile lists and fingerprint version recomputed; a
+    different source identifier prefix keeps the image-sheet sync from removing
+    an imported pack). A project keeps its embedded copy under `AvatarCharacters`
+    and `SpeakerAvatarProjectAssetStore.restore` reinstalls it, so deleting a
+    library pack never changes a project.
+  - `UI/Release/Features/AvatarPack/` (state, coordinator, view, strings) is the
+    popup. `ContentView` mounts `AvatarPackManagerOverlayView`, which observes the
+    coordinator (no new `EditorCanvasView` stored property); the Project menu and
+    phone More menu rows post `.taptionPresentAvatarPackManager`.
+    `ContentViewModel+AvatarPackManager.swift` only supplies the open project's
+    imported characters, the log and the automation sheet seam
+    (`TAPTION_AVATAR_IMPORT_SHEET_PATH`, UI tests only). Image work runs in
+    detached tasks; the popup state is published on the main actor before and
+    after every step.
+  - Working-set transaction: `SpeakerAvatarProjectAssetStore.commit` is a
+    journaled directory transaction inside the project's working directory
+    (`.AvatarCharacters.commit-<id>.json` written after the generation commit,
+    previous directory parked as `.AvatarCharacters.old-<id>`, staged directory
+    moved in, previous removed, journal removed). `recoverInterruptedCommits`
+    runs before every stage and every restore: a journal completes the swap, a
+    parked previous without a live directory is restored, and orphan staging
+    directories not held by this process are removed. The package generation
+    stays the only truth; the working copy only converges to it. No `.finalier`
+    format change was needed.
 - Export derivatives. `SRTExport.contents`, `WebVTTFormatter.format` and
   `FinalCutProjectExport.makeXML` read the in-memory/published document at the
   chosen generation and write only to a user destination or `Derived/exports/`,

@@ -583,6 +583,18 @@ struct ContentView: View {
         .zIndex(1_100)
     }
 
+    /// Avatar Packs (`AVTPCK1104`): same model-driven mount as the Media Manager.
+    private var avatarPackManagerOverlay: some View {
+        AvatarPackManagerOverlayView(
+            coordinator: model.avatarPackManager,
+            isEnabled: !model.previewMode,
+            onPresent: { model.presentAvatarPackManager() }
+        )
+        .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+        .environment(\.appUILocalization, appUILocalization)
+        .zIndex(1_100)
+    }
+
     @ViewBuilder
     private var projectExportPopupOverlay: some View {
         if !model.previewMode, model.isProjectExportPopupPresented {
@@ -1975,6 +1987,7 @@ struct ContentView: View {
             .overlay { finalierMediaRelinkOverlay }
             .overlay { finalierMediaManagerOverlay }
             .overlay { reviewPackageOverlay }
+            .overlay { avatarPackManagerOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
             .overlay { subtitleDamageRepairPopupOverlay }
             // `TGL8S4M2Q7`: every shipping SwiftUI Toggle inherits the same

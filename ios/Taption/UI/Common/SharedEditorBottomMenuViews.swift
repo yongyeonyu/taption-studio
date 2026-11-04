@@ -400,6 +400,8 @@ struct ProjectMenuPopupView: View {
     let onOpenMediaManager: () -> Void
     /// Review Package (`REVPKG1104`).
     let onOpenReviewPackage: () -> Void
+    /// Avatar Packs (`AVTPCK1104`).
+    let onOpenAvatarPacks: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -499,6 +501,17 @@ struct ProjectMenuPopupView: View {
                         action: onOpenReviewPackage
                     )
                     .accessibilityIdentifier("button.project_menu.review_package")
+
+                    TaptionPopupCommandRow(
+                        title: appUILocalization.text(AppUIStrings.projectMenuAvatarPacks),
+                        systemImage: "person.crop.square.on.square.angled",
+                        opensDestinationHint: BottomMenuNavigationHint.text(
+                            title: appUILocalization.text(AppUIStrings.projectMenuAvatarPacks),
+                            localization: appUILocalization
+                        ),
+                        action: onOpenAvatarPacks
+                    )
+                    .accessibilityIdentifier("button.project_menu.avatar_packs")
                 }
             }
             .padding(TaptionPopupMetrics.contentPadding)
@@ -551,6 +564,8 @@ struct PhoneMoreMenuPopupView: View {
     let onOpenMediaManager: () -> Void
     /// Review Package (`REVPKG1104`).
     let onOpenReviewPackage: () -> Void
+    /// Avatar Packs (`AVTPCK1104`).
+    let onOpenAvatarPacks: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     let onExit: () -> Void
@@ -704,6 +719,17 @@ struct PhoneMoreMenuPopupView: View {
                 action: onOpenReviewPackage
             )
             .accessibilityIdentifier("button.phone_more_menu.review_package")
+            TaptionPopupCommandRow(
+                title: appUILocalization.text(AppUIStrings.projectMenuAvatarPacks),
+                systemImage: "person.crop.square.on.square.angled",
+                opensDestinationHint: BottomMenuNavigationHint.text(
+                    title: appUILocalization.text(AppUIStrings.projectMenuAvatarPacks),
+                    localization: appUILocalization
+                ),
+                showsRowChrome: false,
+                action: onOpenAvatarPacks
+            )
+            .accessibilityIdentifier("button.phone_more_menu.avatar_packs")
         case .fcpxmlIPad:
             if showsFCPXMLMenu {
                 sectionLabel(AppUIStrings.fcpxmlExportMenuTitle)

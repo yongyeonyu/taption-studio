@@ -1440,6 +1440,14 @@ extension EditorCanvasView {
                             object: nil
                         )
                     },
+                    onOpenAvatarPacks: {
+                        // AVTPCK1104: same model-driven route.
+                        isProjectMenuPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionPresentAvatarPackManager,
+                            object: nil
+                        )
+                    },
                     onDismiss: {
                         isProjectMenuPopupPresented = false
                     }
@@ -1515,6 +1523,13 @@ extension EditorCanvasView {
                         isPhoneMoreMenuPopupPresented = false
                         NotificationCenter.default.post(
                             name: .taptionPresentReviewPackage,
+                            object: nil
+                        )
+                    },
+                    onOpenAvatarPacks: {
+                        isPhoneMoreMenuPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionPresentAvatarPackManager,
                             object: nil
                         )
                     },

@@ -722,6 +722,68 @@ struct SpeakerAvatarPackStore: Sendable {
         return manifest
     }
 
+    /// Library contract (`AVTPCK1104`): installs an already validated pack under
+    /// the manifest's own character and version. The tile lists must match the
+    /// validated sheets; an identical existing pack is left as it is.
+    func installValidatedPack(
+        manifest: SpeakerAvatarPackManifest,
+        talking: SpeakerAvatarValidatedSheet,
+        expression: SpeakerAvatarValidatedSheet,
+        talkingPNG: Data? = nil,
+        expressionPNG: Data? = nil
+    ) throws -> SpeakerAvatarPackManifest {
+        guard manifest.character.isImported,
+              talking.kind == .talking,
+              expression.kind == .expression,
+              manifest.talkingTiles == talking.occupiedTiles,
+              manifest.expressionTiles == expression.occupiedTiles,
+              manifest.talkingFilename == "talking.png",
+              manifest.expressionFilename == "expression.png" else {
+            throw SpeakerAvatarPackValidationError.failedToWritePack
+        }
+        if let existing = self.manifest(for: manifest.character), hasPack(for: manifest.character) {
+            return existing
+        }
+        try writePack(
+            manifest: manifest,
+            talkingData: talkingPNG ?? talking.pngData,
+            expressionData: expressionPNG ?? expression.pngData,
+            replacingExisting: true
+        )
+        return manifest
+    }
+
+    /// Rename (`AVTPCK1104`): only the visible name changes. The character,
+    /// version and sheets are immutable, so every project reference stays valid.
+    func updateDisplayName(
+        for character: SpeakerAvatarCharacterReference,
+        to displayName: String
+    ) throws -> SpeakerAvatarPackManifest {
+        guard character.isImported, let existing = manifest(for: character) else {
+            throw SpeakerAvatarPackValidationError.failedToWritePack
+        }
+        let renamed = SpeakerAvatarPackManifest(
+            character: existing.character,
+            displayName: displayName,
+            category: existing.category,
+            talkingFilename: existing.talkingFilename,
+            expressionFilename: existing.expressionFilename,
+            sourceIdentifier: existing.sourceIdentifier,
+            sourceFingerprint: existing.sourceFingerprint,
+            talkingTiles: existing.talkingTiles,
+            expressionTiles: existing.expressionTiles,
+            createdAt: existing.createdAt
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(renamed).write(
+            to: packDirectoryURL(for: character).appendingPathComponent("manifest.json"),
+            options: .atomic
+        )
+        return renamed
+    }
+
     func removePack(for character: SpeakerAvatarCharacterReference) throws {
         guard character.isImported else { return }
         let fileManager = FileManager.default
@@ -780,6 +842,10 @@ struct SpeakerAvatarPackStore: Sendable {
             SpeakerAvatarPackCapabilityRegistry.shared.register(manifest)
         } catch {
             try? fileManager.removeItem(at: temporary)
+            AutomationLogger.shared.log(
+                "speaker_avatar_pack_write_failed",
+                fields: ["reason": .string(String(describing: error))]
+            )
             throw SpeakerAvatarPackValidationError.failedToWritePack
         }
     }
@@ -790,9 +856,14 @@ struct SpeakerAvatarPackStore: Sendable {
             for: .applicationSupportDirectory,
             in: .userDomainMask
         ).first ?? fileManager.temporaryDirectory
-        return applicationSupportDirectory
-            .appendingPathComponent("FINALiER", isDirectory: true)
-            .appendingPathComponent("AvatarPacks", isDirectory: true)
+        // Installed builds keep their packs under the `FINALiER` spelling, so the
+        // name stays. `resolvedURL` only reuses `Finalier` where a case-insensitive
+        // simulator volume cannot hold the second spelling (`AVTPCK1104`).
+        return SubtitleStylePresetStore.resolvedURL(
+            applicationSupportDirectory
+                .appendingPathComponent("FINALiER", isDirectory: true)
+                .appendingPathComponent("AvatarPacks", isDirectory: true)
+        )
     }
 }
 
@@ -1208,7 +1279,30 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         try data.write(to: destination, options: .atomic)
     }
 
-    private static let sourceIdentifierPrefix = "image-sheet:"
+    static let sourceIdentifierPrefix = "image-sheet:"
+
+    /// Whether the sync owns this pack: it mirrors a user Talking PNG and is
+    /// removed when that file disappears (unless preserved).
+    static func isImageSheetSource(_ sourceIdentifier: String?) -> Bool {
+        sourceIdentifier?.hasPrefix(sourceIdentifierPrefix) == true
+    }
+
+    /// Library delete (`AVTPCK1104`): removes the user Talking/Expression PNGs
+    /// that produced a synced pack, so the next sync cannot create it again.
+    /// Packs the sync does not own have no public files and nothing is touched.
+    func removeUserSheets(for manifest: SpeakerAvatarPackManifest) throws {
+        guard let sourceIdentifier = manifest.sourceIdentifier,
+              Self.isImageSheetSource(sourceIdentifier) else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        for directory in [talkingDirectoryURL, expressionDirectoryURL] {
+            guard fileManager.fileExists(atPath: directory.path) else { continue }
+            for (key, file) in try pngFiles(in: directory)
+                where Self.sourceIdentifier(for: key) == sourceIdentifier {
+                try fileManager.removeItem(at: file.url)
+            }
+        }
+    }
 
     private static func sourceIdentifier(for normalizedFilename: String) -> String {
         sourceIdentifierPrefix + normalizedFilename
@@ -1228,7 +1322,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         )
     }
 
-    private static func fingerprint(
+    static func fingerprint(
         talkingData: Data,
         expressionData: Data
     ) -> String {
@@ -1252,7 +1346,7 @@ nonisolated final class SpeakerAvatarImageSheetStore: @unchecked Sendable {
         value.precomposedStringWithCanonicalMapping.lowercased()
     }
 
-    private static func fileSafeDisplayName(_ value: String) -> String {
+    static func fileSafeDisplayName(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let replaced = trimmed.unicodeScalars.map { scalar -> Character in
             if scalar == "/" || scalar == ":" || CharacterSet.controlCharacters.contains(scalar) {
