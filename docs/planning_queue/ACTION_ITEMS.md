@@ -326,8 +326,8 @@ unless the owner explicitly changes priority. The owner lifted the freeze on 202
 for FEAT-001, FEAT-009, FEAT-012, FEAT-014, FEAT-017 and FEAT-022 only (`HLPLND1103`).
 All six are in source, with simulator evidence and a partial iPhone 18 run (`SUPDGN1104`, `MEDMGR1104`, `STYPRS1104`,
 `REVPKG1104`, `AVTPCK1104`, `THMPOL1104`). Each entry keeps its
-remaining gates. Uploaded 364 cannot take a preset name on iPhone portrait; the fix waits for the next
-candidate (`ios/Reports/DEVTST1104/result.md`).
+remaining gates. Uploaded 364 cannot take a preset name on iPhone portrait; 365 carries the fix
+(`ios/Reports/DEVTST1104/result.md`).
 Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.md`.
 
 ### FEAT-001 — Theme and editor-chrome polish
