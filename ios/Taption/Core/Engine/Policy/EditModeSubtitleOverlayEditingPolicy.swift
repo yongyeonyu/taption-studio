@@ -40,9 +40,9 @@ nonisolated enum EditModeSubtitleOverlayEditingPolicy {
     /// Owner: "Enter (자막 중간) → 그 지점에서 자막을 둘로 나눔."
     ///
     /// Strictly *inside*: a caret parked at offset 0 or at the very end has no
-    /// interior split point, so it keeps the pre-existing Return contract
-    /// (commit + exit) instead of manufacturing an empty subtitle. A non-empty
-    /// selection is a replace, not a break, so it is also left alone.
+    /// interior split point, so software Return stays a line break instead of
+    /// manufacturing an empty subtitle. A non-empty selection is a replace, not a
+    /// break, so it is also left alone.
     static func returnKeyEdit(
         cursor: Int,
         selectionLength: Int,

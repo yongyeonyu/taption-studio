@@ -399,9 +399,11 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 - 360 crashed on opening any media on iPhone: the Release editor overflowed the 1 MB device
   main stack (`ios/Reports/IPHCRS1103/`). Fixed in 00.03.55 (361). Peak on the first-run path
   is 768-832 KB. `build_testflight.sh` now stops at `check_release_stack.sh` (896 KB).
-- Open: `BasicFlowSmokeUITests/testBasicFlowEditModeTypeAndExit` fails with "Return should end
-  subtitle text input" on the iPad simulator in Debug and Release and on the iPhone simulator
-  in Release. Not a stack failure. Unknown whether the app or the test is wrong.
+- Open: `BasicFlowSmokeUITests/testBasicFlowEditModeTypeAndExit` fails after its Hide keyboard tap
+  (not Return; `ios/Reports/RTNKEY1104/`). With `AISS_FORCE_TIMELINE_INLINE_EDIT` on the iPad
+  simulator the keyboard comes back within 1-5 s and the field stays, also with the seam made
+  one-shot. The owner's iPad through the pencil does not bring the keyboard back. `SubtitleEditingTerminalExitTrigger`
+  says a hide ends editing, so also check on a device whether editing really ends.
 - Remaining: physical iPad and iPhone pass of the first start, every chapter and the Help
   popup by hand, in light theme, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
   updating `ContentView` state while the tour is hidden before changing it.
