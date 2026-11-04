@@ -571,6 +571,18 @@ struct ContentView: View {
         .zIndex(1_100)
     }
 
+    /// Review Package (`REVPKG1104`): same model-driven mount as the Media Manager.
+    private var reviewPackageOverlay: some View {
+        ReviewPackageOverlayView(
+            coordinator: model.reviewPackage,
+            isEnabled: !model.previewMode,
+            onPresent: { model.presentReviewPackage() }
+        )
+        .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+        .environment(\.appUILocalization, appUILocalization)
+        .zIndex(1_100)
+    }
+
     @ViewBuilder
     private var projectExportPopupOverlay: some View {
         if !model.previewMode, model.isProjectExportPopupPresented {
@@ -1962,6 +1974,7 @@ struct ContentView: View {
             .overlay { projectExportPopupOverlay }
             .overlay { finalierMediaRelinkOverlay }
             .overlay { finalierMediaManagerOverlay }
+            .overlay { reviewPackageOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
             .overlay { subtitleDamageRepairPopupOverlay }
             // `TGL8S4M2Q7`: every shipping SwiftUI Toggle inherits the same

@@ -271,6 +271,65 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   cleanup presentation tests, followed by separate physical iPhone/iPad Mail
   composer evidence.
 
+## Offline review package boundary (`REVPKG1104`, FEAT-017)
+
+- The package is one self-contained HTML file (`<project>-review.html`) that a
+  reviewer opens in any browser without FINALiER or a network: the cue list
+  (cue number, start/end timecode and frame numbers derived from frames at the
+  project FPS, findings from the editor's live `subtitleLintFindings`), a
+  comment box per cue, a general comment, and a Save button that downloads one
+  comments file (`<project>-review.comments.json`). `ReviewPackageBuilder`
+  (`Core/Common/Review/`) is UI-free. Every project string enters the page
+  through a JSON data block whose `<`, `>`, `&`, U+2028 and U+2029 are escaped
+  and through `textContent`, never `innerHTML`; the title is HTML-escaped. The
+  page carries `Content-Security-Policy: default-src 'none'` with a SHA-256
+  hash for its own script and style, no remote URL, and `media-src` only when
+  media is included. The page is localized in the app's language (en, ko
+  authored) through `Language/screens/review_pkg.json`.
+- Contents are opt-in and off by default: caption text and speaker names, and
+  media files. The popup states what the package will contain before export.
+  Without captions the page carries no caption text, speaker name, finding
+  detail word or transcript content; only cue numbers, frames, timecodes and
+  finding titles. The caption hash the reviewer's comment carries is
+  `SHA-256(projectID | segmentID | text)`, salted per segment.
+- Media, when chosen, is the timeline's referenced (not deleted) media files
+  copied from their resolved URLs into `media/` beside `index.html` and zipped
+  through `NSFileCoordinator` `.forUploading` (`<project>-review.zip`). No
+  proxy is rendered; the owner explicitly chose to hand over the originals.
+  Source media is never read for an HTML-only package.
+- Export saves the project first through the existing save action (the same
+  seam as the Media Manager; a project opened from outside the library moves
+  into the library and the popup follows the new URL), then builds from the
+  in-memory FPS-corrected subtitles (`correctedSubtitlesForCurrentFPS()`), so
+  the package equals the saved document and no unsaved edit is lost. The Help
+  practice session (`isHelpPracticeSession`) and a session without a saved
+  package get the empty state and cannot export. The file is written under a
+  temporary folder, shared through `DiagnosticsLogShareSheet`, and removed
+  when the sheet closes.
+- Reimport through the Files picker is untrusted: `ReviewCommentCodec` reads at
+  most 2 MB, requires `schema == "finalier.review.comments"`, refuses a newer
+  `version`, refuses a `project_id` other than the open project's, and
+  validates every record (UUIDs, frame range, 64-hex hash, text length,
+  comment count); bad records are rejected and counted, never repaired. Each
+  accepted comment is reconciled against the live segments: same id with the
+  same hash and frames is current, same id with another hash or frames is
+  `changed`, an unknown id is `vanished`; an unanchored comment is `general`.
+  Reimport never touches subtitle text, timing, frames, speakers or undo; the
+  user reads the comments and acts in the editor.
+- Imported comments persist in app storage, not in the package:
+  `Application Support/FINALiER/ReviewComments/<projectID>.json`
+  (`format`, `schemaVersion`, `generation`, `imports`), written atomically
+  through `SubtitleStylePresetStore.resolvedURL` so the simulator reuses the
+  existing `Finalier`/`FINALiER` spelling. A newer schema blocks saving; an
+  unreadable file is moved to a `.unreadable-*.json` sidecar before the first
+  write. Statuses are recomputed from the live document at every presentation.
+- Identity: `SubtitleSegment.id` is persisted as `subtitles.json` record `id`
+  and restored verbatim by the fast open path (`ReviewPackageIdentityTests`).
+  A legacy FCPXML project without a valid sidecar re-keys rows by order on
+  open, so its comments surface as conflicts rather than silently rebinding.
+- Out of scope: a rendered proxy, comment reply or resolve state, cloud
+  accounts, and applying a comment to a caption automatically.
+
 ## FINALiER project package (`PKG015F504`)
 
 - The native project truth is one versioned `.finalier` directory package. No

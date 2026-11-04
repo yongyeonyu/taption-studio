@@ -398,6 +398,8 @@ struct ProjectMenuPopupView: View {
     let onOpenProjectFile: () -> Void
     /// Media Manager (`MEDMGR1104`).
     let onOpenMediaManager: () -> Void
+    /// Review Package (`REVPKG1104`).
+    let onOpenReviewPackage: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -486,6 +488,17 @@ struct ProjectMenuPopupView: View {
                         action: onOpenMediaManager
                     )
                     .accessibilityIdentifier("button.project_menu.media_manager")
+
+                    TaptionPopupCommandRow(
+                        title: appUILocalization.text(AppUIStrings.projectMenuReviewPackage),
+                        systemImage: "text.bubble",
+                        opensDestinationHint: BottomMenuNavigationHint.text(
+                            title: appUILocalization.text(AppUIStrings.projectMenuReviewPackage),
+                            localization: appUILocalization
+                        ),
+                        action: onOpenReviewPackage
+                    )
+                    .accessibilityIdentifier("button.project_menu.review_package")
                 }
             }
             .padding(TaptionPopupMetrics.contentPadding)
@@ -536,6 +549,8 @@ struct PhoneMoreMenuPopupView: View {
     let onOpenProjectFile: () -> Void
     /// Media Manager (`MEDMGR1104`).
     let onOpenMediaManager: () -> Void
+    /// Review Package (`REVPKG1104`).
+    let onOpenReviewPackage: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     let onExit: () -> Void
@@ -678,6 +693,17 @@ struct PhoneMoreMenuPopupView: View {
                 action: onOpenMediaManager
             )
             .accessibilityIdentifier("button.phone_more_menu.media_manager")
+            TaptionPopupCommandRow(
+                title: appUILocalization.text(AppUIStrings.projectMenuReviewPackage),
+                systemImage: "text.bubble",
+                opensDestinationHint: BottomMenuNavigationHint.text(
+                    title: appUILocalization.text(AppUIStrings.projectMenuReviewPackage),
+                    localization: appUILocalization
+                ),
+                showsRowChrome: false,
+                action: onOpenReviewPackage
+            )
+            .accessibilityIdentifier("button.phone_more_menu.review_package")
         case .fcpxmlIPad:
             if showsFCPXMLMenu {
                 sectionLabel(AppUIStrings.fcpxmlExportMenuTitle)

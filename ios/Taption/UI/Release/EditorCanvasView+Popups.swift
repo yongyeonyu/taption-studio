@@ -1432,6 +1432,14 @@ extension EditorCanvasView {
                             object: nil
                         )
                     },
+                    onOpenReviewPackage: {
+                        // REVPKG1104: same model-driven route as the Media Manager.
+                        isProjectMenuPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionPresentReviewPackage,
+                            object: nil
+                        )
+                    },
                     onDismiss: {
                         isProjectMenuPopupPresented = false
                     }
@@ -1500,6 +1508,13 @@ extension EditorCanvasView {
                         isPhoneMoreMenuPopupPresented = false
                         NotificationCenter.default.post(
                             name: .taptionPresentFinalierMediaManager,
+                            object: nil
+                        )
+                    },
+                    onOpenReviewPackage: {
+                        isPhoneMoreMenuPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionPresentReviewPackage,
                             object: nil
                         )
                     },
