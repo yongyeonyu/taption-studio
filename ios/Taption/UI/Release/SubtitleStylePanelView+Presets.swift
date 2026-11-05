@@ -29,6 +29,12 @@ extension SubtitleStylePopupView {
 
             VStack(alignment: .leading, spacing: 12) {
                 presetHeader
+                    // CMP015C-D A11Y-19: the message line appears without focus
+                    // moving. The header stays mounted, unlike that line.
+                    .onChange(of: presetCoordinator.message) { _, _ in
+                        guard let presetMessageText else { return }
+                        AccessibilityNotification.Announcement(presetMessageText).post()
+                    }
 
                 presetNameRow
 
