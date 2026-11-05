@@ -358,19 +358,29 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 ### FEAT-002 — iPhone portrait editing restructure
 
 - The portrait layout is in source (`IPHN019A1`; iPad and landscape unchanged):
-  bottom sheets, collapsible six/nine-button transport pill (36 pt, key column
-  always visible, above the touch-widget line), three guaranteed subtitle rows
+  bottom sheets, collapsible five/nine-button transport pill (six while the
+  keyboard covers the key column; 36 pt, key column always visible, above the touch-widget line), three guaranteed subtitle rows
   with a one-row-per-step preview-height handle, centered preview through the
   status-bar strip with a floating top rail, compact time tags, raised tab
   icons, 22 pt zoom strip, wordmark-height splash logo. Owner decisions: keep
-  the sub-44 pt touch targets (zoom/toggle 22, quick icons 28 wide); the
-  Release env probes and the pacer reset stay. No physical device has seen it.
+  the sub-44 pt touch targets (zoom/toggle 22); the Release env probes and the
+  pacer reset stay.
+- `PHNCHR1105` is on `main` after 365 and in no uploaded candidate. It moves
+  undo and redo out of the portrait tab row, gives Save and Export full tab
+  slots, and fits More icons, segmented tabs and popups to the iPhone width.
+  Portrait was checked on simulators at 375 and 402 pt. iPhone 18 Pro Max has
+  only a landscape capture, on a build before the final Bold toggle inset,
+  because UI automation timed out there
+  (`ios/Reports/PHNCHR1105/result.md`). Still open: portrait and popups on a
+  physical iPhone, the pill's undo with the keyboard open, Korean on the
+  scrolling tabs, the light theme, popups on a physical iPad, and the Release
+  stack gate on this source.
 - Candidate 351 (`825b48109`) is uploaded to TestFlight (Internal only; ASC
   processing unconfirmed; `ios/Reports/REL018/result.md`). The iPad Pro 12.9
   and iPhone 18 Pro Max still carry the earlier uncut `16448a7c4` build; no
   portrait layout has been observed by touch on any device. Next, in order: (1) observe by touch on
   the iPhone (device queue): collapsed and expanded pill, handle, top rail over
-  the preview, quick icons, keyboard editing, landscape, VoiceOver hints/value;
+  the preview, tab row, keyboard editing, landscape, VoiceOver hints/value;
   (2) subtitle list as a three-detent sheet, direct timeline pinch, other
   iPhone sizes. Focused Help is `FEAT-002H`; the regression baseline is
   `ios/Reports/BUG005/result.md`.
@@ -501,7 +511,7 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   silently accepting the wrong asset.
 - Support Photos, Files and external SSD sources while preserving security
   scope and the native package's external-versus-managed media choice.
-- `MEDMGR1104` (2026-11-04, not committed): Project menu → Media Manager popup
+- `MEDMGR1104` (2026-11-04): Project menu → Media Manager popup
   (`UI/Release/Features/FinalierMedia/FinalierMediaManager*.swift`) lists the
   saved project's records (status, mode, size, frames/fps, geometry, timeline
   use), relinks at any time behind a filename/duration/FPS/geometry/fingerprint
@@ -568,7 +578,7 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 - A Brand Kit must remain editable, versioned and portable without rewriting
   canonical subtitle text or timing. Preview, project reopen, video burn-in and
   professional-editor export must resolve the same preset generation.
-- `STYPRS1104` (2026-11-04, not committed): the preset overlay that already
+- `STYPRS1104` (2026-11-04): the preset overlay that already
   existed in `SubtitleStylePanelView+Presets.swift` had no entry point and a
   fixed 360/460 pt card; the store was an unversioned bare array. Now: My
   Defaults → Style Presets opens a viewport-sized overlay with save, apply,
@@ -581,6 +591,9 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   (`ContentViewModelTests+StylePresets`). Word Motion defaults stay out until
   FEAT-008 exists; no in-app kit name editor. Evidence:
   `ios/Reports/STYPRS1104/result.md`.
+- Uploaded 364 and 365 do not announce preset messages to VoiceOver. `main`
+  restores it from `23a06a865` (`PHNCHR1105`); only a source test covers it, so
+  listen to it in the VoiceOver pass.
 
 ### FEAT-015 — Add independent Translation tracks
 
@@ -610,7 +623,7 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
 - Reimport comments through stable project and segment identities, show
   conflicts instead of overwriting newer edits, and exclude source media or
   transcript content unless the owner explicitly selected it for the package.
-- `REVPKG1104` (2026-11-04, not committed): Project menu / phone More menu →
+- `REVPKG1104` (2026-11-04): Project menu / phone More menu →
   Review Package popup (`UI/Release/Features/ReviewPackage/`, core in
   `Core/Common/Review/`). Exports one self-contained HTML the reviewer opens in
   any browser offline (strict CSP with hashed script, every project string

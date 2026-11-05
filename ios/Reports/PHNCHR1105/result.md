@@ -35,6 +35,10 @@
 
 - iPhone 17 Pro simulator `commit.xcresult`: 50 of 50 passed on the committed source, including `A11yDSubtitleEditorTests/styleSurfacesHideScrimsAndOfferModalActions()`, `StylePresetsUITests` and both `PhoneSurfaceScreenshotUITests`.
 
+- iPad Pro 12.9 (physical), `devicectl` install, launch and capture, Korean, landscape: `ipadpro/editor.png`. One undo and redo in the key column, none in the bottom menu.
+- iPad 11 simulator `ipadsim.xcresult`: `PhoneSurfaceScreenshotUITests/testPadMenusKeepTheirLayout()` passed. Open Files, Project and Video Export keep the 300 pt card (`ipadpro/ipad-*.png`).
+- `StylePresetsUITests/testSaveApplyAndDeleteAStylePresetOnAnOpenProject()` on the iPad simulator failed in that batch at line 77 (no `"changed":true` apply event in the automation log) and passed alone (`ipadsim2.xcresult`). Cause not found; the log from the failing run was overwritten by the rerun.
+
 ## Preset announcement
 
 - Cause: `91451f7db` (FEAT-014) moved preset errors into `StylePresetLibraryCoordinator` and dropped the VoiceOver announcement of the save failure line, so 364 and 365 ship without it.
@@ -43,10 +47,10 @@
 
 ## Not proved
 
-- `iphone18.xcresult`: the XCUITest could not run on iPhone 18 ("Timed out while enabling automation mode"). Settings > Developer > Enable UI Automation is the likely cause, not confirmed. So no taps, popups or More sheet were observed on a physical device, and no portrait capture (the phone sits in landscape). iPhone 11 Pro not touched by owner instruction.
+- `iphone18.xcresult` and `ipadpro.xcresult`: XCUITests could not run on iPhone 18 or iPad Pro ("Timed out while enabling automation mode"). Settings > Developer > Enable UI Automation is the likely cause, not confirmed. The iPad Pro saw the editor only: no taps and no popups. So no taps, popups or More sheet were observed on a physical device, and no portrait capture (the phone sits in landscape). iPhone 11 Pro not touched by owner instruction.
 - The build on iPhone 18 predates the Bold inset. The inset was checked on the simulator only.
 - The 195-test run predates the landscape fix and the Bold inset; only the focused set above was rerun on the final source. The Release stack gate was not rerun.
-- Pill undo while the keyboard is open was not captured. The iPad Open Files popup was not observed.
+- Pill undo while the keyboard is open was not captured.
 - Korean copy on the scrolling tabs and the light theme were not captured. Korean was seen on the editor only.
 
 ## Found, not changed

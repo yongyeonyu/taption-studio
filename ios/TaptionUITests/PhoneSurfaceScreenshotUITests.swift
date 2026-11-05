@@ -83,6 +83,43 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// iPad keeps its menu cards and bottom menu. Opening the export menu
+    /// exports nothing; this test never taps an option.
+    func testPadMenusKeepTheirLayout() throws {
+        continueAfterFailure = true
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            throw XCTSkip("iPad only")
+        }
+        var (app, session) = launchEditor()
+        save(session, "ipad-editor")
+        XCTAssertFalse(app.descendants(matching: .any)["button.phone.tab.undo"].firstMatch.exists)
+
+        let file = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@", ["button.openFiles", "File"]
+        )).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 20), "Missing Open Files")
+        file.tap()
+        session.settle(seconds: 1.5)
+        save(session, "ipad-open-files")
+        app.terminate()
+
+        (app, session) = launchEditor()
+        let projectMenu = app.descendants(matching: .any)["button.project_menu"].firstMatch
+        XCTAssertTrue(projectMenu.waitForExistence(timeout: 20), "Missing project button")
+        projectMenu.tap()
+        session.settle(seconds: 1.5)
+        save(session, "ipad-project-menu")
+        app.terminate()
+
+        (app, session) = launchEditor()
+        let export = app.descendants(matching: .any)["button.subtitleExport"].firstMatch
+        XCTAssertTrue(export.waitForExistence(timeout: 30), "Missing export action")
+        export.tap()
+        session.settle(seconds: 1.5)
+        save(session, "ipad-video-export")
+        app.terminate()
+    }
+
     private func launchEditor() -> (XCUIApplication, HelpCaptureSession) {
         let app = XCUIApplication()
         app.applyTaptionTestDefaults()

@@ -259,8 +259,9 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   Same id updates in place; new ids append.
 - `StylePresetLibraryCoordinator` (`UI/Release/Features/StylePresets/`) owns
   overlay state and every library mutation: save, rename, duplicate, delete
-  behind an inline confirmation, export, import, messages. The panel renders it
-  and sizes the card to the viewport (no fixed width).
+  behind an inline confirmation, export, import, messages. The panel renders it,
+  announces each new message to VoiceOver and sizes the card to the viewport (no
+  fixed width).
 - Applying a preset goes through `ContentViewModel.applySubtitleStylePreset`,
   which calls the existing `applySubtitleStyleSettings` and then registers a
   style-only history entry (`registerSubtitleStyleEdit`). Subtitle text,
@@ -442,7 +443,8 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   screen position, and the pill is anchored from the measured touch-widget
   height plus the bar top and the window's home-indicator inset.
 - Document data, edit meaning, undo and save semantics are untouched; the new
-  tab icons call the existing save, export, undo and redo actions.
+  tab icons call the existing save and export actions, and undo and redo where
+  the placement section below puts them.
 - Proof: `EditorWidgetLayoutTests`, `PhoneTransportPillLayoutTests` and the
   bottom-menu/panel layout suites, then physical iPhone observation, which is
   a separate gate.
@@ -455,3 +457,10 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 - Landscape has no key column, so the tab row carries undo and redo.
 - Save, Export and the tabs share one finger slot and one glyph treatment. Phone
   sheet rows use thin glyphs fitted into a square slot.
+- Below 520 pt, `ProjectMenuPopupPlacement.cardWidth(containerWidth:)` spans
+  Open Files and Video Export between the insets; wider containers keep the
+  300 pt card. `CompactPopupSegmentedControl` uses equal segments when the
+  titles fit and otherwise scrolls, keeping the selection in view.
+- Proof: `PhoneTabBarCatalogTests`, `ProjectMenuPopupPlacementTests` and
+  `PhoneSurfaceScreenshotUITests`, which also checks that the tab row carries
+  history only in landscape.
