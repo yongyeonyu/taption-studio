@@ -1384,6 +1384,7 @@ struct ContentView: View {
                 ScrollView(.vertical) {
                     BatchCaptionQueueImportMenuView(
                     mode: batchCaptionQueue.isSourceMenuPresented ? .source : .open,
+                    cardWidth: ProjectMenuPopupPlacement.cardWidth(containerWidth: proxy.size.width),
                     onOpenFiles: {
                         dismissBatchCaptionQueueImportMenu()
                         guard !batchCaptionQueue.isDocumentLocked else { return }
@@ -1410,11 +1411,14 @@ struct ContentView: View {
                     },
                     onCancel: { dismissBatchCaptionQueueImportMenu() }
                 )
-                .frame(width: ProjectMenuPopupPlacement.cardWidth, alignment: .topLeading)
+                .frame(
+                    width: ProjectMenuPopupPlacement.cardWidth(containerWidth: proxy.size.width),
+                    alignment: .topLeading
+                )
                 }
                 .defaultScrollAnchor(.bottom, for: .alignment)
                 .accessibilityIdentifier("scroll.batch_caption_queue.import")
-                .frame(width: ProjectMenuPopupPlacement.cardWidth,
+                .frame(width: ProjectMenuPopupPlacement.cardWidth(containerWidth: proxy.size.width),
                        height: max(TaptionControlMetrics.minimumTouchTargetHeight,
                                    proxy.size.height - ProjectMenuPopupPlacement.bottomInset))
                 .padding(.leading, ProjectMenuPopupPlacement.leadingInset)

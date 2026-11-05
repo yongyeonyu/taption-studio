@@ -446,3 +446,12 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 - Proof: `EditorWidgetLayoutTests`, `PhoneTransportPillLayoutTests` and the
   bottom-menu/panel layout suites, then physical iPhone observation, which is
   a separate gate.
+
+## iPhone undo and redo placement (`PHNCHR1105`)
+
+- Portrait: undo and redo live in the touch widget's key column and the tab row
+  carries no history icon. The collapsed pill adds undo only while the transport
+  is locked to the keyboard edge, because the keyboard covers the key column.
+- Landscape has no key column, so the tab row carries undo and redo.
+- Save, Export and the tabs share one finger slot and one glyph treatment. Phone
+  sheet rows use thin glyphs fitted into a square slot.

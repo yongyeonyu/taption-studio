@@ -28,11 +28,12 @@ struct PhoneBottomMenuBarView: View {
     let onStyle: () -> Void
     let onSTTRecognitionMenu: () -> Void
     var onMoreMenu: () -> Void = {}
-    /// IPHN019A1 stage 2: the collapsed iPhone pill's undo, the same action
-    /// as the trackpad key column's undo.
+    /// PHNCHR1105: portrait undo and redo live in the touch widget's key
+    /// column. The pill shows this undo only while the keyboard covers that
+    /// column. Landscape has no key column, so the tab row carries both.
     var onUndo: (() -> Void)? = nil
-    /// IPHN019A1 stage 4: quick icons next to 더보기 (owner: 저장/내보내기,
-    /// 실행 취소/다시 실행). Same actions as the More menu / key column.
+    /// IPHN019A1 stage 4: quick icons next to 더보기 (owner: 저장/내보내기).
+    /// Same actions as the More menu.
     var onSave: (() -> Void)? = nil
     var onExport: (() -> Void)? = nil
     var onRedo: (() -> Void)? = nil
@@ -116,17 +117,18 @@ struct PhoneBottomMenuBarView: View {
             let compactGeometry = PhoneTransportPillPlacement.compactGeometry(
                 containerWidth: proxy.size.width,
                 buttonCount: PhoneTransportCompactActions.buttonCount(
-                    isExpanded: phoneToolsStore.isExpanded
+                    isExpanded: phoneToolsStore.isExpanded,
+                    keepsUndo: locksPlaybackTransportToKeyboardEdge
                 )
             )
             let outerHorizontalInset: CGFloat = compact
                 ? compactGeometry.barInset : 28
-            let tabRowHorizontalInset: CGFloat = compact ? (quickIcons.isEmpty ? 12 : 0) : 16
+            let tabQuickIcons = quickIcons(showsHistory: !compact)
+            let tabRowHorizontalInset: CGFloat = compact ? (tabQuickIcons.isEmpty ? 12 : 0) : 16
             let tabItemWidth = PhoneTabBarLayoutPolicy.itemWidth(
                 containerWidth: proxy.size.width,
-                horizontalInset: outerHorizontalInset + tabRowHorizontalInset
-                    + quickIconsReservedWidth / 2,
-                itemCount: visibleTabActionIDs.count + 1
+                horizontalInset: outerHorizontalInset + tabRowHorizontalInset,
+                itemCount: visibleTabActionIDs.count + tabQuickIcons.count + 1
             )
             let transportReservedWidth: CGFloat = compact
                 ? min(compactGeometry.intrinsicWidth, max(0, proxy.size.width - outerHorizontalInset * 2))
@@ -228,7 +230,7 @@ struct PhoneBottomMenuBarView: View {
                 // File/Exit corner buttons it stays UNDER the lifted transport:
                 // where the nine compact transport buttons overlap the band on
                 // short devices, playback keeps the touch.
-                tabBarRow(itemWidth: tabItemWidth)
+                tabBarRow(itemWidth: tabItemWidth, quickIcons: tabQuickIcons)
                     .padding(.horizontal, tabRowHorizontalInset)
                     .padding(.top, TaptionDesignMetrics.hairlineSpacing)
                     .padding(.bottom, menuBottomPadding)
@@ -270,7 +272,7 @@ struct PhoneBottomMenuBarView: View {
                         shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
                         repositionPlan: repositionPlan,
                         phoneCompactActions: compact,
-                        onUndo: onUndo
+                        onUndo: locksPlaybackTransportToKeyboardEdge ? onUndo : nil
                     )
                     // Floating content must not enlarge the bottom-menu lane.
                     .frame(width: transportReservedWidth, height: 0, alignment: .bottom)
@@ -313,52 +315,51 @@ struct PhoneBottomMenuBarView: View {
         }
     }
 
-    private func tabBarRow(itemWidth: CGFloat) -> some View {
+    private func tabBarRow(itemWidth: CGFloat, quickIcons: [QuickIcon]) -> some View {
         HStack(spacing: 0) {
             ForEach(visibleTabActionIDs, id: \.rawValue) { actionID in
                 phoneTabItem(actionID)
                     .frame(width: itemWidth)
             }
-            quickIconButtons
+            quickIconButtons(quickIcons, itemWidth: itemWidth)
             moreTabButton
                 .frame(width: itemWidth)
         }
     }
 
-    private static let quickIconWidth: CGFloat = 28
+    private typealias QuickIcon = (symbol: String, label: String, hint: String, id: String, action: () -> Void)
 
-    private var quickIcons: [(symbol: String, label: String, hint: String, id: String, action: () -> Void)] {
+    private func quickIcons(showsHistory: Bool) -> [QuickIcon] {
         var icons: [(String, String, String, String, () -> Void)] = []
         if let onSave { icons.append(("square.and.arrow.down", appUILocalization.text("Save"), appUILocalization.text("Saves the project."), "button.phone.tab.save", onSave)) }
         if let onExport { icons.append(("square.and.arrow.up", appUILocalization.text("Export"), appUILocalization.text("Opens the export options."), "button.phone.tab.export", onExport)) }
-        if let onUndo { icons.append(("arrow.uturn.backward", appUILocalization.text("Undo"), appUILocalization.text("Reverts the last edit."), "button.phone.tab.undo", onUndo)) }
-        if let onRedo { icons.append(("arrow.uturn.forward", appUILocalization.text("Redo"), appUILocalization.text("Reapplies the edit you undid."), "button.phone.tab.redo", onRedo)) }
+        if showsHistory, let onUndo { icons.append(("arrow.uturn.backward", appUILocalization.text("Undo"), appUILocalization.text("Reverts the last edit."), "button.phone.tab.undo", onUndo)) }
+        if showsHistory, let onRedo { icons.append(("arrow.uturn.forward", appUILocalization.text("Redo"), appUILocalization.text("Reapplies the edit you undid."), "button.phone.tab.redo", onRedo)) }
         return icons.map { (symbol: $0.0, label: $0.1, hint: $0.2, id: $0.3, action: $0.4) }
     }
 
-    private var quickIconsReservedWidth: CGFloat {
-        CGFloat(quickIcons.count) * Self.quickIconWidth
-    }
-
     /// Icon-only buttons (no visible captions); meaning lives in the label.
-    private var quickIconButtons: some View {
+    /// Same glyph, size and finger slot as the tabs beside them.
+    private func quickIconButtons(_ quickIcons: [QuickIcon], itemWidth: CGFloat) -> some View {
         ForEach(quickIcons, id: \.id) { icon in
             Button(action: icon.action) {
-                Image(systemName: icon.symbol)
-                    .font(.system(size: TaptionTypographyMetrics.buttonFontSize, weight: .regular))
-                    .foregroundStyle(
-                        BottomMenuItemPresentation.foregroundColor(
-                            isSelected: false,
-                            whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
-                        ).opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: true))
-                    )
-                    .frame(
-                        width: Self.quickIconWidth,
-                        height: TaptionControlMetrics.minimumTouchTargetHeight
-                    )
-                    .contentShape(Rectangle())
+                BottomMenuTextLabel(
+                    title: icon.label,
+                    iconDescriptor: .system(icon.symbol),
+                    fontSize: tabFontSize,
+                    minWidth: 44,
+                    minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                )
+                .foregroundStyle(
+                    BottomMenuItemPresentation.foregroundColor(
+                        isSelected: false,
+                        whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
+                    ).opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: true))
+                )
             }
             .buttonStyle(.plain)
+            .frame(width: itemWidth)
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(icon.label)
             .accessibilityHint(icon.hint)
             .accessibilityIdentifier(icon.id)
@@ -456,7 +457,6 @@ struct PhoneBottomMenuBarView: View {
                     isMoreSelected ? "ellipsis.circle.fill" : "ellipsis.circle"
                 ),
                 fontSize: tabFontSize,
-                iconSize: 23,
                 minWidth: 44,
                 minHeight: TaptionControlMetrics.minimumTouchTargetHeight
             )

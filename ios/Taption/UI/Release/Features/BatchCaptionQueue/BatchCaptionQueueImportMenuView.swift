@@ -13,6 +13,7 @@ struct BatchCaptionQueueImportMenuView: View {
     }
 
     let mode: Mode
+    let cardWidth: CGFloat
     let onOpenFiles: () -> Void
     let onOpenSource: (Source) -> Void
     let onChooseQueue: () -> Void
@@ -23,12 +24,14 @@ struct BatchCaptionQueueImportMenuView: View {
 
     init(
         mode: Mode,
+        cardWidth: CGFloat = ProjectMenuPopupPlacement.cardWidth,
         onOpenFiles: @escaping () -> Void,
         onOpenSource: @escaping (Source) -> Void,
         onChooseQueue: @escaping () -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.mode = mode
+        self.cardWidth = cardWidth
         self.onOpenFiles = onOpenFiles
         self.onOpenSource = onOpenSource
         self.onChooseQueue = onChooseQueue
@@ -96,7 +99,7 @@ struct BatchCaptionQueueImportMenuView: View {
 
         }
         .padding(TaptionPopupMetrics.contentPadding)
-        .frame(width: ProjectMenuPopupPlacement.cardWidth, alignment: .topLeading)
+        .frame(width: cardWidth, alignment: .topLeading)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.batch_caption_queue.import")

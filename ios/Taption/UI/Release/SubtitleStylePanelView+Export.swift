@@ -44,6 +44,7 @@ struct SubtitleStyleFooterExportPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -105,9 +106,14 @@ struct SubtitleStyleFooterExportPopupView: View {
                 }
             }
             .padding(TaptionPopupMetrics.contentPadding)
-            .frame(width: ProjectMenuPopupPlacement.cardWidth, alignment: .topLeading)
+            .frame(
+                width: horizontalSizeClass == .compact ? nil : ProjectMenuPopupPlacement.cardWidth,
+                alignment: .topLeading
+            )
+            .frame(maxWidth: horizontalSizeClass == .compact ? .infinity : nil, alignment: .topLeading)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.leading, ProjectMenuPopupPlacement.leadingInset)
+            .padding(.trailing, horizontalSizeClass == .compact ? ProjectMenuPopupPlacement.leadingInset : 0)
             .padding(.bottom, ProjectMenuPopupPlacement.bottomInset)
             .transition(
                 accessibilityReduceMotion

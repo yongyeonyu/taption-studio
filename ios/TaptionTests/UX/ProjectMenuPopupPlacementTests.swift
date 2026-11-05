@@ -12,6 +12,10 @@ struct ProjectMenuPopupPlacementTests {
     @Test func projectPopupAnchorsToTheBottomLeadingCorner() throws {
         #expect(ProjectMenuPopupPlacement.alignment == .bottomLeading)
         #expect(ProjectMenuPopupPlacement.cardWidth == 300)
+        // PHNCHR1105: a portrait iPhone card spans the width between the insets.
+        let inset = ProjectMenuPopupPlacement.leadingInset
+        #expect(ProjectMenuPopupPlacement.cardWidth(containerWidth: 402) == 402 - inset * 2)
+        #expect(ProjectMenuPopupPlacement.cardWidth(containerWidth: 768) == 300)
         #expect(
             ProjectMenuPopupPlacement.leadingInset
                 == TaptionDesignMetrics.standardPadding

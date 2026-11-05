@@ -1,0 +1,54 @@
+# PHNCHR1105 — iPhone bottom menu, duplicate undo/redo, More icons
+
+## Cause
+
+- Undo appeared in three places on iPhone portrait (pill, key column, tab row), redo in two.
+- Tab row quick icons had a 28 pt slot and a different glyph size than the tabs.
+- More sheet: Video Export and Export Project shared one icon; Video and Media Manager looked alike; wide symbols overflowed the slot.
+- `CompactPopupSegmentedControl` truncated titles on iPhone (Auto Caption tabs).
+- Style alignment row was 364 pt wide on a narrower panel, which pushed the Bold toggle past the edge.
+- Open Files and Video Export used the fixed 300 pt iPad card.
+- Regression from this work's first pass, found on iPhone 18: phone landscape has no key column, so removing the tab icons left no visible undo or redo there.
+
+## Solution
+
+- Portrait undo and redo stay in the key column; landscape keeps both in the tab row. The pill keeps undo only while the keyboard covers that column (not observed in this run, see limits).
+- Tab row: five tabs, Save, Export, More in equal slots with one glyph treatment.
+- More sheet: distinct icons, thin glyphs fitted to a square slot.
+- Segmented control: equal segments when titles fit, otherwise a scrolling row that keeps the selection in view.
+- Compact alignment buttons 64 pt; the compact Bold toggle has an 8 pt inset from the panel edge. Open Files and Video Export span the portrait iPhone width.
+
+## Acceptance
+
+- One visible undo and redo in the normal editor, portrait and landscape; tab row slots at least 44 pt at 375 pt; no truncated Auto Caption tab; Bold toggle inside the panel; iPad layout code path unchanged.
+
+## Evidence
+
+- iPhone 17 Pro simulator `after.xcresult`: 195 of 195 passed, including `PhoneSurfaceScreenshotUITests`, `StylePresetsUITests`, `PhoneTabBarCatalogTests`, `ProjectMenuPopupPlacementTests`. Screens in `before/` and `after/`.
+- `build_localization.py check` passed. `inventory_app_brand.py --check` exited 1 with `user_visible_total: 27`; its output names no PhoneSurface or PHNCHR path, and no baseline comparison was made.
+- iPad 11 simulator: `StylePresetsUITests`, `ProjectMenuPopupPlacementTests` and `TaptionStudioSoftVisualSystemTests` passed (`ipad.xcresult`); `ThemePolishScreenshotUITests` default theme failed in that batch and passed alone (`ipad2.xcresult`, `ipad/`).
+- `BatchCaptionQueueUITests` on iPad: 17 failed, mostly at setup with "Owned QUE261 queue required" or a missing Downloads folder. No verdict on the iPad Open Files menu, and no baseline run was made to confirm they fail without this change.
+
+- Temporary iPhone 11 Pro simulator (375 pt, deleted afterwards) `w375final.xcresult`: 30 of 30 passed on the final source, including both `PhoneSurfaceScreenshotUITests`, `PhoneTabBarCatalogTests`, `PhoneTransportPillLayoutTests`, `ProjectMenuPopupPlacementTests`. Screens in `w375/`.
+- iPhone 17 Pro simulator `landscape.xcresult`: 26 of 26 passed before the Bold inset, in landscape and portrait. Screen in `landscape/`.
+- iPhone 18 Pro Max, `devicectl` install, launch and screen capture in landscape, Korean: `iphone18/editor-launch.png` (first pass, no undo or redo) and `iphone18/editor-fixed.png` (both in the tab row, ten even slots). The black panel at the right edge of those captures is the system Dynamic Island showing another app's activity, judged from its cat icon and its position; it is not app chrome.
+
+- iPhone 17 Pro simulator `commit.xcresult`: 50 of 50 passed on the committed source, including `A11yDSubtitleEditorTests/styleSurfacesHideScrimsAndOfferModalActions()`, `StylePresetsUITests` and both `PhoneSurfaceScreenshotUITests`.
+
+## Preset announcement
+
+- Cause: `91451f7db` (FEAT-014) moved preset errors into `StylePresetLibraryCoordinator` and dropped the VoiceOver announcement of the save failure line, so 364 and 365 ship without it.
+- Solution: the overlay announces the message line whenever `presetCoordinator.message` changes. This covers save, library, export and import messages, not only the save failure.
+- Limit: the check is a source assertion. VoiceOver speech was not heard. Two identical failures in a row announce once, because the message value does not change between them.
+
+## Not proved
+
+- `iphone18.xcresult`: the XCUITest could not run on iPhone 18 ("Timed out while enabling automation mode"). Settings > Developer > Enable UI Automation is the likely cause, not confirmed. So no taps, popups or More sheet were observed on a physical device, and no portrait capture (the phone sits in landscape). iPhone 11 Pro not touched by owner instruction.
+- The build on iPhone 18 predates the Bold inset. The inset was checked on the simulator only.
+- The 195-test run predates the landscape fix and the Bold inset; only the focused set above was rerun on the final source. The Release stack gate was not rerun.
+- Pill undo while the keyboard is open was not captured. The iPad Open Files popup was not observed.
+- Korean copy on the scrolling tabs and the light theme were not captured. Korean was seen on the editor only.
+
+## Found, not changed
+
+- Chapter List stays a tall card with empty space when it has no chapters.

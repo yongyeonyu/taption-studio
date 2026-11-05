@@ -249,7 +249,8 @@ struct BottomMenuBarView: View {
     /// Phone Phase 1 (batch 2026-08-04 #10): opens the 더보기 popup that
     /// absorbed the retired video-overlay hamburger. Unused on iPad.
     var onPhoneMoreMenu: () -> Void = {}
-    /// IPHN019A1 stage 2: undo for the collapsed iPhone transport pill.
+    /// IPHN019A1 stage 2: undo for the collapsed iPhone transport pill while
+    /// the keyboard covers the key column (`PHNCHR1105`).
     var onPhoneUndo: (() -> Void)? = nil
     /// IPHN019A1 stage 4: quick icons on the phone tab bar.
     var onPhoneRedo: (() -> Void)? = nil
@@ -544,6 +545,11 @@ nonisolated enum ProjectMenuPopupPlacement {
         TaptionControlMetrics.minimumTouchTargetHeight
             + TaptionPopupMetrics.contentPadding
     static let alignment: Alignment = .bottomLeading
+
+    /// A portrait iPhone card spans the width between the insets (`PHNCHR1105`).
+    static func cardWidth(containerWidth: CGFloat) -> CGFloat {
+        containerWidth < 520 ? max(cardWidth, containerWidth - leadingInset * 2) : cardWidth
+    }
 }
 
 /// Phone Phase 1 (batch 2026-08-04 #10): the 더보기 tab opens this in-canvas
@@ -656,7 +662,7 @@ struct PhoneMoreMenuPopupView: View {
             commandRow(
                 actionID,
                 title: AppUIStrings.saveMenuTitle,
-                systemImage: "square.and.arrow.down.on.square",
+                systemImage: "square.and.arrow.down",
                 action: onSave
             )
         case .subtitleExport:
@@ -679,7 +685,7 @@ struct PhoneMoreMenuPopupView: View {
                 actionID,
                 opensDestination: true,
                 title: AppUIStrings.projectMenuExport,
-                systemImage: "square.and.arrow.up",
+                systemImage: "arrow.up.doc",
                 action: onPresentProjectExport
             )
         case .projectImport:
@@ -699,7 +705,7 @@ struct PhoneMoreMenuPopupView: View {
             // Beside Open, not a catalog action: this row opens no tab destination.
             TaptionPopupCommandRow(
                 title: appUILocalization.text(AppUIStrings.projectMenuMediaManager),
-                systemImage: "film.stack",
+                systemImage: "rectangle.stack",
                 opensDestinationHint: BottomMenuNavigationHint.text(
                     title: appUILocalization.text(AppUIStrings.projectMenuMediaManager),
                     localization: appUILocalization
@@ -763,7 +769,7 @@ struct PhoneMoreMenuPopupView: View {
                 commandRow(
                     actionID,
                     title: AppUIStrings.lumaMenuTitle,
-                    systemImage: "circle.lefthalf.filled",
+                    systemImage: "sun.max",
                     action: onExportLuma
                 )
             }

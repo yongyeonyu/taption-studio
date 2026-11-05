@@ -17,7 +17,34 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
+    /// Full titles always: equal segments when they fit (iPad, short sets), a
+    /// scrolling row that keeps the selected segment in view when they do not.
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            segmentRow(scrolls: false)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    segmentRow(scrolls: true)
+                }
+                .onAppear { reader.scrollTo(selectedItem, anchor: .center) }
+                .onChange(of: selectedItem) { _, item in
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        reader.scrollTo(item, anchor: .center)
+                    }
+                }
+            }
+        }
+        .padding(3)
+        .background(editorInterfaceSettings.palette.subtleControlFill)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
+    }
+
+    private func segmentRow(scrolls: Bool) -> some View {
         HStack(spacing: TaptionDesignMetrics.microSpacing) {
             ForEach(items, id: \.self) { item in
                 let isSelected = selectedItem == item
@@ -36,7 +63,8 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                                 : editorInterfaceSettings.palette.chromeInk(0.72)
                         )
                         .lineLimit(1)
-                        .minimumScaleFactor(0.78)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, scrolls ? TaptionDesignMetrics.standardSpacing : 0)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: TaptionPopupMetrics.rowHeight)
                         .background(
@@ -100,16 +128,9 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                 )
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 .accessibilityIdentifier(accessibilityIdentifier(item))
+                .id(item)
             }
         }
-        .padding(3)
-        .background(editorInterfaceSettings.palette.subtleControlFill)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
-        )
     }
 }
 

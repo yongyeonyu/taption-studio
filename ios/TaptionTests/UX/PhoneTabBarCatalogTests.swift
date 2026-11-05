@@ -181,6 +181,32 @@ struct PhoneTabBarCatalogTests {
         )
     }
 
+    @Test func tabBarSlotsWithSaveAndExportStayFingerSized() {
+        // Five tabs, save, export and More on the narrowest supported phone.
+        let itemWidth = PhoneTabBarLayoutPolicy.itemWidth(
+            containerWidth: 375,
+            horizontalInset: 4,
+            itemCount: PhoneTabBarCatalog.tabActionIDs.count + 2 + 1
+        )
+        #expect(itemWidth >= 44)
+    }
+
+    @Test func portraitHistoryStaysInTheKeyColumnAndLandscapeKeepsItInTheTabRow() throws {
+        let bar = try Self.sourceText(
+            "Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift"
+        )
+        #expect(bar.contains("let tabQuickIcons = quickIcons(showsHistory: !compact)"))
+        #expect(bar.contains("if showsHistory, let onUndo"))
+        #expect(bar.contains("if showsHistory, let onRedo"))
+        #expect(bar.contains("onUndo: locksPlaybackTransportToKeyboardEdge ? onUndo : nil"))
+        #expect(PhoneTransportCompactActions.buttonCount(isExpanded: false) == 5)
+        #expect(PhoneTransportCompactActions.buttonCount(isExpanded: false, keepsUndo: true) == 6)
+        #expect(
+            PhoneTransportCompactActions.buttonCount(isExpanded: true, keepsUndo: true)
+                == PhoneTransportCompactActions.expandedButtonCount
+        )
+    }
+
     // MARK: - phone status toasts ride the ONE center-toast lane
 
     @Test func phoneStatusToastsExtendTheExistingCenterToastLane() throws {

@@ -198,13 +198,16 @@ nonisolated enum PhoneTransportPillPlacement {
 /// toggle that expands it back to all nine transport buttons (and shows the
 /// trackpad key column again). Every action stays reachable when expanded.
 nonisolated enum PhoneTransportCompactActions {
-    static let collapsedButtonCount = 6
+    /// Previous, slice, play, pencil, next. Undo joins only while the keyboard
+    /// covers the key column.
+    static let collapsedButtonCount = 5
     static var expandedButtonCount: Int {
         PlaybackShuttleGuideLayoutPolicy.transportButtonCount
     }
 
-    static func buttonCount(isExpanded: Bool) -> Int {
-        isExpanded ? expandedButtonCount : collapsedButtonCount
+    static func buttonCount(isExpanded: Bool, keepsUndo: Bool = false) -> Int {
+        if isExpanded { return expandedButtonCount }
+        return collapsedButtonCount + (keepsUndo ? 1 : 0)
     }
 }
 

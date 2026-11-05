@@ -171,13 +171,27 @@ struct TaptionPopupCommandRow: View {
         Button(action: action) {
             HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                 if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(
-                            size: TaptionPopupMetrics.iconSlotWidth,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(iconTint ?? foregroundColor)
-                        .frame(width: TaptionPopupMetrics.iconSlotWidth)
+                    if showsRowChrome {
+                        Image(systemName: systemImage)
+                            .font(.system(
+                                size: TaptionPopupMetrics.iconSlotWidth,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(iconTint ?? foregroundColor)
+                            .frame(width: TaptionPopupMetrics.iconSlotWidth)
+                    } else {
+                        // A phone sheet row matches the thin tab bar glyphs and
+                        // fits wide symbols into the same square slot.
+                        Image(systemName: systemImage)
+                            .resizable()
+                            .scaledToFit()
+                            .fontWeight(.thin)
+                            .foregroundStyle(iconTint ?? foregroundColor)
+                            .frame(
+                                width: TaptionPopupMetrics.iconSlotWidth,
+                                height: TaptionPopupMetrics.iconSlotWidth
+                            )
+                    }
                 }
 
                 Text(title)
