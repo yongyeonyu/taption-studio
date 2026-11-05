@@ -72,3 +72,21 @@
 ## Found, not changed
 
 - Chapter List stays a tall card with empty space when it has no chapters.
+
+## Code review of `ea7f9a975..8d0ac513a` (not fixed)
+
+Found by reading the code and its callers, not reproduced:
+
+- The keyboard pill lift runs before the portrait check, so it also applies in iPhone landscape with the keyboard up.
+- Video Export uses the compact size class and Open Files uses width < 520, so Export spans the whole landscape width on non-Max iPhones.
+- The Canvas chip's fixed width can push into neighboring controls with longer text.
+- A scrolling Auto Caption tab row may open with the selected tab out of view.
+- A repeated identical preset message is not announced again.
+- The keyboard lock special-cases the iPhone pencil edit ID; other text fields can still hide the pill.
+- The 520 pt threshold appears in two places.
+- The new unit test covers only the lift arithmetic, not the lock condition or the pill's undo.
+- `ViewThatFits` in the segmented control measures two rows and deepens the view body.
+
+## Candidate 00.03.60 (366)
+
+- Cut on the reviewed source with the findings above open. Upload evidence goes in `ios/Reports/TestFlight/00.03.60-366.json`.
