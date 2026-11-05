@@ -39,6 +39,23 @@
 - iPad 11 simulator `ipadsim.xcresult`: `PhoneSurfaceScreenshotUITests/testPadMenusKeepTheirLayout()` passed. Open Files, Project and Video Export keep the 300 pt card (`ipadpro/ipad-*.png`).
 - `StylePresetsUITests/testSaveApplyAndDeleteAStylePresetOnAnOpenProject()` on the iPad simulator failed in that batch at line 77 (no `"changed":true` apply event in the automation log) and passed alone (`ipadsim2.xcresult`). Cause not found; the log from the failing run was overwritten by the rerun.
 
+## Follow-up on the open captures (uncommitted source)
+
+- Korean: `화면` on the top chip truncated to an ellipsis (`final/` before the fix, not kept); the label now has a fixed width and reads in full (`final/ko-editor.png`). The cause of the narrow width was not found. The Auto Caption and Style tabs fit in Korean.
+- Unsaved state painted More red, although Save has its own icon in the tab row. The Save icon now turns red and More stays neutral when `onSave` exists (`final/iphone-hanji-warm-light-editor.png`).
+- Light theme: editor, Auto Caption, Style and More read correctly (`final/`).
+- `final.xcresult` on this source: 34 tests, 32 passed, 1 skipped (`testPadMenusKeepTheirLayout`, iPad only), 1 failed: `ThemePolishScreenshotUITests` light theme timed out on `start-ch2` in the batch, and passed alone (`final-light.xcresult`). The same batch pattern as the iPad runs; cause not found.
+- `check_release_stack.sh`: passed at 896 KB on this source, on the simulator with its stack lowered. Not a device run.
+
+## Keyboard covered the transport pill (fixed on the simulator)
+
+- Cause: with the on-screen keyboard up, the bar stays at the screen bottom behind the keyboard, and the pill's lift is measured from the bar. The keyboard lock also required `editingTimelineSubtitleID`, while the iPhone pencil edits with `editingSubtitleEditorID`, so the lock was off and the pill showed no undo. Whether this predates this work is not established: `71c0539f7` did not change the lift, and no baseline build was run.
+- Solution: on iPhone the lock also covers `editingSubtitleEditorID`, and `PhoneTransportPillPlacement.keyboardEdgeLift` rests the pill 6 pt above the keyboard's top edge. iPad keeps its condition and lane.
+- Evidence, iPhone 17 Pro simulator, Korean, on-screen keyboard, forced software contract: `final/keyboard-pill-fixed.png` (pill above the keyboard, six buttons with undo); `final/keyboard-pill-undo.png` (tapping the pill's undo applied, the keyboard stayed, the pill followed a shorter keyboard). Driven by hand, not by a kept test.
+- `final.xcresult` on this source: 154 tests, 153 passed, 1 skipped (iPad only). Named: `PhoneSurfaceScreenshotUITests`, `StylePresetsUITests`, `PhoneTabBarCatalogTests`, `PhoneTransportPillLayoutTests`, `ProjectMenuPopupPlacementTests`, `BottomMenuPresentationTests`, `SubtitleSoftwareKeyboardToolbarTests`, `KeyboardNavigationOverlayPolicyTests`. This run does not exercise the keyboard pill.
+- Limits: no physical device; phone landscape with the keyboard not captured; the pill sits over part of the zoom strip and the subtitle lane while typing. The Release stack gate passed before this fix and was not rerun, because a clean gate build needs about 8 GB and the disk has about 7 GB free.
+- Not investigated: after a fresh launch the first pencil tap raises the keyboard, then about 0.9 s later the keyboard hides and editing ends (`did_show` then `did_hide`). A second tap stays up. Seen on every fresh launch on the simulator, including under XCUITest, which is why no keyboard test was kept. Not known whether a device does this.
+
 ## Preset announcement
 
 - Cause: `91451f7db` (FEAT-014) moved preset errors into `StylePresetLibraryCoordinator` and dropped the VoiceOver announcement of the save failure line, so 364 and 365 ship without it.
@@ -49,9 +66,8 @@
 
 - `iphone18.xcresult` and `ipadpro.xcresult`: XCUITests could not run on iPhone 18 or iPad Pro ("Timed out while enabling automation mode"). Settings > Developer > Enable UI Automation is the likely cause, not confirmed. The iPad Pro saw the editor only: no taps and no popups. So no taps, popups or More sheet were observed on a physical device, and no portrait capture (the phone sits in landscape). iPhone 11 Pro not touched by owner instruction.
 - The build on iPhone 18 predates the Bold inset. The inset was checked on the simulator only.
-- The 195-test run predates the landscape fix and the Bold inset; only the focused set above was rerun on the final source. The Release stack gate was not rerun.
-- Pill undo while the keyboard is open was not captured.
-- Korean copy on the scrolling tabs and the light theme were not captured. Korean was seen on the editor only.
+- The 195-test run predates the landscape fix and the Bold inset; only the focused set above was rerun on the final source. The Release stack gate passed later on the simulator, before the keyboard fix (see the follow-up).
+- Korean and the light theme were seen on the simulator only.
 
 ## Found, not changed
 

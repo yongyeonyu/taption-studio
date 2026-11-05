@@ -342,4 +342,15 @@ struct PhoneTransportPillLayoutTests {
             encoding: .utf8
         )
     }
+
+    @Test func keyboardEdgeLiftRestsThePillAboveTheKeyboard() {
+        let bar = CGRect(x: 0, y: 790, width: 402, height: 84)
+        let lift = PhoneTransportPillPlacement.keyboardEdgeLift(
+            bottomMenuFrame: bar,
+            containerHeight: 874,
+            keyboardHeight: 328
+        )
+        let pillBottom = bar.maxY - PhoneTransportPillPlacement.barBottomContentInset - lift
+        #expect(pillBottom == 874 - 328 - PhoneTransportPillPlacement.keyboardEdgeGap)
+    }
 }

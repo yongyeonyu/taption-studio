@@ -123,6 +123,20 @@ nonisolated enum PhoneTransportPillPlacement {
     /// bottom edge before any lift applies (compact and expanded share it).
     static let barBottomContentInset: CGFloat = 4 + 12
 
+    /// The bar stays at the screen bottom behind the keyboard, so the pill's
+    /// lift is measured from the keyboard's top edge, not from the bar.
+    static let keyboardEdgeGap: CGFloat = 6
+
+    static func keyboardEdgeLift(
+        bottomMenuFrame: CGRect,
+        containerHeight: CGFloat,
+        keyboardHeight: CGFloat
+    ) -> CGFloat {
+        let restingBottom = bottomMenuFrame.maxY - barBottomContentInset
+        let keyboardTop = containerHeight - keyboardHeight
+        return max(0, restingBottom - (keyboardTop - keyboardEdgeGap))
+    }
+
     /// Height of the visible pill chrome (buttons + internal padding).
     static var compactVisiblePillHeight: CGFloat {
         compactTransportButtonSize + transportChromeVerticalPadding * 2
@@ -194,9 +208,9 @@ nonisolated enum PhoneTransportPillPlacement {
 }
 
 /// IPHN019A1 stage 2: on iPhone portrait the transport pill starts collapsed
-/// to previous frame, split, play, pencil, next frame and undo, plus the
-/// toggle that expands it back to all nine transport buttons (and shows the
-/// trackpad key column again). Every action stays reachable when expanded.
+/// to previous frame, split, play, pencil and next frame, plus the toggle that
+/// expands it back to all nine transport buttons. Every action stays reachable
+/// when expanded. Undo joins only while the keyboard covers the key column.
 nonisolated enum PhoneTransportCompactActions {
     /// Previous, slice, play, pencil, next. Undo joins only while the keyboard
     /// covers the key column.

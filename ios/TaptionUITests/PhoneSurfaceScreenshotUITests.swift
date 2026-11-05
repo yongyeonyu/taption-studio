@@ -120,9 +120,38 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
-    private func launchEditor() -> (XCUIApplication, HelpCaptureSession) {
+    /// Korean copy on the tabs that can scroll, on the surfaces this work
+    /// reshaped. The light theme is captured by `ThemePolishScreenshotUITests`.
+    func testKoreanSurfaces() throws {
+        continueAfterFailure = true
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("iPhone chrome only")
+        }
+        let tabs: [(name: String, identifier: String)] = [
+            ("auto", "button.phone.tab.stt"),
+            ("style", "button.phone.tab.style"),
+            ("more", "button.phone.tab.more")
+        ]
+        var (app, session) = launchEditor(korean: true)
+        save(session, "ko-editor")
+        app.terminate()
+        for tab in tabs {
+            (app, session) = launchEditor(korean: true)
+            let button = app.descendants(matching: .any)[tab.identifier].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing \(tab.identifier)")
+            button.tap()
+            session.settle(seconds: 1.5)
+            save(session, "ko-\(tab.name)")
+            app.terminate()
+        }
+    }
+
+    private func launchEditor(korean: Bool = false) -> (XCUIApplication, HelpCaptureSession) {
         let app = XCUIApplication()
         app.applyTaptionTestDefaults()
+        if korean {
+            app.launchArguments.append(contentsOf: ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"])
+        }
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["TAPTION_HELP_SHOT"] = "guide-capture"

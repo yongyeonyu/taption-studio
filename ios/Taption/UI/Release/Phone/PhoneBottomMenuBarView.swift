@@ -139,12 +139,10 @@ struct PhoneBottomMenuBarView: View {
             let barBottomPadding: CGFloat = compact ? compactBarBottomPadding : expandedBarBottomPadding
             let menuBottomPadding: CGFloat = compact ? compactMenuBottomPadding : expandedMenuBottomPadding
             let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
-            // Phase 2: while the anchored pill placement is viable (and the
-            // transport is not locked to the keyboard edge during editing),
-            // the single anchored lift replaces BOTH legacy lanes.
-            let anchoredPillLift = locksPlaybackTransportToKeyboardEdge
-                ? nil
-                : phoneAnchoredPillLift
+            // Phase 2: while the anchored pill placement is viable, the single
+            // anchored lift replaces BOTH legacy lanes. While the keyboard is
+            // up the caller measures this lift from the keyboard's top edge.
+            let anchoredPillLift = phoneAnchoredPillLift
             let playbackWidgetPosition = editorInterfaceSettings.playbackWidgetPosition
             let usesTopPlaybackLane = anchoredPillLift != nil
                 || (playbackWidgetPosition.usesTopPlaybackLane
@@ -327,6 +325,8 @@ struct PhoneBottomMenuBarView: View {
         }
     }
 
+    private static let saveQuickIconID = "button.phone.tab.save"
+
     private typealias QuickIcon = (symbol: String, label: String, hint: String, id: String, action: () -> Void)
 
     private func quickIcons(showsHistory: Bool) -> [QuickIcon] {
@@ -351,10 +351,12 @@ struct PhoneBottomMenuBarView: View {
                     minHeight: TaptionControlMetrics.minimumTouchTargetHeight
                 )
                 .foregroundStyle(
-                    BottomMenuItemPresentation.foregroundColor(
-                        isSelected: false,
-                        whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
-                    ).opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: true))
+                    icon.id == Self.saveQuickIconID && selectedMenuID == .save
+                        ? BottomMenuSavePresentation.dirtyColor()
+                        : BottomMenuItemPresentation.foregroundColor(
+                            isSelected: false,
+                            whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
+                        ).opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: true))
                 )
             }
             .buttonStyle(.plain)
@@ -492,6 +494,8 @@ struct PhoneBottomMenuBarView: View {
 
     private var isMoreSelected: Bool {
         guard let selectedMenuID else { return false }
+        // The tab row's Save icon carries the unsaved state when it is shown.
+        if selectedMenuID == .save, onSave != nil { return false }
         return PhoneTabBarCatalog.moreMenuHighlightSelectionIDs.contains(selectedMenuID)
     }
 
@@ -505,7 +509,7 @@ struct PhoneBottomMenuBarView: View {
     }
 
     private var moreOverrideColor: Color? {
-        if selectedMenuID == .save {
+        if selectedMenuID == .save, onSave == nil {
             return BottomMenuSavePresentation.dirtyColor()
         }
         return nil

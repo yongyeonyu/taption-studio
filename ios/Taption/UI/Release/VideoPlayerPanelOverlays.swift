@@ -832,6 +832,7 @@ struct VideoCanvasControlsMenuView: View {
                 Text(appUILocalization.text(AppUIStrings.videoCanvasMenuTitle))
                     .font(.system(size: compact ? 10 : 11, weight: .bold))
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.96))
             .padding(.horizontal, compact ? 8 : 10)

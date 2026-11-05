@@ -87,6 +87,20 @@ final class ThemePolishScreenshotUITests: XCTestCase {
             save(session, "\(idiom)-\(theme.id)-avatar-packs")
             close(app, "button.avatar_pack_manager.close")
 
+            // The bottom tabs whose popups PHNCHR1105 reshaped.
+            if idiom == "iphone" {
+                for (name, identifier) in [("auto", "button.phone.tab.stt"), ("style", "button.phone.tab.style")] {
+                    let tab = app.descendants(matching: .any)[identifier].firstMatch
+                    XCTAssertTrue(tab.waitForExistence(timeout: 10), "Missing \(identifier)")
+                    tab.tap()
+                    session.settle(seconds: 1.5)
+                    save(session, "\(idiom)-\(theme.id)-\(name)")
+                    // The tab toggles its own popup.
+                    tab.tap()
+                    session.settle(seconds: 1.0)
+                }
+            }
+
             app.terminate()
         }
     }
