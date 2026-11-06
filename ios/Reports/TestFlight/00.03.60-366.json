@@ -1,0 +1,37 @@
+{
+  "archive": {
+    "ok": true,
+    "path": "/Users/u_mo_c/Documents/taption studio/ios/Reports/Archives/Taption.xcarchive"
+  },
+  "authorization": "explicit (--authorized)",
+  "build": "366",
+  "bundleID": "com.taption.studio",
+  "export": {
+    "ipa": "/Users/u_mo_c/Documents/taption studio/ios/Reports/TestFlightExport/Taption.ipa",
+    "ok": true,
+    "readback": "com.taption.studio 00.03.60 (366)"
+  },
+  "identity": {
+    "issuerID": "229c124e-7477-462c-b3f0-3180eb81ff25",
+    "keyID": "AGB82JKGT3",
+    "note": "resolved from ios/Config/AppStoreConnect.json by appstoreconnect_config.py"
+  },
+  "recordedAt": "2026-11-05T23:59:48.317234Z",
+  "startedAt": "2026-11-05T23:17:52Z",
+  "upload": {
+    "attempted": true,
+    "delivered": true,
+    "deliveryID": "9cd3807a-ebcc-468a-aa5b-7622ec3576e1",
+    "log": "/tmp/asc-upload.log"
+  },
+  "verification": {
+    "buildStatus": "VALID",
+    "deliveryID": "9cd3807a-ebcc-468a-aa5b-7622ec3576e1",
+    "detail": "build=VALID import=VALID (read from the upload log)",
+    "importStatus": "VALID",
+    "isOnAppStoreConnect": true,
+    "log": "/tmp/asc-upload.log",
+    "verdict": "valid"
+  },
+  "version": "00.03.60"
+}

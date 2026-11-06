@@ -20,7 +20,8 @@
 - 키보드 위 재생 필은 iPhone 17 Pro 시뮬레이터에서 손으로 조작해 확인했고, 자동 UI 테스트는 없습니다.
 - `8d0ac513a` Debug 빌드를 iPhone 18 Pro Max와 iPad Pro에 설치하고 실행했습니다. 라벨은 365였고, 앱 화면은 보지 않았습니다.
 - 코드 리뷰에서 미수정 항목 10건이 나왔습니다. iPhone 가로 화면의 키보드 필 위치, 가로 화면에서 영상 내보내기 카드 폭 등입니다(`PHNCHR1105`).
-- 업로드: 아직 없음.
+- Release 스택 게이트 896KB 통과(시뮬레이터, 파이프라인 안에서 실행).
+- 업로드: IPA 판독 일치, Apple 수락(`UPLOAD SUCCEEDED`), `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, Issuer ID 일치(`ios/Reports/TestFlight/00.03.60-366.json`). Internal 그룹 표시와 TestFlight 설치는 확인하지 못했습니다.
 
 ## Candidate-specific unproved gates
 

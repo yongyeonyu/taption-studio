@@ -89,4 +89,5 @@ Found by reading the code and its callers, not reproduced:
 
 ## Candidate 00.03.60 (366)
 
-- Cut on the reviewed source with the findings above open. Upload evidence goes in `ios/Reports/TestFlight/00.03.60-366.json`.
+- Cut on the reviewed source with the findings above open (`ed5ee44d0`).
+- Delivered: Release stack gate passed at 896 KB, IPA readback 00.03.60 (366), `UPLOAD SUCCEEDED`, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID` (`ios/Reports/TestFlight/00.03.60-366.json`). The first pipeline run stopped before archiving because the gate found no simulator on its own; the rerun named one. Internal group visibility and a TestFlight install were not checked.
