@@ -91,3 +91,19 @@ Found by reading the code and its callers, not reproduced:
 
 - Cut on the reviewed source with the findings above open (`ed5ee44d0`).
 - Delivered: Release stack gate passed at 896 KB, IPA readback 00.03.60 (366), `UPLOAD SUCCEEDED`, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID` (`ios/Reports/TestFlight/00.03.60-366.json`). The first pipeline run stopped before archiving because the gate found no simulator on its own; the rerun named one. Internal group visibility and a TestFlight install were not checked.
+
+## Review fixes after 366 (uncommitted)
+
+- Keyboard pill lift: `PhoneTransportPillPlacement.usesKeyboardEdgeLift` now requires `isActive` (phone, not landscape). iPhone landscape with the keyboard up goes back to the 365 lane placement; that placement was not observed in this run.
+- Keyboard lock: the condition moved to `PhoneTransportPillPlacement.locksToKeyboardEdge` with the same meaning, so it can be unit-tested.
+- Video Export card: width now comes from `ProjectMenuPopupPlacement.cardWidth(containerWidth:)`, the Open Files rule (full width under 520 pt, 300 pt otherwise). The size-class branch is gone, so the 520 pt rule lives in one function.
+- Tests added in `PhoneTransportPillLayoutTests`: `keyboardLockCountsThePhonePencilEditOnly()`, `keyboardEdgeLiftIsPhonePortraitOnly()`, `keyboardLockedPillKeepsUndoAndWiresIt()` (button count plus source wiring), `exportCardSharesTheOpenFilesWidthRule()`.
+- Evidence: STK-iPhone17Pro simulator `review.xcresult`, 47 of 47 passed, all five keyboard/export selectors listed in it. Suites: `PhoneTransportPillLayoutTests`, `ProjectMenuPopupPlacementTests`, `PhoneTabBarCatalogTests`, `SubtitleStyleFooterButtonContractTests`, `HelpScreenshotForceStateTests`. No screen capture, no device, no Release stack gate on this source.
+- Left open, not reproduced: Canvas chip fixed width, scrolling tab row opening off the selection, repeated preset message not re-announced, other text fields not locking the pill, `ViewThatFits` body depth.
+
+## First pencil tap after a fresh launch (item 2, not reproduced)
+
+- Route: `PhoneSurfaceScreenshotUITests/testFirstPencilTapKeepsTheKeyboard()` (new, kept as a regression guard at the owner's request, uncommitted). Launches the `start-ch2` editor, taps `button.video.editSubtitle`, and checks the keyboard about every 0.25 s for 3 s.
+- STK-iPhone17Pro simulator, today's source: `kbd/repro.xcresult` 1 of 1 passed, `kbd/repeat.xcresult` 4 of 4 passed (`-test-iterations 4 -run-tests-until-failure`). The keyboard was up in every check. Screen: `kbd/first-pencil-tap.png` (keyboard up, pill with undo above it).
+- `kbd/input.jsonl`: right after the pencil tap the system posts a show, then a hide cycle (`did_hide_collapse_deferred_for_live_session`). The 1 s collapse settle holds it and is cancelled by the next `did_show`. `collapse_settle_applied` never appears, and `keyboard_retention preserved_locked_editing` follows. Entering edit took 3.5 s (`action_invoked` → `entry_result`).
+- Open: the earlier observation's route and source were not recorded, so a difference in route is not ruled out. No baseline on `773688398` was run, because today's change touches only the landscape lift and portrait goes through the same path. No device run.

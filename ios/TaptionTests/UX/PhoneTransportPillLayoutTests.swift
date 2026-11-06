@@ -353,4 +353,43 @@ struct PhoneTransportPillLayoutTests {
         let pillBottom = bar.maxY - PhoneTransportPillPlacement.barBottomContentInset - lift
         #expect(pillBottom == 874 - 328 - PhoneTransportPillPlacement.keyboardEdgeGap)
     }
+
+    @Test func keyboardLockCountsThePhonePencilEditOnly() {
+        typealias P = PhoneTransportPillPlacement
+        #expect(P.locksToKeyboardEdge(keyboardHeight: 328, isEditingTimelineSubtitle: false,
+                                      isEditingSubtitleEditor: true, isPhoneIdiom: true))
+        #expect(P.locksToKeyboardEdge(keyboardHeight: 328, isEditingTimelineSubtitle: true,
+                                      isEditingSubtitleEditor: false, isPhoneIdiom: false))
+        // iPad keeps its timeline-only condition.
+        #expect(!P.locksToKeyboardEdge(keyboardHeight: 328, isEditingTimelineSubtitle: false,
+                                       isEditingSubtitleEditor: true, isPhoneIdiom: false))
+        // A hardware-keyboard accessory bar is not an on-screen keyboard.
+        #expect(!P.locksToKeyboardEdge(keyboardHeight: 60, isEditingTimelineSubtitle: true,
+                                       isEditingSubtitleEditor: true, isPhoneIdiom: true))
+    }
+
+    @Test func keyboardEdgeLiftIsPhonePortraitOnly() {
+        typealias P = PhoneTransportPillPlacement
+        #expect(P.usesKeyboardEdgeLift(locksToKeyboardEdge: true, isPhoneIdiom: true, editorUIMode: nil))
+        #expect(!P.usesKeyboardEdgeLift(locksToKeyboardEdge: true, isPhoneIdiom: true, editorUIMode: .landscapeNormal))
+        #expect(!P.usesKeyboardEdgeLift(locksToKeyboardEdge: true, isPhoneIdiom: true, editorUIMode: .landscapeEditing))
+        #expect(!P.usesKeyboardEdgeLift(locksToKeyboardEdge: true, isPhoneIdiom: false, editorUIMode: nil))
+        #expect(!P.usesKeyboardEdgeLift(locksToKeyboardEdge: false, isPhoneIdiom: true, editorUIMode: nil))
+    }
+
+    @Test func keyboardLockedPillKeepsUndoAndWiresIt() throws {
+        #expect(PhoneTransportCompactActions.buttonCount(isExpanded: false, keepsUndo: true)
+            == PhoneTransportCompactActions.buttonCount(isExpanded: false) + 1)
+        let bar = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
+        #expect(bar.contains("keepsUndo: locksPlaybackTransportToKeyboardEdge"))
+        #expect(bar.contains("onUndo: locksPlaybackTransportToKeyboardEdge ? onUndo : nil"))
+    }
+
+    @Test func exportCardSharesTheOpenFilesWidthRule() throws {
+        let export = try Self.sourceText("Taption/UI/Release/SubtitleStylePanelView+Export.swift")
+        #expect(export.contains("ProjectMenuPopupPlacement.cardWidth(containerWidth: proxy.size.width)"))
+        #expect(!export.contains("horizontalSizeClass"))
+        // Non-Max iPhone landscape (≥ 520 pt) keeps the 300 pt card.
+        #expect(ProjectMenuPopupPlacement.cardWidth(containerWidth: 852) == ProjectMenuPopupPlacement.cardWidth)
+    }
 }

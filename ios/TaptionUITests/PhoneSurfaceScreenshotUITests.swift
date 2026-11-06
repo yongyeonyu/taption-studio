@@ -146,6 +146,29 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
         }
     }
 
+    /// The first pencil tap after a fresh launch must keep the keyboard up.
+    func testFirstPencilTapKeepsTheKeyboard() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("iPhone only")
+        }
+        let (app, session) = launchEditor()
+        let pencil = app.buttons["button.video.editSubtitle"].firstMatch
+        XCTAssertTrue(pencil.waitForExistence(timeout: 10), "Missing subtitle edit pencil")
+        pencil.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Keyboard never rose")
+        var samples: [String] = []
+        let start = Date()
+        while Date().timeIntervalSince(start) < 3 {
+            samples.append(String(format: "%.1f:%d", Date().timeIntervalSince(start),
+                                  app.keyboards.firstMatch.exists ? 1 : 0))
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        XCTContext.runActivity(named: "keyboard samples \(samples.joined(separator: " "))") { _ in }
+        save(session, "first-pencil-tap")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "Keyboard dropped: \(samples)")
+        app.terminate()
+    }
+
     private func launchEditor(korean: Bool = false) -> (XCUIApplication, HelpCaptureSession) {
         let app = XCUIApplication()
         app.applyTaptionTestDefaults()
@@ -157,6 +180,9 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
         app.launchEnvironment["TAPTION_HELP_SHOT"] = "guide-capture"
         app.launchEnvironment["AISS_HELP_START_STATE"] = "start-ch2"
         app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = "0"
+        if let log = ProcessInfo.processInfo.environment["PHONE_INTERACTION_LOG_PATH"], !log.isEmpty {
+            app.launchEnvironment["AISS_INTERACTION_LOG_PATH"] = log
+        }
         app.launch()
         let session = HelpCaptureSession(app: app, test: self)
         XCTAssertTrue(session.waitReady(timeout: 120), "start-ch2 never became ready")

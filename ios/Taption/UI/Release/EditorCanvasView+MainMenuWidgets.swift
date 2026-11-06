@@ -38,14 +38,12 @@ extension EditorCanvasView {
             from: renderedSpecs,
             topReservedHeight: topReservedHeight
         )
-        let locksPlaybackTransportToKeyboardEdge =
-            layoutKeyboardHeight > 80
-            && (
-                editingTimelineSubtitleID != nil
-                    // iPhone's pencil edits in the subtitle panel; its pill must
-                    // still clear the keyboard (PHNCHR1105).
-                    || (UIDevice.current.userInterfaceIdiom == .phone && editingSubtitleEditorID != nil)
-            )
+        let locksPlaybackTransportToKeyboardEdge = PhoneTransportPillPlacement.locksToKeyboardEdge(
+            keyboardHeight: layoutKeyboardHeight,
+            isEditingTimelineSubtitle: editingTimelineSubtitleID != nil,
+            isEditingSubtitleEditor: editingSubtitleEditorID != nil,
+            isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone
+        )
         let playbackSubtitleSegmentsFrame = widgetFrame(
             for: .subtitleSegments,
             from: renderedSpecs,
@@ -74,9 +72,12 @@ extension EditorCanvasView {
         // math above is an iPad contract and must keep returning 0 for the
         // bottom lane (PhoneBottomMenuBarView infers the lane from that zero).
         let phoneAnchoredPillLift: CGFloat? = {
-            if locksPlaybackTransportToKeyboardEdge,
-               isMainPlaybackWidgetVisible,
-               UIDevice.current.userInterfaceIdiom == .phone,
+            if isMainPlaybackWidgetVisible,
+               PhoneTransportPillPlacement.usesKeyboardEdgeLift(
+                   locksToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
+                   isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone,
+                   editorUIMode: editorUIMode
+               ),
                let bottomMenuCanvasFrame {
                 return PhoneTransportPillPlacement.keyboardEdgeLift(
                     bottomMenuFrame: bottomMenuCanvasFrame,

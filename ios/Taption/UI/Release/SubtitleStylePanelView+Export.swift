@@ -44,9 +44,9 @@ struct SubtitleStyleFooterExportPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
+        GeometryReader { proxy in
         ZStack(alignment: .bottomLeading) {
             editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
@@ -106,14 +106,13 @@ struct SubtitleStyleFooterExportPopupView: View {
                 }
             }
             .padding(TaptionPopupMetrics.contentPadding)
+            // Same width rule as the Open Files card (PHNCHR1105 review).
             .frame(
-                width: horizontalSizeClass == .compact ? nil : ProjectMenuPopupPlacement.cardWidth,
+                width: ProjectMenuPopupPlacement.cardWidth(containerWidth: proxy.size.width),
                 alignment: .topLeading
             )
-            .frame(maxWidth: horizontalSizeClass == .compact ? .infinity : nil, alignment: .topLeading)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.leading, ProjectMenuPopupPlacement.leadingInset)
-            .padding(.trailing, horizontalSizeClass == .compact ? ProjectMenuPopupPlacement.leadingInset : 0)
             .padding(.bottom, ProjectMenuPopupPlacement.bottomInset)
             .transition(
                 accessibilityReduceMotion
@@ -126,6 +125,7 @@ struct SubtitleStyleFooterExportPopupView: View {
             .accessibilityIdentifier("menu.subtitle_style.footer_export")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     private var exportRows: some View {

@@ -137,6 +137,29 @@ nonisolated enum PhoneTransportPillPlacement {
         return max(0, restingBottom - (keyboardTop - keyboardEdgeGap))
     }
 
+    /// The transport locks to the keyboard edge while a subtitle is edited with
+    /// the keyboard up. iPhone's pencil edits in the subtitle panel, so the
+    /// phone also counts that edit (PHNCHR1105).
+    static func locksToKeyboardEdge(
+        keyboardHeight: CGFloat,
+        isEditingTimelineSubtitle: Bool,
+        isEditingSubtitleEditor: Bool,
+        isPhoneIdiom: Bool
+    ) -> Bool {
+        keyboardHeight > 80
+            && (isEditingTimelineSubtitle || (isPhoneIdiom && isEditingSubtitleEditor))
+    }
+
+    /// The keyboard-edge lift belongs to the anchored portrait pill only;
+    /// phone landscape keeps its lane placement (PHNCHR1105 review).
+    static func usesKeyboardEdgeLift(
+        locksToKeyboardEdge: Bool,
+        isPhoneIdiom: Bool,
+        editorUIMode: EditorUIMode?
+    ) -> Bool {
+        locksToKeyboardEdge && isActive(isPhoneIdiom: isPhoneIdiom, editorUIMode: editorUIMode)
+    }
+
     /// Height of the visible pill chrome (buttons + internal padding).
     static var compactVisiblePillHeight: CGFloat {
         compactTransportButtonSize + transportChromeVerticalPadding * 2
