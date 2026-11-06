@@ -164,9 +164,13 @@ item when its outcome is complete. Git retains completed history.
   review notes, price, privacy declarations and submission readiness only for
   the selected public candidate. Account-side state does not close source or
   physical behavior gates.
-- The app and the public site now give `hello@bokkiyaw.com` for privacy requests and
-  `support@bokkiyaw.com` for support and bug report Bcc. Confirm both mailboxes receive mail
+- The app gives `support@bokkiyaw.com` for privacy requests (2026-11-06, owner), support
+  and bug report Bcc; the public site still needs the same change. Confirm both mailboxes receive mail
   before a public candidate. The App Store Connect app name must also read FINALiER.
+- The app's marketing/support URL is now `https://bokkiyaw.com/finalier/` and its privacy URL
+  `https://bokkiyaw.com/finalier/privacy/` (2026-11-07, owner). The site must serve both
+  (draft pages: `ios/Reports/HLPTUT1106/web/`), and App Store Connect must carry the same URLs
+  before the old `github.io` pages are retired.
 - The FINALiER page on bokkiyaw.com has no app screens yet. Take them from a candidate with
   the bundled sample only; production deploy belongs to the site's owner session.
 

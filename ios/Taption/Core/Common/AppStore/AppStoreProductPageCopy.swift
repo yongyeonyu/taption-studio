@@ -12,9 +12,9 @@ enum AppStoreSubmissionMetadata {
     static let inAppPurchase = "None for first public release"
     static let privacyLabel = "Data Not Collected"
 
-    static let marketingURL = "https://yongyeonyu.github.io/taption-support/"
-    static let supportURL = "https://yongyeonyu.github.io/taption-support/"
-    static let privacyPolicyURL = "https://yongyeonyu.github.io/taption-support/#privacy"
+    static let marketingURL = "https://bokkiyaw.com/finalier/"
+    static let supportURL = "https://bokkiyaw.com/finalier/"
+    static let privacyPolicyURL = "https://bokkiyaw.com/finalier/privacy/"
 }
 
 enum AppStoreMetadataLimits {

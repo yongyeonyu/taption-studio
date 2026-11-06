@@ -120,11 +120,11 @@ class AppStoreTextSubmissionPacketWriterTests(unittest.TestCase):
         self.assertEqual(packet["bundle_id"], "com.taption.studio")
         self.assertEqual(
             packet["metadata"]["marketing_url"],
-            "https://yongyeonyu.github.io/taption-support/",
+            "https://bokkiyaw.com/finalier/",
         )
         self.assertEqual(
             packet["metadata"]["support_url"],
-            "https://yongyeonyu.github.io/taption-support/",
+            "https://bokkiyaw.com/finalier/",
         )
         self.assertEqual(packet["pricing_privacy"]["price_tier"], "Paid upfront")
         self.assertEqual(packet["pricing_privacy"]["privacy_label"], "Data Not Collected")
