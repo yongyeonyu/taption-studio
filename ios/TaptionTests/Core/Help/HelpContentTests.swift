@@ -556,8 +556,9 @@ struct HelpContentTests {
         let koreanText = "\(korean.summary) \(korean.slides.map(\.description).joined(separator: " "))"
 
         #expect(english.slides.count == 10)
-        #expect(englishText.contains("yongyeon yu"))
-        #expect(englishText.contains("hello@bokkiyaw.com"))
+        #expect(englishText.contains("controller / seller: bokkiyaw."))
+        #expect(!englishText.contains("yongyeon"))
+        #expect(englishText.contains("support@bokkiyaw.com"))
         #expect(englishText.contains("previous 24 hours"))
         #expect(englishText.contains("mail composer closes"))
         #expect(englishText.contains("first released publicly on the app store"))
@@ -565,8 +566,9 @@ struct HelpContentTests {
         #expect(englishText.contains("no separate public-facing business address"))
         #expect(!englishText.contains("pending legal owner confirmation"))
         #expect(korean.slides.count == english.slides.count)
-        #expect(koreanText.contains("Yongyeon Yu"))
-        #expect(koreanText.contains("hello@bokkiyaw.com"))
+        #expect(koreanText.contains("판매자: BOKKIYAW."))
+        #expect(!koreanText.contains("Yongyeon"))
+        #expect(koreanText.contains("support@bokkiyaw.com"))
         #expect(koreanText.contains("이전 24시간"))
         #expect(koreanText.contains("Mail 작성 화면이 닫히면"))
     }

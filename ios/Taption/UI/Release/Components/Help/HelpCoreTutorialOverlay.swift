@@ -58,6 +58,9 @@ struct HelpCoreTutorialOverlay: View {
     @Binding var index: Int
     /// Opens the example project; false keeps the tour on this step.
     var onOpenExample: () -> Bool = { true }
+    /// The last card's primary action: hands on to the touch widget practice (owner
+    /// 2026-11-06). The tour still ends through `onFinish` first.
+    var onPracticeTouchWidget: (() -> Void)? = nil
     /// Called once when the tour ends, by Done or Skip.
     let onFinish: () -> Void
 
@@ -139,8 +142,14 @@ struct HelpCoreTutorialOverlay: View {
                 .foregroundStyle(palette.chromeInk(0.9))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: TaptionDesignMetrics.standardSpacing) {
-                textButton("help.tutorial.core.skip", identifier: "button.help.tutorial.core.skip") {
-                    onFinish()
+                if isLast, onPracticeTouchWidget != nil {
+                    textButton("help.tutorial.core.finish", identifier: "button.help.tutorial.core.finish") {
+                        onFinish()
+                    }
+                } else {
+                    textButton("help.tutorial.core.skip", identifier: "button.help.tutorial.core.skip") {
+                        onFinish()
+                    }
                 }
                 Spacer(minLength: 0)
                 if index > 0 {
@@ -148,7 +157,16 @@ struct HelpCoreTutorialOverlay: View {
                         index -= 1
                     }
                 }
-                if isLast {
+                if isLast, let onPracticeTouchWidget {
+                    textButton(
+                        "help.tutorial.core.practiceTouchWidget",
+                        identifier: "button.help.tutorial.core.practiceTouchWidget",
+                        prominent: true
+                    ) {
+                        onFinish()
+                        onPracticeTouchWidget()
+                    }
+                } else if isLast {
                     textButton("help.tutorial.core.finish", identifier: "button.help.tutorial.core.finish", prominent: true) {
                         onFinish()
                     }

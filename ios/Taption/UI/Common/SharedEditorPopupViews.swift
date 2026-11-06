@@ -10,6 +10,8 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
     let showsPremiumBadge: (Item) -> Bool
     let accessibilityIdentifier: (Item) -> String
     var isEnabled: (Item) -> Bool = { _ in true }
+    /// Drawn like a disabled segment but still selectable (a "coming soon" tab).
+    var isDimmed: (Item) -> Bool = { _ in false }
     var progress: (Item) -> Double? = { _ in nil }
     var progressTint: Color? = nil
     let onSelect: (Item) -> Void
@@ -82,7 +84,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!itemIsEnabled)
-                .opacity(itemIsEnabled ? 1 : 0.45)
+                .opacity(itemIsEnabled && !isDimmed(item) ? 1 : 0.45)
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .topLeading) {
                     if showsPremiumBadge(item) {

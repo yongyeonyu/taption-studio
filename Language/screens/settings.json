@@ -3708,6 +3708,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "settingsAIComingSoonMessage",
+      "source": "Coming soon.",
+      "eng": "Coming soon.",
+      "kor": "준비 중입니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "settingsAICorrectionNotesTabTitle",
       "source": "Correction Notes",
       "eng": "Correction Notes",

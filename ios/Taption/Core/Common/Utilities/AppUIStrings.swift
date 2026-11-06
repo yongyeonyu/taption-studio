@@ -142,6 +142,7 @@ enum AppUIStrings {
     static let styleMenuTitle = "Caption"
     static let settingsPanelTitle = "Settings"
     static let settingsCategoryAITitle = "AI"
+    static let settingsAIComingSoonMessage = "Coming soon."
     static let settingsAIAvailabilitySectionTitle = "AI Provider Availability"
     static let settingsAIAvailabilitySectionDetail = "This read-only list reports capability availability. Provider connections and model downloads are not admitted yet."
     static let settingsAIProvidersSectionTitle = "AI Services"

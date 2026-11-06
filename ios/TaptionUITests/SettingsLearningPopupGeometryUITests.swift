@@ -2,7 +2,7 @@ import XCTest
 
 /// BUG-004: Settings and the Learning tab it hosts share one primary-popup
 /// layout. Opens Settings, records the panel frame on the first category and on
-/// AI → Correction Notes (the only enabled tab, which hosts the learning view),
+/// the AI tab, which now shows only "Coming soon" (owner 2026-11-07),
 /// checks the pinned Save control stays inside the panel and window, then closes without saving.
 /// Read only: no setting is changed.
 final class SettingsLearningPopupGeometryUITests: XCTestCase {
@@ -43,14 +43,13 @@ final class SettingsLearningPopupGeometryUITests: XCTestCase {
         let aiCategory = element("button.settings.category.ai", in: app)
         XCTAssertTrue(aiCategory.waitForExistence(timeout: 5), "AI category not found")
         aiCategory.tap()
-        // Only the Correction Notes tab is enabled in the AI settings
-        // (`isEnabled: { $0 == .correctionNotes }`), so it is the one tab that
-        // hosts the shared subtitle-learning view and it is selected on entry.
-        let notesTab = element("button.settings.ai.tab.correctionNotes", in: app)
-        XCTAssertTrue(notesTab.waitForExistence(timeout: 5), "Correction Notes tab not found")
+        // Owner 2026-11-07: the AI tab shows only "Coming soon"; its learning view stays in code.
+        let comingSoon = element("label.settings.ai.coming_soon", in: app)
+        XCTAssertTrue(comingSoon.waitForExistence(timeout: 5), "AI tab does not say Coming soon")
+        XCTAssertFalse(element("button.settings.ai.tab.correctionNotes", in: app).exists, "AI tab still shows its old tabs")
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         let learningFrame = panel.frame
-        attach("learning-top", app)
+        attach("ai-coming-soon", app)
 
         // The footer is pinned; it must sit fully inside the panel and the window.
         let save = element("button.settings.save", in: app)
@@ -59,7 +58,7 @@ final class SettingsLearningPopupGeometryUITests: XCTestCase {
         let window = app.windows.firstMatch.frame
         let panelFrame = panel.frame
         print("[bug004] window=\(window) settings_panel=\(settingsFrame) learning_panel=\(learningFrame) save=\(save.frame) hittable=\(save.isHittable)")
-        XCTAssertEqual(settingsFrame, learningFrame, "Settings and Learning panels differ")
+        XCTAssertEqual(settingsFrame, learningFrame, "Settings and AI tab panels differ")
         XCTAssertFalse(save.frame.isEmpty, "Save control has no frame")
         XCTAssertTrue(panelFrame.insetBy(dx: -0.5, dy: -0.5).contains(save.frame), "Save control \(save.frame) is outside the panel \(panelFrame)")
         XCTAssertTrue(window.contains(panelFrame), "The panel \(panelFrame) leaves the window \(window)")

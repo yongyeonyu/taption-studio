@@ -209,4 +209,61 @@ struct HelpTourCatalogTests {
         #expect(HelpTourCatalog.step("pinch")?.chapter == .zoom)
         #expect(HelpTourCatalog.step("nothing") == nil)
     }
+
+    /// Owner 2026-11-06: the start tour hands on to the first chapter and each chapter
+    /// offers the next one this device can do.
+    @Test func chaptersHandOnInHelpOrder() {
+        let all = HelpTourCatalog.practice
+        #expect(HelpTourCatalog.chapter(after: nil, in: all) == .navigation)
+        #expect(HelpTourCatalog.chapter(after: .navigation, in: all) == .zoom)
+        #expect(HelpTourCatalog.chapter(after: .tools, in: all) == .keyboard)
+        #expect(HelpTourCatalog.chapter(after: .timeline, in: all) == nil)
+        // A hardware keyboard drops the keyboard chapter, so tools hands on to timeline.
+        let hardware = HelpTourCatalog.available(all, isPad: true, hasHardwareKeyboard: true)
+        #expect(HelpTourCatalog.chapter(after: .tools, in: hardware) == .timeline)
+    }
+
+    /// Special `<<`/`>>` park the playhead mid-subtitle: the step counts the move, not the frame.
+    @Test func skipBoundaryPassesOnASubtitleStep() throws {
+        let step = try #require(HelpTourCatalog.step("skipBoundary"))
+        let start = HelpPracticeObservation(playheadFrame: 140, subtitleBoundaries: [15, 205])
+        var jumped = start
+        jumped.playheadFrame = 170
+        jumped.subtitleStepCount = 1
+        #expect(step.isComplete(from: start, to: jumped, lastGesture: nil))
+        var tapped = start
+        tapped.playheadFrame = 205
+        #expect(!step.isComplete(from: start, to: tapped, lastGesture: nil))
+    }
+
+    @Test func practiceCardCentresUnlessItWouldCoverTheTarget() {
+        let screen = CGSize(width: 1000, height: 1400)
+        let card = CGSize(width: 560, height: 200)
+        let free = HelpPracticeCardPlacement.layout(
+            container: screen, cardSize: card, topInset: 20,
+            spotlight: CGRect(x: 800, y: 1100, width: 150, height: 150)
+        )
+        #expect(free.frame.midY == 700)
+        #expect(free.side == .above)
+        // Covering the centre: the card rests just above the target.
+        let covered = HelpPracticeCardPlacement.layout(
+            container: screen, cardSize: card, topInset: 20,
+            spotlight: CGRect(x: 0, y: 650, width: 1000, height: 100)
+        )
+        #expect(covered.frame.maxY == 650 - HelpPracticeCardPlacement.targetGap)
+        #expect(covered.side == .above)
+        // A target high on the screen: the card rests just below it.
+        let high = HelpPracticeCardPlacement.layout(
+            container: screen, cardSize: card, topInset: 20,
+            spotlight: CGRect(x: 0, y: 100, width: 1000, height: 600)
+        )
+        #expect(high.frame.minY == 700 + HelpPracticeCardPlacement.targetGap)
+        #expect(high.side == .below)
+        // No room on either side: the top band.
+        let tall = HelpPracticeCardPlacement.layout(
+            container: screen, cardSize: card, topInset: 20,
+            spotlight: CGRect(x: 0, y: 200, width: 1000, height: 1100)
+        )
+        #expect(tall.frame.minY == 56)
+    }
 }

@@ -46,9 +46,12 @@ nonisolated enum HelpTourCatalog {
         .do("fastSearch", chapter: .navigation, anchors: [.touchWidget],
             preview: "help-touch-widget-slide-3", gesture: .fastShuttle,
             result: .both(.playheadMoved, .touchWidgetRoute("shuttle"))),
+        // Special << >> select the previous or next subtitle and park the playhead in
+        // its middle (`selectAdjacentSubtitleSegment`); they are not the transport's
+        // boundary skip, so neither the landing frame nor slide 9 describes them.
         .do("skipBoundary", chapter: .navigation, anchors: [.specialPrevious, .specialNext],
-            preview: "help-touch-widget-slide-9",
-            result: .all(.playheadMoved, .notViaTouchWidget, .playheadOnSubtitleBoundary)),
+            preview: nil,
+            result: .all(.playheadMoved, .notViaTouchWidget, .subtitleStepped)),
         .do("frameStep", chapter: .navigation, anchors: [.playbackTransport],
             preview: "help-touch-widget-slide-20",
             result: .both(.playheadMoved, .notViaTouchWidget)),
@@ -162,7 +165,49 @@ nonisolated enum HelpTourCatalog {
         firstRunIDs.compactMap { id in practice.first { $0.id == id } }
     }
 
-    static var all: [HelpTourStep] { coreTour + practice }
+    /// The keyboard shortcut practice (owner 2026-11-06), opened from Help's Shortcuts
+    /// tab. Each step names the action it asks for; the card draws its chord on the
+    /// reader's chosen keyboard and the step passes when the editor ran that shortcut.
+    /// Two chapters (owner 2026-11-07): playback and moving, then editing.
+    static let shortcutPractice: [HelpTourStep] = [
+        .press("shortcutPlay", chapter: .shortcutPlayback, action: "play_pause"),
+        .press("shortcutFrame", chapter: .shortcutPlayback, action: "step_frame_next"),
+        .press("shortcutSubtitleEnd", chapter: .shortcutPlayback, action: "move_subtitle_end"),
+        .press("shortcutPushEnd", chapter: .shortcutEditing, action: "adjust_end_push", setup: .subtitleSelected),
+        .press("shortcutSplitClip", chapter: .shortcutEditing, action: "split_clip"),
+        .press("shortcutUndo", chapter: .shortcutEditing, action: HelpShortcutPractice.undoActionID),
+        .press("shortcutMarker", chapter: .shortcutEditing, action: "toggle_marker"),
+    ]
+
+    static var all: [HelpTourStep] { coreTour + practice + shortcutPractice }
+
+    /// Every hands-on step whose completion is saved: the touch widget and the shortcuts.
+    static var handsOn: [HelpTourStep] { practice + shortcutPractice }
+
+    /// The shortcut chapter the Shortcuts tab opens: the first with a step not yet done,
+    /// or the first chapter again when every shortcut step is done.
+    static func shortcutResumeChapter(completed: Set<String>) -> HelpTourChapter {
+        HelpTourChapter.shortcutChapters.first { chapter in
+            shortcutPractice.contains { $0.chapter == chapter && !completed.contains($0.id) }
+        } ?? .shortcutPlayback
+    }
+
+    /// The hands-on steps a chapter hand-off chooses from. The shortcut chapters join
+    /// after the touch widget only with a hardware keyboard (owner 2026-11-07), and
+    /// always continue among themselves once a shortcut chapter is open.
+    static func handOnSteps(after chapter: HelpTourChapter?, hasHardwareKeyboard: Bool) -> [HelpTourStep] {
+        hasHardwareKeyboard || (chapter?.isShortcutChapter ?? false) ? handsOn : practice
+    }
+
+    /// The hands-on chapter that follows `chapter` in Help's order and has a step in
+    /// `steps` (this device's available practice); the first such chapter for `nil`,
+    /// and `nil` after the last. The start tour and the first run hand on to it.
+    static func chapter(after chapter: HelpTourChapter?, in steps: [HelpTourStep]) -> HelpTourChapter? {
+        let chapters = HelpTourChapter.allCases.filter { candidate in steps.contains { $0.chapter == candidate } }
+        guard let chapter else { return chapters.first }
+        guard let position = HelpTourChapter.allCases.firstIndex(of: chapter) else { return nil }
+        return chapters.first { HelpTourChapter.allCases.firstIndex(of: $0)! > position }
+    }
 
     static func step(_ id: String) -> HelpTourStep? {
         all.first { $0.id == id }
@@ -195,7 +240,15 @@ nonisolated enum HelpTourChapter: String, CaseIterable, Sendable {
     case keyboard
     /// Direct manipulation of clips and subtitles on the timeline.
     case timeline
+    /// The keyboard shortcut practice: playback and moving, then editing. Neither holds
+    /// a touch widget step.
+    case shortcutPlayback
+    case shortcutEditing
     case finish
+
+    static let shortcutChapters: [HelpTourChapter] = [.shortcutPlayback, .shortcutEditing]
+
+    var isShortcutChapter: Bool { Self.shortcutChapters.contains(self) }
 }
 
 /// One tutorial step. `id` is the copy key stem and the stable identity; the tour's
@@ -224,6 +277,8 @@ nonisolated struct HelpTourStep: Identifiable, Sendable {
     let setup: HelpTourSetup?
     /// The tour places the card left of the target, so the connector enters at its left centre.
     var prefersLeadingCard = false
+    /// A shortcut step's action (`KeyboardShortcutCatalog.RemappableAction.id`, or undo).
+    var shortcutActionID: String? = nil
 
     /// The bold line: the tour's `.title`, the hands-on tutorial's `.what`.
     var headlineKey: String { "\(copyKeyPrefix).\(kind == .tell ? "title" : "what")" }
@@ -261,6 +316,20 @@ nonisolated struct HelpTourStep: Identifiable, Sendable {
             id: id, chapter: chapter, kind: .tell, copyKeyPrefix: "help.tutorial.core.\(id)",
             anchors: anchors, previewSpecID: nil, requirement: nil, availability: availability, setup: nil,
             prefersLeadingCard: prefersLeadingCard
+        )
+    }
+
+    static func press(
+        _ id: String,
+        chapter: HelpTourChapter,
+        action: String,
+        setup: HelpTourSetup? = nil
+    ) -> HelpTourStep {
+        HelpTourStep(
+            id: id, chapter: chapter, kind: .do, copyKeyPrefix: "help.practice.\(id)",
+            anchors: .none, previewSpecID: nil,
+            requirement: HelpTourRequirement(gesture: nil, result: .shortcutUsed(action)),
+            availability: .everywhere, setup: setup, shortcutActionID: action
         )
     }
 
@@ -324,9 +393,9 @@ nonisolated struct HelpTourCondition: Sendable {
     let holds: @Sendable (_ start: HelpPracticeObservation, _ now: HelpPracticeObservation) -> Bool
 
     static let playheadMoved = HelpTourCondition(name: "playheadMoved") { $0.playheadFrame != $1.playheadFrame }
-    /// The playhead now sits on a subtitle start or end: where `<<`/`>>` land.
-    static let playheadOnSubtitleBoundary = HelpTourCondition(name: "playheadOnSubtitleBoundary") {
-        $1.subtitleBoundaries.contains($1.playheadFrame)
+    /// Special `<<`/`>>` moved to the previous or next subtitle during the step.
+    static let subtitleStepped = HelpTourCondition(name: "subtitleStepped") {
+        $1.subtitleStepCount > $0.subtitleStepCount
     }
     static let zoomChanged = HelpTourCondition(name: "zoomChanged") { $0.zoomScale != $1.zoomScale }
     static let zoomIncreased = HelpTourCondition(name: "zoomIncreased") { $1.zoomScale > $0.zoomScale }
@@ -404,6 +473,13 @@ nonisolated struct HelpTourCondition: Sendable {
     static func editSource(_ source: String) -> HelpTourCondition {
         HelpTourCondition(name: "editSource(\(source))") {
             $1.editCount > $0.editCount && $1.lastEditSource == source
+        }
+    }
+
+    /// The editor ran the hardware-keyboard shortcut for `actionID` during the step.
+    static func shortcutUsed(_ actionID: String) -> HelpTourCondition {
+        HelpTourCondition(name: "shortcutUsed(\(actionID))") {
+            $1.shortcutCount > $0.shortcutCount && $1.lastShortcutActionID == actionID
         }
     }
 

@@ -215,4 +215,102 @@ final class HelpPracticeUITests: XCTestCase {
         XCTAssertFalse(progress.exists, "the card stayed after Finish")
         attach("practice-ended", app)
     }
+
+    /// Owner 2026-11-06: special `>>` passes the previous/next subtitle step, and a finished
+    /// chapter asks before running into the next one.
+    @MainActor
+    func testBoundaryJumpPassesAndAChapterHandsOn() throws {
+        let app = XCUIApplication()
+        app.applyTaptionTestDefaults()
+        app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
+        app.suppressRestoredCaptionQueuePreviewForUITests()
+        app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        defer { app.terminate() }
+        XCTAssertTrue(element("label.help.footer_version", in: app).waitForExistence(timeout: 30), "Help shows no version")
+        attach("help-footer-version", app)
+        let tab = element("button.help.home.tab.touchpad", in: app)
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "touch widget tab missing")
+        tab.tap()
+        element("button.help.chapter.navigation", in: app).tap()
+
+        let progress = element("label.help.practice.progress", in: app)
+        XCTAssertTrue(progress.waitForExistence(timeout: 30), "coach card missing")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        attach("navigation-step-1-card", app)
+        let skip = element("button.help.practice.skip", in: app)
+        for _ in 0..<3 {
+            let before = progress.label
+            skip.tap()
+            wait(for: [expectation(for: NSPredicate(format: "label != %@", before), evaluatedWith: progress)], timeout: 5)
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach("navigation-step-4-card", app)
+        let stepFour = progress.label
+
+        // The ring spans << and >>; >> is its trailing half.
+        let ring = try XCTUnwrap(targetFrame(in: app), "step 4 has no ring")
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: ring.maxX - ring.width * 0.25, dy: ring.midY))
+            .tap()
+        // The praise holds 1.1 s and the simulator poll runs late under XCUITest (seen ~7 s).
+        wait(for: [expectation(for: NSPredicate(format: "label != %@", stepFour), evaluatedWith: progress)], timeout: 15)
+        attach("navigation-step-5-after-jump", app)
+
+        skip.tap()
+        let finished = element("label.help.practice.finished", in: app)
+        XCTAssertTrue(finished.waitForExistence(timeout: 5), "no chapter finish card")
+        let next = element("button.help.practice.nextChapter", in: app)
+        XCTAssertTrue(next.exists, "the finished chapter does not offer the next one")
+        attach("navigation-finished-ask-next", app)
+        next.tap()
+        XCTAssertTrue(progress.waitForExistence(timeout: 10), "next chapter did not start")
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        attach("zoom-step-1-card", app)
+        XCTAssertFalse(finished.exists, "the finish card stayed after Continue")
+    }
+
+    /// Owner 2026-11-06: the Shortcuts tab reads as the chosen keyboard and its practice
+    /// passes on the asked shortcut, typed on the simulator's hardware keyboard.
+    @MainActor
+    func testShortcutPracticePassesOnTheAskedKey() throws {
+        let app = XCUIApplication()
+        app.applyTaptionTestDefaults()
+        app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        // Shortcut progress is saved; start from step 1 whatever an earlier run left.
+        app.launchArguments.append(contentsOf: ["-help.tour.completedStepIDs", "()"])
+        app.suppressRestoredCaptionQueuePreviewForUITests()
+        app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        defer { app.terminate() }
+        let tab = element("button.help.home.tab.shortcuts", in: app)
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), "shortcuts tab missing")
+        tab.tap()
+        let windows = element("button.keyboard_shortcuts.layout.windows", in: app)
+        XCTAssertTrue(windows.waitForExistence(timeout: 5), "keyboard choice missing")
+        windows.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach("shortcuts-tab-windows", app)
+        element("button.keyboard_shortcuts.layout.apple", in: app).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        attach("shortcuts-tab-apple", app)
+        element("button.keyboard_shortcuts.practice", in: app).tap()
+
+        let progress = element("label.help.practice.progress", in: app)
+        XCTAssertTrue(progress.waitForExistence(timeout: 30), "shortcut practice card missing")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        attach("shortcut-step-1", app)
+        let stepOne = progress.label
+        app.typeKey(" ", modifierFlags: [])
+        wait(for: [expectation(for: NSPredicate(format: "label != %@", stepOne), evaluatedWith: progress)], timeout: 15)
+        attach("shortcut-step-2", app)
+        let stepTwo = progress.label
+        // A wrong key does not pass the frame step.
+        app.typeKey("m", modifierFlags: [])
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        XCTAssertEqual(progress.label, stepTwo, "a wrong shortcut passed the step")
+    }
 }

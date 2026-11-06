@@ -80,6 +80,9 @@ extension EditorCanvasView {
                         )
                     },
                     requestSubtitleSplit: { segmentID, splitFrame in
+                        // The handle's subtitle split names its source for the tutorial,
+                        // as its clip split already does (`playhead_slice_handle`).
+                        HelpPracticeSignalLedger.shared.recordEdit(source: "playhead_slice_handle")
                         requestSubtitleSplit(segmentID: segmentID, splitFrame: splitFrame)
                     },
                     requestSilencePlayheadAdd: { silence, playheadFrame in

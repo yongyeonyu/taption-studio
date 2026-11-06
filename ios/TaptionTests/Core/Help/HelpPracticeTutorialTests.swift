@@ -73,11 +73,13 @@ struct HelpPracticeTutorialTests {
             "fastSearch": Row(
                 pass: Action(change: widget("shuttle", then: movedPlayhead), gesture: .fastShuttle),
                 wrong: [Action(change: widget("pan", then: movedPlayhead), gesture: .scrub)]),
+            // Special `<<`/`>>` park the playhead mid-subtitle, not on an edge.
             "skipBoundary": Row(
-                pass: Action(change: movedToBoundary),
+                pass: Action(change: { $0.subtitleStepCount += 1; $0.playheadFrame = 123 }),
                 wrong: [
                     Action(change: movedPlayhead),
-                    Action(change: widget("pan", then: movedToBoundary), gesture: .scrub),
+                    Action(change: movedToBoundary),
+                    Action(change: widget("pan", then: { $0.subtitleStepCount += 1; $0.playheadFrame = 20 }), gesture: .scrub),
                 ]),
             "frameStep": Row(
                 pass: Action(change: { $0.playheadFrame += 1 }),

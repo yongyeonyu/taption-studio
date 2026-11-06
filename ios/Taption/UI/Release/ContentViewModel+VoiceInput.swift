@@ -236,6 +236,7 @@ extension ContentViewModel {
         commitActiveVoiceInputSpeechSessionForSegmentNavigation()
         selectSubtitleAndSyncPlayback(targetID)
         voiceScriptState.selectedSegmentID = targetID
+        HelpPracticeSignalLedger.shared.recordSubtitleStep()
 
         presentVoiceInputSpeechSession(for: targetID)
         if voiceSegmentSpeechTranscriber is LiveVoiceSegmentSpeechTranscriber {
@@ -286,6 +287,7 @@ extension ContentViewModel {
             targetRange.lowerBound + max(0, (upperPlayableFrame - targetRange.lowerBound) / 2)
         )
         selectSubtitleAndSyncPlayback(targetSegment.id, preferredFrame: centeredFrame)
+        HelpPracticeSignalLedger.shared.recordSubtitleStep()
     }
 
     private func commitActiveVoiceInputSpeechSessionForSegmentNavigation() {

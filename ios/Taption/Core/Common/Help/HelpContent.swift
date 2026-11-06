@@ -276,6 +276,11 @@ enum HelpVersionCatalog {
 }
 
 enum HelpContent {
+    /// The Help panel's bottom-left corner (owner 2026-11-06): version and build only.
+    static var buildLabel: String {
+        "\(AppVersion.bundleReleaseTag) (\(AppVersion.bundleBuildNumber))"
+    }
+
     static var versionLabel: String {
         // Owner (07-18): the help version row shows the build number too, so
         // a device screenshot alone identifies the exact install.
@@ -293,7 +298,7 @@ enum HelpContent {
             slides: [
                 (
                     imageName: nil,
-                    description: "Effective date and controller\nEffective date: the date this version is first released publicly on the App Store. Controller / seller: Yongyeon Yu. Privacy contact: hello@bokkiyaw.com. FINALiER is offered worldwide through the App Store. No separate public-facing business address is provided; privacy and rights requests are accepted by email. This policy covers FINALiER only."
+                    description: "Effective date and controller\nEffective date: the date this version is first released publicly on the App Store. Controller / seller: BOKKIYAW. Privacy contact: support@bokkiyaw.com. FINALiER is offered worldwide through the App Store. No separate public-facing business address is provided; privacy and rights requests are accepted by email. This policy covers FINALiER only."
                 ),
                 (
                     imageName: nil,
@@ -321,15 +326,15 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to email a problem report, the app creates a sanitized gzip attachment containing up to 1 MB before compression from the previous 24 hours and addresses it to FINALiER Support through Apple Mail. The app deletes its temporary attachment after the Mail composer closes and removes abandoned app-owned copies after 24 hours. After sending, the mail provider and recipient may retain copies under their policies. Privacy contact and deletion requests: hello@bokkiyaw.com."
+                    description: "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to email a problem report, the app creates a sanitized gzip attachment containing up to 1 MB before compression from the previous 24 hours and addresses it to FINALiER Support through Apple Mail. The app deletes its temporary attachment after the Mail composer closes and removes abandoned app-owned copies after 24 hours. After sending, the mail provider and recipient may retain copies under their policies. Privacy contact and deletion requests: support@bokkiyaw.com."
                 ),
                 (
                     imageName: nil,
-                    description: "Retention, deletion and rights\nLocal project and model data remain until you delete them or clear the related app data. Learned voice and speaker profiles can be deleted from Settings. Deleting a local copy does not delete Apple, mail-provider, or recipient copies. Depending on where you live, applicable law may provide rights to access, correct, delete, or restrict developer-held personal information and to complain to a data-protection authority. Send requests to hello@bokkiyaw.com."
+                    description: "Retention, deletion and rights\nLocal project and model data remain until you delete them or clear the related app data. Learned voice and speaker profiles can be deleted from Settings. Deleting a local copy does not delete Apple, mail-provider, or recipient copies. Depending on where you live, applicable law may provide rights to access, correct, delete, or restrict developer-held personal information and to complain to a data-protection authority. Send requests to support@bokkiyaw.com."
                 ),
                 (
                     imageName: nil,
-                    description: "Changes and contact\nMaterial policy changes will be published before they take effect, with the effective date updated in this notice. Contact hello@bokkiyaw.com with privacy questions, rights requests, or complaints."
+                    description: "Changes and contact\nMaterial policy changes will be published before they take effect, with the effective date updated in this notice. Contact support@bokkiyaw.com with privacy questions, rights requests, or complaints."
                 )
             ]
         ),

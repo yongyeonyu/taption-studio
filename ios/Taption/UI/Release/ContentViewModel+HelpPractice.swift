@@ -33,6 +33,7 @@ extension ContentViewModel {
             try FileManager.default.copyItem(at: video, to: copies[0])
             try FileManager.default.copyItem(at: subtitles, to: copies[1])
             handleImportedFiles(copies)
+            seedHelpPracticeSampleSpeakers()
             return true
         } catch {
             statusMessage = AppUIStrings.srtLoadFailed(error.localizedDescription)
@@ -121,6 +122,9 @@ extension ContentViewModel {
             editCount: ledger.editCount,
             lastEditSource: ledger.lastEditSource,
             subtitleMoveModeActivationCount: ledger.subtitleMoveModeActivationCount,
+            subtitleStepCount: ledger.subtitleStepCount,
+            shortcutCount: ledger.shortcutCount,
+            lastShortcutActionID: ledger.lastShortcutActionID,
             selectionActionCount: ledger.selectionActionCount,
             lastSelectionActionSource: ledger.lastSelectionActionSource,
             softwareKeyboardToolbarActionCount: ledger.softwareKeyboardToolbarActionCount
@@ -130,10 +134,37 @@ extension ContentViewModel {
     /// Leaves without saving: the sample is not the reader's project. The exit's
     /// autosave flush and recent-history record are refused by `isHelpPracticeSession`
     /// while the sample is still the open media, so the copy is deleted only afterwards.
-    func endHelpPractice(restoring settings: EditorInterfaceSettings, searchMode: PlaybackSearchMode) {
+    /// Two speakers with built-in avatars, set as the sample's starting state: no undo
+    /// entry, no unsaved mark and no edit count, so `.noEdit` and undo steps are unaffected.
+    private func seedHelpPracticeSampleSpeakers() {
+        subtitles = HelpPracticeSampleSpeakers.seeded(subtitles)
+        subtitleStyleSettings = HelpPracticeSampleSpeakers.seeded(subtitleStyleSettings)
+        analyzeCurrentSpeakerAvatarPerformancesIfNeeded()
+        resetSubtitleSaveBaseline()
+    }
+
+    /// Every reader starts the cutting steps from the same scissors and eraser targets
+    /// (the factory clip target), whatever they saved (owner 2026-11-07). The caller's
+    /// settings snapshot puts their own targets back in `endHelpPractice`.
+    func resetHelpPracticeToolTargets() {
+        let defaults = EditorInterfaceSettings()
+        let settings = editorInterfaceSettings
+            .updatingPlayheadSliceAction(defaults.playheadSliceAction)
+            .updatingPlayheadEraserTarget(defaults.playheadEraserTarget)
+        guard settings != editorInterfaceSettings else { return }
+        applyEditorInterfaceSettings(settings)
+    }
+
+    func endHelpPractice(
+        restoring settings: EditorInterfaceSettings,
+        searchMode: PlaybackSearchMode,
+        style: SubtitleStyleSettings
+    ) {
         TimelinePlayheadKnobModeStore.shared.setPlaybackSearchMode(searchMode)
         applyEditorInterfaceSettings(settings)
         exitEditorSession()
+        // The sample's speakers, avatars and any expression chosen stay out of the next project.
+        subtitleStyleSettings = style
         try? FileManager.default.removeItem(at: HelpPracticeSampleLocation.directory())
     }
 }

@@ -211,6 +211,8 @@ struct EditorSettingsPopupView: View {
                         accessibilityIdentifier: {
                             "button.settings.category.\($0.rawValue)"
                         },
+                        // Owner 2026-11-07: the AI tab reads as unavailable and opens "Coming soon".
+                        isDimmed: { $0 == .ai },
                         onSelect: { selectedCategory = $0 }
                     )
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -224,7 +226,9 @@ struct EditorSettingsPopupView: View {
                             case .speech:
                                 speechCategoryContent
                             case .ai:
-                                aiCategoryContent
+                                // Owner 2026-11-06: the AI tab is closed for now and shows
+                                // only "Coming soon"; `aiCategoryContent` stays in the source.
+                                aiComingSoonContent
                             case .system:
                                 systemCategoryContent
                         }

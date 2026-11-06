@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 
 /// Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
@@ -9,22 +10,47 @@ struct KeyboardShortcutsHelpView: View {
     var projectChords: [SpecialButtonKeyChord] = []
     var onSetOverride: (String, SpecialButtonKeyChord?) -> Bool = { _, _ in false }
     var onResetAll: () -> Bool = { false }
+    /// Opens the hands-on shortcut practice; nil hides its button.
+    var onStartPractice: (() -> Void)? = nil
 
+    @AppStorage(HelpKeyboardLayout.storageKey) private var keyboardLayoutRaw = HelpKeyboardLayout.apple.rawValue
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var recordingActionID: String?
     @State private var shortcutMessage: String?
+    /// iPhone offers the practice only with a hardware keyboard (owner 2026-11-07).
+    @State private var hasHardwareKeyboard = GCKeyboard.coalesced != nil
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(loc("shortcuts.guide.introduction", ""))
+                Text(loc(keyboardLayout == .windows ? "shortcuts.guide.introduction.windows" : "shortcuts.guide.introduction", ""))
                     .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
                     .foregroundStyle(palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("label.keyboard_shortcuts.introduction")
+
+                // Owner 2026-11-06: the keys read as the reader's own keyboard.
+                CompactPopupSegmentedControl(
+                    items: HelpKeyboardLayout.allCases,
+                    selectedItem: keyboardLayout,
+                    title: { loc($0.titleKey, $0.rawValue) },
+                    showsPremiumBadge: { _ in false },
+                    accessibilityIdentifier: { "button.keyboard_shortcuts.layout.\($0.rawValue)" },
+                    onSelect: { keyboardLayoutRaw = $0.rawValue }
+                )
+                .accessibilityLabel(loc("help.shortcuts.layout.accessibility", "Keyboard shown in Help"))
+
+                if let onStartPractice, Self.offersPractice(isPad: UIDevice.current.userInterfaceIdiom == .pad, hasHardwareKeyboard: hasHardwareKeyboard) {
+                    TaptionPopupCommandRow(
+                        title: loc("help.shortcuts.practice.start", "Practice shortcuts") + " · " + Self.practiceProgressText(),
+                        systemImage: "keyboard",
+                        action: onStartPractice
+                    )
+                    .accessibilityIdentifier("button.keyboard_shortcuts.practice")
+                }
 
                 ForEach(KeyboardShortcutCatalog.helpSections(overrides: overrides)) { section in
                     sectionView(section)
@@ -37,6 +63,12 @@ struct KeyboardShortcutsHelpView: View {
         }
         .background(palette.scrollSurface(replacingDark: Color.clear))
         .accessibilityIdentifier("scroll.keyboard_shortcuts")
+        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in
+            hasHardwareKeyboard = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in
+            hasHardwareKeyboard = GCKeyboard.coalesced != nil
+        }
         .overlay(alignment: .bottom) {
             if recordingActionID != nil {
                 KeyboardShortcutCaptureView { chord in
@@ -176,6 +208,17 @@ struct KeyboardShortcutsHelpView: View {
 
     /// The "assigned shortcuts" section has no editing UI of its own, so it is
     /// shown only when the project actually holds assigned special-button keys.
+    /// iPad always offers the shortcut practice; iPhone only with a hardware keyboard.
+    static func offersPractice(isPad: Bool, hasHardwareKeyboard: Bool) -> Bool {
+        isPad || hasHardwareKeyboard
+    }
+
+    /// "3/7": the shortcut steps whose check passed, saved per install.
+    static func practiceProgressText(completed: Set<String> = HelpTourProgressStore.completedStepIDs()) -> String {
+        let steps = HelpTourCatalog.shortcutPractice
+        return "\(steps.filter { completed.contains($0.id) }.count)/\(steps.count)"
+    }
+
     static func showsCustomShortcutSection(for settings: EditorInterfaceSettings) -> Bool {
         !settings.specialButtonKeyBindings.isEmpty
     }
@@ -278,8 +321,12 @@ struct KeyboardShortcutsHelpView: View {
         .accessibilityIdentifier("row.keyboard_shortcuts.\(entry.id)")
     }
 
+    private var keyboardLayout: HelpKeyboardLayout {
+        HelpKeyboardLayout(rawValue: keyboardLayoutRaw) ?? .apple
+    }
+
     private func keyCap(_ key: String) -> some View {
-        Text(key)
+        Text(keyboardLayout.display(key))
             .font(.system(
                 size: TaptionTypographyMetrics.timecodeFontSize,
                 weight: .semibold,

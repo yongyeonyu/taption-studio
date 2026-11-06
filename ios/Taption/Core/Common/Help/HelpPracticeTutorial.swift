@@ -17,6 +17,31 @@ nonisolated enum HelpPracticeStore {
 /// Where the throwaway sample lives, and the one test that keeps it out of the reader's
 /// records: a media session whose subtitle or video sits under this directory is the
 /// tutorial's, so no recent entry, autosave backup or project is made for it.
+/// The practice sample's two speakers and their built-in avatars (owner 2026-11-07),
+/// so the face button has a speaker with expressions and the expression step can pass.
+/// Pure values: the caller assigns them without an undo entry and puts the reader's
+/// own style back when the practice ends.
+nonisolated enum HelpPracticeSampleSpeakers {
+    static let speakerIDs = HelpStartStateCatalog.narratorSpeakerIDs
+
+    /// Real rows alternate between the two speakers; silence rows keep no speaker.
+    static func seeded(_ subtitles: [SubtitleSegment]) -> [SubtitleSegment] {
+        var rowIndex = 0
+        return subtitles.map { segment in
+            guard !segment.isGap, !segment.isBlankSubtitle else { return segment }
+            defer { rowIndex += 1 }
+            return segment.updatingSpeaker(speakerIDs[rowIndex % speakerIDs.count])
+        }
+    }
+
+    static func seeded(_ style: SubtitleStyleSettings) -> SubtitleStyleSettings {
+        var style = style
+        style.setSpeakerAvatarCharacter(SpeakerAvatarBuiltInPacks.tapti.character, for: 0)
+        style.setSpeakerAvatarCharacter(SpeakerAvatarBuiltInPacks.ownerCat.character, for: 1)
+        return style
+    }
+}
+
 nonisolated enum HelpPracticeSampleLocation {
     static let directoryName = "HelpPractice"
 
@@ -67,6 +92,9 @@ nonisolated struct HelpPracticeObservation: Equatable, Sendable {
     var editCount = 0
     var lastEditSource = ""
     var subtitleMoveModeActivationCount = 0
+    var subtitleStepCount = 0
+    var shortcutCount = 0
+    var lastShortcutActionID = ""
     var selectionActionCount = 0
     var lastSelectionActionSource = ""
     var softwareKeyboardToolbarActionCount = 0
@@ -88,6 +116,13 @@ final class HelpPracticeSignalLedger {
     private(set) var editCount = 0
     private(set) var lastEditSource = ""
     private(set) var subtitleMoveModeActivationCount = 0
+    /// Special `<<`/`>>` moves to the previous or next subtitle
+    /// (`selectAdjacentSubtitleSegment` / `selectAdjacentVoiceScriptSegment`).
+    private(set) var subtitleStepCount = 0
+    /// Hardware-keyboard shortcuts the editor ran, as remappable action IDs
+    /// (`HelpShortcutPractice.actionID(forRoute:)`).
+    private(set) var shortcutCount = 0
+    private(set) var lastShortcutActionID = ""
     private(set) var selectionActionCount = 0
     private(set) var lastSelectionActionSource = ""
     private(set) var softwareKeyboardToolbarActionCount = 0
@@ -106,6 +141,15 @@ final class HelpPracticeSignalLedger {
     func recordEdit(source: String) {
         editCount += 1
         lastEditSource = source
+    }
+
+    func recordSubtitleStep() {
+        subtitleStepCount += 1
+    }
+
+    func recordShortcut(_ actionID: String) {
+        shortcutCount += 1
+        lastShortcutActionID = actionID
     }
 
     func recordSubtitleMoveMode(isActive: Bool) {

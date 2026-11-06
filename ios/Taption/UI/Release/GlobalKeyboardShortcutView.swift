@@ -551,6 +551,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func undoSubtitleEditPressed() {
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.undoActionID)
         stopRepeat()
         publishHardwareKeyboardActivity(source: "subtitle_undo_key_command")
         postSubtitleEditHistoryRequest(.taptionSubtitleUndoRequested)
@@ -587,6 +588,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         source: String
     ) {
         stopRepeat()
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.actionID(for: command))
         publishHardwareKeyboardActivity(source: "nle_clip_\(source)")
         onNLEClipCommand?(command)
     }
@@ -643,6 +645,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         guard !isEditingText else {
             return
         }
+        HelpPracticeSignalLedger.shared.recordShortcut("play_pause")
         onPlayPause?()
     }
 
@@ -915,6 +918,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         modifiers: UIKeyModifierFlags
     ) {
         guard case .handled(let action) = result else { return }
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.actionID(forRoute: action))
         switch action {
         case "undo_subtitle_edit":
             stopRepeat()

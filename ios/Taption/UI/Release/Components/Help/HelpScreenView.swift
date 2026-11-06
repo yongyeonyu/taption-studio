@@ -52,6 +52,7 @@ struct HelpScreenView: View {
     @State private var isVersionDetailsPresented = false
     let onOpenCoreTutorial: (() -> Void)?
     let onOpenPractice: ((HelpTourChapter) -> Void)?
+    let onOpenShortcutPractice: (() -> Void)?
 
     init(
         topics: [HelpTopic] = HelpContent.topics,
@@ -63,10 +64,12 @@ struct HelpScreenView: View {
         onResetKeyboardShortcutOverrides: @escaping () -> Bool = { false },
         onOpenCoreTutorial: (() -> Void)? = nil,
         onOpenPractice: ((HelpTourChapter) -> Void)? = nil,
+        onOpenShortcutPractice: (() -> Void)? = nil,
         onClose: @escaping () -> Void
     ) {
         self.onOpenCoreTutorial = onOpenCoreTutorial
         self.onOpenPractice = onOpenPractice
+        self.onOpenShortcutPractice = onOpenShortcutPractice
         self.versionLabel = versionLabel
         self.language = language
         self.onClose = onClose
@@ -176,7 +179,8 @@ struct HelpScreenView: View {
                     overrides: keyboardShortcutOverrides,
                     projectChords: keyboardShortcutProjectChords,
                     onSetOverride: onSetKeyboardShortcutOverride,
-                    onResetAll: onResetKeyboardShortcutOverrides
+                    onResetAll: onResetKeyboardShortcutOverrides,
+                    onStartPractice: onOpenShortcutPractice
                 )
             },
             legalDocument: { id in
@@ -200,6 +204,11 @@ struct HelpScreenView: View {
 
     private var closeFooter: some View {
         HStack(spacing: TaptionPopupMetrics.actionSpacing) {
+            Text(HelpContent.buildLabel)
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize).monospacedDigit())
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.6))
+                .lineLimit(1)
+                .accessibilityIdentifier("label.help.footer_version")
             Spacer(minLength: 0)
             SettingsPopupFooterActionButton(
                 title: appUILocalization.text("Close"),

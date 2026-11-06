@@ -121,6 +121,45 @@ nonisolated struct HelpCoreTutorialCardLayout: Equatable, Sendable {
     }
 }
 
+/// Where the hands-on tutorial's card sits. Centred on the screen (owner 2026-11-06:
+/// the top band read as too high). When the centred card would cover the spotlight it
+/// moves just above the target, then just below, and only then to the top band, because
+/// the fingers need the highlighted control.
+nonisolated enum HelpPracticeCardPlacement {
+    static let targetGap: CGFloat = 32
+
+    static func layout(
+        container: CGSize,
+        cardSize: CGSize,
+        topInset: CGFloat,
+        spotlight: CGRect?
+    ) -> HelpCoreTutorialCardLayout {
+        let x = (container.width - cardSize.width) / 2
+        let top = CGRect(x: x, y: max(topInset, 56), width: cardSize.width, height: cardSize.height)
+        let centered = CGRect(
+            x: x,
+            y: max(top.minY, (container.height - cardSize.height) / 2),
+            width: cardSize.width,
+            height: cardSize.height
+        )
+        guard let spotlight, !spotlight.isEmpty else {
+            return HelpCoreTutorialCardLayout(side: .center, frame: centered)
+        }
+        guard centered.intersects(spotlight) else {
+            return HelpCoreTutorialCardLayout(side: spotlight.midY < centered.midY ? .below : .above, frame: centered)
+        }
+        let above = centered.offsetBy(dx: 0, dy: spotlight.minY - targetGap - centered.maxY)
+        if above.minY >= top.minY {
+            return HelpCoreTutorialCardLayout(side: .above, frame: above)
+        }
+        let below = centered.offsetBy(dx: 0, dy: spotlight.maxY + targetGap - centered.minY)
+        if below.maxY <= container.height - 16 {
+            return HelpCoreTutorialCardLayout(side: .below, frame: below)
+        }
+        return HelpCoreTutorialCardLayout(side: spotlight.midY < top.midY ? .below : .above, frame: top)
+    }
+}
+
 /// Decides when the tour appears. It is shown once per app version: a fresh
 /// install and an update both differ from the last version seen.
 nonisolated enum HelpCoreTutorialStore {

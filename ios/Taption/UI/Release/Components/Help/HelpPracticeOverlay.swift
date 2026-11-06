@@ -10,6 +10,7 @@ struct HelpPracticeOverlay: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @ScaledMetric(relativeTo: .body) private var bodySize = TaptionTypographyMetrics.bodyFontSize
     @ScaledMetric(relativeTo: .body) private var minimumHit: CGFloat = 44
+    @AppStorage(HelpKeyboardLayout.storageKey) private var keyboardLayoutRaw = HelpKeyboardLayout.apple.rawValue
 
     @ObservedObject var model: ContentViewModel
     let anchors: [HelpCoreTutorialAnchor: CGRect]
@@ -22,6 +23,10 @@ struct HelpPracticeOverlay: View {
     /// The first start's finish card points to Help for the rest; a chapter's says the
     /// chapter is done.
     var isFirstRun = false
+    /// The chapter the finish card offers next; nil after the last chapter.
+    var nextChapter: HelpTourChapter? = nil
+    /// Continues into `nextChapter` without leaving the sample.
+    var onNextChapter: (HelpTourChapter) -> Void = { _ in }
     /// Called with the step id when its check passed, and never on Skip.
     var onStepComplete: (String) -> Void = { _ in }
     let onFinish: () -> Void
@@ -56,22 +61,21 @@ struct HelpPracticeOverlay: View {
     var body: some View {
         GeometryReader { proxy in
             let target = isFinished || availableSteps.isEmpty ? nil : targetFrame()
-            // Always at the top: the fingers need the touch widget and the transport below.
             let cardWidth = min(proxy.size.width - 32, 560)
-            let topInset = proxy.safeAreaInsets.top + 8
-            let cardRect = CGRect(
-                x: (proxy.size.width - cardWidth) / 2,
-                y: max(topInset, 56),
-                width: cardWidth,
-                height: cardHeight
+            let layout = HelpPracticeCardPlacement.layout(
+                container: proxy.size,
+                cardSize: CGSize(width: cardWidth, height: cardHeight),
+                topInset: proxy.safeAreaInsets.top + 8,
+                spotlight: target.map { HelpConnectorGeometry.spotlight(around: $0, metrics: .standard) }
             )
+            let cardRect = layout.frame
             ZStack {
                 // The same scrim, spotlight and connector as the tour, lighter so the
                 // editor stays readable; it takes no touch, the fingers reach the editor.
                 HelpTourChrome(
                     target: target,
                     card: cardRect,
-                    side: .above,
+                    side: layout.side,
                     size: proxy.size,
                     dim: .practice,
                     palette: palette
@@ -133,12 +137,33 @@ struct HelpPracticeOverlay: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 8) {
             if isFinished || availableSteps.isEmpty {
-                Text(text(isFirstRun ? "help.practice.firstRunFinished" : "help.practice.finished"))
-                    .accessibilityIdentifier("label.help.practice.finished")
-                    .font(.system(size: bodySize, weight: .semibold))
-                    .foregroundStyle(palette.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                button("help.practice.end", identifier: "button.help.practice.end", prominent: true, action: onFinish)
+                if let nextChapter {
+                    // Owner 2026-11-06: each chapter asks before running into the next.
+                    Text(text("help.practice.chapterFinished")
+                        .replacingOccurrences(of: "{next}", with: text("help.tour.chapter.\(nextChapter.rawValue)")))
+                        .accessibilityIdentifier("label.help.practice.finished")
+                        .font(.system(size: bodySize, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        button("help.practice.end", identifier: "button.help.practice.end", prominent: false, action: onFinish)
+                        Spacer(minLength: 0)
+                        button("help.practice.nextChapter", identifier: "button.help.practice.nextChapter", prominent: true) {
+                            onNextChapter(nextChapter)
+                        }
+                    }
+                } else {
+                    Text(text(
+                        isFirstRun ? "help.practice.firstRunFinished"
+                            : steps.first?.chapter.isShortcutChapter == true ? "help.practice.shortcutsFinished"
+                            : "help.practice.finished"
+                    ))
+                        .accessibilityIdentifier("label.help.practice.finished")
+                        .font(.system(size: bodySize, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    button("help.practice.end", identifier: "button.help.practice.end", prominent: true, action: onFinish)
+                }
             } else {
                 Text(text("help.tutorial.core.stepCount")
                     .replacingOccurrences(of: "{current}", with: "\(index + 1)")
@@ -152,7 +177,7 @@ struct HelpPracticeOverlay: View {
                             .font(.system(size: bodySize, weight: .semibold))
                             .foregroundStyle(palette.primaryText)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(text(step.detailKey))
+                        Text(detailText)
                             .font(.system(size: bodySize))
                             .foregroundStyle(palette.chromeInk(0.85))
                             .fixedSize(horizontal: false, vertical: true)
@@ -167,6 +192,17 @@ struct HelpPracticeOverlay: View {
                         .id(step.id)
                         .frame(width: 190)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
+                if let actionID = step.shortcutActionID {
+                    HelpShortcutKeyboardView(chord: shortcutChord(actionID), layout: keyboardLayout)
+                        .id(step.id)
+                    if GCKeyboard.coalesced == nil {
+                        Text(text("help.practice.shortcutKeyboardNeeded"))
+                            .font(.system(size: bodySize))
+                            .foregroundStyle(palette.chromeInk(0.72))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("label.help.practice.keyboardNeeded")
                     }
                 }
                 if didComplete {
@@ -191,6 +227,21 @@ struct HelpPracticeOverlay: View {
         .padding(TaptionPopupMetrics.contentPadding)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.help.practice")
+    }
+
+    private var keyboardLayout: HelpKeyboardLayout {
+        HelpKeyboardLayout(rawValue: keyboardLayoutRaw) ?? .apple
+    }
+
+    private func shortcutChord(_ actionID: String) -> SpecialButtonKeyChord? {
+        HelpShortcutPractice.chord(for: actionID, overrides: model.keyboardShortcutOverrides)
+    }
+
+    /// A shortcut step names the reader's own chord on the chosen keyboard.
+    private var detailText: String {
+        let detail = text(step.detailKey)
+        guard let actionID = step.shortcutActionID, let chord = shortcutChord(actionID) else { return detail }
+        return detail.replacingOccurrences(of: "{keys}", with: keyboardLayout.keyLabels(for: chord).joined(separator: "+"))
     }
 
     /// Says what the touch widget saw when it was not what the step asks for. A button

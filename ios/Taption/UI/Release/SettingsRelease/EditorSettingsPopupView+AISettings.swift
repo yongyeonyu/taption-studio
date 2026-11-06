@@ -1,6 +1,15 @@
 import SwiftUI
 
 extension EditorSettingsPopupView {
+    /// The AI tab's only content while the AI settings are closed.
+    var aiComingSoonContent: some View {
+        Text(appUILocalization.text(AppUIStrings.settingsAIComingSoonMessage))
+            .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
+            .frame(maxWidth: .infinity, minHeight: 240)
+            .accessibilityIdentifier("label.settings.ai.coming_soon")
+    }
+
     var aiCategoryContent: some View {
         AISettingsCategoryView(
             captions: subtitleLearningCaptions,

@@ -1,3 +1,4 @@
+import GameController
 import PhotosUI
 import SwiftUI
 import TaptionCoreEngine
@@ -36,7 +37,9 @@ struct ContentView: View {
     /// What the coach walks: the first start's six, or one Help chapter.
     @State private var helpPracticeSteps: [HelpTourStep] = HelpTourCatalog.practice
     @State private var helpPracticeIsFirstRun = false
-    @State private var helpPracticeRestore: (settings: EditorInterfaceSettings, searchMode: PlaybackSearchMode)?
+    /// The hands-on chapter on screen; nil for the first run's short path.
+    @State private var helpPracticeChapter: HelpTourChapter?
+    @State private var helpPracticeRestore: (settings: EditorInterfaceSettings, searchMode: PlaybackSearchMode, style: SubtitleStyleSettings)?
     @State private var tutorialAnchors: [HelpCoreTutorialAnchor: CGRect] = [:]
     @State private var didForceHelpPresentation = false
     @State private var appUILocalization = AppUILocalization.english
@@ -286,11 +289,33 @@ struct ContentView: View {
         isCoreTutorialPresented = true
     }
 
+    private func beginHelpPractice(chapter: HelpTourChapter) {
+        beginHelpPractice(
+            steps: HelpTourCatalog.handsOn.filter { $0.chapter == chapter },
+            isFirstRun: false,
+            chapter: chapter
+        )
+    }
+
+    /// The practice chapter after `chapter` (the first chapter for nil), among the
+    /// steps this device can do. The shortcut chapters follow the touch widget only
+    /// with a hardware keyboard connected.
+    private func helpPracticeChapter(after chapter: HelpTourChapter?) -> HelpTourChapter? {
+        let hasHardwareKeyboard = GCKeyboard.coalesced != nil
+        let available = HelpTourCatalog.available(
+            HelpTourCatalog.handOnSteps(after: chapter, hasHardwareKeyboard: hasHardwareKeyboard),
+            isPad: UIDevice.current.userInterfaceIdiom == .pad,
+            hasHardwareKeyboard: hasHardwareKeyboard
+        )
+        return HelpTourCatalog.chapter(after: chapter, in: available)
+    }
+
     /// A project in progress goes through the normal exit, which saves it, before the
     /// sample opens; the practice itself saves nothing.
-    private func beginHelpPractice(steps: [HelpTourStep], isFirstRun: Bool) {
+    private func beginHelpPractice(steps: [HelpTourStep], isFirstRun: Bool, chapter: HelpTourChapter? = nil) {
         helpPracticeSteps = steps
         helpPracticeIsFirstRun = isFirstRun
+        helpPracticeChapter = chapter
         if model.isHomeScreen {
             openHelpPractice()
         } else {
@@ -306,10 +331,12 @@ struct ContentView: View {
         isHelpPracticeWaitingForHome = false
         let restore = (
             model.editorInterfaceSettings,
-            TimelinePlayheadKnobModeStore.shared.playbackSearchMode
+            TimelinePlayheadKnobModeStore.shared.playbackSearchMode,
+            model.subtitleStyleSettings
         )
         guard model.openHelpPracticeSample() else { return false }
         helpPracticeRestore = restore
+        model.resetHelpPracticeToolTargets()
         isHelpPracticePresented = true
         return true
     }
@@ -357,7 +384,7 @@ struct ContentView: View {
         isHelpPracticePresented = false
         guard let restore = helpPracticeRestore else { return }
         helpPracticeRestore = nil
-        model.endHelpPractice(restoring: restore.settings, searchMode: restore.searchMode)
+        model.endHelpPractice(restoring: restore.settings, searchMode: restore.searchMode, style: restore.style)
     }
 
     @ViewBuilder
@@ -404,9 +431,12 @@ struct ContentView: View {
             },
             onOpenPractice: { chapter in
                 isHelpPresented = false
+                beginHelpPractice(chapter: chapter)
+            },
+            onOpenShortcutPractice: {
+                isHelpPresented = false
                 beginHelpPractice(
-                    steps: HelpTourCatalog.practice.filter { $0.chapter == chapter },
-                    isFirstRun: false
+                    chapter: HelpTourCatalog.shortcutResumeChapter(completed: HelpTourProgressStore.completedStepIDs())
                 )
             }
         ) {
@@ -903,6 +933,11 @@ struct ContentView: View {
                             onOpenExample: {
                                 guard model.isHomeScreen else { return true }
                                 return model.openHelpExampleProject(displayName: helpExampleProjectName)
+                            },
+                            onPracticeTouchWidget: {
+                                if let first = helpPracticeChapter(after: nil) {
+                                    beginHelpPractice(chapter: first)
+                                }
                             }
                         ) {
                             HelpCoreTutorialStore.markSeen(currentVersion: AppVersion.current)
@@ -923,9 +958,17 @@ struct ContentView: View {
                             steps: helpPracticeSteps,
                             completedStepIDs: HelpTourProgressStore.completedStepIDs(),
                             isFirstRun: helpPracticeIsFirstRun,
+                            nextChapter: helpPracticeChapter(after: helpPracticeChapter),
+                            onNextChapter: { next in
+                                // Stays in the sample; the new id restarts the coach's step state.
+                                helpPracticeSteps = HelpTourCatalog.handsOn.filter { $0.chapter == next }
+                                helpPracticeIsFirstRun = false
+                                helpPracticeChapter = next
+                            },
                             onStepComplete: { _ = HelpTourProgressStore.markCompleted($0) },
                             onFinish: endHelpPractice
                         )
+                        .id(helpPracticeChapter?.rawValue ?? "firstRun")
                         .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
                         .environment(
                             \.colorScheme,

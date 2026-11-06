@@ -9,7 +9,7 @@ nonisolated enum HelpTourProgressStore {
 
     static func completedStepIDs(
         defaults: UserDefaults = .standard,
-        known: [HelpTourStep] = HelpTourCatalog.practice
+        known: [HelpTourStep] = HelpTourCatalog.handsOn
     ) -> Set<String> {
         let stored = defaults.stringArray(forKey: completedKey) ?? []
         let knownIDs = Set(known.map(\.id))
@@ -20,7 +20,7 @@ nonisolated enum HelpTourProgressStore {
     static func markCompleted(
         _ stepID: String,
         defaults: UserDefaults = .standard,
-        known: [HelpTourStep] = HelpTourCatalog.practice
+        known: [HelpTourStep] = HelpTourCatalog.handsOn
     ) -> Set<String> {
         var completed = completedStepIDs(defaults: defaults, known: known)
         guard known.contains(where: { $0.id == stepID }) else { return completed }
@@ -29,8 +29,10 @@ nonisolated enum HelpTourProgressStore {
         return completed
     }
 
-    static func reset(defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: completedKey)
+    /// Forgets `steps` only: the touch widget's Start over keeps the shortcut progress.
+    static func reset(defaults: UserDefaults = .standard, steps: [HelpTourStep] = HelpTourCatalog.practice) {
+        let remaining = completedStepIDs(defaults: defaults).subtracting(steps.map(\.id))
+        defaults.set(remaining.sorted(), forKey: completedKey)
     }
 
     /// Help's chapter rows, in `HelpTourChapter` order, over the steps this device can
