@@ -69,9 +69,15 @@ struct ReviewPackageView: View {
         .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
         .foregroundStyle(settings.palette.primaryText)
         .padding(TaptionPopupMetrics.contentPadding)
-        .frame(maxWidth: Layout.cardMaxWidth, alignment: .topLeading)
+        // IPHNUX1107: a full-width bottom sheet on iPhone.
+        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .phone ? .infinity : Layout.cardMaxWidth, alignment: .topLeading)
         .taptionMainScreenPopupChrome(palette: settings.palette)
-        .padding(.horizontal, Layout.screenMargin)
+        .padding(.horizontal, UIDevice.current.userInterfaceIdiom == .phone ? 0 : Layout.screenMargin)
+        .taptionPhoneSheetPlacement(
+            isActive: UIDevice.current.userInterfaceIdiom == .phone,
+            palette: settings.palette,
+            onDismiss: { coordinator.dismiss() }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.review_package")
         .fileImporter(

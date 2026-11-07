@@ -111,12 +111,27 @@ nonisolated enum PopupViewportPolicy {
     /// One measured layout contract for Settings and every surface that opens
     /// from it. Callers may own different content, but they cannot silently
     /// diverge on compact sizing, panel inset, stack density or fixed chrome.
+    /// IPHNUX1107: on iPhone the primary popups rise as a full-width bottom
+    /// sheet. The width is the viewport, and the height is the preferred
+    /// height capped at this share of the viewport.
+    static let phoneSheetMaximumHeightFraction: CGFloat = 0.88
+
+    static func phoneSheetPanelSize(preferred: CGSize, viewport: CGSize) -> CGSize {
+        CGSize(
+            width: max(1, viewport.width),
+            height: max(240, min(preferred.height, viewport.height * phoneSheetMaximumHeightFraction))
+        )
+    }
+
     static func primaryEditorLayout(
         compact: Bool,
-        viewport: CGSize
+        viewport: CGSize,
+        phoneSheet: Bool = false
     ) -> PrimaryEditorPopupLayout {
         let preferredSize = primaryEditorPreferredSize(compact: compact)
-        let panelSize = primaryEditorPanelSize(compact: compact, viewport: viewport)
+        let panelSize = phoneSheet
+            ? phoneSheetPanelSize(preferred: preferredSize, viewport: viewport)
+            : primaryEditorPanelSize(compact: compact, viewport: viewport)
         let isViewportConstrained = panelSize.width < preferredSize.width
             || panelSize.height < preferredSize.height
         return PrimaryEditorPopupLayout(

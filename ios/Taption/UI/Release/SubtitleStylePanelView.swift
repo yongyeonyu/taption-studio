@@ -289,7 +289,8 @@ struct SubtitleStylePopupView: View {
             )
             let layout = PopupViewportPolicy.primaryEditorLayout(
                 compact: horizontalSizeClass == .compact,
-                viewport: placement.availableRect.size
+                viewport: placement.availableRect.size,
+                phoneSheet: UIDevice.current.userInterfaceIdiom == .phone
             )
             let panelSize = layout.panelSize
             let isViewportConstrained = panelSize.width < popupWidth || panelSize.height < popupHeight
@@ -372,6 +373,11 @@ struct SubtitleStylePopupView: View {
             }
             .clipped()
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            .taptionPhoneSheetPlacement(
+                isActive: UIDevice.current.userInterfaceIdiom == .phone,
+                palette: editorInterfaceSettings.palette,
+                onDismiss: { requestDismiss() }
+            )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .offset(y: -placement.sanitizedKeyboardHeight / 2)
 

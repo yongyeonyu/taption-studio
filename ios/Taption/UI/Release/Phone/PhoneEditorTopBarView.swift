@@ -34,6 +34,9 @@ struct PhoneEditorTopBarView: View {
         .padding(.horizontal, 6)
         .frame(height: Self.height)
         .background(palette.topMenuBarBackground.allowsHitTesting(false))
+        // The video stage owns window-level tap recognizers by geometry; the
+        // bar opts out so a tap on it never reaches the video underneath.
+        .background(VideoSurfaceControlExclusion())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bar.phone.top")
     }

@@ -548,7 +548,8 @@ struct WaveformVADRunPopupView: View {
                 // measured outer frame. Every tab scrolls inside this frame.
                 let layout = PopupViewportPolicy.primaryEditorLayout(
                     compact: horizontalSizeClass == .compact,
-                    viewport: proxy.size
+                    viewport: proxy.size,
+                    phoneSheet: UIDevice.current.userInterfaceIdiom == .phone
                 )
                 VStack(alignment: .leading, spacing: layout.stackSpacing) {
                     header
@@ -592,6 +593,11 @@ struct WaveformVADRunPopupView: View {
                     alignment: .top
                 )
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+                .taptionPhoneSheetPlacement(
+                    isActive: UIDevice.current.userInterfaceIdiom == .phone,
+                    palette: editorInterfaceSettings.palette,
+                    onDismiss: onDismiss
+                )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
         }

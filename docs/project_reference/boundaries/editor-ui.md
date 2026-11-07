@@ -473,6 +473,11 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 - **Landscape** keeps the earlier tab row until the IPHNUX1107 landscape phase.
 - **Undo and redo.** The touch widget key column keeps undo and redo as touch-widget keys. The top bar adds the document-level pair.
 - **Proof:** `PhoneToolCatalogTests` and `PhoneSurfaceScreenshotUITests`.
+- **iPhone popups as bottom sheets.** On iPhone the primary popups are a full-width bottom sheet, with a grabber that drags down to dismiss:
+  - Settings, Subtitle Style, Auto Caption and Chapters, through `PopupViewportPolicy.primaryEditorLayout(phoneSheet:)`.
+  - The overlay cards: Video Export, Project Export, Media Manager, Review Package, Avatar Packs and Video Info.
+  - The placement itself is `taptionPhoneSheetPlacement`.
+  - Gesture-anchored popups, the time editor, the marker memo, confirmation menus and Help keep their own placement.
 
 ## iPhone undo and redo placement (`PHNCHR1105`)
 

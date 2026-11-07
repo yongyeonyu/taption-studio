@@ -48,7 +48,12 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
             ("search", "subtitle", "button.phone.tool.search"),
             ("files", "project", "button.phone.tool.open_files"),
             ("settings", "project", "button.phone.tool.settings"),
-            ("export", nil, "button.phone.top.export")
+            ("export", nil, "button.phone.top.export"),
+            ("video-info", nil, "label.phone.top.title"),
+            ("project-export", "project", "button.phone.tool.project_export"),
+            ("media-manager", "project", "button.phone.tool.media_manager"),
+            ("review-package", "project", "button.phone.tool.review_package"),
+            ("avatar-packs", "style", "button.phone.tool.avatar_packs")
         ]
         for surface in surfaces {
             (app, session) = launchEditor()
@@ -61,6 +66,10 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
                 button.tap()
                 session.settle(seconds: 1.5)
                 save(session, "tool-\(surface.name)")
+                if surface.name == "video-info" {
+                    XCTAssertTrue(element("popup.video.info", in: app).waitForExistence(timeout: 5),
+                                  "The title did not open the video details")
+                }
             } else {
                 XCTFail("Missing \(surface.identifier)")
             }

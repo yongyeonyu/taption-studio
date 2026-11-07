@@ -37,7 +37,8 @@ struct ChapterNavigationListPanelView: View {
         GeometryReader { proxy in
             let layout = PopupViewportPolicy.primaryEditorLayout(
                 compact: horizontalSizeClass == .compact,
-                viewport: proxy.size
+                viewport: proxy.size,
+                phoneSheet: UIDevice.current.userInterfaceIdiom == .phone
             )
             ZStack {
             PrimaryEditorPopupScrim(
@@ -122,6 +123,11 @@ struct ChapterNavigationListPanelView: View {
                 alignment: .topLeading
             )
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            .taptionPhoneSheetPlacement(
+                isActive: UIDevice.current.userInterfaceIdiom == .phone,
+                palette: editorInterfaceSettings.palette,
+                onDismiss: onClose
+            )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
         }

@@ -29,3 +29,16 @@ Owner decisions:
   - Popups are still center frames (phase 2).
   - Landscape is unchanged (phase 4).
   - The physical iPhone is not checked.
+
+## Phase 2 — iPhone popups as bottom sheets
+- **Solution:**
+  - `PopupViewportPolicy.primaryEditorLayout(phoneSheet:)` gives a full-width panel whose height is capped at 88% of the viewport.
+  - `taptionPhoneSheetPlacement` puts it on the bottom edge with a grabber that drags down 80 pt to dismiss.
+  - Applied to Settings, Subtitle Style, Auto Caption, Chapters, Video Export, Project Export, Media Manager, Review Package, Avatar Packs and Video Info.
+  - The top bar now opts out of the video stage's window-level taps. Before, tapping the title toggled playback instead of opening Video Info.
+- **Kept as is:** the gesture-anchored touch-widget popups, the time editor, the marker memo (keyboard-bound), confirmation menus and Help. Phase 3 verifies them.
+- **Evidence (p2a–p2c, iPhone 17 Pro simulator):**
+  - 155 unit tests passed.
+  - The UI test asserts the title opens `popup.video.info` (passed).
+  - Captures: `shots-p2c/`, `p2a-sheet.jpg`, `p2b-sheet.jpg`.
+- **Known harness issue:** the second launch in `testEveryBottomTabSurfaceOpens` times out at "start-ch2 never became ready" after 120 s, then later launches work. It reproduces on every run (p1a, p2a, p2b, p2c) and is unrelated to the screens. To investigate in phase 3.

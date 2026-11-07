@@ -125,11 +125,17 @@ struct VideoInfoDetailPopupView: View {
                     )
                 }
                 .padding(TaptionPopupMetrics.contentPadding)
-                .frame(maxWidth: 620, alignment: .leading)
+                // IPHNUX1107: a full-width bottom sheet on iPhone.
+                .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .phone ? .infinity : 620, alignment: .leading)
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("popup.video.info")
-                .padding(.horizontal, TaptionPopupMetrics.contentPadding)
+                .padding(.horizontal, UIDevice.current.userInterfaceIdiom == .phone ? 0 : TaptionPopupMetrics.contentPadding)
+                .taptionPhoneSheetPlacement(
+                    isActive: UIDevice.current.userInterfaceIdiom == .phone,
+                    palette: editorInterfaceSettings.palette,
+                    onDismiss: onDismiss
+                )
                 .background(
                     GeometryReader { cardGeom in
                         Color.clear

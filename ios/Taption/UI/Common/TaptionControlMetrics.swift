@@ -555,6 +555,17 @@ extension View {
     /// one raised surface, one low-emphasis hairline and one shallow shadow.
     /// This prevents settings, subtitle tools and timeline actions from each
     /// inventing a separate modal visual language.
+    /// IPHNUX1107: on iPhone a primary popup sits on the bottom edge as a
+    /// sheet, with a grabber that drags it down to dismiss. Elsewhere it stays
+    /// the centred card.
+    func taptionPhoneSheetPlacement(
+        isActive: Bool,
+        palette: EditorChromePalette,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        modifier(TaptionPhoneSheetPlacement(isActive: isActive, palette: palette, onDismiss: onDismiss))
+    }
+
     func taptionMainScreenPopupChrome(palette: EditorChromePalette) -> some View {
         background(palette.cardBackground)
             .clipShape(
@@ -601,5 +612,47 @@ extension View {
                     lineWidth: TaptionDesignMetrics.popupBorderWidth
                 )
             )
+    }
+}
+
+
+/// IPHNUX1107: bottom-edge placement and drag-to-dismiss for the primary
+/// popups on iPhone (Settings, Subtitle Style, Auto Caption, Chapters).
+struct TaptionPhoneSheetPlacement: ViewModifier {
+    let isActive: Bool
+    let palette: EditorChromePalette
+    let onDismiss: () -> Void
+
+    @State private var dragOffset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        if isActive {
+            content
+                .overlay(alignment: .top) {
+                    Capsule(style: .continuous)
+                        .fill(palette.mutedText.opacity(0.55))
+                        .frame(width: 36, height: 5)
+                        .padding(.top, 5)
+                        .frame(maxWidth: .infinity, minHeight: 22, alignment: .top)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 4)
+                                .onChanged { value in
+                                    dragOffset = max(0, value.translation.height)
+                                }
+                                .onEnded { value in
+                                    if value.translation.height > TaptionPhoneSheet<EmptyView, EmptyView, EmptyView>.dismissDragDistance {
+                                        onDismiss()
+                                    }
+                                    withAnimation(.easeOut(duration: 0.18)) { dragOffset = 0 }
+                                }
+                        )
+                        .accessibilityHidden(true)
+                }
+                .offset(y: dragOffset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        } else {
+            content
+        }
     }
 }

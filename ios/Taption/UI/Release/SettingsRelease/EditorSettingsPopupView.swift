@@ -187,7 +187,8 @@ struct EditorSettingsPopupView: View {
         GeometryReader { proxy in
             let popupLayout = PopupViewportPolicy.primaryEditorLayout(
                 compact: usesCompactPopupLayout,
-                viewport: proxy.size
+                viewport: proxy.size,
+                phoneSheet: UIDevice.current.userInterfaceIdiom == .phone
             )
             ZStack {
             PrimaryEditorPopupScrim(
@@ -270,6 +271,11 @@ struct EditorSettingsPopupView: View {
                 alignment: .topLeading
             )
             .taptionMainScreenPopupChrome(palette: chromeStyle)
+            .taptionPhoneSheetPlacement(
+                isActive: UIDevice.current.userInterfaceIdiom == .phone,
+                palette: chromeStyle,
+                onDismiss: { requestDismiss() }
+            )
 
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)

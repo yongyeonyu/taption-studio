@@ -41,6 +41,8 @@ struct SubtitleStyleFooterExportPopupView: View {
     let onExport: (SubtitleStyleFooterExportDestination) -> Void
     let onDismiss: () -> Void
 
+    private var isPhoneSheet: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
@@ -107,13 +109,21 @@ struct SubtitleStyleFooterExportPopupView: View {
             }
             .padding(TaptionPopupMetrics.contentPadding)
             // Same width rule as the Open Files card (PHNCHR1105 review).
+            // IPHNUX1107: on iPhone the card is a full-width bottom sheet.
             .frame(
-                width: ProjectMenuPopupPlacement.cardWidth(containerWidth: proxy.size.width),
+                width: isPhoneSheet
+                    ? proxy.size.width
+                    : ProjectMenuPopupPlacement.cardWidth(containerWidth: proxy.size.width),
                 alignment: .topLeading
             )
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-            .padding(.leading, ProjectMenuPopupPlacement.leadingInset)
-            .padding(.bottom, ProjectMenuPopupPlacement.bottomInset)
+            .padding(.leading, isPhoneSheet ? 0 : ProjectMenuPopupPlacement.leadingInset)
+            .padding(.bottom, isPhoneSheet ? 0 : ProjectMenuPopupPlacement.bottomInset)
+            .taptionPhoneSheetPlacement(
+                isActive: isPhoneSheet,
+                palette: editorInterfaceSettings.palette,
+                onDismiss: onDismiss
+            )
             .transition(
                 accessibilityReduceMotion
                     ? .opacity

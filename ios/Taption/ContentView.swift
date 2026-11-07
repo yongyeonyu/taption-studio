@@ -643,7 +643,8 @@ struct ContentView: View {
                         guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                         model.exportProjectAsLuma()
                     },
-                    onExportFinalCut: { model.exportProjectAsFinalCut() }
+                    onExportFinalCut: { model.exportProjectAsFinalCut() },
+                    onDismiss: { model.dismissProjectExportPopup() }
                 )
                 .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
                 .environment(\.appUILocalization, appUILocalization)

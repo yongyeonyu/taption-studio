@@ -8,6 +8,8 @@ struct ProjectExportPopupView: View {
     let onExportTaption: () -> Void
     let onExportLuma: () -> Void
     let onExportFinalCut: () -> Void
+    /// IPHNUX1107: dragging the iPhone sheet's grabber down closes it.
+    var onDismiss: (() -> Void)? = nil
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -68,8 +70,14 @@ struct ProjectExportPopupView: View {
             .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
         }
         .padding(TaptionPopupMetrics.contentPadding)
-        .frame(maxWidth: TaptionPopupMetrics.standardCardWidth)
+        // IPHNUX1107: a full-width bottom sheet on iPhone.
+        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .phone ? .infinity : TaptionPopupMetrics.standardCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        .taptionPhoneSheetPlacement(
+            isActive: UIDevice.current.userInterfaceIdiom == .phone,
+            palette: editorInterfaceSettings.palette,
+            onDismiss: { onDismiss?() }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.project_export")
     }
