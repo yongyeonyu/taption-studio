@@ -1432,6 +1432,10 @@ struct VideoPlayerPanelView: View {
     let onCloseVideo: () -> Void
     let onDeleteNLEClip: () -> Void
     var phoneTopMenuOverlay: AnyView? = nil
+    /// IPHNUX1107: the iPhone top bar (Home, title, undo, redo, save, export).
+    /// When set it replaces the rail's file status and close button, and the
+    /// Canvas / Adjust chips sit just below it.
+    var phoneTopBar: AnyView? = nil
     var topMenuRailLift: CGFloat = 0
     /// Owner ("캔버스 메뉴 팝업이 하단 잘림"): the vertical space the Canvas card
     /// may use, measured from this widget's TOP edge over the whole editor
@@ -1946,7 +1950,7 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if isVideoLoaded && !hidesTopMenu {
+                    if isVideoLoaded && !hidesTopMenu && phoneTopBar == nil {
                         Group {
                             HStack(alignment: .center, spacing: compact ? 6 : 8) {
                                 let closeActionSpacing: CGFloat = compact ? 6 : 8
@@ -2054,13 +2058,25 @@ struct VideoPlayerPanelView: View {
                             .leading,
                             EditorTopChromePresentation.topRailVisibleGap
                         )
-                        .padding(.top, phoneTopBleed)
+                        .padding(.top, phoneTopBleed + (phoneTopBar == nil ? 0 : PhoneEditorTopBarView.height))
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
                                 topReservedHeight: topMenuRailLift
                             )
                         )
                         .zIndex(isPhone ? 20_000 : (isCanvasControlsPresented ? 10_000 : 140))
+                    }
+                }
+                .overlay(alignment: .top) {
+                    if let phoneTopBar, !hidesTopMenu {
+                        phoneTopBar
+                            .padding(.top, phoneTopBleed)
+                            .offset(
+                                y: EditorTopChromePresentation.menuRailVerticalOffset(
+                                    topReservedHeight: topMenuRailLift
+                                )
+                            )
+                            .zIndex(30_000)
                     }
                 }
                 .onChange(of: canAdjustVideoCanvas) { _, enabled in

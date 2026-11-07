@@ -76,6 +76,9 @@ struct PhoneBottomMenuBarView: View {
     var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
+    /// IPHNUX1107: on iPhone portrait the category/tool dock replaces the tab
+    /// row; Save, Export, Undo, Redo and Home moved to the top bar.
+    var phoneToolDock: PhoneToolDockActions? = nil
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -228,7 +231,13 @@ struct PhoneBottomMenuBarView: View {
                 // File/Exit corner buttons it stays UNDER the lifted transport:
                 // where the nine compact transport buttons overlap the band on
                 // short devices, playback keeps the touch.
-                tabBarRow(itemWidth: tabItemWidth, quickIcons: tabQuickIcons)
+                Group {
+                    if let phoneToolDock, compact {
+                        PhoneToolDockRow(actions: phoneToolDock, showsVoiceCategory: showsVoiceMenu)
+                    } else {
+                        tabBarRow(itemWidth: tabItemWidth, quickIcons: tabQuickIcons)
+                    }
+                }
                     .padding(.horizontal, tabRowHorizontalInset)
                     .padding(.top, TaptionDesignMetrics.hairlineSpacing)
                     .padding(.bottom, menuBottomPadding)

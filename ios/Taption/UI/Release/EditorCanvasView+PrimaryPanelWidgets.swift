@@ -287,6 +287,7 @@ extension EditorCanvasView {
             // Phone Phase 1 (batch 2026-08-04 #10): the video-overlay
             // hamburger is retired — its actions live in the bottom tab bar's
             // 더보기 popup (1:1 mapping in PhoneTabBarCatalog).
+            phoneTopBar: phoneTopBar(),
             topMenuRailLift: topReservedHeight,
             canvasControlsAvailableHeight: canvasControlsAvailableHeight,
             hidesTopMenu: hidesSoftwareKeyboardEditingChrome,

@@ -309,6 +309,7 @@ extension EditorCanvasView {
             },
             onPhoneUndo: { _ = onUndoSubtitleEdit() },
             onPhoneRedo: { _ = onRedoSubtitleEdit() },
+            phoneToolDock: usesPhoneToolDock ? phoneToolDockActions : nil,
             isPremiumActive: isPremiumActive,
             transportLiftAdjustment: playbackTransportLiftAdjustment,
             prospectiveTopTransportLiftAdjustment: prospectiveTopPlaybackTransportLiftAdjustment,
@@ -341,7 +342,7 @@ extension EditorCanvasView {
         onTimelineSliceEditTargetChanged(timelineSliceEditTarget)
     }
 
-    private func handlePrimaryVoiceToolbarAction() {
+    func handlePrimaryVoiceToolbarAction() {
         switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
             isPremiumActive: isPremiumActive,
             isVoiceScriptModeActive: voiceScriptState.isActive,
@@ -369,7 +370,7 @@ extension EditorCanvasView {
     /// TaptionBottomMenuKit owns the action class and popup-preservation rule;
     /// this adapter performs the app-specific cleanup without moving feature
     /// execution or popup state into the package.
-    private func prepareBottomMenuAction(_ itemID: BottomMenuItemID) {
+    func prepareBottomMenuAction(_ itemID: BottomMenuItemID) {
         applyBottomMenuPreparation(
             BottomMenuActionPreparationPolicy.preparation(for: itemID)
         )

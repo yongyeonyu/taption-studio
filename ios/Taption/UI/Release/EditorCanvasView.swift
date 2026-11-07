@@ -650,6 +650,12 @@ struct EditorCanvasView: View {
         )
     }
 
+    /// IPHNUX1107: portrait (regular vertical size class) iPhone uses the top
+    /// bar and the tool dock; landscape keeps the earlier bar until phase 4.
+    var phoneVerticalSizeClassIsRegular: Bool {
+        phoneVerticalSizeClass == .regular
+    }
+
     var phoneTopBleed: CGFloat {
         phoneBleedsTopSafeArea ? PhoneTransportPillPlacement.statusBarInset : 0
     }

@@ -255,6 +255,8 @@ struct BottomMenuBarView: View {
     /// IPHN019A1 stage 4: quick icons on the phone tab bar.
     var onPhoneRedo: (() -> Void)? = nil
     var onPhoneExport: (() -> Void)? = nil
+    /// IPHNUX1107: non-nil on iPhone portrait; the dock replaces the tab row.
+    var phoneToolDock: PhoneToolDockActions? = nil
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
     /// Owner 07-29 reposition guide: the lift the TOP lane would use regardless
@@ -379,7 +381,8 @@ struct BottomMenuBarView: View {
                     isMainPlaybackWidgetVisible: isMainPlaybackWidgetVisible,
                     onCommitPlaybackWidgetPosition: onCommitPlaybackWidgetPosition,
                     locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
-                    selectedMenuID: selectedMenuID
+                    selectedMenuID: selectedMenuID,
+                    phoneToolDock: phoneToolDock
                 )
             }
         }

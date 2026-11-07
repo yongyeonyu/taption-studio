@@ -929,6 +929,11 @@ struct SubtitleEditorPanelView: View {
             isSearchFieldFocused = false
             isSpeakerFilterMenuPresented = false
         }
+        .onReceive(NotificationCenter.default.publisher(for: .taptionPresentSubtitleSearch)) { _ in
+            // IPHNUX1107: the iPhone dock's Search tool.
+            guard !subtitles.isEmpty else { return }
+            isSearchPresented = true
+        }
         .onChange(of: isSearchPresented) { _, isPresented in
             if isPresented {
                 isSpeakerFilterMenuPresented = false

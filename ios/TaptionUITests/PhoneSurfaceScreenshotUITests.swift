@@ -5,56 +5,71 @@ import XCTest
 /// `TEST_RUNNER_PHONE_SHOT_OUT_DIR`. Each scene relaunches so one popup cannot
 /// leak into the next.
 final class PhoneSurfaceScreenshotUITests: XCTestCase {
+    /// IPHNUX1107: the top bar and the category dock. Every category opens its
+    /// tool row, and the main popups open from their tools and the top bar.
     func testEveryBottomTabSurfaceOpens() throws {
         continueAfterFailure = true
         guard UIDevice.current.userInterfaceIdiom == .phone else {
             throw XCTSkip("iPhone chrome only")
         }
-        let tabs: [(name: String, identifier: String)] = [
-            ("files", "File"),
-            ("voice", "button.phone.tab.voice"),
-            ("chapters", "button.youtube_chapters"),
-            ("style", "button.phone.tab.style"),
-            ("auto", "button.phone.tab.stt"),
-            ("save", "button.phone.tab.save"),
-            ("export", "button.phone.tab.export")
-        ]
-
         var (app, session) = launchEditor()
+        for id in ["button.phone.top.home", "button.phone.top.undo", "button.phone.top.redo",
+                   "button.phone.top.save", "button.phone.top.export"] {
+            XCTAssertTrue(element(id, in: app).waitForExistence(timeout: 10), "Missing \(id)")
+        }
         save(session, "editor")
-        let tools = app.descendants(matching: .any)["button.video.phoneTools"].firstMatch
+        let tools = element("button.video.phoneTools", in: app)
         if tools.waitForExistence(timeout: 5) {
             tools.tap()
             session.settle(seconds: 0.8)
             save(session, "editor-expanded")
+            tools.tap()
+        }
+        for category in ["edit", "subtitle", "auto", "style", "project"] {
+            let button = element("button.phone.dock.\(category)", in: app)
+            guard button.waitForExistence(timeout: 10) else {
+                XCTFail("Missing dock category \(category)")
+                continue
+            }
+            button.tap()
+            let back = element("button.phone.dock.back", in: app)
+            XCTAssertTrue(back.waitForExistence(timeout: 5), "\(category) did not open its tools")
+            session.settle(seconds: 0.8)
+            save(session, "dock-\(category)")
+            back.tap()
+            session.settle(seconds: 0.5)
         }
         app.terminate()
 
-        for tab in tabs {
+        let surfaces: [(name: String, category: String?, identifier: String)] = [
+            ("auto-caption", "auto", "button.phone.tool.auto_caption"),
+            ("style", "style", "button.phone.tool.subtitle_style"),
+            ("chapters", "subtitle", "button.phone.tool.chapters"),
+            ("search", "subtitle", "button.phone.tool.search"),
+            ("files", "project", "button.phone.tool.open_files"),
+            ("settings", "project", "button.phone.tool.settings"),
+            ("export", nil, "button.phone.top.export")
+        ]
+        for surface in surfaces {
             (app, session) = launchEditor()
-            let button = app.descendants(matching: .any)[tab.identifier].firstMatch
+            if let category = surface.category {
+                element("button.phone.dock.\(category)", in: app).tap()
+                session.settle(seconds: 0.5)
+            }
+            let button = element(surface.identifier, in: app)
             if button.waitForExistence(timeout: 10) {
                 button.tap()
                 session.settle(seconds: 1.5)
-                save(session, "tab-\(tab.name)")
+                save(session, "tool-\(surface.name)")
             } else {
-                XCTFail("Missing \(tab.identifier)")
+                XCTFail("Missing \(surface.identifier)")
             }
             app.terminate()
         }
+    }
 
-        (app, session) = launchEditor()
-        let more = app.descendants(matching: .any)["button.phone.tab.more"].firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 10), "Missing More tab")
-        more.tap()
-        let sheet = app.descendants(matching: .any)["popup.phone_more_menu"].firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "More sheet did not open")
-        session.settle(seconds: 1.0)
-        save(session, "more-top")
-        sheet.descendants(matching: .scrollView).firstMatch.swipeUp()
-        session.settle(seconds: 1.0)
-        save(session, "more-bottom")
-        app.terminate()
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
     }
 
     /// Portrait keeps undo and redo in the key column; landscape has no key
@@ -127,21 +142,25 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
         guard UIDevice.current.userInterfaceIdiom == .phone else {
             throw XCTSkip("iPhone chrome only")
         }
-        let tabs: [(name: String, identifier: String)] = [
-            ("auto", "button.phone.tab.stt"),
-            ("style", "button.phone.tab.style"),
-            ("more", "button.phone.tab.more")
-        ]
         var (app, session) = launchEditor(korean: true)
         save(session, "ko-editor")
+        for category in ["edit", "project"] {
+            let button = element("button.phone.dock.\(category)", in: app)
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing dock \(category)")
+            button.tap()
+            session.settle(seconds: 0.8)
+            save(session, "ko-dock-\(category)")
+            element("button.phone.dock.back", in: app).tap()
+        }
         app.terminate()
-        for tab in tabs {
+        for tool in [("auto", "auto_caption"), ("style", "subtitle_style")] {
             (app, session) = launchEditor(korean: true)
-            let button = app.descendants(matching: .any)[tab.identifier].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing \(tab.identifier)")
+            element("button.phone.dock.\(tool.0)", in: app).tap()
+            let button = element("button.phone.tool.\(tool.1)", in: app)
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing \(tool.1)")
             button.tap()
             session.settle(seconds: 1.5)
-            save(session, "ko-\(tab.name)")
+            save(session, "ko-\(tool.1)")
             app.terminate()
         }
     }

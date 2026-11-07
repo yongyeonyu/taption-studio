@@ -451,6 +451,29 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   bottom-menu/panel layout suites, then physical iPhone observation, which is
   a separate gate.
 
+## iPhone top bar and tool dock (`IPHNUX1107`)
+
+- iPhone portrait (regular vertical size class) follows the commercial mobile
+  editor pattern (owner 2026-11-07).
+- **Top bar.** `UI/Release/Phone/PhoneEditorTopBarView.swift` carries Home, the
+  project title (opens video info), undo, redo, Save (red while unsaved) and the
+  emphasised Export.
+  - It floats where the preview's rail sat, through `VideoPlayerPanelView.phoneTopBar`.
+  - It replaces the rail's file status and close button. Canvas and Adjust sit just below it.
+- **Bottom dock.** `UI/Release/Phone/PhoneToolDockView.swift` replaces the tab
+  row with six categories: edit, subtitle, auto, style, voice, project.
+  - A category opens its tools in the same row, with a back button.
+  - Voice, a single-tool category, runs directly.
+- **Catalog.** Identity and order live in
+  `TaptionBottomMenuKit/PhoneToolCatalog.swift`. Every legacy tab-bar or More
+  action has a destination there; `projectImport` was never shipped on iPhone.
+- **State and wiring.**
+  - The open category is session-only state in `UX/Release/PhoneToolDockStore.swift`.
+  - `EditorCanvasView+PhoneToolDock.swift` maps each tool and top-bar action to the closures the old tab bar, More menu and transport ran.
+- **Landscape** keeps the earlier tab row until the IPHNUX1107 landscape phase.
+- **Undo and redo.** The touch widget key column keeps undo and redo as touch-widget keys. The top bar adds the document-level pair.
+- **Proof:** `PhoneToolCatalogTests` and `PhoneSurfaceScreenshotUITests`.
+
 ## iPhone undo and redo placement (`PHNCHR1105`)
 
 - Portrait: undo and redo live in the touch widget's key column and the tab row

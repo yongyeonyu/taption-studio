@@ -2598,6 +2598,206 @@
       "zho": "N/A"
     },
     {
+      "variable": "phoneDockAutoTools",
+      "source": "Auto tools",
+      "eng": "Auto tools",
+      "kor": "자동 도구",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockAvatarPacks",
+      "source": "Avatar packs",
+      "eng": "Avatar packs",
+      "kor": "아바타 팩",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockBack",
+      "source": "Back to categories",
+      "eng": "Back to categories",
+      "kor": "카테고리로 돌아가기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockCutAnalysis",
+      "source": "Cut analysis",
+      "eng": "Cut analysis",
+      "kor": "컷 분석",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockEditTools",
+      "source": "Edit tools",
+      "eng": "Edit tools",
+      "kor": "편집 도구",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockErase",
+      "source": "Erase at playhead",
+      "eng": "Erase at playhead",
+      "kor": "플레이헤드 위치 지우기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockExportProject",
+      "source": "Export project",
+      "eng": "Export project",
+      "kor": "프로젝트 내보내기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockFinalCutMac",
+      "source": "Final Cut for Mac",
+      "eng": "Final Cut for Mac",
+      "kor": "Mac용 Final Cut",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockFinalCutIPad",
+      "source": "Final Cut for iPad",
+      "eng": "Final Cut for iPad",
+      "kor": "iPad용 Final Cut",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockFinalCutNoVideo",
+      "source": "Final Cut without video",
+      "eng": "Final Cut without video",
+      "kor": "영상 없이 Final Cut",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockLuma",
+      "source": "LumaFusion",
+      "eng": "LumaFusion",
+      "kor": "LumaFusion",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockMediaManager",
+      "source": "Media manager",
+      "eng": "Media manager",
+      "kor": "미디어 관리",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockOpenFiles",
+      "source": "Open files",
+      "eng": "Open files",
+      "kor": "파일 열기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockOpenProject",
+      "source": "Open project",
+      "eng": "Open project",
+      "kor": "프로젝트 열기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockOpenVideo",
+      "source": "Open video",
+      "eng": "Open video",
+      "kor": "영상 열기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockProjectTools",
+      "source": "Project tools",
+      "eng": "Project tools",
+      "kor": "프로젝트 도구",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockReviewPackage",
+      "source": "Review package",
+      "eng": "Review package",
+      "kor": "검토 패키지",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockTabTiming",
+      "source": "Set subtitle boundary",
+      "eng": "Set subtitle boundary",
+      "kor": "자막 경계 지정",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneTopTitleHint",
+      "source": "Shows the video details.",
+      "eng": "Shows the video details.",
+      "kor": "영상 정보를 표시합니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockCategoryHint",
+      "source": "Shows this category's tools.",
+      "eng": "Shows this category's tools.",
+      "kor": "이 카테고리의 도구를 표시합니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockSpeakers",
+      "source": "Speakers",
+      "eng": "Speakers",
+      "kor": "화자",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockStyleTools",
+      "source": "Style tools",
+      "eng": "Style tools",
+      "kor": "스타일 도구",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockSubtitleStyle",
+      "source": "Subtitle style",
+      "eng": "Subtitle style",
+      "kor": "자막 스타일",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockSubtitleTools",
+      "source": "Subtitle tools",
+      "eng": "Subtitle tools",
+      "kor": "자막 도구",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "phoneDockVoiceInput",
+      "source": "Voice input",
+      "eng": "Voice input",
+      "kor": "음성 입력",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
       "variable": "phoneQuickUndoHint",
       "source": "Reverts the last edit.",
       "eng": "Reverts the last edit.",
