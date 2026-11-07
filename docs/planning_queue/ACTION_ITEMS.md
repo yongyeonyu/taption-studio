@@ -390,6 +390,17 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   (2) subtitle list as a three-detent sheet, direct timeline pinch, other
   iPhone sizes. Focused Help is `FEAT-002H`; the regression baseline is
   `ios/Reports/BUG005/result.md`.
+- `IPHNUX1107` (2026-11-07, on `main`, not in any candidate) restructures the iPhone editor like a commercial mobile editor:
+  - A top bar: Home, title, undo, redo, Save, Export.
+  - A six-category tool dock in portrait and landscape.
+  - Bottom sheets for the primary and overlay popups.
+  - An 18-popup EN/KO inventory test (`ios/Reports/IPHNUX1107/popup-matrix.md`).
+  - Done so far: simulator checks, iPad non-regression, and the Release stack gate. Install on the iPhone 18 Pro Max exited 0.
+  - Still open:
+    - Physical capture and touch observation. The device was in use during capture.
+    - The gesture-anchored, prompt and system popups.
+    - Whether to mirror the landscape split (preview left).
+    - Undo and redo now appear in both the key column and the top bar.
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires
