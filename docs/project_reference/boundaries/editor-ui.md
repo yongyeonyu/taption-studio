@@ -140,10 +140,12 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   persistence; the legal documents stay in their reviewed source language.
 - Help translation and version-note proof belongs to `HelpScreenViewTests.swift`.
 - `Core/Common/Help/HelpTutorialSampleMedia.swift` only locates the bundled
-  Help example (`Resources/HelpSample/`: `finalier_sample_intro.mp4`, 960x540,
-  30 fps, 1692 frames, narrated by two provider library voices;
-  `finalier_sample_intro_reference.srt`, ten canonical cues;
-  `finalier_sample_intro.provenance.json`). Opening the video goes through the
+  Help example (`Resources/HelpSample/`, SMPVID1106: `finalier_sample_<en|ko>_<16x9|9x16>.mp4`,
+  30 fps; 16:9 960x540 on iPad, 9:16 540x960 on iPhone; Korean display language
+  gets Korean, every other language English; EN 2136 / KO 2289 frames, narrated
+  by two provider library voices; `finalier_sample_<en|ko>_reference.srt`,
+  eighteen canonical cues; `finalier_sample.provenance.json`). Cut frames and
+  per-cue speakers live in `HelpStartStateCatalog`. Opening the video goes through the
   existing file-import path (`ContentViewModel.handleImportedFiles`); Help
   itself never mutates the project. The reference subtitles are deliberately
   not a companion name, so the video opens without subtitles.

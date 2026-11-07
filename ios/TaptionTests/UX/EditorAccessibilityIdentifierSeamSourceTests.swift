@@ -96,9 +96,9 @@ struct EditorAccessibilityIdentifierSeamSourceTests {
 
     @Test func physicalCoverageSuiteStagesTheBundledHelpSampleByDefault() throws {
         let coverage = try sourceText("TaptionUITests/BasicInteractionCoverageUITests.swift")
-        #expect(coverage.contains(#"static let defaultStagedMediaFilename = "finalier_sample_intro.mp4""#))
-        #expect(coverage.contains(#"static let defaultStagedSubtitleFilename = "finalier_sample_intro.srt""#))
-        #expect(coverage.contains(#""finalier_sample_intro": "56.4""#))
+        #expect(coverage.contains(#"static let defaultStagedMediaFilename = "finalier_sample_en_16x9.mp4""#))
+        #expect(coverage.contains(#"static let defaultStagedSubtitleFilename = "finalier_sample_en_16x9.srt""#))
+        #expect(coverage.contains(#""finalier_sample_en_16x9": "71.2""#))
         #expect(!coverage.contains(#"defaultValue: "taption-heydealer-first180s"#))
         // d6: a wrong medium (queue preview) must fail the staged gate fast.
         #expect(coverage.contains("private func assertStagedMediaIsLoaded(_ app: XCUIApplication)"))
@@ -106,11 +106,13 @@ struct EditorAccessibilityIdentifierSeamSourceTests {
 
         // The declared duration must agree with the bundled sample's provenance
         // (independent source: the committed JSON, not the harness).
-        let provenance = try sourceText("Taption/Resources/HelpSample/finalier_sample_intro.provenance.json")
-        #expect(provenance.contains("1692 frames, 56.4 s"))
+        // 71.2 s = 2136 frames / 30 fps.
+        let provenance = try sourceText("Taption/Resources/HelpSample/finalier_sample.provenance.json")
+        #expect(provenance.contains(#""video": "finalier_sample_en_16x9.mp4""#))
+        #expect(provenance.contains(#""totalFrames": 2136"#))
         // The paired SRT the lead copies next to the mp4 is the committed reference.
-        let reference = try sourceText("Taption/Resources/HelpSample/finalier_sample_intro_reference.srt")
-        #expect(reference.components(separatedBy: "-->").count - 1 == 10)
+        let reference = try sourceText("Taption/Resources/HelpSample/finalier_sample_en_reference.srt")
+        #expect(reference.components(separatedBy: "-->").count - 1 == 18)
     }
 
     // MARK: - Helpers

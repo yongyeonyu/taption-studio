@@ -43,12 +43,15 @@ struct HelpCoreTutorialCardLayoutTests {
         let subtitles = base.appendingPathComponent("s.srt")
         try Data("v".utf8).write(to: video)
         try Data("original".utf8).write(to: subtitles)
-        let staged = try HelpExampleProjectLocation.stage(video: video, subtitles: subtitles, in: base)
+        let name = HelpExampleProjectLocation.subtitleFileName(
+            for: HelpTutorialSampleMedia.Variant(language: .korean, shape: .portrait)
+        )
+        let staged = try HelpExampleProjectLocation.stage(video: video, subtitles: subtitles, subtitleFileName: name, in: base)
         try Data("edited".utf8).write(to: staged.subtitles)
-        let again = try HelpExampleProjectLocation.stage(video: video, subtitles: subtitles, in: base)
+        let again = try HelpExampleProjectLocation.stage(video: video, subtitles: subtitles, subtitleFileName: name, in: base)
         #expect(try String(contentsOf: again.subtitles, encoding: .utf8) == "edited")
         #expect(HelpExampleProjectLocation.isExample(path: again.subtitles.path))
-        #expect(HelpExampleProjectLocation.isExample(path: "/old/container/HelpExampleProject/\(HelpExampleProjectLocation.subtitleFileName)"))
+        #expect(HelpExampleProjectLocation.isExample(path: "/old/container/HelpExampleProject/\(name)"))
         #expect(!HelpExampleProjectLocation.isExample(path: subtitles.path))
     }
 

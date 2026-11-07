@@ -58,7 +58,7 @@ nonisolated struct HelpStartStateRecipe: Equatable, Sendable {
     let hasSubtitles: Bool
     /// Speech ranges (VAD) and cut boundaries are present and analysis is on.
     let hasAnalysis: Bool
-    /// Alternating speakers `00` / `01` assigned to the reference subtitles.
+    /// The two narrators (`cueSpeakerIDs`) assigned to the reference subtitles.
     let hasSpeakers: Bool
     /// Non-default caption style applied to the project.
     let hasCustomStyle: Bool
@@ -87,12 +87,24 @@ nonisolated enum HelpStartStateCatalog {
     // MARK: Example video facts
 
     static let framesPerSecond = HelpTutorialSampleMedia.framesPerSecond
-    static let totalFrames = HelpTutorialSampleMedia.totalFrames
     /// Hard scene changes of the example video (render pipeline ground truth,
-    /// `finalier_sample_intro.provenance.json`).
-    static let sceneCutFrames = [321, 668, 1022, 1335]
-    /// Alternating speaker slots of the two narrators (Jessica first).
+    /// `finalier_sample.provenance.json`). Both shapes of a language share them.
+    static func sceneCutFrames(for variant: HelpTutorialSampleMedia.Variant) -> [Int] {
+        switch variant.language {
+        case .english: [243, 482, 709, 955, 1207, 1346, 1553, 1788]
+        case .korean: [250, 474, 732, 992, 1272, 1393, 1615, 1902]
+        }
+    }
+    /// Speaker slots of the two narrators (Jessica `00`, Brian `01`).
     static let narratorSpeakerIDs = ["00", "01"]
+    /// The narrator of each reference cue, in order (the script's speaker per line;
+    /// the same in both languages).
+    static let cueSpeakerIDs = [
+        "00", "00", "00", "00", "00", "00",
+        "01", "01", "01", "01", "01", "01",
+        "00", "01", "00", "01", "00",
+        "00"
+    ]
 
     // MARK: Recipes
 
@@ -130,9 +142,9 @@ nonisolated enum HelpStartStateCatalog {
                analysis: false),
         recipe(4, "ch04-edit", "Reference subtitles with speech ranges and cut boundaries."),
         recipe(5, "ch05-widget", "Chapter 4 state with the third subtitle selected and the playhead inside it.",
-               playhead: 400, selected: 3),
+               playhead: 300, selected: 3),
         recipe(6, "ch06-keyboard", "Chapter 4 state; the simulator keyboard acts as the hardware keyboard."),
-        recipe(7, "ch07-clips", "Reference subtitles; one clip with the four scene cuts detected."),
+        recipe(7, "ch07-clips", "Reference subtitles; one clip with the eight scene cuts detected."),
         recipe(8, "ch08-markers", "Reference subtitles; no markers.", analysis: false),
         recipe(9, "ch09-style", "Reference subtitles with the two narrators assigned; default style.",
                speakers: true),

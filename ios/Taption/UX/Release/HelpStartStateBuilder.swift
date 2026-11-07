@@ -28,26 +28,41 @@ enum HelpStartStateBuilder {
 
     /// Builds every state that opens a project and returns the package URLs.
     @discardableResult
-    static func buildAll(into directory: URL, bundle: Bundle = .main) throws -> [URL] {
-        try HelpStartStateCatalog.all.compactMap { try build($0, into: directory, bundle: bundle) }
+    static func buildAll(
+        into directory: URL,
+        bundle: Bundle = .main,
+        variant: HelpTutorialSampleMedia.Variant? = nil
+    ) throws -> [URL] {
+        try HelpStartStateCatalog.all.compactMap {
+            try build($0, into: directory, bundle: bundle, variant: variant)
+        }
     }
 
-    static func build(id: String, into directory: URL, bundle: Bundle = .main) throws -> URL? {
+    static func build(
+        id: String,
+        into directory: URL,
+        bundle: Bundle = .main,
+        variant: HelpTutorialSampleMedia.Variant? = nil
+    ) throws -> URL? {
         guard let recipe = HelpStartStateCatalog.recipe(id: id) else { throw BuildError.unknownState(id) }
-        return try build(recipe, into: directory, bundle: bundle)
+        return try build(recipe, into: directory, bundle: bundle, variant: variant)
     }
 
     /// The package for `recipe`, or `nil` for the Home state (no project).
     static func build(
         _ recipe: HelpStartStateRecipe,
         into directory: URL,
-        bundle: Bundle = .main
+        bundle: Bundle = .main,
+        variant: HelpTutorialSampleMedia.Variant? = nil
     ) throws -> URL? {
         guard recipe.opensProject else { return nil }
+        let variant = variant ?? HelpTutorialSampleMedia.current
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let mediaURL = try stageExampleVideo(into: directory, bundle: bundle, fileManager: fileManager)
-        let cues = recipe.hasSubtitles ? try referenceCues(bundle: bundle) : []
+        let mediaURL = try stageExampleVideo(
+            into: directory, bundle: bundle, variant: variant, fileManager: fileManager
+        )
+        let cues = recipe.hasSubtitles ? try referenceCues(bundle: bundle, variant: variant) : []
 
         let packageURL = FinalierProjectPaths.canonicalPackageURL(
             directory.appendingPathComponent(recipe.fileName, isDirectory: true)
@@ -58,7 +73,7 @@ enum HelpStartStateBuilder {
         }
 
         let fps = Double(HelpStartStateCatalog.framesPerSecond)
-        let total = HelpStartStateCatalog.totalFrames
+        let total = variant.totalFrames
         let subtitles = segments(for: recipe, cues: cues, fps: fps)
         let clip = AISSProjectMappedClip(
             id: "help-example-clip",
@@ -76,7 +91,7 @@ enum HelpStartStateBuilder {
             sourceEndFrame: total,
             sourceMediaFrameCount: total,
             fps: fps,
-            sourceSize: CGSize(width: 960, height: 540),
+            sourceSize: variant.pixelSize,
             sourceInstanceID: "help-example-instance"
         )
 
@@ -117,7 +132,7 @@ enum HelpStartStateBuilder {
         } : []
         let cuts = recipe.hasAnalysis
             ? TimelineCutBoundaryCandidateStore(
-                candidates: HelpStartStateCatalog.sceneCutFrames.map {
+                candidates: HelpStartStateCatalog.sceneCutFrames(for: variant).map {
                     TimelineCutBoundaryCandidate(frame: $0, kind: .exact, origin: .analysis)
                 },
                 totalFrames: total
@@ -159,19 +174,28 @@ enum HelpStartStateBuilder {
                 start: FrameClockSync.time(for: cue.startFrame, fps: fps),
                 end: FrameClockSync.time(for: cue.endFrame, fps: fps),
                 text: cue.text,
-                speaker: recipe.hasSpeakers
-                    ? HelpStartStateCatalog.narratorSpeakerIDs[offset % HelpStartStateCatalog.narratorSpeakerIDs.count]
-                    : nil
+                speaker: recipe.hasSpeakers ? speakerID(forCueAt: offset) : nil
             )
         }
+    }
+
+    /// The script's narrator for the cue; alternates past the end of the list.
+    static func speakerID(forCueAt offset: Int) -> String {
+        let speakers = HelpStartStateCatalog.cueSpeakerIDs
+        if speakers.indices.contains(offset) { return speakers[offset] }
+        let narrators = HelpStartStateCatalog.narratorSpeakerIDs
+        return narrators[offset % narrators.count]
     }
 
     static func stableID(_ number: Int) -> UUID {
         UUID(uuidString: String(format: "48454C50-0000-4000-8000-%012d", number)) ?? UUID()
     }
 
-    static func referenceCues(bundle: Bundle) throws -> [HelpStartStateCatalog.ReferenceCue] {
-        guard let url = HelpTutorialSampleMedia.bundledReferenceSubtitleURL(bundle: bundle) else {
+    static func referenceCues(
+        bundle: Bundle,
+        variant: HelpTutorialSampleMedia.Variant
+    ) throws -> [HelpStartStateCatalog.ReferenceCue] {
+        guard let url = HelpTutorialSampleMedia.bundledReferenceSubtitleURL(bundle: bundle, variant: variant) else {
             throw BuildError.referenceSubtitlesMissing
         }
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
@@ -185,9 +209,10 @@ enum HelpStartStateBuilder {
     private static func stageExampleVideo(
         into directory: URL,
         bundle: Bundle,
+        variant: HelpTutorialSampleMedia.Variant,
         fileManager: FileManager
     ) throws -> URL {
-        guard let source = HelpTutorialSampleMedia.bundledVideoURL(bundle: bundle) else {
+        guard let source = HelpTutorialSampleMedia.bundledVideoURL(bundle: bundle, variant: variant) else {
             throw BuildError.exampleVideoMissing
         }
         let mediaDirectory = directory.appendingPathComponent(mediaDirectoryName, isDirectory: true)

@@ -82,11 +82,12 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         if usesPhysicalDeviceStagedFixture {
             // DEVUI017: the HeyDealer first-180s clip no longer exists on the
             // host, so the default staged fixture is the repo-owned Help sample
-            // (`Taption/Resources/HelpSample/finalier_sample_intro.mp4`, 56.4 s,
-            // 30 fps CFR, 1692 frames) with its 10-cue reference SRT copied
-            // next to it as `finalier_sample_intro.srt`. Every frame gate in
-            // this suite (forward headroom 300, backward headroom > 300 after a
-            // 50 % seek = frame 846) holds for 1692 frames. Override per run
+            // (`Taption/Resources/HelpSample/finalier_sample_en_16x9.mp4`, 71.2 s,
+            // 30 fps CFR, 2136 frames) with its 18-cue reference SRT
+            // (`finalier_sample_en_reference.srt`) copied next to it as
+            // `finalier_sample_en_16x9.srt`. Every frame gate in this suite
+            // (forward headroom 300, backward headroom > 300 after a 50 % seek
+            // = frame 1068) holds for 2136 frames. Override per run
             // with TEST_RUNNER_TAPTION_XCUI_STAGED_MEDIA_FILENAME / _SUBTITLE_FILENAME.
             let mediaFilename = stagedEnvironmentValue(
                 "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
@@ -194,13 +195,13 @@ final class BasicInteractionCoverageUITests: XCTestCase {
     /// Single source of truth mirrored from the staged trackpad lane: derive
     /// the declared duration from the staged media filename so media,
     /// subtitles and timeline agree.
-    static let defaultStagedMediaFilename = "finalier_sample_intro.mp4"
-    static let defaultStagedSubtitleFilename = "finalier_sample_intro.srt"
+    static let defaultStagedMediaFilename = "finalier_sample_en_16x9.mp4"
+    static let defaultStagedSubtitleFilename = "finalier_sample_en_16x9.srt"
     /// Declared durations for staged fixtures whose filename carries no
-    /// `firstNNNs` marker. Source of the Help sample value:
-    /// `Taption/Resources/HelpSample/finalier_sample_intro.provenance.json`.
+    /// `firstNNNs` marker. Source of the Help sample value (2136 frames at 30 fps):
+    /// `Taption/Resources/HelpSample/finalier_sample.provenance.json`.
     static let knownStagedFixtureDurationSeconds: [String: String] = [
-        "finalier_sample_intro": "56.4"
+        "finalier_sample_en_16x9": "71.2"
     ]
 
     private func stagedFixtureDurationSeconds(mediaFilename: String) -> String {

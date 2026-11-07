@@ -10,6 +10,9 @@ import FinalierProjectFormatKit
 /// them back through the production open path.
 @MainActor
 struct HelpStartStateTests {
+    private typealias Variant = HelpTutorialSampleMedia.Variant
+    private static let english = Variant(language: .english, shape: .landscape)
+
     private static func temporaryDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("help-start-states-\(UUID().uuidString)", isDirectory: true)
@@ -40,24 +43,30 @@ struct HelpStartStateTests {
         #expect(!home.hasSubtitles && !home.hasAnalysis && home.selectedSubtitleNumber == nil)
     }
 
-    @Test func referenceCuesAreTheTenFrameExactLinesOfTheBundledSubtitles() throws {
-        let url = try #require(HelpTutorialSampleMedia.bundledReferenceSubtitleURL())
+    @Test func referenceCuesAreTheEighteenFrameExactLinesOfTheBundledSubtitles() throws {
+        let url = try #require(HelpTutorialSampleMedia.bundledReferenceSubtitleURL(variant: Self.english))
         let cues = HelpStartStateCatalog.referenceCues(srt: try String(contentsOf: url, encoding: .utf8))
-        #expect(cues.count == 10)
+        #expect(cues.count == 18)
         #expect(cues.first == .init(
-            text: "Hi, I'm Jessica, and this is FINALiER, a subtitle editor for iPad and iPhone.",
-            startFrame: 15, endFrame: 195
+            text: "Good morning! I'm out by the lake before sunrise.",
+            startFrame: 15, endFrame: 131
         ))
-        #expect(cues[1].startFrame == 216 && cues[1].endFrame == 314)
-        var previousEnd = 0
-        for cue in cues {
-            #expect(cue.startFrame >= previousEnd && cue.endFrame > cue.startFrame)
-            #expect(cue.endFrame <= HelpStartStateCatalog.totalFrames)
-            previousEnd = cue.endFrame
+        #expect(cues[1].startFrame == 154 && cues[1].endFrame == 230)
+        #expect(HelpStartStateCatalog.cueSpeakerIDs.count == cues.count)
+        for variant in Variant.all {
+            let url = try #require(HelpTutorialSampleMedia.bundledReferenceSubtitleURL(variant: variant))
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let cues = HelpStartStateCatalog.referenceCues(srt: text)
+            #expect(cues.count == 18, "\(variant)")
+            var previousEnd = 0
+            for cue in cues {
+                #expect(cue.startFrame >= previousEnd && cue.endFrame > cue.startFrame)
+                #expect(cue.endFrame <= variant.totalFrames)
+                previousEnd = cue.endFrame
+            }
+            // Same cues as the app's own SRT parser reads.
+            #expect(SRTParser.parse(text).map(\.text) == cues.map(\.text), "\(variant)")
         }
-        // Same cues as the app's own SRT parser reads.
-        let parsed = SRTParser.parse(try String(contentsOf: url, encoding: .utf8))
-        #expect(parsed.map(\.text) == cues.map(\.text))
     }
 
     @Test func srtCueParserRejectsBlocksWithoutTimesOrText() {
@@ -69,9 +78,15 @@ struct HelpStartStateTests {
     // MARK: Packages
 
     @Test func everyStartStatePackageOpensWithTheRecipeContent() throws {
+        for variant in Variant.all {
+            try checkStartStatePackages(variant: variant)
+        }
+    }
+
+    private func checkStartStatePackages(variant: Variant) throws {
         let directory = try Self.temporaryDirectory()
         defer { Self.cleanUp(directory) }
-        let urls = try HelpStartStateBuilder.buildAll(into: directory)
+        let urls = try HelpStartStateBuilder.buildAll(into: directory, variant: variant)
         #expect(urls.count == 11)
 
         for recipe in HelpStartStateCatalog.all where recipe.opensProject {
@@ -79,28 +94,29 @@ struct HelpStartStateTests {
             let opened = try FinalierProjectStore.open(url: url)
             let decoded = opened.decoded
             #expect(decoded.timeline.clips.count == 1, "\(recipe.id) clips")
-            #expect(decoded.timeline.totalFrames == HelpStartStateCatalog.totalFrames, "\(recipe.id) frames")
+            #expect(decoded.timeline.totalFrames == variant.totalFrames, "\(variant) \(recipe.id) frames")
             #expect(decoded.timeline.fps.numerator == HelpStartStateCatalog.framesPerSecond
                 && decoded.timeline.fps.denominator == 1, "\(recipe.id) fps")
 
             let records = decoded.subtitles.records
             if recipe.hasSubtitles {
-                #expect(records.count == 10, "\(recipe.id) subtitles")
+                #expect(records.count == 18, "\(recipe.id) subtitles")
                 #expect(records.allSatisfy { !$0.isGap }, "\(recipe.id) gaps")
             } else {
                 // The app's own convention for a video-only project: one blank row.
                 #expect(records.count == 1 && records[0].text.isEmpty, "\(recipe.id) video-only")
             }
             if recipe.hasSpeakers {
-                #expect(records.map(\.speaker) == (0..<10).map { HelpStartStateCatalog.narratorSpeakerIDs[$0 % 2] },
-                        "\(recipe.id) speakers")
+                #expect(records.map(\.speaker) == HelpStartStateCatalog.cueSpeakerIDs, "\(recipe.id) speakers")
+                #expect(Set(records.compactMap(\.speaker)) == Set(HelpStartStateCatalog.narratorSpeakerIDs))
             } else {
                 #expect(records.allSatisfy { $0.speaker == nil }, "\(recipe.id) speakers")
             }
-            #expect(decoded.settings.speechRanges.count == (recipe.hasAnalysis ? 10 : 0), "\(recipe.id) speech")
+            #expect(decoded.settings.speechRanges.count == (recipe.hasAnalysis ? 18 : 0), "\(recipe.id) speech")
             #expect(decoded.settings.waveformVADEnabled == recipe.hasAnalysis, "\(recipe.id) vad flag")
             #expect(decoded.timeline.cutEvidence.map(\.frame)
-                == (recipe.hasAnalysis ? HelpStartStateCatalog.sceneCutFrames : []), "\(recipe.id) cuts")
+                == (recipe.hasAnalysis ? HelpStartStateCatalog.sceneCutFrames(for: variant) : []),
+                "\(variant) \(recipe.id) cuts")
             #expect(decoded.settings.editEnvironment.editor?.lastPlayheadFrame == recipe.playheadFrame,
                     "\(recipe.id) playhead")
             let defaultSize = SubtitleStyleSettings.desktopDefault.fontSize
@@ -108,7 +124,7 @@ struct HelpStartStateTests {
             #expect((size != defaultSize) == recipe.hasCustomStyle, "\(recipe.id) style")
 
             let media = try #require(decoded.mediaCatalog.records.first, "\(recipe.id) media")
-            #expect(media.fileName == "finalier_sample_intro.mp4")
+            #expect(media.fileName == variant.videoFileName)
             #expect(opened.unresolvedMediaIDs.isEmpty, "\(recipe.id) media resolves")
             let mediaURL = try #require(opened.mediaURLByID[media.mediaID.uuidString.lowercased()])
             #expect(FileManager.default.fileExists(atPath: mediaURL.path))
@@ -119,14 +135,19 @@ struct HelpStartStateTests {
         let directory = try Self.temporaryDirectory()
         defer { Self.cleanUp(directory) }
         let recipe = try #require(HelpStartStateCatalog.recipe(id: "start-ch5"))
-        let url = try #require(try HelpStartStateBuilder.build(recipe, into: directory))
-        let workspace = try #require(
-            try FinalierProjectStore.open(url: url).decoded.settings.editEnvironment.editor?.workspace
-        )
-        #expect(workspace.selectedSubtitleID == HelpStartStateBuilder.stableID(3).uuidString)
-        // Cue 3 covers frames 335..<518 and the stored playhead sits inside it.
-        #expect(workspace.selectedSubtitleAnchorFrame == 335)
-        #expect((335..<518).contains(recipe.playheadFrame))
+        // Cue 3 covers frames 257..<372 (English) and 263..<370 (Korean); the stored
+        // playhead sits inside it in both languages.
+        for (language, cue) in [(Variant.Language.english, 257..<372), (.korean, 263..<370)] {
+            let url = try #require(try HelpStartStateBuilder.build(
+                recipe, into: directory, variant: Variant(language: language, shape: .portrait)
+            ))
+            let workspace = try #require(
+                try FinalierProjectStore.open(url: url).decoded.settings.editEnvironment.editor?.workspace
+            )
+            #expect(workspace.selectedSubtitleID == HelpStartStateBuilder.stableID(3).uuidString)
+            #expect(workspace.selectedSubtitleAnchorFrame == cue.lowerBound, "\(language)")
+            #expect(cue.contains(recipe.playheadFrame), "\(language)")
+        }
     }
 
     @Test func rebuildingGivesTheSameProjectContent() throws {
@@ -152,7 +173,7 @@ struct HelpStartStateTests {
         _ = try HelpStartStateBuilder.build(id: id, into: directory)
         let rebuilt = try FinalierProjectStore.open(url: url)
         #expect(rebuilt.generation.sequence == 1)
-        #expect(rebuilt.decoded.subtitles.records.count == 10)
+        #expect(rebuilt.decoded.subtitles.records.count == 18)
     }
 
     @Test func homeStateAndUnknownStateAreHandled() throws {
@@ -191,7 +212,13 @@ struct HelpStartStateTests {
     /// frames on both sides of each cut must disagree strongly; frames away from
     /// a cut must agree.
     @Test func sceneCutFramesAreRealHardCutsInTheExampleVideo() async throws {
-        let video = try #require(HelpTutorialSampleMedia.bundledVideoURL())
+        for variant in Variant.all {
+            try await checkHardCuts(variant: variant)
+        }
+    }
+
+    private func checkHardCuts(variant: Variant) async throws {
+        let video = try #require(HelpTutorialSampleMedia.bundledVideoURL(variant: variant))
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: video))
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
@@ -222,12 +249,12 @@ struct HelpStartStateTests {
             zip(a, b).map { abs($0 - $1) }.reduce(0, +)
         }
 
-        for cut in HelpStartStateCatalog.sceneCutFrames {
+        for cut in HelpStartStateCatalog.sceneCutFrames(for: variant) {
             let before = try await meanColor(frame: cut - 1)
             let after = try await meanColor(frame: cut)
             let neighbours = try await meanColor(frame: cut - 2)
-            #expect(distance(before, after) > 12, "frame \(cut) is not a hard cut")
-            #expect(distance(neighbours, before) < distance(before, after), "frame \(cut - 1) already moved")
+            #expect(distance(before, after) > 12, "\(variant) frame \(cut) is not a hard cut")
+            #expect(distance(neighbours, before) < distance(before, after), "\(variant) frame \(cut - 1) already moved")
         }
     }
 }

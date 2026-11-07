@@ -1,0 +1,108 @@
+{
+ "assets": [
+  {
+   "video": "finalier_sample_en_16x9.mp4",
+   "videoSHA256": "0894d71e3e9bc4a88c292375531edd31d9565c1e36f8dc959c09fc1663385475",
+   "bytes": 2224189,
+   "language": "en",
+   "ratio": "16x9",
+   "totalFrames": 2136,
+   "referenceSubtitleFile": "finalier_sample_en_reference.srt",
+   "referenceSubtitleSHA256": "6676699fb02b7d2c10324b27feeb4d4ecabd8acdafc5c169b134f013ac950717",
+   "referenceSubtitleLines": 18,
+   "sceneCutFrames": [
+    243,
+    482,
+    709,
+    955,
+    1207,
+    1346,
+    1553,
+    1788
+   ]
+  },
+  {
+   "video": "finalier_sample_en_9x16.mp4",
+   "videoSHA256": "9bf04312f08d1ebd80ab6fc5c6b7b6e2114fcdf4dcf9aaf0cfe495a47a3acc54",
+   "bytes": 2225958,
+   "language": "en",
+   "ratio": "9x16",
+   "totalFrames": 2136,
+   "referenceSubtitleFile": "finalier_sample_en_reference.srt",
+   "referenceSubtitleSHA256": "6676699fb02b7d2c10324b27feeb4d4ecabd8acdafc5c169b134f013ac950717",
+   "referenceSubtitleLines": 18,
+   "sceneCutFrames": [
+    243,
+    482,
+    709,
+    955,
+    1207,
+    1346,
+    1553,
+    1788
+   ]
+  },
+  {
+   "video": "finalier_sample_ko_16x9.mp4",
+   "videoSHA256": "d384a21440b431378a3e1f254e02e069ee91577588aef07604b2f176cb3090f9",
+   "bytes": 2388566,
+   "language": "ko",
+   "ratio": "16x9",
+   "totalFrames": 2289,
+   "referenceSubtitleFile": "finalier_sample_ko_reference.srt",
+   "referenceSubtitleSHA256": "89eee6f4e203c17b35892bef02cf1b1f4d03be86ecdbc5ef78e411791800dd0e",
+   "referenceSubtitleLines": 18,
+   "sceneCutFrames": [
+    250,
+    474,
+    732,
+    992,
+    1272,
+    1393,
+    1615,
+    1902
+   ]
+  },
+  {
+   "video": "finalier_sample_ko_9x16.mp4",
+   "videoSHA256": "bd2f554b511e2f0d39e68cc3a775b5bf08d06665260870827a502b78bb22aa90",
+   "bytes": 2389131,
+   "language": "ko",
+   "ratio": "9x16",
+   "totalFrames": 2289,
+   "referenceSubtitleFile": "finalier_sample_ko_reference.srt",
+   "referenceSubtitleSHA256": "89eee6f4e203c17b35892bef02cf1b1f4d03be86ecdbc5ef78e411791800dd0e",
+   "referenceSubtitleLines": 18,
+   "sceneCutFrames": [
+    250,
+    474,
+    732,
+    992,
+    1272,
+    1393,
+    1615,
+    1902
+   ]
+  }
+ ],
+ "purpose": "Help guide example project (SMPVID1106): bundled sample videos (EN/KO x 16:9/9:16) and canonical reference subtitles; also the FINALiER promo main cut",
+ "format": "H.264 High 30 fps constant frame rate + AAC-LC 48 kHz mono; 16:9 = 960x540, 9:16 = 540x960",
+ "visuals": {
+  "part1": "Dreamina (Seedance 2.0 Mini, 720p, generated 2026-11-06 by the FINALiER team account). Small \"AI\" content mark kept as generated (owner decision 2026-11-06). Prompts/SHA-256: ios/Reports/SMPVID1106/dreamina/provenance.md",
+  "parts2and3": "First-party motion graphics rendered locally with HyperFrames 0.9.19 (ios/Reports/SMPVID1106/video). Logo: final \"F.\" mark. Font: Pretendard (SIL OFL 1.1)."
+ },
+ "narration": {
+  "provider": "ElevenLabs",
+  "model": "eleven_v4 text-to-dialogue",
+  "voices": "Premade voices Jessica (A) and Brian (B); no voice clone",
+  "requests": "SMPTTS06EN/SMPTTS06KO, line 17 replaced by SMPTTS17EN/SMPTTS17KO",
+  "terms": "Generated under the active paid ElevenLabs plan (same basis as HLP015G503).",
+  "script": "First-party text, storyboard v1.1 approved 2026-11-06; audio approved after listening 2026-11-07."
+ },
+ "music": "none",
+ "personalData": "none",
+ "openItems": [
+  "Dreamina plan and commercial-use terms not yet recorded; required before shipping"
+ ],
+ "fullGenerationRecord": "ios/Reports/SMPVID1106/"
+}

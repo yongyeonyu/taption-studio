@@ -34,7 +34,9 @@ Speaker diarization
 - Those weights are downloaded only after the user chooses this engine.
 
 Bundled help example media
-- The Help example video (finalier_sample_intro.mp4) uses first-party motion
-  graphics and narration synthesized with ElevenLabs premade voices under a paid
-  plan that permits commercial use. It contains no third-party footage and no
-  music. Provenance: finalier_sample_intro.provenance.json.
+- The Help example videos (finalier_sample_en/ko_16x9/9x16.mp4) open with
+  AI-generated scenery made with Dreamina (shown with its "AI" content mark),
+  followed by first-party motion graphics and narration synthesized with
+  ElevenLabs premade voices under a paid plan that permits commercial use. They
+  contain no third-party footage and no music. Provenance:
+  finalier_sample.provenance.json.
