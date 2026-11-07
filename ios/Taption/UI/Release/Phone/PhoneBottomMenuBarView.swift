@@ -232,7 +232,7 @@ struct PhoneBottomMenuBarView: View {
                 // where the nine compact transport buttons overlap the band on
                 // short devices, playback keeps the touch.
                 Group {
-                    if let phoneToolDock, compact {
+                    if let phoneToolDock {
                         PhoneToolDockRow(actions: phoneToolDock, showsVoiceCategory: showsVoiceMenu)
                     } else {
                         tabBarRow(itemWidth: tabItemWidth, quickIcons: tabQuickIcons)

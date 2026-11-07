@@ -470,7 +470,7 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 - **State and wiring.**
   - The open category is session-only state in `UX/Release/PhoneToolDockStore.swift`.
   - `EditorCanvasView+PhoneToolDock.swift` maps each tool and top-bar action to the closures the old tab bar, More menu and transport ran.
-- **Landscape** keeps the earlier tab row until the IPHNUX1107 landscape phase.
+- **Landscape** (phase 4) uses the same top bar, dock and sheets. Its geometry stays on the shared landscape split, where the subtitle list, playhead and split handle share one center X.
 - **Undo and redo.** The touch widget key column keeps undo and redo as touch-widget keys. The top bar adds the document-level pair.
 - **Proof:** `PhoneToolCatalogTests` and `PhoneSurfaceScreenshotUITests`.
 - **iPhone popups as bottom sheets.** On iPhone the primary popups are a full-width bottom sheet, with a grabber that drags down to dismiss:

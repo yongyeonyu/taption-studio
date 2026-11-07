@@ -13,9 +13,10 @@ extension Notification.Name {
 /// bar, More menu and transport used (preparation, premium gates, workspace
 /// persistence), so only the surface moved.
 extension EditorCanvasView {
-    /// iPhone outside landscape: portrait gets the top bar and the dock.
+    /// Every iPhone orientation uses the top bar and the dock (phase 4 brought
+    /// landscape over from the earlier tab row).
     var usesPhoneToolDock: Bool {
-        UIDevice.current.userInterfaceIdiom == .phone && phoneVerticalSizeClassIsRegular
+        UIDevice.current.userInterfaceIdiom == .phone
     }
 
     var phoneToolDockActions: PhoneToolDockActions {

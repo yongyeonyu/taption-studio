@@ -81,8 +81,8 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
         app.descendants(matching: .any)[identifier].firstMatch
     }
 
-    /// Portrait keeps undo and redo in the key column; landscape has no key
-    /// column, so the tab row must carry them.
+    /// IPHNUX1107 phase 4: landscape uses the same top bar and dock as
+    /// portrait; the old tab row (and its history icons) is gone in both.
     func testTabRowCarriesHistoryOnlyInLandscape() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else {
             throw XCTSkip("iPhone chrome only")
@@ -90,25 +90,27 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let (app, session) = launchEditor()
         defer { XCUIDevice.shared.orientation = .portrait }
-        let undo = app.descendants(matching: .any)["button.phone.tab.undo"].firstMatch
-        let redo = app.descendants(matching: .any)["button.phone.tab.redo"].firstMatch
-        XCTAssertFalse(undo.exists, "Portrait tab row must not repeat undo")
-        XCTAssertFalse(redo.exists, "Portrait tab row must not repeat redo")
+        XCTAssertFalse(element("button.phone.tab.undo", in: app).exists, "The old tab row came back")
 
         XCUIDevice.shared.orientation = .landscapeLeft
-        XCTAssertTrue(undo.waitForExistence(timeout: 10), "Landscape lost undo")
-        XCTAssertTrue(redo.waitForExistence(timeout: 2), "Landscape lost redo")
+        XCTAssertTrue(element("button.phone.top.undo", in: app).waitForExistence(timeout: 10), "Landscape lost undo")
+        XCTAssertTrue(element("button.phone.top.redo", in: app).waitForExistence(timeout: 2), "Landscape lost redo")
+        XCTAssertTrue(element("button.phone.dock.edit", in: app).waitForExistence(timeout: 2), "Landscape lost the dock")
+        XCTAssertFalse(element("button.phone.tab.undo", in: app).exists, "Landscape kept the old tab row")
         session.settle(seconds: 1.0)
         save(session, "landscape-editor")
-
-        XCUIDevice.shared.orientation = .portrait
+        element("button.phone.dock.edit", in: app).tap()
+        session.settle(seconds: 0.8)
+        save(session, "landscape-dock-edit")
+        element("button.phone.dock.back", in: app).tap()
+        element("button.phone.dock.style", in: app).tap()
+        element("button.phone.tool.subtitle_style", in: app).tap()
         session.settle(seconds: 1.5)
-        XCTAssertFalse(undo.exists, "Undo stayed in the tab row after rotating back")
+        save(session, "landscape-style")
+        XCUIDevice.shared.orientation = .portrait
         app.terminate()
     }
 
-    /// iPad keeps its menu cards and bottom menu. Opening the export menu
-    /// exports nothing; this test never taps an option.
     func testPadMenusKeepTheirLayout() throws {
         continueAfterFailure = true
         guard UIDevice.current.userInterfaceIdiom == .pad else {

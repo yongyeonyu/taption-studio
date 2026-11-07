@@ -59,3 +59,13 @@ Owner decisions:
   - 18 popups × 2 languages all fit; the 13 with close identifiers close on tap.
   - Details: `popup-matrix.md`.
 - **Open:** see "Not covered here" in `popup-matrix.md`.
+
+## Phase 4 — iPhone landscape
+- **Solution:**
+  - iPhone landscape now shows the same top bar (over the preview) and the same category dock. The old tab row with its history icons is gone in both orientations.
+  - Popups are the same bottom sheets.
+  - The widget geometry stays on the shared landscape split (subtitle list left, preview right, waveform, timeline). The subtitle rail, the fixed-centre playhead and the split handle share one centre X, so mirroring the sides is held for an owner decision.
+- **Evidence (p4a):**
+  - The updated `testTabRowCarriesHistoryOnlyInLandscape` passed.
+  - It asserts the top-bar undo and redo and the dock in landscape, and no old tab row.
+  - Captures: `shots-p4a/`, `p4a-sheet.jpg`.
