@@ -3633,6 +3633,10 @@ struct ContentView: View {
                 || batchCaptionQueue.isOutputMenuPresented
                 || batchCaptionQueue.pickerPurpose == .queueOutputFolder
         )
+        // IPHNUX1107: box the editor before its ten modifiers. In Debug each
+        // modifier copies the whole `EditorCanvasView` value onto the stack,
+        // which overflowed the 1 MB device main stack on opening the editor.
+        .stackErased()
         .environmentObject(clipReorderModeCoordinator)
         .environment(\.batchCaptionQueueCoordinator, batchCaptionQueue)
         .environment(\.batchCaptionQueueCutExportPresentation, BatchCaptionQueueCutExportPresentation(

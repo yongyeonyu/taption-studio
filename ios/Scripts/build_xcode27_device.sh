@@ -6,6 +6,12 @@ IOS_DIR="${SCRIPT_DIR:h}"
 DEVICE_ID="${1:-${TAPTION_DEVICE_ID:-}}"
 DERIVED_DATA_PATH="${TAPTION_DERIVED_DATA_PATH:-/tmp/sg-dd}"
 XCODE_DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+# IPHNUX1107: an unoptimized (-Onone) Debug app overflows the 1 MB device main
+# stack on opening the editor (SwiftUI values sized at run time). The device
+# Debug build is optimized by default; DEBUG and the internal-channel seams stay.
+# TAPTION_DEVICE_DEBUG_ONONE=1 restores -Onone (simulator debugging only).
+SWIFT_OPTIMIZATION="-O"
+[[ "${TAPTION_DEVICE_DEBUG_ONONE:-0}" == "1" ]] && SWIFT_OPTIMIZATION="-Onone"
 
 if [[ -z "$DEVICE_ID" ]]; then
   echo "usage: $0 <device-udid>" >&2
@@ -26,6 +32,7 @@ DEVELOPER_DIR="$XCODE_DEVELOPER_DIR" xcodebuild build \
   -skipPackagePluginValidation \
   -skipMacroValidation \
   SWIFT_VERSION=5 \
+  SWIFT_OPTIMIZATION_LEVEL="$SWIFT_OPTIMIZATION" \
   OTHER_SWIFT_FLAGS='-Xfrontend -disable-sandbox -Xfrontend -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex' \
   COMPILER_INDEX_STORE_ENABLE=NO
 build_status=$?

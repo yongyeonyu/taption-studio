@@ -47,7 +47,7 @@ Owner decisions:
 - **iPad non-regression:** `PhoneSurfaceScreenshotUITests/testPadMenusKeepTheirLayout()` passed on the iPad simulator (`ipad1.xcresult`).
 - **Release stack gate:** `check_release_stack.sh` passed (896 KB, `stack.log`).
 - **Device build:** `build_xcode27_device.sh` succeeded. Install over the existing app exited 0 (`device_build.log`, `install.log`).
-- **Launch and capture: unproved.** `devicectl device process launch` reported success for 5 seam launches, but every screenshot showed the owner's own screen (home screen, then a camera app recording), not FINALiER. The device was in use, so the captures were deleted unviewed beyond that check and the gate stays open.
+- **Launch and capture: FAIL (corrected 2026-11-07 20:15).** `devicectl device process launch` reported success for 5 seam launches, but every screenshot showed the home screen. This was first reported as "the owner was using the device", which was wrong. The device holds 5 crash logs at 18:36–18:38 (`device18/`): "Thread stack size exceeded" in `ContentView.editorCanvasView.getter` (type-metadata instantiation). The screenshots of the home screen were deleted.
 
 ## Phase 3 — iPhone popup inventory
 - **Solution:**
@@ -71,3 +71,29 @@ Owner decisions:
   - Captures: `shots-p4a/`, `p4a-sheet.jpg`.
 
 - **Owner decision (2026-11-07):** keep the current landscape split; do not mirror it.
+
+## iPhone 11 Pro device check (owner request, 2026-11-07)
+- **Disk:** freed 1.9 GB by deleting superseded xcresults from this session (HLPTUT ipad-ui6–16 and unit9–11; IPHNUX p2a, p2b, p3a). Evidence bundles kept.
+- **Build and install:** the Debug device build for `00008030-001628201AD2802E` (iOS 27.2, local network) succeeded, and the install exited 0 (`device11_build.log`, `install11.log`).
+- **Launch: FAIL.** The app crashed opening the start-ch2 editor with "Thread stack size exceeded", the same signature as on the iPhone 18 Pro Max (`device11/Taption-2026-11-07-201122.ips`).
+- **Not new:** the iPhone 18 Pro Max Debug build of 6 Nov (366, before IPHNUX1107) also overflowed the main stack, in `SubtitleSegmentsPanelView.phoneCompactZoomOverlay`. The Debug device editor already exceeds the 1 MB main stack; this change moved the overflow point earlier.
+- **Release:** the Release simulator gate passes at 896 KB.
+- **Release on iPhone 11 Pro:**
+  - The Release build installed and launched, and the process stayed up with no new crash log.
+  - The FINALiER home screen was captured (`device11/release-home.png`).
+- **Debug stack cause:**
+  - App frames in the crash chain total only about 44 KB (prologue sizes measured with otool), so the stack is not spent in ContentView's getters.
+  - View values are small: EditorCanvasView is 12 344 B and ContentView is 3 008 B.
+  - The -Onone app sizes SwiftUI values at run time on the stack.
+  - Under a 1 008 KB LC_MAIN stack on the simulator, the -Onone Debug app crashed opening the editor (`debug-stack-base.log`), and still crashed after boxing EditorCanvasView early (`debug-stack-fix1.log`).
+  - The same Debug app built with `SWIFT_OPTIMIZATION_LEVEL=-O` opened the editor without a crash (`debug-stack-opt-O.log`). The only failure there is the known first-pencil keyboard drop on the simulator.
+- **Fix:**
+  - `Scripts/build_xcode27_device.sh` now builds device Debug with `-O` by default. DEBUG and the internal-channel seams are kept. `TAPTION_DEVICE_DEBUG_ONONE=1` restores `-Onone`.
+  - `ContentView.editorCanvasView` also boxes the editor (`stackErased()`) before its ten modifiers.
+- **Device proof (iPhone 11 Pro, optimized Debug):**
+  - The start-ch2 Korean sample editor opens.
+  - The top bar (Home, title, undo, redo, Save, Export) and the category dock render.
+  - No crash log was written (`device11/editor.png`, `auto.png`, `info.png`, `device11-sheet.jpg`).
+  - The forced-popup seams did not leave a popup on screen in these launches, so the device sheets are still unproved.
+  - One capture showed the lock screen and was deleted.
+- **Correction:** the earlier "the owner was using the device" note was wrong; it was this crash.
