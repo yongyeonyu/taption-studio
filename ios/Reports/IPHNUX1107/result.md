@@ -97,3 +97,17 @@ Owner decisions:
   - The forced-popup seams did not leave a popup on screen in these launches, so the device sheets are still unproved.
   - One capture showed the lock screen and was deleted.
 - **Correction:** the earlier "the owner was using the device" note was wrong; it was this crash.
+
+## iPhone 18 Pro Max popup inventory on device (2026-11-08)
+- **Run:** named XCUITests `PhonePopupInventoryUITests/testEveryPhonePopupFitsAndClosesInEnglish()` and `testEveryPhonePopupFitsAndClosesInKorean()` on device `00008160-000E195A1140000A`, Debug built with `-O` (`build/run_iphnux_device_popups.sh`).
+- **Result:** `** TEST SUCCEEDED **`; the xcresult lists both selectors as Passed (`device18-popups.xcresult`, log `device18-popups.log`).
+- **Surfaces:** all 18 surfaces fit the 441×956 pt window in both languages. 13 of them closed by their close control; the close check is marked "n/a" for the other 5 (chapters, search, project export, video export, video info), as in the simulator matrix.
+- **Evidence:** 36 screenshots in `device18-shots/` (+ `popup-matrix-en/ko` text), contact sheet `device18-ko-sheet.jpg`.
+- **This closes:**
+  - the "device sheets unproved" gate above;
+  - the iPhone 18 Pro Max re-check with the optimized Debug build (the app opened the editor in every launch, no crash).
+- **First attempt (`device18-popups-attempt1.log`):** failed to install because `/tmp/sg-dd` was deleted while the test waited for the device. The cause is outside this run. The rerun uses `ios/build/dev-dd`.
+- **Still unproved by hand:**
+  - gesture-anchored popups (split, merge, playhead);
+  - the 9 shortcut steps that need a physical keyboard;
+  - the first-pencil-tap keyboard dismissal seen on the simulator.
