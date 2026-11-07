@@ -28,9 +28,18 @@ nonisolated enum HelpKeyboardLayout: String, CaseIterable, Sendable {
 
     /// One key cap of a chord, in the order the reader presses them.
     func keyLabels(for chord: SpecialButtonKeyChord) -> [String] {
-        let key = KeyboardShortcutCatalog.displayString(
-            for: SpecialButtonKeyChord(keyInput: chord.keyInput, modifiers: [])
-        )
+        let key: String
+        switch chord.keyInput {
+        case "shift": return [label(for: .shift)]
+        case "escape": key = "Esc"
+        case "tab": key = "Tab"
+        case "f2": key = "F2"
+        case "return": key = self == .windows ? "Enter" : "Return"
+        default:
+            key = KeyboardShortcutCatalog.displayString(
+                for: SpecialButtonKeyChord(keyInput: chord.keyInput, modifiers: [])
+            )
+        }
         return chord.modifiers.sorted().map(label(for:)) + [token(key)]
     }
 
@@ -66,12 +75,46 @@ nonisolated enum HelpShortcutPractice {
     /// Undo is a fixed menu command, not a remappable action.
     static let undoActionID = "undo_subtitle_edit"
 
+    /// Fixed keys the editor reports to the practice by these IDs (not remappable).
+    static let redoActionID = "redo_subtitle_edit"
+    static let stopPlaybackActionID = "stop_playback"
+    static let snapBoundaryActionID = "tab"
+    static let editTextActionID = "edit_selected"
+    static let escapeActionID = "escape"
+    static let splitConfirmActionID = "split_confirm"
+    static let popupNavigationActionID = "popup_navigation"
+    static let popupConfirmActionID = "merge_popup_confirm"
+    static let softBreakActionID = "soft_break"
+    static let selectTextActionID = "select_text"
+    static let commitTextActionID = "text_commit"
+
+    static let fixedChords: [String: SpecialButtonKeyChord] = [
+        undoActionID: SpecialButtonKeyChord(keyInput: "z", modifiers: [.command]),
+        redoActionID: SpecialButtonKeyChord(keyInput: "z", modifiers: [.shift, .command]),
+        // Any arrow stops playback; the card shows ↓.
+        stopPlaybackActionID: SpecialButtonKeyChord(keyInput: "downArrow", modifiers: []),
+        snapBoundaryActionID: SpecialButtonKeyChord(keyInput: "tab", modifiers: []),
+        editTextActionID: SpecialButtonKeyChord(keyInput: "f2", modifiers: []),
+        escapeActionID: SpecialButtonKeyChord(keyInput: "escape", modifiers: []),
+        splitConfirmActionID: SpecialButtonKeyChord(keyInput: "return", modifiers: []),
+        popupNavigationActionID: SpecialButtonKeyChord(keyInput: "downArrow", modifiers: []),
+        popupConfirmActionID: SpecialButtonKeyChord(keyInput: "return", modifiers: []),
+        softBreakActionID: SpecialButtonKeyChord(keyInput: "return", modifiers: [.shift]),
+        selectTextActionID: SpecialButtonKeyChord(keyInput: "upArrow", modifiers: [.shift]),
+        commitTextActionID: SpecialButtonKeyChord(keyInput: "return", modifiers: []),
+        // Split subtitle has no remappable default: a lone Shift press opens its popup.
+        "slice_subtitle": SpecialButtonKeyChord(keyInput: "shift", modifiers: []),
+    ]
+
     static func chord(
         for actionID: String,
         overrides: [KeyboardShortcutCatalog.Override]
     ) -> SpecialButtonKeyChord? {
-        if actionID == undoActionID {
-            return SpecialButtonKeyChord(keyInput: "z", modifiers: [.command])
+        if let override = KeyboardShortcutCatalog.override(for: actionID, in: overrides) {
+            return override.chord
+        }
+        if let fixed = fixedChords[actionID] {
+            return fixed
         }
         guard let action = KeyboardShortcutCatalog.remappableActions.first(where: { $0.id == actionID }) else {
             return nil

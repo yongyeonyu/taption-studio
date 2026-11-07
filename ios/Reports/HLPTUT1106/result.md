@@ -102,3 +102,72 @@ Owner requests on 2026-11-06, all uncommitted.
 
 - STK-iPhone17Pro, `unit8.xcresult`: 140 tests in 12 suites passed, including the five new tests (`theShortcutPracticeIsTwoChaptersThatHandOn()`, `theTouchWidgetHandsOnToShortcutsOnlyWithAKeyboard()`, `shortcutProgressIsSavedAndResumes()`, `iPhoneOffersThePracticeOnlyWithAKeyboard()`, `thePracticeSampleGivesTheFaceButtonASpeakerWithExpressions()`). `unit7` failed to compile only because the run started before the speaker code was added.
 - `Scripts/test_write_app_store_text_submission_packet.py`: 7 tests OK. `build_localization.py check` passed.
+
+## Side-session handoffs (2026-11-07, sessions archived)
+
+- **SMPVID1106 sample video** — not committed, not pushed. New HelpSample EN/KO × 16:9/9:16 videos and code are in the working tree.
+  - Unit tests: unit3 passed 49, skipped 1 (`ios/Reports/SMPVID1106/`).
+  - Owner-approved commit paths: editor-ui.md, HelpStartStateCatalog, HelpTutorialSampleMedia, HelpSample/* (7 added, 3 deleted), ThirdParty notice index, HelpStartStateBuilder, HelpCoreTutorialCardLayoutTests, HelpStartStateTests, HelpTutorialSampleMediaTests, EditorAccessibilityIdentifierSeamSourceTests, BasicInteractionCoverageUITests.
+  - Remaining: one device install bundled with FLOGO, then on device: the sample opens, 8 cuts found, 18 Auto Caption lines, 2 speakers, practice steps pass.
+  - Dreamina commercial terms must be recorded before shipping.
+  - Practice sample speakers could switch to `cueSpeakerIDs`.
+  - Owner decisions:
+    1. Re-capture the KO screenshots.
+    2. Clean up the old intro project in Recents.
+    3. Approve the commit.
+    4. App Store preview sizes.
+- **STORSH1106 store shots** — everything is in gitignored `ios/Reports/STORSH1106/`; no tracked files changed.
+  - Shots: 64 raw and 64 composed shots for Duo outer/inner, iPhone 6.9", iPad 13", EN and KO, plus promo 1920×1080 and 1080×1350.
+  - Simulator only.
+  - KO sets show the English sample.
+  - The Auto Caption tab shows internal strings, so scene 03 uses Voice.
+  - Owner decisions:
+    1. Composed or raw set.
+    2. KO now or after the re-capture.
+    3. Upload authorization (not given).
+- **FLOGO11061 app icon / splash**: commits 3fc81f95d and b464693f3 on main; not pushed.
+  - Splash logo is 50% smaller. The dot sits inside the green bar on both the icon and the splash.
+  - Build and install on iPhone 18 Pro Max and iPad Pro 12.9: done. Evidence is in `ios/Reports/FLOGO11061/`.
+  - Not yet observed:
+    - The r11 splash on iPad.
+    - The dark and tinted home icons.
+    - The reduced-motion path.
+  - Not done:
+    - The Icon Composer `.icon` file.
+    - The `final-logo` SVG and `splash.html` still show the old dot position.
+  - Owner decisions:
+    - When to push.
+    - Whether to make the `.icon` file.
+    - How to check dark, tinted and reduced motion on a real device.
+- **STORSH1106 KO re-capture**: done with the new KO sample (da87feb3b).
+  - Replaced 32 raw KO captures and regenerated the KO appstore/ and promo images.
+  - Final set: appstore/ composites, chosen by the owner.
+  - The capture build is the HLPTUT UI-test sim build, because `build_simulator.sh` fails: it lacks `-skipMacroValidation` and the Xcode 27 flags.
+  - Open items:
+    - EN sets still use the old sample.
+    - Upload is on hold.
+    - Simulator STORSH-iPhone69 (6536C1B1…, about 3.4 GB) is left in place.
+- **STORSH1106 EN re-capture**: done with the new EN sample. All 64 store shots (EN+KO) now use the new samples.
+  - Review sheets: `review/compare-*.jpg` (8).
+  - Simulator only.
+  - Upload pending.
+  - STORSH-iPhone69 simulator is kept.
+
+## Every shortcut in the practice, full keyboard, clip key fix (2026-11-07)
+- **Cause:**
+  - The practice had 7 shortcut steps, and the drawn keyboard rows were uneven: no `\` or `'` key, flat arrows, empty space on the right.
+  - Tracing every shortcut found two routing bugs:
+    - ⌥[ / ⌥] ran the marker jump instead of the clip trim.
+    - ⌘⌥← / ⌘⌥→ nudged the subtitle start instead of moving the clip.
+  - Several keys never reported to the practice: a quick ↓ tap, Esc release, redo, merge, slice, the popup keys and the text-edit keys.
+- **Solution:**
+  - The practice now has 33 steps in 6 chapters: playback·moving, subtitle editing, markers, clips, split·merge, subtitle text. Every remappable action plus undo/redo/Tab/F2/Esc/⇧Return/⇧↑/Return is covered.
+  - Full US keyboard: an esc/F-row, every row 15 units, inverted-T arrows, on both Apple and Windows.
+  - The router sends ⌥[ ⌥] and ⌘⌥← → to the clip commands. Marker keys now fire only without modifiers.
+  - The practice records every key path.
+  - The kill-mid-practice settings recovery (`HelpPracticeSettingsRecovery`) restores settings on the next launch.
+- **Evidence:**
+  - unit12: 176 tests in 13 suites passed. Includes `everyKeyboardRowIsTheSameWidth()`, `fixedKeysReadOnTheChosenKeyboard()`, `theShortcutPracticeCoversEveryShortcutInSixChapters()`, `clipTrimAndMoveKeysRouteToTheClipNotMarkersOrBoundaries()` and `anUnfinishedPracticeKeepsTheReadersSettingsForRecovery()`.
+  - ipad-ui17: `testEveryShortcutStepPassesEndToEnd` passed on the iPad simulator. 24 of 33 steps passed by real key presses.
+- **Harness limit (not a pass):** XCUITest on the simulator never delivers ⌫, a lone Shift, Esc or Return to the app; its input log shows no such key. So 9 steps are skipped with a screenshot: delete, slice, slice-confirm, popup-confirm, merge-previous, popup-cancel, edit-text, soft-break, commit-text. They need a physical keyboard on a device.
+- **Also found:** the simulator delivers XCUIKeyboardKey.F2 as HID F1, so the test sends F3.

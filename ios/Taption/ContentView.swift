@@ -866,6 +866,7 @@ struct ContentView: View {
     private func handleOnAppear() {
         removeStaleSubtitleTranslationSRTExports()
         model.onAppear()
+        model.recoverInterruptedHelpPracticeIfNeeded()
         if !model.previewMode {
             Task { await backgroundBurnedExportCoordinator.recoverPendingJob() }
         }

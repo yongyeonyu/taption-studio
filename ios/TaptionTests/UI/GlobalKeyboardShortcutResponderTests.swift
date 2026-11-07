@@ -30,6 +30,20 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(routed == ["play_pause"])
     }
 
+    /// Owner 2026-11-07: ⌥[ / ⌥] trim the clip and ⌘⌥← / ⌘⌥→ move it; they used to
+    /// reach the marker jump and the subtitle-start nudge.
+    @Test func clipTrimAndMoveKeysRouteToTheClipNotMarkersOrBoundaries() {
+        #expect(classify(.keyboardOpenBracket, [.alternate]) == .handled("trim_clip_leading"))
+        #expect(classify(.keyboardCloseBracket, [.alternate]) == .handled("trim_clip_trailing"))
+        #expect(classify(.keyboardLeftArrow, [.command, .alternate]) == .handled("move_clip_previous"))
+        #expect(classify(.keyboardRightArrow, [.command, .alternate]) == .handled("move_clip_next"))
+        #expect(classify(.keyboardOpenBracket) == .handled("jump_previous_marker"))
+        #expect(classify(.keyboardCloseBracket) == .handled("jump_next_marker"))
+        #expect(classify(.keyboardM) == .handled("toggle_marker"))
+        #expect(classify(.keyboardM, [.command]) != .handled("toggle_marker"))
+        #expect(classify(.keyboardRightArrow, [.command]) == .handled("adjust_start_push"))
+    }
+
     @Test func overriddenBuiltInArrowNoLongerUsesItsPreviousRawPressRoute() {
         let input = GlobalKeyboardShortcutRouteInput(
             keyName: "left",

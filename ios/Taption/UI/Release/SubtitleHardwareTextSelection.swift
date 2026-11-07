@@ -174,6 +174,9 @@ extension SubtitleMultilineUITextView {
         source: String
     ) {
         shiftOnlyPressWasChorded = true
+        if direction == .documentStart || direction == .documentEnd {
+            HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.selectTextActionID)
+        }
         publishHardwareKeyboardActivity(source: source)
         _ = extendHardwareTextSelection(direction)
     }

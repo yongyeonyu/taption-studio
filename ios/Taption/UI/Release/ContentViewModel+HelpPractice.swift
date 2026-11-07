@@ -147,6 +147,7 @@ extension ContentViewModel {
     /// (the factory clip target), whatever they saved (owner 2026-11-07). The caller's
     /// settings snapshot puts their own targets back in `endHelpPractice`.
     func resetHelpPracticeToolTargets() {
+        HelpPracticeSettingsRecovery.save(editorInterfaceSettings)
         let defaults = EditorInterfaceSettings()
         let settings = editorInterfaceSettings
             .updatingPlayheadSliceAction(defaults.playheadSliceAction)
@@ -166,5 +167,40 @@ extension ContentViewModel {
         // The sample's speakers, avatars and any expression chosen stay out of the next project.
         subtitleStyleSettings = style
         try? FileManager.default.removeItem(at: HelpPracticeSampleLocation.directory())
+        HelpPracticeSettingsRecovery.clear()
+    }
+
+    /// A practice the app never finished (killed or crashed mid-tour) left the factory
+    /// tool targets saved; the next launch puts the reader's own settings back and drops
+    /// the sample copy. Returns whether anything was restored.
+    @discardableResult
+    func recoverInterruptedHelpPracticeIfNeeded() -> Bool {
+        guard !isHelpPracticeSession, let settings = HelpPracticeSettingsRecovery.pending() else { return false }
+        HelpPracticeSettingsRecovery.clear()
+        try? FileManager.default.removeItem(at: HelpPracticeSampleLocation.directory())
+        applyEditorInterfaceSettings(settings)
+        return true
+    }
+}
+
+/// The reader's settings from before the practice changed them, kept on disk only while
+/// a practice is open, so a practice the app never finishes cannot leave them changed.
+@MainActor
+enum HelpPracticeSettingsRecovery {
+    static let storageKey = "help.practice.pendingSettingsRestore"
+
+    static func save(_ settings: EditorInterfaceSettings, defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(settings.normalized) else { return }
+        defaults.set(data, forKey: storageKey)
+    }
+
+    static func pending(defaults: UserDefaults = .standard) -> EditorInterfaceSettings? {
+        defaults.data(forKey: storageKey)
+            .flatMap { try? JSONDecoder().decode(EditorInterfaceSettings.self, from: $0) }?
+            .normalized
+    }
+
+    static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: storageKey)
     }
 }

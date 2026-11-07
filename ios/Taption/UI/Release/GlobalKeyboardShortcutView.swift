@@ -257,18 +257,35 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
             return .handled("tab")
         }
 
-        // Owner-approved commercial-NLE UX candidate: user timeline markers.
-        if !overridden.contains("toggle_marker"), keyCode == .keyboardM {
-            return .handled("toggle_marker")
+        let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
+        let isOptionOnly = modifiers.intersection([.shift, .control, .alternate, .command]) == .alternate
+        let isCommandOption = modifiers.intersection([.shift, .control, .alternate, .command]) == [.command, .alternate]
+
+        // ⌥[ / ⌥] trim the clip and ⌘⌥← / ⌘⌥→ move it (owner 2026-11-07: they used
+        // to fall through to the marker jump and the subtitle-start nudge below).
+        if isOptionOnly, keyCode == .keyboardOpenBracket, !overridden.contains("trim_clip_leading") {
+            return .handled("trim_clip_leading")
         }
-        if !overridden.contains("jump_previous_marker"), keyCode == .keyboardOpenBracket {
-            return .handled("jump_previous_marker")
+        if isOptionOnly, keyCode == .keyboardCloseBracket, !overridden.contains("trim_clip_trailing") {
+            return .handled("trim_clip_trailing")
         }
-        if !overridden.contains("jump_next_marker"), keyCode == .keyboardCloseBracket {
-            return .handled("jump_next_marker")
+        if isCommandOption, keyCode == .keyboardLeftArrow, !overridden.contains("move_clip_previous") {
+            return .handled("move_clip_previous")
+        }
+        if isCommandOption, keyCode == .keyboardRightArrow, !overridden.contains("move_clip_next") {
+            return .handled("move_clip_next")
         }
 
-        let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
+        // Owner-approved commercial-NLE UX candidate: user timeline markers.
+        if hasNoRelevantModifiers, !overridden.contains("toggle_marker"), keyCode == .keyboardM {
+            return .handled("toggle_marker")
+        }
+        if hasNoRelevantModifiers, !overridden.contains("jump_previous_marker"), keyCode == .keyboardOpenBracket {
+            return .handled("jump_previous_marker")
+        }
+        if hasNoRelevantModifiers, !overridden.contains("jump_next_marker"), keyCode == .keyboardCloseBracket {
+            return .handled("jump_next_marker")
+        }
 
         // Ctrl/Cmd+Arrow adjusts the start and Option+Arrow the end.
         if keyCode == .keyboardLeftArrow {
@@ -529,6 +546,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     @objc private func escapePressed() {
         logEscapeInput(phase: "command")
         guard !isEscapeChordCandidateActive else { return }
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.escapeActionID)
         stopRepeat()
         onEscapePressed?()
     }
@@ -545,6 +563,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         shiftOnlyPressWasChorded = true
         guard !isEditingText, !isSubtitleSplitPopupPresented,
               !isSubtitleMergePopupPresented else { return }
+        HelpPracticeSignalLedger.shared.recordShortcut(targetPrevious ? "merge_previous" : "merge_next")
         stopRepeat()
         publishHardwareKeyboardActivity(source: "subtitle_merge_shift_arrow")
         onRequestSubtitleOverwrite?(targetPrevious)
@@ -558,6 +577,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func redoSubtitleEditPressed() {
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.redoActionID)
         stopRepeat()
         publishHardwareKeyboardActivity(source: "subtitle_redo_key_command")
         postSubtitleEditHistoryRequest(.taptionSubtitleRedoRequested)
@@ -604,6 +624,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func splitConfirmPressed() {
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.splitConfirmActionID)
         publishHardwareKeyboardActivity(source: "subtitle_split_confirm")
         onConfirmSubtitleSplit?()
     }
@@ -625,11 +646,13 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func subtitleMergePopupConfirmPressed() {
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.popupConfirmActionID)
         publishHardwareKeyboardActivity(source: "subtitle_merge_popup_confirm")
         onConfirmSubtitleMergePopup?()
     }
 
     private func navigateSubtitleMergePopup(horizontal: Int, vertical: Int, source: String) {
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.popupNavigationActionID)
         publishHardwareKeyboardActivity(source: source)
         onNavigateSubtitleMergePopup?(horizontal, vertical)
     }
@@ -942,6 +965,18 @@ final class GlobalKeyboardShortcutResponder: UIView {
         case "jump_next_marker":
             stopRepeat()
             onJumpToAdjacentMarker?(true)
+        case "trim_clip_leading":
+            stopRepeat()
+            onNLEClipCommand?(.trimLeadingToPlayhead)
+        case "trim_clip_trailing":
+            stopRepeat()
+            onNLEClipCommand?(.trimTrailingToPlayhead)
+        case "move_clip_previous":
+            stopRepeat()
+            onNLEClipCommand?(.movePrevious)
+        case "move_clip_next":
+            stopRepeat()
+            onNLEClipCommand?(.moveNext)
         case "jump_backward":
             stopRepeat()
             onJumpBackward?()
@@ -1413,6 +1448,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
                     isShiftOnlyPressActive = false
                     shiftOnlyPressWasChorded = false
                     if shouldSlice {
+                        HelpPracticeSignalLedger.shared.recordShortcut("slice_subtitle")
                         NotificationCenter.default.post(
                             name: .taptionSubtitleSliceShortcutRequested,
                             object: nil
@@ -1425,6 +1461,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
                     downArrowChordTimer?.invalidate()
                     downArrowChordTimer = nil
                     if !downArrowChordWasConsumed && !downArrowStandaloneWasDispatched {
+                        // A quick tap ends before the chord timer; it is still the ↓ shortcut.
+                        HelpPracticeSignalLedger.shared.recordShortcut(
+                            HelpShortcutPractice.actionID(forRoute: "move_down")
+                        )
                         onMoveDown?()
                     }
                     stopRepeat()
@@ -1510,6 +1550,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
             return false
         }
 
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.stopPlaybackActionID)
         stopRepeat()
         playbackStopConsumedArrowKeys.insert(key.keyCode)
         publishHardwareKeyboardActivity(source: "playback_stop_directional_arrow")
@@ -1607,6 +1648,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         let shouldDispatchEscape = !escapeChordWasConsumed
         resetEscapeChordCandidate()
         if shouldDispatchEscape {
+            HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.escapeActionID)
             stopRepeat()
             onEscapePressed?()
         }

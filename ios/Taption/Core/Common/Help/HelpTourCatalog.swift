@@ -168,16 +168,51 @@ nonisolated enum HelpTourCatalog {
     /// The keyboard shortcut practice (owner 2026-11-06), opened from Help's Shortcuts
     /// tab. Each step names the action it asks for; the card draws its chord on the
     /// reader's chosen keyboard and the step passes when the editor ran that shortcut.
-    /// Two chapters (owner 2026-11-07): playback and moving, then editing.
-    static let shortcutPractice: [HelpTourStep] = [
-        .press("shortcutPlay", chapter: .shortcutPlayback, action: "play_pause"),
-        .press("shortcutFrame", chapter: .shortcutPlayback, action: "step_frame_next"),
-        .press("shortcutSubtitleEnd", chapter: .shortcutPlayback, action: "move_subtitle_end"),
-        .press("shortcutPushEnd", chapter: .shortcutEditing, action: "adjust_end_push", setup: .subtitleSelected),
-        .press("shortcutSplitClip", chapter: .shortcutEditing, action: "split_clip"),
-        .press("shortcutUndo", chapter: .shortcutEditing, action: HelpShortcutPractice.undoActionID),
-        .press("shortcutMarker", chapter: .shortcutEditing, action: "toggle_marker"),
-    ]
+    /// Every shortcut in Help's list, in six chapters (owner 2026-11-07).
+    static let shortcutPractice: [HelpTourStep] = {
+        typealias P = HelpShortcutPractice
+        let selected = HelpTourSetup.subtitleSelected
+        return [
+            .press("shortcutPlay", chapter: .shortcutPlayback, action: "play_pause"),
+            .press("shortcutStopPlayback", chapter: .shortcutPlayback, action: P.stopPlaybackActionID),
+            .press("shortcutFramePrevious", chapter: .shortcutPlayback, action: "step_frame_previous"),
+            .press("shortcutFrame", chapter: .shortcutPlayback, action: "step_frame_next"),
+            .press("shortcutSubtitleStart", chapter: .shortcutPlayback, action: "move_subtitle_start"),
+            .press("shortcutSubtitleEnd", chapter: .shortcutPlayback, action: "move_subtitle_end"),
+            .press("shortcutSnapBoundary", chapter: .shortcutPlayback, action: P.snapBoundaryActionID, setup: selected),
+
+            .press("shortcutPullStart", chapter: .shortcutEditing, action: "adjust_start_pull", setup: selected),
+            .press("shortcutPushStart", chapter: .shortcutEditing, action: "adjust_start_push", setup: selected),
+            .press("shortcutPullEnd", chapter: .shortcutEditing, action: "adjust_end_pull", setup: selected),
+            .press("shortcutPushEnd", chapter: .shortcutEditing, action: "adjust_end_push", setup: selected),
+            .press("shortcutDelete", chapter: .shortcutEditing, action: "delete_subtitle", setup: selected),
+            .press("shortcutUndo", chapter: .shortcutEditing, action: P.undoActionID),
+            .press("shortcutRedo", chapter: .shortcutEditing, action: P.redoActionID),
+
+            .press("shortcutMarker", chapter: .shortcutMarkers, action: "toggle_marker"),
+            .press("shortcutMarkerPrevious", chapter: .shortcutMarkers, action: "jump_previous_marker"),
+            .press("shortcutMarkerNext", chapter: .shortcutMarkers, action: "jump_next_marker"),
+
+            .press("shortcutSplitClip", chapter: .shortcutClips, action: "split_clip"),
+            .press("shortcutTrimClipStart", chapter: .shortcutClips, action: "trim_clip_leading"),
+            .press("shortcutTrimClipEnd", chapter: .shortcutClips, action: "trim_clip_trailing"),
+            .press("shortcutMoveClipNext", chapter: .shortcutClips, action: "move_clip_next"),
+            .press("shortcutMoveClipPrevious", chapter: .shortcutClips, action: "move_clip_previous"),
+
+            .press("shortcutSlice", chapter: .shortcutSplitMerge, action: "slice_subtitle", setup: selected),
+            .press("shortcutSliceConfirm", chapter: .shortcutSplitMerge, action: P.splitConfirmActionID),
+            .press("shortcutMergeNext", chapter: .shortcutSplitMerge, action: "merge_next", setup: selected),
+            .press("shortcutPopupChoose", chapter: .shortcutSplitMerge, action: P.popupNavigationActionID),
+            .press("shortcutPopupConfirm", chapter: .shortcutSplitMerge, action: P.popupConfirmActionID),
+            .press("shortcutMergePrevious", chapter: .shortcutSplitMerge, action: "merge_previous", setup: selected),
+            .press("shortcutPopupCancel", chapter: .shortcutSplitMerge, action: P.escapeActionID),
+
+            .press("shortcutEditText", chapter: .shortcutText, action: P.editTextActionID, setup: selected),
+            .press("shortcutSoftBreak", chapter: .shortcutText, action: P.softBreakActionID),
+            .press("shortcutSelectText", chapter: .shortcutText, action: P.selectTextActionID),
+            .press("shortcutCommitText", chapter: .shortcutText, action: P.commitTextActionID),
+        ]
+    }()
 
     static var all: [HelpTourStep] { coreTour + practice + shortcutPractice }
 
@@ -240,13 +275,19 @@ nonisolated enum HelpTourChapter: String, CaseIterable, Sendable {
     case keyboard
     /// Direct manipulation of clips and subtitles on the timeline.
     case timeline
-    /// The keyboard shortcut practice: playback and moving, then editing. Neither holds
-    /// a touch widget step.
+    /// The keyboard shortcut practice: playback and moving, subtitle editing, markers,
+    /// clips, split and merge, subtitle text. None holds a touch widget step.
     case shortcutPlayback
     case shortcutEditing
+    case shortcutMarkers
+    case shortcutClips
+    case shortcutSplitMerge
+    case shortcutText
     case finish
 
-    static let shortcutChapters: [HelpTourChapter] = [.shortcutPlayback, .shortcutEditing]
+    static let shortcutChapters: [HelpTourChapter] = [
+        .shortcutPlayback, .shortcutEditing, .shortcutMarkers, .shortcutClips, .shortcutSplitMerge, .shortcutText,
+    ]
 
     var isShortcutChapter: Bool { Self.shortcutChapters.contains(self) }
 }

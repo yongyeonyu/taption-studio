@@ -884,6 +884,7 @@ final class SubtitleMultilineUITextView: UITextView {
 
     private func handleEscapePress() {
         let _ = logKeyboardLifecycleFunction()
+        HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.escapeActionID)
         publishHardwareKeyboardActivity(source: "subtitle_text_escape")
         onEscapePressed?()
     }
@@ -891,6 +892,7 @@ final class SubtitleMultilineUITextView: UITextView {
     private func handleHardwareTextCommand(_ command: SubtitleHardwareTextCommand) {
         switch command {
         case .commitAndExitEditing:
+            HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.commitTextActionID)
             publishHardwareKeyboardActivity(source: "subtitle_text_return_key_command")
             if markedTextRange != nil {
                 unmarkText()
@@ -899,6 +901,7 @@ final class SubtitleMultilineUITextView: UITextView {
             onReturnWithoutShift?()
         case .commitAndInsertSoftBreak:
             shiftOnlyPressWasChorded = true
+            HelpPracticeSignalLedger.shared.recordShortcut(HelpShortcutPractice.softBreakActionID)
             publishHardwareKeyboardActivity(source: "subtitle_text_shift_return_soft_break")
             _ = insertSoftBreakAtSelection()
         case .undo:
