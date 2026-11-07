@@ -399,8 +399,8 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   - Still open:
     - Physical capture and touch observation. The device was in use during capture.
     - The gesture-anchored, prompt and system popups.
-    - Whether to mirror the landscape split (preview left).
     - Undo and redo now appear in both the key column and the top bar.
+  - Owner decision (2026-11-07): keep the landscape split as is (subtitle list left, preview right).
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires

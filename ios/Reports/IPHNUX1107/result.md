@@ -69,3 +69,5 @@ Owner decisions:
   - The updated `testTabRowCarriesHistoryOnlyInLandscape` passed.
   - It asserts the top-bar undo and redo and the dock in landscape, and no old tab row.
   - Captures: `shots-p4a/`, `p4a-sheet.jpg`.
+
+- **Owner decision (2026-11-07):** keep the current landscape split; do not mirror it.
