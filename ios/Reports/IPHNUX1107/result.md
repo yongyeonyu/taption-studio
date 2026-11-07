@@ -42,3 +42,20 @@ Owner decisions:
   - The UI test asserts the title opens `popup.video.info` (passed).
   - Captures: `shots-p2c/`, `p2a-sheet.jpg`, `p2b-sheet.jpg`.
 - **Known harness issue:** the second launch in `testEveryBottomTabSurfaceOpens` times out at "start-ch2 never became ready" after 120 s, then later launches work. It reproduces on every run (p1a, p2a, p2b, p2c) and is unrelated to the screens. To investigate in phase 3.
+
+## Device check after phases 1–2 (iPhone 18 Pro Max, 2026-11-07)
+- **iPad non-regression:** `PhoneSurfaceScreenshotUITests/testPadMenusKeepTheirLayout()` passed on the iPad simulator (`ipad1.xcresult`).
+- **Release stack gate:** `check_release_stack.sh` passed (896 KB, `stack.log`).
+- **Device build:** `build_xcode27_device.sh` succeeded. Install over the existing app exited 0 (`device_build.log`, `install.log`).
+- **Launch and capture: unproved.** `devicectl device process launch` reported success for 5 seam launches, but every screenshot showed the owner's own screen (home screen, then a camera app recording), not FINALiER. The device was in use, so the captures were deleted unviewed beyond that check and the gate stays open.
+
+## Phase 3 — iPhone popup inventory
+- **Solution:**
+  - New `PhonePopupInventoryUITests` (EN and KO) opens every dock and top-bar popup on iPhone.
+  - For each popup it asserts the popup stays inside the window and proves its close control with a real tap.
+  - The launch helper relaunches once when start-ch2 never reports ready, which works around the recurring second-launch stall.
+- **Evidence:**
+  - p3b: 2 tests, 0 failures.
+  - 18 popups × 2 languages all fit; the 13 with close identifiers close on tap.
+  - Details: `popup-matrix.md`.
+- **Open:** see "Not covered here" in `popup-matrix.md`.
