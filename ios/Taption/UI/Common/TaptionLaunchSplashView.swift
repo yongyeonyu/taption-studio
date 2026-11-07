@@ -106,7 +106,8 @@ private enum Mark {
     static let topArm: CGFloat = 464
     static let middleArm: CGFloat = 356
     static let dotRadius: CGFloat = 46
-    static let dotGap: CGFloat = 28
+    /// The period's right edge sits this far inside the green bar's end.
+    static let dotInset: CGFloat = 10
     static let slantDegrees: CGFloat = 9
     /// Bars start this far above their slot (glyph units).
     static let fallDistance: CGFloat = 760
@@ -115,9 +116,10 @@ private enum Mark {
     static let stemBottomY = capTop + capHeight - stroke / 2
     static let topArmY = capTop + stroke / 2
     static let middleArmY = capTop + stroke + armGap + stroke / 2
-    /// Visible width of the finished "F." (stem foot to period edge).
+    /// Visible width of the finished "F." (stem foot to green bar end; the
+    /// period sits inside that end).
     static let span = tan(slantDegrees * .pi / 180) * (stemBottomY - topArmY)
-        + topArm + dotGap + 2 * dotRadius
+        + topArm
     /// Stem foot centre: the pivot the F leans around.
     static let pivotX = 512 - span / 2 + stroke / 2
     /// Drawing box around the glyph (shadow padding included).
@@ -181,7 +183,7 @@ private extension TaptionLaunchSplashView {
         dotColors: (Color, Color)
     ) {
         // Entrance size and lockup layout, in points.
-        let boxWidth = min(size.width, size.height) * 0.62
+        let boxWidth = min(size.width, size.height) * 0.31
         let boxHeight = boxWidth * Mark.box.height / Mark.box.width
         let unit = boxWidth / Mark.box.width
         let finalGlyphWidth = Mark.span * unit * lockupScale
@@ -251,7 +253,7 @@ private extension TaptionLaunchSplashView {
         ).applying(toView)
         let dotRadius = Mark.dotRadius * state.dotScale
         let dotCenter = CGPoint(
-            x: stemX(Mark.topArmY) - w / 2 + Mark.topArm + Mark.dotGap + Mark.dotRadius,
+            x: stemX(Mark.topArmY) - w / 2 + Mark.topArm - Mark.dotInset - Mark.dotRadius,
             y: Mark.capTop + Mark.capHeight - Mark.dotRadius
         )
         let dot = Path(ellipseIn: CGRect(
