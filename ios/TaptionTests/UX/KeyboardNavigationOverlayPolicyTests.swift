@@ -4,6 +4,25 @@ import Testing
 @testable import Taption
 
 struct KeyboardNavigationOverlayPolicyTests {
+    /// IPHNUX1107: the keyboard overlay must not branch the canvas. An
+    /// `if`/`else` gave the editor two identities, so the first text focus
+    /// rebuilt the canvas and removed the focused field (keyboard dropped).
+    @Test func keyboardOverlayKeepsOneCanvasIdentity() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/TimelinePlayheadOverlayComponents.swift"),
+            encoding: .utf8
+        )
+        let start = try #require(source.range(of: "struct SubtitleEditorKeyboardOverlayModifier"))
+        let end = try #require(source.range(of: "nonisolated enum EditorOutsideRectDismissLayoutPolicy"))
+        let body = String(source[start.upperBound..<end.lowerBound])
+        #expect(body.contains("content.ignoresSafeArea(.keyboard, edges: ignoresKeyboard ? .bottom : [])"))
+        #expect(!body.contains("if ignoresKeyboard"))
+    }
+
     @Test func hardwareKeyboardNeverRetainsStaleSoftwareKeyboardLayoutHeight() {
         #expect(
             KeyboardNavigationOverlayPolicy.retainedSoftwareKeyboardHeight(

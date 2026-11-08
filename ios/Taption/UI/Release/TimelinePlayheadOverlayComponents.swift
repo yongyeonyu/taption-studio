@@ -993,13 +993,12 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
 struct SubtitleEditorKeyboardOverlayModifier: ViewModifier {
     let ignoresKeyboard: Bool
 
-    @ViewBuilder
+    /// One structure for both states. An `if`/`else` here gave the canvas two
+    /// identities, so the first text focus (which flips `ignoresKeyboard`)
+    /// rebuilt the whole editor and removed the focused field, which then
+    /// read as the user's keyboard Hide (IPHNUX1107 first pencil tap).
     func body(content: Content) -> some View {
-        if ignoresKeyboard {
-            content.ignoresSafeArea(.keyboard, edges: .bottom)
-        } else {
-            content
-        }
+        content.ignoresSafeArea(.keyboard, edges: ignoresKeyboard ? .bottom : [])
     }
 }
 

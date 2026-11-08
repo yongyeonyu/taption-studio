@@ -379,8 +379,10 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   keyboard, checked on the simulator only. Still open: portrait, popups and the
   keyboard pill on a physical iPhone, popups on a physical iPad, the Release
   stack gate after the keyboard fix, and the first pencil tap after a fresh
-  launch, which drops the keyboard about 0.9 s later on the simulator (cause
-  unknown).
+  launch, which dropped the keyboard on the simulator. IPHNUX1107 found the
+  cause: `SubtitleEditorKeyboardOverlayModifier` branched the canvas, so focus
+  rebuilt the editor. It is fixed and passed 15/15 on the simulator; not yet
+  checked by hand on a device.
 - Candidate 351 (`825b48109`) is uploaded to TestFlight (Internal only; ASC
   processing unconfirmed; `ios/Reports/REL018/result.md`). The iPad Pro 12.9
   and iPhone 18 Pro Max still carry the earlier uncut `16448a7c4` build; no

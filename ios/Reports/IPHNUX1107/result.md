@@ -162,3 +162,17 @@ Owner decisions:
     - `TimelineEditingGateReader` (no branching).
   - **Not yet found:** the identity change that creates the second panel.
 - **All temporary probes were reverted.**
+- **Root cause found (2026-11-08):**
+  - Appear/disappear markers show that the canvas wrapper and the canvas body keep their identity. The canvas's inner layer and every widget are re-created about 0.7 s after the pencil action (`ZStack` → widget host → panel). The old copy stays alive until it is removed 1–2 s later.
+  - `SubtitleEditorKeyboardOverlayModifier` (`TimelinePlayheadOverlayComponents.swift`) wrapped the whole canvas content in `if ignoresKeyboard { content.ignoresSafeArea(.keyboard, …) } else { content }`. `ignoresKeyboard` flips when the subtitle field gains focus, so the branch change gave the canvas a second identity.
+  - When the old copy, which still held focus, was removed, its resign read as the user's Hide.
+- **Fix:**
+  - One structure: `content.ignoresSafeArea(.keyboard, edges: ignoresKeyboard ? .bottom : [])`.
+  - Regression test: `KeyboardNavigationOverlayPolicyTests/keyboardOverlayKeepsOneCanvasIdentity()`.
+- **Proof:**
+  - **Keyboard unit tests:** `KeyboardNavigationOverlayPolicyTests`, `EditorInputScenePolicyTests`, `EditorTextInputNavigationControllerTests`, `EditorExplicitKeyboardHideStickinessTests` and `SubtitleMultilineTextInputViewTests` passed 214/214 (`pencil-unit.xcresult`).
+  - **Pencil test on the simulator, 15 iterations:** 15/15 passed (`pencil-fix-x15.xcresult`). Before the fix it failed about 1 in 3–7.
+  - **Physical iPad Pro 12.9 (`ipad-dev2`):**
+    - The key column keeps undo/redo, there is no phone top bar, and the Project menu and Video Export open unchanged.
+    - The run's only failure is the known relaunch flake. The iPad was locked at the start, so the first editor capture showed the home screen; it was deleted.
+- **Not yet checked:** the first pencil tap by hand on a physical iPhone.
