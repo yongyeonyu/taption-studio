@@ -119,6 +119,17 @@ final class PhoneSurfaceScreenshotUITests: XCTestCase {
         var (app, session) = launchEditor()
         save(session, "ipad-editor")
         XCTAssertFalse(app.descendants(matching: .any)["button.phone.tab.undo"].firstMatch.exists)
+        // IPHNUX1107 (owner 2026-11-08): only iPhone drops the key-column
+        // history row; iPad keeps undo/redo there and has no phone top bar.
+        XCTAssertTrue(
+            app.descendants(matching: .any)["button.trackpad.history.undo"].firstMatch.waitForExistence(timeout: 10),
+            "iPad key column lost undo"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["button.trackpad.history.redo"].firstMatch.exists,
+            "iPad key column lost redo"
+        )
+        XCTAssertFalse(app.descendants(matching: .any)["bar.phone.top"].firstMatch.exists)
 
         let file = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier IN %@", ["button.openFiles", "File"]

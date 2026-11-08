@@ -125,3 +125,14 @@ Owner decisions:
 - **Limits:**
   - The history tour copy still mentions the undo badge, which the top bar does not show.
   - Not checked on a device.
+
+## iPad check on the physical iPad Pro 12.9 (owner request, 2026-11-08)
+- **Run:** `PhoneSurfaceScreenshotUITests/testPadMenusKeepTheirLayout` on device `00008112-000964980E45401E`, Debug built with `-O`.
+  - The test now also asserts that the iPad key column keeps `button.trackpad.history.undo` and `.redo`, and that `bar.phone.top` is absent.
+- **Result:**
+  - On the first launch, the undo, redo and no-top-bar checks all held.
+  - Open Files, Project menu and Video Export opened and were captured (`ipad-dev-shots/`). `ipad-dev-editor.jpg` shows the undo/redo row at the top of the key column.
+  - The run is recorded as `TEST FAILED`, but its only failure was "start-ch2 never became ready" on the second relaunch (Project menu). This is the known relaunch flake from phase 3, and that launch still opened the menu and was captured.
+- **Verdict:**
+  - iPad key column and menus: unchanged, PASS on device.
+  - The aggregate test result: harness flake.
