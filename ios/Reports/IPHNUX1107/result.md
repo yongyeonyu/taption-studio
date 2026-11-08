@@ -136,3 +136,15 @@ Owner decisions:
 - **Verdict:**
   - iPad key column and menus: unchanged, PASS on device.
   - The aggregate test result: harness flake.
+
+## First pencil tap drops the keyboard — cause (2026-11-08)
+- **Reproduced:** on the iPhone 17 Pro simulator the failure is intermittent. In one 7-run batch it failed once; a separate single run passed.
+  - Before the drop, the keyboard is up and the field holds focus (`focus_acquisition_confirmed`).
+- **Ruled out: simulator hardware keyboard.** Simulator.app was not running, so the headless simulator had no hardware keyboard, and the trace shows `hardware_keyboard_presumption_source: none`.
+- **iPhone 18 Pro Max run:** invalid. The owner was using the phone and a camera app came to the front; those captures were deleted.
+- **Cause:**
+  - About 0.5–2 s after the keyboard shows, SwiftUI removes a container that holds the focused subtitle field. The call stack (`pencil-resign-stack.txt`) runs `DisplayList.ViewUpdater.Container.removeRemaining` → `-[UIView removeFromSuperview]` → `__UIViewWillBeRemovedFromSuperview` → `SubtitleMultilineUITextView.resignFirstResponder`.
+  - The field is still in the window at that resign (`pencil-order.txt`: resign with `window=true`, `willMoveToWindow(nil)` only 0.25 s later). This fits SwiftUI re-parenting the field during the keyboard-editing layout change (`layout_mode landscape_keyboard_editing` is logged on the portrait phone).
+  - `shouldTreatBlockedResignAsUserKeyboardDismiss` classifies this structural resign as the user's Hide key (`software_keyboard_dismiss_intent_classified` → `responder_requested_terminal_editing_exit`), so editing ends and the keyboard drops.
+- **Traces:** `pencil-sim-input.jsonl`, `pencil-sim3-input.jsonl`.
+- **The temporary probes were reverted;** no source change remains.
