@@ -397,12 +397,13 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   - A six-category tool dock in portrait and landscape.
   - Bottom sheets for the primary and overlay popups.
   - An 18-popup EN/KO inventory test (`ios/Reports/IPHNUX1107/popup-matrix.md`).
-  - Done so far: simulator checks, iPad non-regression, and the Release stack gate. Install on the iPhone 18 Pro Max exited 0.
+  - Done so far: simulator checks, the Release stack gate, the 18-popup EN/KO inventory on the physical iPhone 18 Pro Max, the editor opening on the iPhone 11 Pro, and iPad key-column and menu non-regression on the physical iPad Pro 12.9.
   - Still open:
-    - Physical capture and touch observation. The device was in use during capture.
+    - Touch observation by hand on a physical iPhone, including the first pencil tap and the key column without undo and redo.
     - The gesture-anchored, prompt and system popups.
-    - Undo and redo now appear in both the key column and the top bar.
-  - Owner decision (2026-11-07): keep the landscape split as is (subtitle list left, preview right).
+    - The history tour copy mentions the undo-count badge, which the iPhone top bar does not show.
+    - `PhoneSurfaceScreenshotUITests` and `PhonePopupInventoryUITests` can fail a relaunch with "start-ch2 never became ready". Only the inventory test retries it.
+  - Owner decisions: keep the landscape split as is (subtitle list left, preview right; 2026-11-07); iPhone undo and redo live only in the top bar (2026-11-08).
 - Define a reviewed iPad/iPhone role matrix before hiding or simplifying any
   advanced surface. Project data, edit meaning and reopen/export results remain
   identical; changing the current shared-public-behavior contract requires
@@ -454,6 +455,7 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   says a hide ends editing, so also check on a device whether editing really ends.
   Pencil entry traces show no user hide classified on the simulator; the collapse to a 68.5 pt bar may be
   simulator behavior (unproved). Next: `testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce` on a device.
+- Shortcut practice (`HLPTUT1106`): nine steps cannot be driven by the simulator harness and need a physical keyboard: delete, slice, slice confirm, popup confirm, merge previous, popup cancel, soft break, commit text and edit text.
 - Remaining: physical iPad and iPhone pass of the first start, every chapter and the Help
   popup by hand, in light theme, and a VoiceOver pass. Measure the cost of `tutorialAnchors`
   updating `ContentView` state while the tour is hidden before changing it.

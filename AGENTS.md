@@ -85,7 +85,8 @@ linked documents, old logs or unrelated skills.
   diagnostics in WhisperKit. Treat that sequence as a missing Taption build
   compatibility configuration. Inspect the expanded compile command before
   diagnosing the app source, dependency graph or installed Xcode.
-- Device Debug: `ios/Scripts/build_xcode27_device.sh <device-udid>` owns the lock.
+- Device Debug: `ios/Scripts/build_xcode27_device.sh <device-udid>` owns the lock
+  and builds `-O`; an `-Onone` device app overflows the 1 MB main stack.
 - Archive: acquire `ios/Scripts/build_lock.sh`, then run
   `ios/Scripts/archive_testflight.sh`. Every other Xcode build/test must acquire
   and release the same owner-aware lock. Never replace it with a bare mkdir lock.

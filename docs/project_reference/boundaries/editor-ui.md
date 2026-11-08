@@ -179,6 +179,11 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 - `VideoPlayerPanelView.swift` owns the weak, view-lifetime control exclusion
   registry. The toolbar opts out of the window-level video pan/tap owner only
   within its live bounds; no persisted interaction region is introduced.
+- Canvas-level keyboard modifiers keep one view structure.
+  `SubtitleEditorKeyboardOverlayModifier` changes only its safe-area edges: an
+  `if`/`else` gives the canvas a second identity, so gaining focus rebuilds the
+  editor and removes the focused field. Proof:
+  `KeyboardNavigationOverlayPolicyTests`.
 - `SubtitleSoftwareKeyboardToolbarTests.swift` covers visibility, geometry,
   action order, localization and focused text mutations. Simulator touch proof
   separately checks keyboard retention and absence of subtitle splitting.
