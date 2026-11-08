@@ -341,6 +341,9 @@ struct TrackpadSpecialTouchAreaView: View {
     var onUndo: () -> Void = {}
     var canRedo = false
     var onRedo: () -> Void = {}
+    /// IPHNUX1107 (owner 2026-11-08): iPhone undo/redo live in the top bar, so
+    /// the iPhone key column drops its history row. iPad keeps it.
+    var showsHistoryRow = true
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isSpeakerAvatarExpressionPickerPresented = false
@@ -430,7 +433,7 @@ struct TrackpadSpecialTouchAreaView: View {
     private func specialGrid(isRecording: Bool) -> some View {
         let rows = scriptKeyRows(isRecording: isRecording)
         GeometryReader { proxy in
-            let rowCount = max(rows.count + 2, 1)
+            let rowCount = max(rows.count + (showsHistoryRow ? 2 : 1), 1)
             let rowHeight = proxy.size.height / CGFloat(rowCount)
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -448,7 +451,9 @@ struct TrackpadSpecialTouchAreaView: View {
                     .frame(height: rowHeight)
                 }
                 clipReorderControlRow(rowHeight: rowHeight)
-                historyControlRow(rowHeight: rowHeight)
+                if showsHistoryRow {
+                    historyControlRow(rowHeight: rowHeight)
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }

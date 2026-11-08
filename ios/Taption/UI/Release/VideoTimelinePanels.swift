@@ -928,7 +928,8 @@ struct SubtitleSegmentsPanelView: View {
                     canRedo: context.canRedoSubtitleEdit,
                     onRedo: {
                         _ = callbacks.onTrackpadHistoryAction(.redo)
-                    }
+                    },
+                    showsHistoryRow: UIDevice.current.userInterfaceIdiom != .phone
                 )
             }
             .frame(width: specialColumnLayout.specialAreaFrame.width * phoneSpecialWidthScale, height: specialAreaHeight)
@@ -1285,7 +1286,8 @@ struct SubtitleSegmentsPanelView: View {
             canRedo: context.canRedoSubtitleEdit,
             onRedo: {
                 _ = callbacks.onTrackpadHistoryAction(.redo)
-            }
+            },
+            showsHistoryRow: UIDevice.current.userInterfaceIdiom != .phone
         )
         .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
         .helpCoreTutorialAnchor(.specialColumn)

@@ -28,9 +28,8 @@ struct PhoneBottomMenuBarView: View {
     let onStyle: () -> Void
     let onSTTRecognitionMenu: () -> Void
     var onMoreMenu: () -> Void = {}
-    /// PHNCHR1105: portrait undo and redo live in the touch widget's key
-    /// column. The pill shows this undo only while the keyboard covers that
-    /// column. Landscape has no key column, so the tab row carries both.
+    /// PHNCHR1105: the pill shows this undo only while the keyboard covers the
+    /// key column. IPHNUX1107: iPhone undo/redo otherwise live in the top bar.
     var onUndo: (() -> Void)? = nil
     /// IPHN019A1 stage 4: quick icons next to 더보기 (owner: 저장/내보내기).
     /// Same actions as the More menu.

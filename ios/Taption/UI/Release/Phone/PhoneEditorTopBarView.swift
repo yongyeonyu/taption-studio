@@ -26,8 +26,12 @@ struct PhoneEditorTopBarView: View {
             iconButton(.home)
             titleView
                 .frame(maxWidth: .infinity, alignment: .leading)
+            // IPHNUX1107: the iPhone key column no longer has undo/redo, so the
+            // history tour step points here.
             iconButton(.undo, isEnabled: canUndo)
+                .helpCoreTutorialAnchor(.specialUndo)
             iconButton(.redo, isEnabled: canRedo)
+                .helpCoreTutorialAnchor(.specialRedo)
             iconButton(.save, tint: hasUnsavedChanges ? BottomMenuSavePresentation.dirtyColor() : nil)
             exportButton
         }

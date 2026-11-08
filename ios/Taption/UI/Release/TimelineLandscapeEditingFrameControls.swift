@@ -420,7 +420,8 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
             canRedo: context.canRedoSubtitleEdit,
             onRedo: {
                 _ = callbacks.onTrackpadHistoryAction(.redo)
-            }
+            },
+            showsHistoryRow: UIDevice.current.userInterfaceIdiom != .phone
         )
         .padding(.vertical, TaptionDesignMetrics.hairlineSpacing)
         .accessibilityElement(children: .contain)

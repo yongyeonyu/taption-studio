@@ -111,3 +111,17 @@ Owner decisions:
   - gesture-anchored popups (split, merge, playhead);
   - the 9 shortcut steps that need a physical keyboard;
   - the first-pencil-tap keyboard dismissal seen on the simulator.
+
+## iPhone undo/redo only in the top bar (owner, 2026-11-08)
+- **Decision:** 대표님 chose "키 열에서 빼기".
+- **Change:**
+  - `TrackpadSpecialTouchAreaView.showsHistoryRow` (default true) drops the history row. The three key-column call sites pass `userInterfaceIdiom != .phone`, so iPad is unchanged.
+  - The history tour step (`specialUndo` / `specialRedo` anchors) now points at the top-bar pair.
+  - The pill's keyboard-edge undo is unchanged.
+- **Proof (iPhone 17 Pro simulator):**
+  - `TrackpadSpecialTouchAreaViewTests` passed 19/19 (`hist2.xcresult`), including the new `iPhoneKeyColumnDropsTheHistoryRowAndTheTopBarCarriesIt()`.
+  - `HelpTourCatalogTests` and `PhoneToolCatalogTests` passed in `hist.xcresult`. That run's single failure was a stale row-count assertion, since updated.
+  - `PhoneSurfaceScreenshotUITests/testKoreanSurfaces` passed. `shots-hist/ko-editor.png` shows a four-row key column.
+- **Limits:**
+  - The history tour copy still mentions the undo badge, which the top bar does not show.
+  - Not checked on a device.

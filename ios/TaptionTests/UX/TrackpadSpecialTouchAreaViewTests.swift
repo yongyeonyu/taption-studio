@@ -15,13 +15,38 @@ struct TrackpadSpecialTouchAreaViewTests {
             encoding: .utf8
         )
 
-        #expect(source.contains("rows.count + 2"))
+        #expect(source.contains("rows.count + (showsHistoryRow ? 2 : 1)"))
+        #expect(source.contains("if showsHistoryRow {"))
         #expect(source.contains("historyControlRow(rowHeight: rowHeight)"))
         #expect(source.contains("button.trackpad.history.undo"))
         #expect(source.contains("button.trackpad.history.redo"))
         #expect(source.contains("badgeCount > 99 ? \"99+\""))
         #expect(source.contains("AppUIStrings.undoAvailableCountAccessibilityValue"))
         #expect(source.contains("palette.destructiveAccent"))
+    }
+
+    /// IPHNUX1107 (owner 2026-11-08): iPhone undo/redo live in the top bar only.
+    @Test func iPhoneKeyColumnDropsTheHistoryRowAndTheTopBarCarriesIt() throws {
+        let releaseRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Taption/UI/Release")
+        let read: (String) throws -> String = {
+            try String(contentsOf: releaseRoot.appendingPathComponent($0), encoding: .utf8)
+        }
+        let flag = "showsHistoryRow: UIDevice.current.userInterfaceIdiom != .phone"
+        let panels = try read("VideoTimelinePanels.swift")
+        let landscape = try read("TimelineLandscapeEditingFrameControls.swift")
+        let specialAreaCalls = panels.components(separatedBy: "TrackpadSpecialTouchAreaView(").count - 1
+            + landscape.components(separatedBy: "TrackpadSpecialTouchAreaView(").count - 1
+        let flaggedCalls = panels.components(separatedBy: flag).count - 1
+            + landscape.components(separatedBy: flag).count - 1
+        #expect(specialAreaCalls == 3)
+        #expect(flaggedCalls == specialAreaCalls)
+        let topBar = try read("Phone/PhoneEditorTopBarView.swift")
+        #expect(topBar.contains(".helpCoreTutorialAnchor(.specialUndo)"))
+        #expect(topBar.contains(".helpCoreTutorialAnchor(.specialRedo)"))
     }
 
     @Test func redZoomButtonUsesCenteredTextWithoutTriangleDecoration() throws {
@@ -361,7 +386,7 @@ struct TrackpadSpecialTouchAreaViewTests {
             encoding: .utf8
         )
 
-        #expect(source.contains("let rowCount = max(rows.count + 2, 1)"))
+        #expect(source.contains("let rowCount = max(rows.count + (showsHistoryRow ? 2 : 1), 1)"))
         #expect(source.contains("clipReorderControlRow(rowHeight: rowHeight)"))
         #expect(source.contains("button.trackpad.clip_reorder.begin"))
         #expect(source.contains("button.trackpad.clip_transition.edit"))
