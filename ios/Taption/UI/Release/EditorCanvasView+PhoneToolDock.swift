@@ -75,8 +75,9 @@ extension EditorCanvasView {
         return AnyView(
             PhoneEditorTopBarView(
                 title: title,
-                canUndo: canUndoSubtitleEdit,
-                canRedo: canRedoSubtitleEdit,
+                // Same rule the key column had: history waits for clip reorder to end.
+                canUndo: canUndoSubtitleEdit && !clipReorderModePresentation.isActive,
+                canRedo: canRedoSubtitleEdit && !clipReorderModePresentation.isActive,
                 hasUnsavedChanges: hasUnsavedPersistenceMetadataChanges,
                 onAction: { performPhoneTopBarAction($0) },
                 onTitle: isVideoLoaded ? { requestVideoInfo() } : nil
@@ -119,7 +120,9 @@ extension EditorCanvasView {
                 performPlayheadEraseSubtitle()
             }
         case .pencil:
-            handlePencilEditModeButtonPressed(entrySurface: .subtitleEditor)
+            handlePencilEditModeButtonPressed(
+                entrySurface: phoneVerticalSizeClassIsRegular ? .subtitleEditor : .timeline
+            )
         case .tabTiming:
             requestTrackpadTabTiming(source: "phone_tool_dock")
         case .splitClip:
@@ -158,6 +161,7 @@ extension EditorCanvasView {
             prepareBottomMenuAction(.style)
             isSubtitleStylePopupPresented = true
         case .avatarPacks:
+            prepareProjectToolSheet("avatar_packs")
             NotificationCenter.default.post(name: .taptionPresentAvatarPackManager, object: nil)
         case .voiceInput:
             prepareBottomMenuAction(.voice)
@@ -169,13 +173,17 @@ extension EditorCanvasView {
             prepareBottomMenuAction(.openVideo)
             onOpenVideo()
         case .projectOpen:
+            prepareBottomMenuNavigationAction()
             onOpenProjectFile()
         case .projectExport:
             prepareNonTextPopupPresentation("project_export")
+            prepareBottomMenuNavigationAction()
             onPresentProjectExport()
         case .mediaManager:
+            prepareProjectToolSheet("media_manager")
             NotificationCenter.default.post(name: .taptionPresentFinalierMediaManager, object: nil)
         case .reviewPackage:
+            prepareProjectToolSheet("review_package")
             NotificationCenter.default.post(name: .taptionPresentReviewPackage, object: nil)
         case .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo:
             prepareBottomMenuAction(.fcpxml)
@@ -203,6 +211,13 @@ extension EditorCanvasView {
             prepareBottomMenuAction(.help)
             onHelp()
         }
+    }
+
+    /// The cleanup the Project menu ran before opening these sheets, so the
+    /// keyboard does not stay up over a bottom sheet.
+    private func prepareProjectToolSheet(_ popupName: String) {
+        prepareNonTextPopupPresentation(popupName)
+        prepareBottomMenuAction(.openProject)
     }
 
     private func openAutoCaptionMenu(on tab: WaveformVADRunPopupView.Tab) {

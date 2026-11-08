@@ -107,6 +107,7 @@ nonisolated enum HelpTutorialSampleMedia {
 /// throwaway copy (`HelpPracticeSampleLocation`).
 nonisolated enum HelpExampleProjectLocation {
     static let directoryName = "HelpExampleProject"
+    static let legacySubtitleFileName = "finalier_sample_intro.srt"
 
     /// The staged subtitles are named after the video, so the pair opens together.
     static func subtitleFileName(for variant: HelpTutorialSampleMedia.Variant) -> String {
@@ -147,9 +148,11 @@ nonisolated enum HelpExampleProjectLocation {
 
     /// By suffix: an app update moves the container, so a stored path's prefix can be old.
     /// Any variant counts, so a language change still finds the earlier example row.
+    /// The name shipped before the per-language variants keeps its recent row recognised.
     static func isExample(path: String) -> Bool {
-        HelpTutorialSampleMedia.Variant.all.contains {
-            path.hasSuffix("/\(directoryName)/\(subtitleFileName(for: $0))")
-        }
+        path.hasSuffix("/\(directoryName)/\(legacySubtitleFileName)")
+            || HelpTutorialSampleMedia.Variant.all.contains {
+                path.hasSuffix("/\(directoryName)/\(subtitleFileName(for: $0))")
+            }
     }
 }

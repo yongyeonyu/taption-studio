@@ -188,6 +188,7 @@ struct PhoneToolDockRow: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
+                .disabled(PhoneToolCatalog.directTool(for: category).map { !actions.isEnabled($0) } ?? false)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(text(PhoneToolDockPresentation.label(for: category)))
                 .accessibilityHint(

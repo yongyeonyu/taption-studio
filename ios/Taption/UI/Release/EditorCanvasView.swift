@@ -650,8 +650,8 @@ struct EditorCanvasView: View {
         )
     }
 
-    /// IPHNUX1107: portrait (regular vertical size class) iPhone uses the top
-    /// bar and the tool dock; landscape keeps the earlier bar until phase 4.
+    /// IPHNUX1107: portrait iPhone edits in the subtitle list and landscape on
+    /// the timeline, the same surfaces the transport pencil uses.
     var phoneVerticalSizeClassIsRegular: Bool {
         phoneVerticalSizeClass == .regular
     }

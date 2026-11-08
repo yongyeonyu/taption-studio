@@ -401,6 +401,7 @@ Every new feature must first satisfy `docs/project_reference/FEATURE_BOUNDARIES.
   - Still open:
     - Touch observation by hand on a physical iPhone, including the first pencil tap and the key column without undo and redo.
     - The gesture-anchored, prompt and system popups.
+    - iPhone has no control for closing the video or hiding a clip; the top bar replaced the rail that held it. Needs an owner decision.
     - The history tour copy mentions the undo-count badge, which the iPhone top bar does not show.
     - `PhoneSurfaceScreenshotUITests` and `PhonePopupInventoryUITests` can fail a relaunch with "start-ch2 never became ready". Only the inventory test retries it.
   - Owner decisions: keep the landscape split as is (subtitle list left, preview right; 2026-11-07); iPhone undo and redo live only in the top bar (2026-11-08).

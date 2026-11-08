@@ -960,7 +960,7 @@ struct ContentView: View {
                             steps: helpPracticeSteps,
                             completedStepIDs: HelpTourProgressStore.completedStepIDs(),
                             isFirstRun: helpPracticeIsFirstRun,
-                            nextChapter: helpPracticeChapter(after: helpPracticeChapter),
+                            nextChapter: helpPracticeIsFirstRun ? nil : helpPracticeChapter(after: helpPracticeChapter),
                             onNextChapter: { next in
                                 // Stays in the sample; the new id restarts the coach's step state.
                                 helpPracticeSteps = HelpTourCatalog.handsOn.filter { $0.chapter == next }

@@ -409,7 +409,7 @@ extension EditorCanvasView {
         }
     }
 
-    private func prepareBottomMenuNavigationAction() {
+    func prepareBottomMenuNavigationAction() {
         prepareMainMenuAction(clearsActiveSubtitleSelectionMove: true)
         dismissTransientMainMenuPopups()
     }

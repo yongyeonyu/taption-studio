@@ -52,6 +52,7 @@ struct HelpCoreTutorialCardLayoutTests {
         #expect(try String(contentsOf: again.subtitles, encoding: .utf8) == "edited")
         #expect(HelpExampleProjectLocation.isExample(path: again.subtitles.path))
         #expect(HelpExampleProjectLocation.isExample(path: "/old/container/HelpExampleProject/\(name)"))
+        #expect(HelpExampleProjectLocation.isExample(path: "/old/container/HelpExampleProject/finalier_sample_intro.srt"))
         #expect(!HelpExampleProjectLocation.isExample(path: subtitles.path))
     }
 

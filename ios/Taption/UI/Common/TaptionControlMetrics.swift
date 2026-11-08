@@ -623,7 +623,9 @@ struct TaptionPhoneSheetPlacement: ViewModifier {
     let palette: EditorChromePalette
     let onDismiss: () -> Void
 
-    @State private var dragOffset: CGFloat = 0
+    // `GestureState` also resets when the system cancels the drag.
+    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.18)))
+    private var dragOffset: CGFloat = 0
 
     func body(content: Content) -> some View {
         if isActive {
@@ -637,14 +639,13 @@ struct TaptionPhoneSheetPlacement: ViewModifier {
                         .contentShape(Rectangle())
                         .gesture(
                             DragGesture(minimumDistance: 4)
-                                .onChanged { value in
-                                    dragOffset = max(0, value.translation.height)
+                                .updating($dragOffset) { value, state, _ in
+                                    state = max(0, value.translation.height)
                                 }
                                 .onEnded { value in
                                     if value.translation.height > TaptionPhoneSheet<EmptyView, EmptyView, EmptyView>.dismissDragDistance {
                                         onDismiss()
                                     }
-                                    withAnimation(.easeOut(duration: 0.18)) { dragOffset = 0 }
                                 }
                         )
                         .accessibilityHidden(true)

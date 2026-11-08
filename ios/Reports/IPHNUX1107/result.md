@@ -176,3 +176,21 @@ Owner decisions:
     - The key column keeps undo/redo, there is no phone top bar, and the Project menu and Video Export open unchanged.
     - The run's only failure is the known relaunch flake. The iPad was locked at the start, so the first editor capture showed the home screen; it was deleted.
 - **Not yet checked:** the first pencil tap by hand on a physical iPhone.
+
+## Code review of the unpushed range (2026-11-08)
+- **Reviewed:** `upstream/main..HEAD`, 9 findings.
+- **Fixed (7):**
+  - top-bar undo and redo wait for clip reorder to end;
+  - Project dock tools run the old menu preparation;
+  - the first-run finish card no longer offers a chapter;
+  - a disabled Voice category cannot run;
+  - the dock pencil uses the timeline surface in landscape;
+  - a cancelled sheet drag resets;
+  - the shipped example filename is still recognised.
+- **Not fixed (2):**
+  - iPhone has no control for closing the video or hiding a clip since the rail was replaced. This needs an owner decision.
+  - The old iPhone tab row and More path are unreachable code. No unsolicited cleanup.
+- **Proof (iPhone 17 Pro simulator):**
+  - 127 unit tests in `review-fix.xcresult` passed.
+  - The popup inventory passed in Korean.
+  - English failed two close checks in `review-fix` under load average about 49, then passed on rerun (`review-fix-en.xcresult`).
