@@ -148,3 +148,17 @@ Owner decisions:
   - `shouldTreatBlockedResignAsUserKeyboardDismiss` classifies this structural resign as the user's Hide key (`software_keyboard_dismiss_intent_classified` → `responder_requested_terminal_editing_exit`), so editing ends and the keyboard drops.
 - **Traces:** `pencil-sim-input.jsonl`, `pencil-sim3-input.jsonl`.
 - **The temporary probes were reverted;** no source change remains.
+- **Narrowed further (owner chose the layout-side fix, 2026-11-08):**
+  - **Windowing is not the cause.** The editing row (index 0) stays inside the list window the whole time (`pencil-ancestry2.txt`).
+  - **The mode does not change.** It stays `nil` (portrait phone); the `landscape_keyboard_editing` label is only the trackpad log's fallback.
+  - **A second subtitle panel is created at edit start.** About 0.5 s after the pencil action, a second `SubtitleEditorPanelView` instance (a new viewport cache) mounts, as the canvas height changes 874 → 812.
+    - The old and new panels coexist at the same frame. Each holds a field for the same row (`pencil-ancestry4.txt`: `field.subtitle_segment_text.1` focused, `row.subtitle_segment.1` not).
+    - The new field's focus request is rejected as a competing surface.
+    - When SwiftUI later removes the old panel, the focused field's resign is classified as the user's Hide.
+  - Two panels are also created at launch while the canvas is still 0×0.
+  - **Ruled out as the identity trigger:**
+    - the widget-host `ForEach` id (keyed by kind);
+    - `TimelineEditingGateDependencyKey` (constant, 71.2/8.0);
+    - `TimelineEditingGateReader` (no branching).
+  - **Not yet found:** the identity change that creates the second panel.
+- **All temporary probes were reverted.**
