@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "7bafc7057d0c5cf8c9f1a811",
+  "signature": "abf1b9f66530c1338e58c2d9",
   "languageFields": [
     "eng",
     "kor",
@@ -14822,6 +14822,22 @@
       "zho": "N/A",
       "emitSource": false,
       "key": "help.tutorial.core.specialHistory.body",
+      "screen": "help_tutorial_core"
+    },
+    {
+      "variable": "help.tutorial.core.specialHistory.phoneBody",
+      "source": "help.tutorial.core.specialHistory.phoneBody",
+      "eng": "Undo and redo step back and forward through subtitle edits.",
+      "kor": "실행 취소와 다시 실행은 자막 편집을 앞뒤로 되돌립니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "key": "help.tutorial.core.specialHistory.phoneBody",
       "screen": "help_tutorial_core"
     },
     {

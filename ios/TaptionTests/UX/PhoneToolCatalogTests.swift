@@ -36,6 +36,11 @@ struct PhoneToolCatalogTests {
         #expect(PhoneToolCatalog.accessibilityID(for: .project) == "button.phone.dock.project")
     }
 
+    @Test func closeVideoLivesInTheProjectCategory() {
+        #expect(PhoneToolCatalog.category(of: .closeVideo) == .project)
+        #expect(PhoneToolCatalog.accessibilityID(for: .closeVideo) == "button.phone.tool.close_video")
+    }
+
     @Test func onlyVoiceRunsDirectlyFromItsCategory() {
         #expect(PhoneToolCatalog.directTool(for: .voice) == .voiceInput)
         for category in PhoneToolCategory.allCases where category != .voice {

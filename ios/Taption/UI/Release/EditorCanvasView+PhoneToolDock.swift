@@ -51,9 +51,16 @@ extension EditorCanvasView {
                     return featureAccessSnapshot.voiceTools.isEnabled
                 case .settings, .subtitleStyle, .search:
                     return !isDocumentEditingBlocked
+                case .closeVideo:
+                    return canClosePhoneVideoOrHideClip
                 default:
                     return true
                 }
+            },
+            labelOverride: { tool in
+                tool == .closeVideo && videoPlayerClipHideTarget != nil
+                    ? AppUIStrings.deleteNLEClipButtonTitle
+                    : nil
             },
             activeCategoryColor: { category in
                 switch category {
@@ -200,6 +207,14 @@ extension EditorCanvasView {
                 return
             }
             onExportLuma()
+        case .closeVideo:
+            guard canClosePhoneVideoOrHideClip else { return }
+            _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
+            if videoPlayerClipHideTarget != nil {
+                onDeleteNLEClipFromVideoPlayer()
+            } else {
+                onCloseVideo()
+            }
         case .settings:
             guard !isDocumentEditingBlocked else { return }
             prepareNonTextPopupPresentation("editor_settings")
@@ -211,6 +226,13 @@ extension EditorCanvasView {
             prepareBottomMenuAction(.help)
             onHelp()
         }
+    }
+
+    /// PHNCLS1108: the iPad video panel's close button rules, which the iPhone
+    /// top bar replaced: hide the focused clip, or close the last one.
+    private var canClosePhoneVideoOrHideClip: Bool {
+        isVideoLoaded && !isDocumentEditingBlocked
+            && (videoPlayerClipHideTarget != nil || allowsVideoPlayerClose)
     }
 
     /// The cleanup the Project menu ran before opening these sheets, so the

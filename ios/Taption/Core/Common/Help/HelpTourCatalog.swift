@@ -18,7 +18,7 @@ nonisolated enum HelpTourCatalog {
         .tell("specialPlayRepeat", chapter: .tools, anchors: [.specialPlayback, .specialRepeat], prefersLeadingCard: true),
         .tell("specialMarkerSpeaker", chapter: .tools, anchors: [.specialMarkerMemo, .specialSpeakerExpression], prefersLeadingCard: true),
         .tell("specialClipEdit", chapter: .timeline, anchors: [.specialClipReorder, .specialClipTransition], prefersLeadingCard: true),
-        .tell("specialHistory", chapter: .history, anchors: [.specialUndo, .specialRedo], prefersLeadingCard: true),
+        .tell("specialHistory", chapter: .history, anchors: [.specialUndo, .specialRedo], prefersLeadingCard: true, hasPhoneDetail: true),
         .tell("clip", chapter: .timeline, anchors: [.clipTimeline]),
         .tell("subtitleSegment", chapter: .timeline, anchors: [.subtitleTrack]),
         .tell("subtitleText", chapter: .timeline, anchors: [.subtitleTrack]),
@@ -320,11 +320,14 @@ nonisolated struct HelpTourStep: Identifiable, Sendable {
     var prefersLeadingCard = false
     /// A shortcut step's action (`KeyboardShortcutCatalog.RemappableAction.id`, or undo).
     var shortcutActionID: String? = nil
+    /// The iPhone shows different controls, so the step has its own `.phoneBody` copy.
+    var hasPhoneDetail = false
 
     /// The bold line: the tour's `.title`, the hands-on tutorial's `.what`.
     var headlineKey: String { "\(copyKeyPrefix).\(kind == .tell ? "title" : "what")" }
     /// The explanation: the tour's `.body`, the hands-on tutorial's `.point`.
     var detailKey: String { "\(copyKeyPrefix).\(kind == .tell ? "body" : "point")" }
+    var phoneDetailKey: String { hasPhoneDetail ? "\(copyKeyPrefix).phoneBody" : detailKey }
 
     /// A long press on the touch widget toggles precise search and the mode outlasts the
     /// drag, so a step that teaches moving the playhead starts from normal search: otherwise
@@ -351,12 +354,13 @@ nonisolated struct HelpTourStep: Identifiable, Sendable {
         chapter: HelpTourChapter,
         anchors: HelpTourAnchors,
         availability: HelpTourAvailability = .everywhere,
-        prefersLeadingCard: Bool = false
+        prefersLeadingCard: Bool = false,
+        hasPhoneDetail: Bool = false
     ) -> HelpTourStep {
         HelpTourStep(
             id: id, chapter: chapter, kind: .tell, copyKeyPrefix: "help.tutorial.core.\(id)",
             anchors: anchors, previewSpecID: nil, requirement: nil, availability: availability, setup: nil,
-            prefersLeadingCard: prefersLeadingCard
+            prefersLeadingCard: prefersLeadingCard, hasPhoneDetail: hasPhoneDetail
         )
     }
 

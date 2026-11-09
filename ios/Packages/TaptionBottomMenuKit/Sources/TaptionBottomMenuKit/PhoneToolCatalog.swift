@@ -61,6 +61,7 @@ public enum PhoneToolID: String, CaseIterable, Equatable, Hashable, Sendable {
     case fcpxmlMacBook = "fcpxml_macbook"
     case fcpxmlExcludeVideo = "fcpxml_exclude_video"
     case luma
+    case closeVideo = "close_video"
     case settings
     case help
 }
@@ -84,7 +85,7 @@ public enum PhoneToolCatalog {
         case .project:
             return [.openFiles, .openVideo, .projectOpen, .projectExport, .mediaManager,
                     .reviewPackage, .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo,
-                    .luma, .settings, .help]
+                    .luma, .closeVideo, .settings, .help]
         }
     }
 

@@ -137,7 +137,10 @@ struct HelpCoreTutorialOverlay: View {
                 .foregroundStyle(palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(appUILocalization.text(key: step.detailKey, source: ""))
+            Text(appUILocalization.text(
+                key: UIDevice.current.userInterfaceIdiom == .phone ? step.phoneDetailKey : step.detailKey,
+                source: ""
+            ))
                 .font(.system(size: bodySize))
                 .foregroundStyle(palette.chromeInk(0.9))
                 .fixedSize(horizontal: false, vertical: true)

@@ -161,7 +161,6 @@ struct SubtitleSegmentsPanelView: View {
     @StateObject private var subtitleMoveModeCoordinator = SubtitleMoveModeCoordinator()
     /// IPHN019A1 stage 2: the phone portrait key column folds away with the
     /// collapsed editing tools and returns when they are expanded.
-    @ObservedObject private var phoneToolsStore = PhoneEditorToolsExpansionStore.shared
 
     private var isControlColumnRepositionActive: Bool {
         repositionController.isActive(.controlColumn)
@@ -626,7 +625,7 @@ struct SubtitleSegmentsPanelView: View {
             .accessibilityHidden(true)
     }
 
-    /// Compact zoom + tools toggle for the iPhone portrait touch widget.
+    /// Compact zoom controls for the iPhone portrait touch widget.
     /// Same actions and accessibility ids as the former zoom strip; smaller
     /// boxes by owner request (stage 4), sitting under the key column.
     private func phoneCompactZoomOverlay(viewportWidth: CGFloat) -> some View {
@@ -636,20 +635,6 @@ struct SubtitleSegmentsPanelView: View {
                 buttonSize: PhoneTimelineZoomStripPresentation.compactControlSize,
                 textFontSize: PhoneTimelineZoomStripPresentation.compactControlFontSize
             )
-            SegmentToolButton(
-                systemName: phoneToolsStore.isExpanded ? "chevron.down.circle" : "ellipsis.circle",
-                accessibilityID: "button.video.phoneTools",
-                accessibilityLabel: appUILocalization.text(
-                    phoneToolsStore.isExpanded
-                        ? "Show fewer editing controls"
-                        : "Show all editing controls"
-                ),
-                size: PhoneTimelineZoomStripPresentation.compactControlSize
-            ) {
-                withAnimation(.easeOut(duration: 0.18)) {
-                    phoneToolsStore.toggle()
-                }
-            }
         }
         .padding(TaptionDesignMetrics.compactSpacing / 2)
         .background(

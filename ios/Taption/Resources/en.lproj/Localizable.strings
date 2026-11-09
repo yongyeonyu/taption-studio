@@ -1399,6 +1399,7 @@
 "help.tutorial.core.specialClipEdit.body" = "The film button starts clip reorder mode, where you drag clips into a new order. The sliders button edits the transition of the selected clip, when it has one.";
 "help.tutorial.core.specialHistory.title" = "Undo and redo";
 "help.tutorial.core.specialHistory.body" = "Undo and redo step back and forward through subtitle edits. The badge shows how many undo steps remain.";
+"help.tutorial.core.specialHistory.phoneBody" = "Undo and redo step back and forward through subtitle edits.";
 "help.tutorial.core.clip.title" = "Clip segments";
 "help.tutorial.core.clip.body" = "Video clips run along the top row. Tap a clip to select it, then drag its edge to change its length.";
 "help.tutorial.core.subtitleSegment.title" = "Subtitle segments";

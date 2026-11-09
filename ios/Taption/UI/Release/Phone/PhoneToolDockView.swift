@@ -9,6 +9,8 @@ struct PhoneToolDockActions {
     /// Hidden tools (feature gates) are left out of the row.
     var isAvailable: (PhoneToolID) -> Bool = { _ in true }
     var isEnabled: (PhoneToolID) -> Bool = { _ in true }
+    /// The source label when it depends on editor state (close video or hide clip).
+    var labelOverride: (PhoneToolID) -> String? = { _ in nil }
     /// A category tinted with the accent while its work runs (Auto, Voice).
     var activeCategoryColor: (PhoneToolCategory) -> Color? = { _ in nil }
 }
@@ -70,6 +72,7 @@ enum PhoneToolDockPresentation {
         case .fcpxmlMacBook: return .system("laptopcomputer")
         case .fcpxmlExcludeVideo: return .system("video.slash")
         case .luma: return .system("sun.max")
+        case .closeVideo: return .system("xmark")
         case .settings: return .system("gearshape")
         case .help: return .system("questionmark.circle")
         }
@@ -107,6 +110,7 @@ enum PhoneToolDockPresentation {
         case .fcpxmlMacBook: return "Final Cut for Mac"
         case .fcpxmlExcludeVideo: return "Final Cut without video"
         case .luma: return "LumaFusion"
+        case .closeVideo: return AppUIStrings.closeVideoButtonTitle
         case .settings: return "Settings"
         case .help: return "Help"
         }
@@ -236,11 +240,12 @@ struct PhoneToolDockRow: View {
 
     private func toolButton(_ tool: PhoneToolID) -> some View {
         let enabled = actions.isEnabled(tool)
+        let label = text(actions.labelOverride(tool) ?? PhoneToolDockPresentation.label(for: tool))
         return Button {
             actions.perform(tool)
         } label: {
             BottomMenuTextLabel(
-                title: text(PhoneToolDockPresentation.label(for: tool)),
+                title: label,
                 iconDescriptor: PhoneToolDockPresentation.icon(for: tool),
                 minWidth: 48,
                 minHeight: itemHeight
@@ -251,7 +256,7 @@ struct PhoneToolDockRow: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text(PhoneToolDockPresentation.label(for: tool)))
+        .accessibilityLabel(label)
         .accessibilityIdentifier(PhoneToolCatalog.accessibilityID(for: tool))
     }
 

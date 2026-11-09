@@ -36,6 +36,7 @@ struct HelpTourCatalogTests {
             for language in languages {
                 #expect(authored(step.headlineKey, in: language), "\(step.id) \(language.rawValue) \(step.headlineKey)")
                 #expect(authored(step.detailKey, in: language), "\(step.id) \(language.rawValue) \(step.detailKey)")
+                #expect(authored(step.phoneDetailKey, in: language), "\(step.id) \(language.rawValue) \(step.phoneDetailKey)")
             }
         }
     }
@@ -80,6 +81,14 @@ struct HelpTourCatalogTests {
         // Only the two cards that bracket the tour are centered; every practice step points somewhere.
         #expect(HelpTourCatalog.coreTour.filter { $0.anchors == .none }.map(\.id) == ["welcome", "done"])
         #expect(HelpTourCatalog.practice.allSatisfy { $0.anchors != .none })
+    }
+
+    @Test func onlyTheHistoryStepHasPhoneCopy() throws {
+        let phoneSteps = HelpTourCatalog.coreTour.filter(\.hasPhoneDetail)
+        #expect(phoneSteps.map(\.id) == ["specialHistory"])
+        let step = try #require(phoneSteps.first)
+        #expect(step.phoneDetailKey == "help.tutorial.core.specialHistory.phoneBody")
+        #expect(step.detailKey == "help.tutorial.core.specialHistory.body")
     }
 
     @Test func theSpecialButtonStepsEnterTheirTargetFromTheLeft() {

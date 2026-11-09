@@ -9,9 +9,6 @@ import Foundation
 final class PhoneEditorToolsExpansionStore: ObservableObject {
     static let shared = PhoneEditorToolsExpansionStore()
 
-    @Published var isExpanded = false
-
-    func toggle() {
-        isExpanded.toggle()
-    }
+    /// PHNCLS1108: the iPhone playback menu always shows every button.
+    @Published var isExpanded = true
 }

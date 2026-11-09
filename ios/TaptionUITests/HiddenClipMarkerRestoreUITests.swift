@@ -51,6 +51,59 @@ final class HiddenClipMarkerRestoreUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
     }
 
+    // MARK: - iPhone Project tool
+
+    /// PHNCLS1108: the iPhone top bar replaced the panel's close button, so the
+    /// Project category's tool hides the focused clip, then closes the last one.
+    /// Top-bar undo takes each step back.
+    @MainActor
+    func testPhoneProjectToolHidesThenClosesAndUndoRestores() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("iPhone dock only")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchThreeClipEditor()
+        let strip = app.descendants(matching: .any)["strip.nle_clips"].firstMatch
+        let tool = app.descendants(matching: .any)["button.phone.tool.close_video"].firstMatch
+        let undo = app.descendants(matching: .any)["button.phone.top.undo"].firstMatch
+
+        // The playback menu keeps every button and has no collapse control.
+        XCTAssertTrue(transportControl(app, "button.video.erase").waitForExistence(timeout: 10), "The playback menu is collapsed")
+        XCTAssertFalse(app.descendants(matching: .any)["button.video.phoneTools"].exists, "The collapse control is still there")
+
+        app.descendants(matching: .any)["button.phone.dock.project"].firstMatch.tap()
+        XCTAssertTrue(tool.waitForExistence(timeout: 10), "The Project row has no close tool")
+        XCTAssertTrue(["Delete Clip", "클립 삭제"].contains(tool.label), "Hide label: \(tool.label)")
+        // The tool sits late in a horizontally scrolling row.
+        let windowWidth = app.windows.firstMatch.frame.maxX
+        for _ in 0..<4 where tool.frame.maxX > windowWidth {
+            app.descendants(matching: .any)["button.phone.tool.project_export"].firstMatch.swipeLeft()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        }
+        attach(XCUIScreen.main.screenshot(), named: "phone-close-tool-01-three-clips")
+
+        tool.tap()
+        XCTAssertTrue(waitFor(timeout: 15, { clipButtons(app).count == 2 }), "The tool did not hide the clip")
+        attach(XCUIScreen.main.screenshot(), named: "phone-close-tool-02-hidden")
+
+        undo.tap()
+        XCTAssertTrue(waitFor(timeout: 15, { clipButtons(app).count == 3 }), "Undo did not restore the hidden clip")
+        attach(XCUIScreen.main.screenshot(), named: "phone-close-tool-03-restored")
+
+        tool.tap()
+        XCTAssertTrue(waitFor(timeout: 15, { clipButtons(app).count == 2 }), "The second hide did not run")
+        tool.tap()
+        XCTAssertTrue(waitFor(timeout: 15, { clipButtons(app).count == 1 }), "The third hide did not run")
+        XCTAssertTrue(waitFor(timeout: 10, { ["Close Video", "영상 닫기"].contains(tool.label) }), "Close label: \(tool.label)")
+        attach(XCUIScreen.main.screenshot(), named: "phone-close-tool-03b-last-clip")
+        tool.tap()
+        XCTAssertTrue(waitFor(timeout: 15, { clipButtons(app).isEmpty }), "The tool did not close the video")
+        attach(XCUIScreen.main.screenshot(), named: "phone-close-tool-04-closed")
+
+        // Closing the last clip returns to Home, where the editor's top bar does not exist.
+        XCTAssertTrue(waitFor(timeout: 15, { !strip.exists && !undo.exists }), "The editor stayed open after closing")
+    }
+
     // MARK: - 1. The chip between two clips
 
     /// The DEX-177 case: hide a clip that has footage on both sides, then require
