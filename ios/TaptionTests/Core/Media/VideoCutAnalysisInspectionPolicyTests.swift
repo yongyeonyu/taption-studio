@@ -46,6 +46,19 @@ struct VideoCutAnalysisInspectionPolicyTests {
         ) == nil)
     }
 
+    @Test func recoverySeedPlanIsAbsentWhenDensePeaksWouldNotSaveHalfAFullPass() throws {
+        // 40 separate bands: 40 x 33 inspected + 40 x 128 context = 6,440 frames.
+        let seeds = (1...40).map { $0 * 300 }
+        #expect(VideoCutAnalysisInspectionPolicy.recoverySeedPlan(
+            totalFrames: 12_879, seedFrames: seeds
+        ) == nil)
+        let plan = try #require(VideoCutAnalysisInspectionPolicy.recoverySeedPlan(
+            totalFrames: 12_880, seedFrames: seeds
+        ))
+        #expect(plan.ranges.count == 40)
+        #expect(plan.inspectedFrameCount == 40 * 33)
+    }
+
     @Test func sixProductStepsIncreaseInspectedCoverageWithoutMovingSourceFrames() {
         let rawLevels = [-8, -3, 5, 6, 8, 9]
         let results = rawLevels.map { plan(precision: $0) }

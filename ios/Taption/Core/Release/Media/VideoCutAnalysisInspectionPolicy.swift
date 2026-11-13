@@ -105,17 +105,25 @@ nonisolated enum VideoCutAnalysisInspectionPolicy {
     /// runtime left unexplained. When that runtime did nominate cuts, inspect
     /// only the neighbourhood of each peak instead of decoding the whole
     /// source a second time (CUTGAP1112: 864 s of a 2,406 s run, no new cut).
-    /// Returns nil when no seed is usable; the caller keeps its full plan.
+    /// Returns nil when no seed is usable, or when the peaks are so dense that
+    /// the bands and their decode context would cost at least half of a full
+    /// pass (a 14-minute screen recording with 240 peaks decoded more than the
+    /// full pass did); the caller keeps its full plan.
     static func recoverySeedPlan(
         totalFrames: Int, seedFrames: [Int],
-        radiusFrames: Int = recoverySeedRadiusFrames
+        radiusFrames: Int = recoverySeedRadiusFrames,
+        contextFrames: Int = recoverySeedContextFrames
     ) -> VideoCutAnalysisInspectionPlan? {
         guard totalFrames > 1, radiusFrames >= 0 else { return nil }
         let bands = seedFrames.filter { $0 > 0 && $0 < totalFrames }.map {
             max(0, $0 - radiusFrames)..<min(totalFrames, $0 + radiusFrames + 1)
         }
         guard !bands.isEmpty else { return nil }
-        return VideoCutAnalysisInspectionPlan(totalFrames: totalFrames, ranges: union(bands))
+        let plan = VideoCutAnalysisInspectionPlan(totalFrames: totalFrames, ranges: union(bands))
+        let estimatedDecodedFrames = plan.inspectedFrameCount
+            + 2 * max(0, contextFrames) * plan.ranges.count
+        guard estimatedDecodedFrames * 2 <= totalFrames else { return nil }
+        return plan
     }
 
     private static func union(_ ranges: [Range<Int>]) -> [Range<Int>] {
