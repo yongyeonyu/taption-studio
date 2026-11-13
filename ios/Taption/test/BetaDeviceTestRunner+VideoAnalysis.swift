@@ -76,9 +76,16 @@ extension ContentViewModel {
                 let benchmarkTimeout = benchmarkEnvironment[
                     "AISS_CUT_ANALYSIS_BENCHMARK_TIMEOUT_SECONDS"
                 ].flatMap(TimeInterval.init) ?? 300
+                // A device reached over the network runs on battery, where the
+                // user route refuses to start. The override keeps that route
+                // measurable; the run's log records the forced power route.
+                let benchmarkForcesExternalPower = benchmarkEnvironment[
+                    "AISS_CUT_ANALYSIS_BENCHMARK_FORCE_EXTERNAL_POWER"
+                ] == "1"
                 startVideoClipAnalysisDetection(
                     intent: benchmarkIntent,
-                    powerRoute: benchmarkIntent == .deviceValidation ? .externalPower : nil
+                    powerRoute: benchmarkIntent == .deviceValidation
+                        || benchmarkForcesExternalPower ? .externalPower : nil
                 )
                 let analysisCompleted = await waitForVideoAnalysisTasks(
                     waitsForSpeechRegions: false,
