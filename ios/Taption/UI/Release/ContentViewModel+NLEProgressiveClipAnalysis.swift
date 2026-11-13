@@ -188,11 +188,11 @@ extension ContentViewModel {
         let subtitlesBeforeAnalysis = preservesConcurrentSubtitleEdits
             ? subtitles
             : progressiveClipAnalysisSubtitlesBefore ?? subtitles
-        if !intent.resetsExistingSplits {
-            // Replay final analysis cuts over the original edit instead of merging
-            // its clips. This keeps deleted/reordered source spans, clip identities,
-            // transitions and manual/silence boundary provenance intact. Keep the
-            // batch snapshot alive so completion/cancellation still owns one edit.
+        // Replay final analysis cuts over the original edit instead of merging
+        // its clips. This keeps deleted/reordered source spans, clip identities,
+        // transitions and manual/silence boundary provenance intact. Keep the
+        // batch snapshot alive so completion/cancellation still owns one edit.
+        func restoreBaselineEdit() -> Bool {
             guard NLEClipTransitionEngineAdapter.validatedDetailsIndex(
                 baseline.nleClipTransitionDetails,
                 matching: baseline.nleClipTransitions
@@ -207,6 +207,9 @@ extension ContentViewModel {
             progressiveClipAnalysisExpectedSubtitleRevision = subtitleSourceRevision
             return true
         }
+        if !intent.resetsExistingSplits {
+            return restoreBaselineEdit()
+        }
         let progressiveVideoClipCount = nleTimelineClips.filter {
             $0.kind == .video || $0.timelineTrackType == "video"
         }.count
@@ -218,10 +221,13 @@ extension ContentViewModel {
             baselineCutBoundaryCount: baseline.cutBoundaries.count,
             baselineCandidateCount: candidatesBefore.candidates.count
         )
-        guard mayRebuild,
-              progressiveVideoClipCount <= 1
-                || resetNLETimelineToSingleClipForFreshVAD(defersEditCommit: true) else {
-            return false
+        guard mayRebuild else { return false }
+        if progressiveVideoClipCount > 1,
+           !resetNLETimelineToSingleClipForFreshVAD(defersEditCommit: true) {
+            // Clips from different sources cannot merge into one, and the reset
+            // at the start of this run declined for the same reason, so the
+            // batch baseline is the timeline the analysis started from.
+            return restoreBaselineEdit()
         }
         if progressiveVideoClipCount <= 1 {
             timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(

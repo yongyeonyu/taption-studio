@@ -3687,6 +3687,40 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func preciseRecoveryReplaysOverATwoSourceTimelineThatCannotMerge() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model, sourceName: "First source.mov", duration: 4, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model, sourceName: "Second source.mov", duration: 2, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let baseline = model.nleTimelineClips
+        try #require(baseline.map(\.timelineEndFrame) == [120, 180])
+        let baselineCandidates = model.timelineCutBoundaryCandidates
+
+        model.beginProgressiveClipAnalysisEditBatch()
+        #expect(!model.resetNLETimelineToSingleClipForFreshVAD(defersEditCommit: true))
+        #expect(model.applyProgressiveClipAnalysisBoundary(89).splitCount == 1)
+        #expect(model.applyProgressiveClipAnalysisBoundary(91).splitCount == 1)
+
+        try #require(model.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+            intent: .standaloneManual
+        ))
+        #expect(model.nleTimelineClips == baseline)
+        #expect(model.timelineCutBoundaryCandidates == baselineCandidates)
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+            [90], defersExpensiveMediaRefresh: true
+        ) == 1)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 180])
+        model.cancelProgressiveClipAnalysisEditBatch(
+            reason: "unit_test", restoresPlayback: false
+        )
+        #expect(model.nleTimelineClips == baseline)
+    }
+
     @Test func preciseRecoveryRetainsReorderedSourceSpansThroughSaveAndReopen() async throws {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
