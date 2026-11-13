@@ -467,6 +467,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         cancellationToken: CutAnalysisCancellationToken,
         recoverySeedFrames: [Int], speechRanges: [WaveformSpeechRange],
         taskPriority: TaskPriority,
+        contextFrames: Int = VideoCutAnalysisWindow.contextFrameCount,
         onProgress: (@Sendable (Double) -> Void)? = nil,
         onResolvedBoundary: (@Sendable (Int, Int) async -> Void)? = nil
     ) async throws -> VideoCutBoundaryDetectionResult {
@@ -480,7 +481,9 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
             )
         }
         let started = ProcessInfo.processInfo.systemUptime
-        let windows = try VideoCutAnalysisWindow.plan(totalFrames: totalFrames, inspection: inspection)
+        let windows = try VideoCutAnalysisWindow.plan(
+            totalFrames: totalFrames, contextFrames: contextFrames, inspection: inspection
+        )
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw CutAnalysisError.missingVideoTrack
         }

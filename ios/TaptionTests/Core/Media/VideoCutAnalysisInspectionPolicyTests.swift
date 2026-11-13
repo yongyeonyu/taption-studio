@@ -12,6 +12,40 @@ struct VideoCutAnalysisInspectionPolicyTests {
         )
     }
 
+    @Test func recoverySeedPlanInspectsOnlyEachPeakNeighbourhood() throws {
+        let plan = try #require(VideoCutAnalysisInspectionPolicy.recoverySeedPlan(
+            totalFrames: 10_000, seedFrames: [5_000, 5, 5_020, 9_995, 0, 10_000, -3]
+        ))
+        // Out-of-range seeds are dropped, edges clamp, overlapping bands merge.
+        #expect(plan.ranges == [0..<22, 4_984..<5_037, 9_979..<10_000])
+        #expect(plan.totalFrames == 10_000)
+        #expect(plan.skippedFrameCount == 10_000 - 22 - 53 - 21)
+        for seed in [5, 5_000, 5_020, 9_995] {
+            for offset in -2...2 where seed + offset >= 0 { #expect(plan.contains(seed + offset)) }
+        }
+        #expect(!plan.contains(4_000))
+        // The planner accepts the bounded plan with the small recovery context.
+        let windows = try VideoCutAnalysisWindow.plan(
+            totalFrames: 10_000,
+            contextFrames: VideoCutAnalysisInspectionPolicy.recoverySeedContextFrames,
+            inspection: plan
+        )
+        #expect(windows.count == 3)
+        #expect(windows.reduce(0) { $0 + $1.decodedFrames.count } < 600)
+    }
+
+    @Test func recoverySeedPlanIsAbsentWithoutAUsableSeed() {
+        #expect(VideoCutAnalysisInspectionPolicy.recoverySeedPlan(
+            totalFrames: 10_000, seedFrames: []
+        ) == nil)
+        #expect(VideoCutAnalysisInspectionPolicy.recoverySeedPlan(
+            totalFrames: 10_000, seedFrames: [0, 10_000, 12_000]
+        ) == nil)
+        #expect(VideoCutAnalysisInspectionPolicy.recoverySeedPlan(
+            totalFrames: 1, seedFrames: [0]
+        ) == nil)
+    }
+
     @Test func sixProductStepsIncreaseInspectedCoverageWithoutMovingSourceFrames() {
         let rawLevels = [-8, -3, 5, 6, 8, 9]
         let results = rawLevels.map { plan(precision: $0) }

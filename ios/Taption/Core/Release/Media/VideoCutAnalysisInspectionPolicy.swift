@@ -94,6 +94,30 @@ nonisolated enum VideoCutAnalysisInspectionPolicy {
         )
     }
 
+    /// Frames inspected on each side of a recovery seed. Seed verification
+    /// reads two samples on each side; the rest is margin for the precise
+    /// detector's own snap to the peak transition frame.
+    static let recoverySeedRadiusFrames = 16
+    /// Smallest context the window planner accepts.
+    static let recoverySeedContextFrames = 64
+
+    /// The recovery rescan exists to verify transition peaks the sealed
+    /// runtime left unexplained. When that runtime did nominate cuts, inspect
+    /// only the neighbourhood of each peak instead of decoding the whole
+    /// source a second time (CUTGAP1112: 864 s of a 2,406 s run, no new cut).
+    /// Returns nil when no seed is usable; the caller keeps its full plan.
+    static func recoverySeedPlan(
+        totalFrames: Int, seedFrames: [Int],
+        radiusFrames: Int = recoverySeedRadiusFrames
+    ) -> VideoCutAnalysisInspectionPlan? {
+        guard totalFrames > 1, radiusFrames >= 0 else { return nil }
+        let bands = seedFrames.filter { $0 > 0 && $0 < totalFrames }.map {
+            max(0, $0 - radiusFrames)..<min(totalFrames, $0 + radiusFrames + 1)
+        }
+        guard !bands.isEmpty else { return nil }
+        return VideoCutAnalysisInspectionPlan(totalFrames: totalFrames, ranges: union(bands))
+    }
+
     private static func union(_ ranges: [Range<Int>]) -> [Range<Int>] {
         var result: [Range<Int>] = []
         for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {

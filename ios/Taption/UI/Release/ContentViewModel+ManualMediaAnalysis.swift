@@ -1361,6 +1361,15 @@ extension ContentViewModel {
                                 ]
                             )
                         }
+                        // Zero nominations still rescan the whole source. With
+                        // nominated cuts, only the unexplained peaks need the
+                        // precise detector.
+                        let seedInspection = result.candidateCount > 0
+                            && inspection.skippedFrameCount == 0
+                            ? VideoCutAnalysisInspectionPolicy.recoverySeedPlan(
+                                totalFrames: totalFrames,
+                                seedFrames: unexplainedTransitionPeakFrames
+                            ) : nil
                         zeroCandidateRecovery = try await VideoCutAnalysisWindowedRunner
                             .recover(
                                 in: asset,
@@ -1368,11 +1377,14 @@ extension ContentViewModel {
                                 totalFrames: totalFrames,
                                 duration: duration,
                                 precisionStep: precisionStep,
-                                inspection: inspection,
+                                inspection: seedInspection ?? inspection,
                                 cancellationToken: cancellationToken,
                                 recoverySeedFrames: unexplainedTransitionPeakFrames,
                                 speechRanges: speechRanges,
                                 taskPriority: analysisPriority,
+                                contextFrames: seedInspection == nil
+                                    ? VideoCutAnalysisWindow.contextFrameCount
+                                    : VideoCutAnalysisInspectionPolicy.recoverySeedContextFrames,
                                 onProgress: { fraction in
                                     Task { @MainActor in
                                         guard let self = owner.value,
