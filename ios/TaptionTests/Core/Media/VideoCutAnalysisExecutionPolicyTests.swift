@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 import TaptionCutAnalysisKit
 @testable import Taption
@@ -75,6 +76,39 @@ struct VideoCutAnalysisExecutionPolicyTests {
         #expect(VideoCutAnalysisExecutionPolicy.priority(
             budget: AdaptiveResourceBudgetPolicy.budget(for: continued), signals: continued
         ) == .userInitiated)
+    }
+
+    @Test func exitHoldTailIsWaitedOutBeforeAUnitSamplesItsPriority() async throws {
+        let polls = OSAllocatedUnfairLock(initialState: 0)
+        try await VideoCutAnalysisExecutionPolicy.waitForInteractionExitHold(
+            limitSeconds: 5,
+            isExitHoldOnly: { polls.withLock { $0 += 1; return $0 <= 3 } }
+        )
+        #expect(polls.withLock { $0 } == 4)
+
+        // No hold: the unit starts without sleeping.
+        let idlePolls = OSAllocatedUnfairLock(initialState: 0)
+        try await VideoCutAnalysisExecutionPolicy.waitForInteractionExitHold(
+            limitSeconds: 5,
+            isExitHoldOnly: { idlePolls.withLock { $0 += 1 }; return false }
+        )
+        #expect(idlePolls.withLock { $0 } == 1)
+    }
+
+    @Test func exitHoldWaitIsBoundedAndCancellable() async throws {
+        let started = ProcessInfo.processInfo.systemUptime
+        try await VideoCutAnalysisExecutionPolicy.waitForInteractionExitHold(
+            limitSeconds: 0.05, isExitHoldOnly: { true }
+        )
+        #expect(ProcessInfo.processInfo.systemUptime - started < 2)
+
+        let waiter = Task {
+            try await VideoCutAnalysisExecutionPolicy.waitForInteractionExitHold(
+                limitSeconds: 60, isExitHoldOnly: { true }
+            )
+        }
+        waiter.cancel()
+        await #expect(throws: CancellationError.self) { try await waiter.value }
     }
 
     @Test func newerRestrictionWinsOverAnOlderUnrestrictedBudget() {

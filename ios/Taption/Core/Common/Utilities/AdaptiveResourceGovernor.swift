@@ -904,6 +904,16 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         state.withLock { $0.signals.thermalState }
     }
 
+    /// True while no interaction source is active and only the exit hold keeps
+    /// the published interaction-critical signal up. A job that sizes a long
+    /// unit from one sample can wait this bounded tail out instead of treating
+    /// an interaction that has already ended as a live one.
+    var isInteractionCriticalByExitHoldOnly: Bool {
+        state.withLock {
+            $0.signals.isInteractionCritical && $0.interactionCriticalSources.isEmpty
+        }
+    }
+
     /// Signals after the retained ten-second recovery policy is applied. Live
     /// adaptive jobs use this snapshot; diagnostics that need the raw sensor
     /// reading continue to use `currentThermalState`.

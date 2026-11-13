@@ -39,6 +39,31 @@ nonisolated enum VideoCutAnalysisExecutionPolicy {
         return budget.analysisTaskPriority
     }
 
+    /// Longest wait for the governor's interaction exit hold
+    /// (`AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds`) plus margin.
+    static let interactionExitHoldWaitLimitSeconds: TimeInterval = 1.5
+
+    /// A unit's priority is sampled once and then holds for thousands of
+    /// frames. Publishing a finished unit's cuts scrolls the subtitle editor,
+    /// which the governor reports as an interaction for its exit hold; sampling
+    /// inside that tail ran the whole next unit at `.utility` (CUTGAP1112).
+    /// Wait the tail out, bounded. A live source (touch, playback) is not
+    /// waited for and keeps its normal demotion.
+    static func waitForInteractionExitHold(
+        limitSeconds: TimeInterval = interactionExitHoldWaitLimitSeconds,
+        isExitHoldOnly: @Sendable () -> Bool = {
+            AdaptiveResourceGovernor.shared.isInteractionCriticalByExitHoldOnly
+        }
+    ) async throws {
+        let started = ProcessInfo.processInfo.systemUptime
+        while isExitHoldOnly(),
+              ProcessInfo.processInfo.systemUptime - started < limitSeconds {
+            try await Task.sleep(
+                nanoseconds: BackgroundAnalysisCheckpointPolicy.pollNanoseconds
+            )
+        }
+    }
+
     static var currentPriority: TaskPriority {
         let governor = AdaptiveResourceGovernor.shared
         return priority(

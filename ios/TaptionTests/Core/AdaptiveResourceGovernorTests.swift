@@ -928,8 +928,10 @@ struct AdaptiveResourceGovernorTests {
         governor.noteInteractionCritical(false, source: "touch")
         #expect(governor.currentBudget.analysisWorkerCount <= 2)
 
+        #expect(!governor.isInteractionCriticalByExitHoldOnly)
         governor.noteInteractionCritical(false, source: "playback")
         #expect(governor.currentBudget.analysisWorkerCount <= 2)
+        #expect(governor.isInteractionCriticalByExitHoldOnly)
         clock.advance(
             bySeconds: AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds / 2
         )
@@ -939,6 +941,7 @@ struct AdaptiveResourceGovernorTests {
             bySeconds: AdaptiveInteractionCriticalHoldPolicy.exitHoldSeconds
         )
         #expect(governor.currentBudget.analysisWorkerCount == idleWorkers)
+        #expect(!governor.isInteractionCriticalByExitHoldOnly)
         #expect(clock.pendingWakeCount == 0)
     }
 

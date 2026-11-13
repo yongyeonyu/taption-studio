@@ -233,6 +233,9 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
             try checkCancellation(cancellationToken)
             if pacesForInteractionAndHeat {
                 try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+                if priorityProvider == nil {
+                    try await VideoCutAnalysisExecutionPolicy.waitForInteractionExitHold()
+                }
             }
             let requestedPriority = priorityProvider?()
                 ?? (pacesForInteractionAndHeat
