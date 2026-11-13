@@ -19,9 +19,15 @@ nonisolated enum BetaDeviceTestFileDigest {
         defer { try? handle.close() }
         var hasher = SHA256()
         do {
-            while let data = try handle.read(upToCount: 1_048_576), !data.isEmpty {
+            // Each chunk is autoreleased; without a pool per chunk a 12 GB
+            // source accumulates in memory until the system ends the app.
+            while try autoreleasepool(invoking: {
+                guard let data = try handle.read(upToCount: 1_048_576), !data.isEmpty else {
+                    return false
+                }
                 hasher.update(data: data)
-            }
+                return true
+            }) {}
         } catch {
             return nil
         }
