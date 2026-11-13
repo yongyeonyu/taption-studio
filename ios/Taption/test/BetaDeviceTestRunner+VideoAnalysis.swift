@@ -67,10 +67,22 @@ extension ContentViewModel {
             if let requestedPrecision, precisionIsValid {
                 updateClipAnalysisPrecisionStep(requestedPrecision)
                 let precisionApplied = clipAnalysisPrecisionStep == requestedPrecision
-                startVideoClipAnalysisDetection(intent: .deviceValidation, powerRoute: .externalPower)
+                // CUTGAP1112: the default times the unpaced sealed runtime. An
+                // explicit intent times the paced route a user's own run takes,
+                // on the device's real power route.
+                let benchmarkEnvironment = ProcessInfo.processInfo.environment
+                let benchmarkIntent = benchmarkEnvironment["AISS_CUT_ANALYSIS_BENCHMARK_INTENT"]
+                    .flatMap(VideoClipAnalysisRunIntent.init(rawValue:)) ?? .deviceValidation
+                let benchmarkTimeout = benchmarkEnvironment[
+                    "AISS_CUT_ANALYSIS_BENCHMARK_TIMEOUT_SECONDS"
+                ].flatMap(TimeInterval.init) ?? 300
+                startVideoClipAnalysisDetection(
+                    intent: benchmarkIntent,
+                    powerRoute: benchmarkIntent == .deviceValidation ? .externalPower : nil
+                )
                 let analysisCompleted = await waitForVideoAnalysisTasks(
                     waitsForSpeechRegions: false,
-                    timeout: 300
+                    timeout: benchmarkTimeout
                 )
                 let exactFrames = timelineCutBoundaryCandidates.exactFrames.sorted()
                 record(
