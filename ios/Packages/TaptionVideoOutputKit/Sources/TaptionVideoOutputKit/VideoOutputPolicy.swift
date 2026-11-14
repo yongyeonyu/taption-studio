@@ -1,4 +1,5 @@
 import AVFoundation
+import BokkiEncoderCore
 import CoreGraphics
 import CoreVideo
 import Darwin
@@ -419,10 +420,8 @@ public nonisolated enum HEVCExportSettingsBuilder {
     }
 
     public static func profileLevel(_ profile: HEVCEncodeParameters.Profile) -> String {
-        switch profile {
-        case .main: return kVTProfileLevel_HEVC_Main_AutoLevel as String
-        case .main10: return kVTProfileLevel_HEVC_Main10_AutoLevel as String
-        }
+        // One rule for FINALiER, BOKKI Encoder and BOKKI Editor (BokkiEncoderCore).
+        EncoderProfile.profileLevel(codec: .hevc, tenBit: profile == .main10)
     }
 
     public static func colorProperties(_ colorSpace: HEVCEncodeParameters.ColorSpace) -> [String: Any] {
