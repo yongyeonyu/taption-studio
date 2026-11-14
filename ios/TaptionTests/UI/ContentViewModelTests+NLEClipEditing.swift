@@ -3687,6 +3687,47 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func preciseRecoveryKeepsAManualSplitMadeWhileTheAnalysisWasRunning() throws {
+        for sourceCount in [1, 2] {
+            for intent in [VideoClipAnalysisRunIntent.standaloneManual, .automaticConcurrent] {
+                let model = ContentViewModel(previewMode: false)
+                appendNLEMetadataClip(
+                    to: model, sourceName: "First source.mov", duration: 4, fps: 30,
+                    resolution: CGSize(width: 1920, height: 1080)
+                )
+                if sourceCount == 2 {
+                    appendNLEMetadataClip(
+                        to: model, sourceName: "Second source.mov", duration: 2, fps: 30,
+                        resolution: CGSize(width: 1920, height: 1080)
+                    )
+                }
+                let baseline = model.nleTimelineClips
+                let sourceEnds = baseline.map(\.timelineEndFrame)
+                model.beginProgressiveClipAnalysisEditBatch()
+                #expect(model.applyProgressiveClipAnalysisBoundary(89).splitCount == 1)
+                let firstID = try #require(model.nleTimelineClips.first?.id)
+                #expect(model.splitNLEClip(firstID, atFrame: 30, cutOrigin: .manual))
+
+                try #require(model.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
+                    intent: intent
+                ))
+                #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30] + sourceEnds)
+                #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+                    [90], defersExpensiveMediaRefresh: true
+                ) == 1)
+                #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 90] + sourceEnds)
+                #expect(model.timelineCutBoundaryCandidates.candidates.first {
+                    $0.frame == 30
+                }?.origin == .manual)
+                // Cancelling still returns the whole batch to where it started.
+                model.cancelProgressiveClipAnalysisEditBatch(
+                    reason: "unit_test", restoresPlayback: false
+                )
+                #expect(model.nleTimelineClips == baseline)
+            }
+        }
+    }
+
     @Test func preciseRecoveryReplaysOverATwoSourceTimelineThatCannotMerge() throws {
         let model = ContentViewModel(previewMode: false)
         appendNLEMetadataClip(

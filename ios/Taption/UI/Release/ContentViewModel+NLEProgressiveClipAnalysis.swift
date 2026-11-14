@@ -188,6 +188,31 @@ extension ContentViewModel {
         let subtitlesBeforeAnalysis = preservesConcurrentSubtitleEdits
             ? subtitles
             : progressiveClipAnalysisSubtitlesBefore ?? subtitles
+        // A split the user made while this analysis was running is in neither
+        // the batch baseline nor the confirmed analysis frames. Replay it once
+        // the baseline is back so the reconciliation does not discard it.
+        let manualFramesBefore = Set(
+            candidatesBefore.candidates.filter { $0.origin == .manual }.map(\.frame)
+        )
+        let currentVideoBoundaries = Set(nleTimelineClips.filter {
+            $0.kind == .video || $0.timelineTrackType == "video"
+        }.map(\.timelineStartFrame))
+        let concurrentManualSplitFrames = timelineCutBoundaryCandidates.candidates.filter {
+            $0.origin == .manual && !manualFramesBefore.contains($0.frame)
+                && currentVideoBoundaries.contains($0.frame)
+        }.map(\.frame).sorted()
+        func replayConcurrentManualSplits() {
+            for frame in concurrentManualSplitFrames {
+                guard let clip = nleTimelineClips.first(where: {
+                    ($0.kind == .video || $0.timelineTrackType == "video")
+                        && $0.timelineStartFrame < frame && frame < $0.timelineEndFrame
+                }) else { continue }
+                splitNLEClip(
+                    clip.id, atFrame: frame, defersExpensiveMediaRefresh: true,
+                    cutOrigin: .manual
+                )
+            }
+        }
         // Replay final analysis cuts over the original edit instead of merging
         // its clips. This keeps deleted/reordered source spans, clip identities,
         // transitions and manual/silence boundary provenance intact. Keep the
@@ -205,6 +230,7 @@ extension ContentViewModel {
             timelineCutBoundaryCandidates = candidatesBefore
             subtitles = subtitlesBeforeAnalysis
             progressiveClipAnalysisExpectedSubtitleRevision = subtitleSourceRevision
+            replayConcurrentManualSplits()
             return true
         }
         if !intent.resetsExistingSplits {
@@ -238,6 +264,7 @@ extension ContentViewModel {
         }
         subtitles = subtitlesBeforeAnalysis
         progressiveClipAnalysisExpectedSubtitleRevision = subtitleSourceRevision
+        replayConcurrentManualSplits()
         return true
     }
 
