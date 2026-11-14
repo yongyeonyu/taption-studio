@@ -938,22 +938,29 @@ extension ContentViewModel {
                                   !Task.isCancelled,
                                   self.cutBoundaryDetectionRequestID == detectionRequestID,
                                   self.metadataRequestID == mediaRequestID,
-                                  self.videoState.totalFrames == totalFrames,
+                                  self.progressiveClipAnalysisAcceptsResults(
+                                      requestedTotalFrames: totalFrames
+                                  ),
                                   boundary.frame > 0,
-                                  boundary.frame < totalFrames
+                                  boundary.frame < totalFrames,
+                                  let frame = self.progressiveClipAnalysisTimelineFrame(
+                                      forAnalysisFrame: boundary.frame
+                                  )
                             else { return }
-                            let frame = boundary.frame
-                            self.timelineCutBoundaryCandidates =
-                                self.timelineCutBoundaryCandidates.merging(
-                                    [
-                                        TimelineCutBoundaryCandidate(
-                                            frame: frame,
-                                            kind: .exact,
-                                            origin: .analysis
-                                        )
-                                    ],
-                                    totalFrames: totalFrames
-                                )
+                            if let candidateFrame = self
+                                .drawnCutCandidateFrame(forTimelineFrame: frame) {
+                                self.timelineCutBoundaryCandidates =
+                                    self.timelineCutBoundaryCandidates.merging(
+                                        [
+                                            TimelineCutBoundaryCandidate(
+                                                frame: candidateFrame,
+                                                kind: .exact,
+                                                origin: .analysis
+                                            )
+                                        ],
+                                        totalFrames: totalFrames
+                                    )
+                            }
                             self.refreshCutBoundaryUnsavedChanges(
                                 scheduleAutosave: false
                             )
@@ -1414,28 +1421,40 @@ extension ContentViewModel {
                                         )
                                     }
                                 },
-                                onResolvedBoundary: { frame, boundaryIndex in
-                                    guard !rejectedMotionFrames.contains(frame) else { return }
+                                onResolvedBoundary: { analysisFrame, boundaryIndex in
+                                    guard !rejectedMotionFrames.contains(analysisFrame) else {
+                                        return
+                                    }
                                     await MainActor.run {
                                         guard let self = owner.value,
                                               !Task.isCancelled,
                                               self.cutBoundaryDetectionRequestID
                                                 == detectionRequestID,
                                               self.metadataRequestID == mediaRequestID,
-                                              self.videoState.totalFrames == totalFrames else {
+                                              self.progressiveClipAnalysisAcceptsResults(
+                                                  requestedTotalFrames: totalFrames
+                                              ),
+                                              let frame = self.progressiveClipAnalysisTimelineFrame(
+                                                  forAnalysisFrame: analysisFrame
+                                              ) else {
                                             return
                                         }
-                                        self.timelineCutBoundaryCandidates =
-                                            self.timelineCutBoundaryCandidates.merging(
-                                                [
-                                                    TimelineCutBoundaryCandidate(
-                                                        frame: frame,
-                                                        kind: .exact,
-                                                        origin: .analysis
-                                                    )
-                                                ],
-                                                totalFrames: totalFrames
-                                            )
+                                        if let candidateFrame = self
+                                            .drawnCutCandidateFrame(
+                                                forTimelineFrame: frame
+                                            ) {
+                                            self.timelineCutBoundaryCandidates =
+                                                self.timelineCutBoundaryCandidates.merging(
+                                                    [
+                                                        TimelineCutBoundaryCandidate(
+                                                            frame: candidateFrame,
+                                                            kind: .exact,
+                                                            origin: .analysis
+                                                        )
+                                                    ],
+                                                    totalFrames: totalFrames
+                                                )
+                                        }
                                         self.refreshCutBoundaryUnsavedChanges(
                                             scheduleAutosave: false
                                         )
@@ -1497,7 +1516,9 @@ extension ContentViewModel {
                         self.clipAnalysisProgressDetail = nil
                         guard !Task.isCancelled,
                               self.metadataRequestID == mediaRequestID,
-                              self.videoState.totalFrames == totalFrames else {
+                              self.progressiveClipAnalysisAcceptsResults(
+                                  requestedTotalFrames: totalFrames
+                              ) else {
                             self.cancelProgressiveClipAnalysisEditBatch(reason: "stale_video")
                             self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
                             self.cutBoundaryDetectionRequestID = nil
@@ -1521,8 +1542,12 @@ extension ContentViewModel {
                             Set(acceptedRuntimeFrames + recoveredFrames)
                         ).filter { $0 > 0 && $0 < totalFrames }.sorted()
                         if confirmedFrames != provisionalUnion {
-                            guard self.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
-                                intent: intent
+                            let confirmedFrameSet = Set(confirmedFrames)
+                            guard self.reconcileProgressiveClipAnalysisCutsForPreciseRecovery(
+                                intent: intent,
+                                supersededAnalysisFrames: provisionalUnion.filter {
+                                    !confirmedFrameSet.contains($0)
+                                }
                             ) else {
                                 self.cancelProgressiveClipAnalysisEditBatch(
                                     reason: "precise_recovery_reconciliation_failed"
@@ -1554,7 +1579,14 @@ extension ContentViewModel {
                             : result.detectedFrames.isEmpty
                                 ? "zero_nomination_recovery"
                                 : "unexplained_transition_peak_recovery"
-                        let verifiedCandidates = confirmedFrames.map {
+                        // Confirmed frames are on the timeline the run started
+                        // from; place them on the timeline as the user left it.
+                        let placedConfirmedFrames = confirmedFrames.compactMap {
+                            self.progressiveClipAnalysisTimelineFrame(forAnalysisFrame: $0)
+                        }
+                        let verifiedCandidates = placedConfirmedFrames.compactMap {
+                            self.drawnCutCandidateFrame(forTimelineFrame: $0)
+                        }.map {
                             TimelineCutBoundaryCandidate(
                                 frame: $0,
                                 kind: .exact,
@@ -1572,7 +1604,7 @@ extension ContentViewModel {
                         let preservesFinalConcurrentSubtitleEdits = self
                             .detectProgressiveClipAnalysisConcurrentSubtitleEdit()
                         _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
-                            confirmedFrames,
+                            placedConfirmedFrames,
                             defersExpensiveMediaRefresh: true,
                             allowsSubtitleAutoSnap: !preservesFinalConcurrentSubtitleEdits
                                 && !self.autoCaptionDefersCutAlignmentUntilBothComplete
@@ -1580,7 +1612,7 @@ extension ContentViewModel {
                         self.progressiveClipAnalysisExpectedSubtitleRevision =
                             self.subtitleSourceRevision
                         self.completeProgressiveClipAnalysisEditBatch(
-                            focusFrame: confirmedFrames.last
+                            focusFrame: placedConfirmedFrames.last
                         )
                         let finalCommitUptime = ProcessInfo.processInfo.systemUptime
                         self.logAutomation(

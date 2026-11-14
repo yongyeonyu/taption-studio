@@ -1380,7 +1380,11 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             // join, move, delete-shift, gap-snap, overwrite) flows through here,
             // so copying the lineage keeps split-derived pieces sharing (KPD-117
             // split contract) while independent instances stay separate.
-            sourceInstanceID: clip.sourceInstanceID
+            sourceInstanceID: clip.sourceInstanceID,
+            // A derived clip is as hidden as the clip it came from. Dropping the
+            // flag here brought a hidden clip back whenever an edit elsewhere
+            // renumbered or shifted it (CUTGAP1112).
+            isDeleted: clip.isDeleted
         )
     }
 
@@ -1393,6 +1397,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let hasLegacyDerivedID = right.id.hasPrefix("\(left.id)_cut_")
             || left.id.hasPrefix("\(right.id)_cut_")
         return left.kind == right.kind &&
+            left.isDeleted == right.isDeleted &&
             left.timelineTrackID == right.timelineTrackID &&
             left.timelineTrackType == right.timelineTrackType &&
             left.timelineTrackOrder == right.timelineTrackOrder &&

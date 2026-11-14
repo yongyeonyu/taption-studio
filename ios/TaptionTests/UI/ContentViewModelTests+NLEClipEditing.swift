@@ -3708,8 +3708,8 @@ extension ContentViewModelTests {
                 let firstID = try #require(model.nleTimelineClips.first?.id)
                 #expect(model.splitNLEClip(firstID, atFrame: 30, cutOrigin: .manual))
 
-                try #require(model.restoreProgressiveClipAnalysisBaselineForPreciseRecovery(
-                    intent: intent
+                try #require(model.reconcileProgressiveClipAnalysisCutsForPreciseRecovery(
+                    intent: intent, supersededAnalysisFrames: [89]
                 ))
                 #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30] + sourceEnds)
                 #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
@@ -3719,11 +3719,222 @@ extension ContentViewModelTests {
                 #expect(model.timelineCutBoundaryCandidates.candidates.first {
                     $0.frame == 30
                 }?.origin == .manual)
-                // Cancelling still returns the whole batch to where it started.
+                // Cancelling takes out every cut the analysis made and keeps
+                // the user's own split.
                 model.cancelProgressiveClipAnalysisEditBatch(
                     reason: "unit_test", restoresPlayback: false
                 )
-                #expect(model.nleTimelineClips == baseline)
+                #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30] + sourceEnds)
+                #expect(baseline.count == sourceCount)
+            }
+        }
+    }
+
+    @Test func cancellingAnAnalysisKeepsTheEditTheUserMadeWhileItRan() throws {
+        for edit in ["trim", "reorder", "delete"] {
+            let model = ContentViewModel(previewMode: false)
+            appendNLEMetadataClip(
+                to: model, sourceName: "First source.mov", duration: 4, fps: 30,
+                resolution: CGSize(width: 1920, height: 1080)
+            )
+            appendNLEMetadataClip(
+                to: model, sourceName: "Second source.mov", duration: 2, fps: 30,
+                resolution: CGSize(width: 1920, height: 1080)
+            )
+            let firstInstance = try #require(model.nleTimelineClips.first?.sourceInstanceID)
+            let secondID = try #require(model.nleTimelineClips.last?.id)
+            model.beginProgressiveClipAnalysisEditBatch()
+            #expect(model.applyProgressiveClipAnalysisBoundary(60).splitCount == 1)
+            _ = model.focusNLEClip(secondID)
+            switch edit {
+            case "trim":
+                #expect(model.adjustSelectedNLEClip(
+                    edge: .trailing, direction: .shorten, frameDelta: 10
+                ))
+            case "reorder":
+                #expect(model.moveNLEClip(secondID, toSameTrackIndex: 0))
+            default:
+                #expect(model.hideFocusedNLEClipFromVideoPlayer())
+            }
+            let placed = try #require(
+                model.progressiveClipAnalysisTimelineFrame(forAnalysisFrame: 90)
+            )
+            #expect(model.applyProgressiveClipAnalysisBoundary(placed).splitCount == 1)
+
+            model.cancelProgressiveClipAnalysisEditBatch(
+                reason: "unit_test", restoresPlayback: false
+            )
+            let first = model.nleTimelineClips.filter { $0.sourceInstanceID == firstInstance }
+            #expect(first.map(\.sourceStartFrame) == [0])
+            #expect(first.first?.sourceEndFrame == 120)
+            let second = try #require(model.nleTimelineClips.first {
+                $0.sourceInstanceID != firstInstance
+            })
+            switch edit {
+            case "trim":
+                #expect(second.sourceEndFrame - second.sourceStartFrame == 50)
+            case "reorder":
+                #expect(second.timelineStartFrame == 0)
+            default:
+                #expect(second.isDeleted)
+            }
+        }
+    }
+
+    @Test func undoWalksBackThroughAnalysisCutsAndTheEditMadeBetweenThem() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model, sourceName: "First source.mov", duration: 4, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model, sourceName: "Second source.mov", duration: 2, fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let baseline = model.nleTimelineClips
+        let firstInstance = try #require(baseline.first?.sourceInstanceID)
+        let secondID = try #require(baseline.last?.id)
+        func firstSourceCuts() -> [Int] {
+            model.nleTimelineClips.filter { $0.sourceInstanceID == firstInstance }
+                .map(\.sourceStartFrame).sorted()
+        }
+        func secondLength() -> Int {
+            model.nleTimelineClips.first { $0.sourceInstanceID != firstInstance }
+                .map { $0.sourceEndFrame - $0.sourceStartFrame } ?? -1
+        }
+        model.beginProgressiveClipAnalysisEditBatch()
+        #expect(model.applyProgressiveClipAnalysisBoundary(60).splitCount == 1)
+        _ = model.focusNLEClip(secondID)
+        #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: 10))
+        #expect(model.applyProgressiveClipAnalysisBoundary(90).splitCount == 1)
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: nil)
+        #expect(firstSourceCuts() == [0, 60, 90])
+        #expect(secondLength() == 50)
+
+        // The cut found after the edit goes first, then the edit, then the
+        // cut found before it.
+        _ = model.undoSubtitleEdit()
+        #expect(firstSourceCuts() == [0, 60])
+        #expect(secondLength() == 50)
+        _ = model.undoSubtitleEdit()
+        #expect(firstSourceCuts() == [0, 60])
+        #expect(secondLength() == 60)
+        _ = model.undoSubtitleEdit()
+        #expect(model.nleTimelineClips == baseline)
+    }
+
+    @Test func aCutFoundAfterTheUserEditedTheTimelineLandsOnTheFootageItWasFoundIn() throws {
+        for edit in ["trim", "reorder", "delete"] {
+            let model = ContentViewModel(previewMode: false)
+            appendNLEMetadataClip(
+                to: model, sourceName: "First source.mov", duration: 4, fps: 30,
+                resolution: CGSize(width: 1920, height: 1080)
+            )
+            appendNLEMetadataClip(
+                to: model, sourceName: "Second source.mov", duration: 2, fps: 30,
+                resolution: CGSize(width: 1920, height: 1080)
+            )
+            let firstInstance = try #require(model.nleTimelineClips.first?.sourceInstanceID)
+            model.beginProgressiveClipAnalysisEditBatch()
+            #expect(model.applyProgressiveClipAnalysisBoundary(89).splitCount == 1)
+            let firstID = try #require(model.nleTimelineClips.first?.id)
+            _ = model.focusNLEClip(firstID)
+            switch edit {
+            case "trim":
+                #expect(model.adjustSelectedNLEClip(
+                    edge: .trailing, direction: .shorten, frameDelta: 10
+                ))
+            case "reorder":
+                #expect(model.moveNLEClip(firstID, toSameTrackIndex: 1))
+            default:
+                #expect(model.hideFocusedNLEClipFromVideoPlayer())
+            }
+
+            // The run keeps going on the edited timeline, and a cut it reports
+            // at analysis frame 100 still opens on source frame 100.
+            #expect(model.progressiveClipAnalysisAcceptsResults(requestedTotalFrames: 180))
+            let placed = try #require(
+                model.progressiveClipAnalysisTimelineFrame(forAnalysisFrame: 100)
+            )
+            #expect(placed == ["trim": 90, "reorder": 11, "delete": 100][edit])
+            #expect(model.applyProgressiveClipAnalysisBoundary(placed).splitCount == 1)
+            let opened = try #require(model.nleTimelineClips.first {
+                $0.timelineStartFrame == placed
+            })
+            #expect(opened.sourceInstanceID == firstInstance)
+            #expect(opened.sourceStartFrame == 100)
+            // Footage the user trimmed away takes no cut.
+            if edit == "trim" {
+                #expect(model.progressiveClipAnalysisTimelineFrame(forAnalysisFrame: 85) == nil)
+            }
+            if edit == "delete" {
+                #expect(model.nleTimelineHiddenMarkers.count == 1)
+                // The hidden clip (0..<89) takes no drawn width, so the cut's
+                // marker sits 89 frames earlier than its stored frame, and a
+                // cut inside the hidden clip gets no marker.
+                #expect(model.drawnCutCandidateFrame(forTimelineFrame: 100) == 11)
+                #expect(model.drawnCutCandidateFrame(forTimelineFrame: 40) == nil)
+            } else {
+                #expect(model.drawnCutCandidateFrame(forTimelineFrame: placed)
+                    == placed)
+            }
+        }
+    }
+
+    @Test func preciseRecoveryKeepsATrimReorderOrDeleteMadeWhileTheAnalysisWasRunning() throws {
+        for edit in ["trim", "reorder", "delete"] {
+            for intent in [VideoClipAnalysisRunIntent.standaloneManual, .automaticConcurrent] {
+                let model = ContentViewModel(previewMode: false)
+                appendNLEMetadataClip(
+                    to: model, sourceName: "First source.mov", duration: 4, fps: 30,
+                    resolution: CGSize(width: 1920, height: 1080)
+                )
+                appendNLEMetadataClip(
+                    to: model, sourceName: "Second source.mov", duration: 2, fps: 30,
+                    resolution: CGSize(width: 1920, height: 1080)
+                )
+                let firstInstance = try #require(model.nleTimelineClips.first?.sourceInstanceID)
+                let secondID = try #require(model.nleTimelineClips.last?.id)
+                model.beginProgressiveClipAnalysisEditBatch()
+                #expect(model.applyProgressiveClipAnalysisBoundary(60).splitCount == 1)
+                #expect(model.applyProgressiveClipAnalysisBoundary(89).splitCount == 1)
+                _ = model.focusNLEClip(secondID)
+                switch edit {
+                case "trim":
+                    #expect(model.adjustSelectedNLEClip(
+                        edge: .trailing, direction: .shorten, frameDelta: 10
+                    ))
+                case "reorder":
+                    #expect(model.moveNLEClip(secondID, toSameTrackIndex: 0))
+                default:
+                    #expect(model.hideFocusedNLEClipFromVideoPlayer())
+                }
+
+                // Recovery moves the cut at 89 to 90. The other cut and the
+                // user's edit stay exactly as they were.
+                try #require(model.reconcileProgressiveClipAnalysisCutsForPreciseRecovery(
+                    intent: intent, supersededAnalysisFrames: [89]
+                ))
+                let placed = [60, 90].compactMap {
+                    model.progressiveClipAnalysisTimelineFrame(forAnalysisFrame: $0)
+                }
+                _ = model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+                    placed, defersExpensiveMediaRefresh: true
+                )
+                let first = model.nleTimelineClips.filter { $0.sourceInstanceID == firstInstance }
+                #expect(first.map(\.sourceStartFrame).sorted() == [0, 60, 90])
+                let second = try #require(model.nleTimelineClips.first {
+                    $0.sourceInstanceID != firstInstance
+                })
+                switch edit {
+                case "trim":
+                    #expect(second.sourceEndFrame - second.sourceStartFrame == 50)
+                case "reorder":
+                    #expect(second.timelineStartFrame == 0)
+                default:
+                    #expect(second.isDeleted)
+                    #expect(model.nleTimelineHiddenMarkers.count == 1)
+                }
             }
         }
     }

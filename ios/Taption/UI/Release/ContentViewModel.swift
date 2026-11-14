@@ -886,6 +886,13 @@ final class ContentViewModel: ObservableObject {
     var progressiveClipAnalysisCutBoundaryCandidatesBefore: TimelineCutBoundaryCandidateStore?
     var progressiveClipAnalysisExpectedSubtitleRevision: Int?
     var progressiveClipAnalysisHasConcurrentSubtitleEdits = false
+    var progressiveClipAnalysisProjection: VideoClipAnalysisTimelineProjection?
+    /// Cuts the open analysis batch made, as (source instance, source frame) of
+    /// the clip each cut opens, so they can be found again after the user edits.
+    var progressiveClipAnalysisCutSourceKeys: [ProgressiveClipAnalysisCutSourceKey] = []
+    /// True once a user edit split the open batch into its own undo steps.
+    var progressiveClipAnalysisBatchWasRebased = false
+    var isCommittingProgressiveClipAnalysisBatch = false
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
 

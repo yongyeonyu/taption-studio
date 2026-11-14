@@ -571,6 +571,20 @@ extension ContentViewModel {
         before: NLETimelineEditSnapshot,
         beforeSubtitles: [SubtitleSegment]? = nil
     ) {
+        // An edit made while a cut analysis is running becomes its own step
+        // between the analysis cuts made before it and those made after.
+        let splitsOpenAnalysisBatch = progressiveClipAnalysisEditSnapshot != nil
+            && !isCommittingProgressiveClipAnalysisBatch
+        if splitsOpenAnalysisBatch {
+            commitProgressiveClipAnalysisCutsBeforeUserEdit(
+                userEditBefore: before, userEditBeforeSubtitles: beforeSubtitles
+            )
+        }
+        defer {
+            if splitsOpenAnalysisBatch {
+                rebaseProgressiveClipAnalysisEditBatchAfterUserEdit()
+            }
+        }
         let persistentIndexBaseline = beforeSubtitles ?? subtitles
         var subtitleSnapshotBefore = persistentIndexBaseline
         var beforeSourceOverlays: [String: NLESourceSubtitleOverlay]?

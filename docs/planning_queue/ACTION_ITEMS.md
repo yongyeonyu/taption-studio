@@ -238,6 +238,27 @@ item when its outcome is complete. Git retains completed history.
   and leaves Confirm as the single commit. Installation or build success alone
   does not close this physical touch gate.
 
+### PV-008 — Physically validate timeline edits made during a cut analysis
+
+- Source (`CUTGAP1112`): a cut analysis keeps running and keeps the user's
+  edit when clips are split, hidden, trimmed or reordered during the run;
+  `VideoClipAnalysisTimelineProjection` places later cuts on the footage they
+  were found in, precise recovery heals superseded cuts in place, and a
+  timeline edit splits the analysis into linear undo steps.
+- Proved on iPad Pro with a 14-minute screen recording at the top step: a
+  manual split and a clip hide during the run survive completion, the 478
+  drawn cut markers match the expected set, and two undos walk back the later
+  analysis cuts and then the hide. An untouched run still yields the same 485
+  cuts.
+- Still open, unit-tested only: cancelling a run after an edit (no automation
+  path cancels mid-run), a trim and a reorder during the run, and redo after
+  these undos. Not examined: a timeline that already had hidden clips when the
+  run started.
+- Known limits to decide on: a cut inside a clip hidden during the run is not
+  applied, so restoring that clip later leaves it uncut; in a run that resets
+  existing splits, cancelling after an edit does not bring the earlier splits
+  back without further undo. Report: `ios/Reports/CUTGAP1112/result.md`.
+
 ## Bug
 
 ### BUG-002 — Physically close similar-speaker A/B quality

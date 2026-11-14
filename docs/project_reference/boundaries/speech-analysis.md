@@ -492,6 +492,22 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   subtitle edits by suppressing stale auto-snap/rollback; bounded media-open
   prescan remains in `ContentViewModel+MediaCutBoundaryPrescan.swift`. The
   sealed runtime itself remains unchanged.
+  `VideoClipAnalysisTimelineProjection` (`Core/Common/Project`) owns placing a
+  run's frames on the timeline as the user left it (`CUTGAP1112`): it anchors
+  each analysis frame to its source footage when the batch opens, is the
+  identity while clips were only split, and replaces the total-frame equality
+  guard, so a trim, delete or reorder made during the run no longer marks the
+  run stale. The batch owner holds the one projection for the open batch.
+  When precise recovery supersedes provisional cuts on a timeline the user
+  edited during the run, the batch owner heals only those cuts in place; the
+  baseline rebuild remains for a timeline that was only split. Cut candidates
+  are recorded on the drawn timeline (`drawnCutCandidateFrame`), and a cut
+  inside a clip the user hid is not applied.
+  A timeline edit registered while the batch is open splits it: the analysis
+  cuts so far are committed as the undo step before the user's edit and the
+  batch continues from the edited timeline, so undo walks analysis, edit,
+  analysis in order. Cancelling a batch that was split this way also heals
+  the earlier analysis cuts, as one more undo step, and keeps the user's edit.
   Window results retain original-frame recovery seeds; large feature/diagnostic
   arrays are released before the next window, while accepted cut output remains.
 - `VideoCutAnalysisExecutionPolicy.swift` owns live cut-worker priority,

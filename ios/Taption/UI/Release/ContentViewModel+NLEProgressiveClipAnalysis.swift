@@ -12,6 +12,11 @@ nonisolated struct ProgressiveClipAnalysisBoundaryApplicationResult: Equatable, 
         subtitleSourceRevisionAfter != subtitleSourceRevisionBefore
     }
 }
+nonisolated struct ProgressiveClipAnalysisCutSourceKey: Equatable, Sendable {
+    let sourceInstanceID: String
+    let sourceFrame: Int
+}
+
 extension ContentViewModel {
     /// vad-auto-split-clips: after a manual-VAD scan confirms cut boundaries, split
     /// the timeline clips at each confirmed boundary automatically (owner decision
@@ -50,6 +55,18 @@ extension ContentViewModel {
                 cutOrigin: .analysis
             ) {
                 splitCount += 1
+                if progressiveClipAnalysisEditSnapshot != nil,
+                   let opened = nleTimelineClips.first(where: {
+                       ($0.kind == .video || $0.timelineTrackType == "video")
+                           && $0.timelineStartFrame == frame
+                   }) {
+                    progressiveClipAnalysisCutSourceKeys.append(
+                        ProgressiveClipAnalysisCutSourceKey(
+                            sourceInstanceID: opened.sourceInstanceID,
+                            sourceFrame: opened.sourceStartFrame
+                        )
+                    )
+                }
             }
         }
         let subtitleRangesAfter = SubtitleBoundaryAdjustment.frameRangesByID(
@@ -158,6 +175,35 @@ extension ContentViewModel {
         }
     }
 
+    /// Whether results of the run that reported `requestedTotalFrames` still
+    /// belong on this timeline. A run that opened an edit batch stays valid
+    /// through the user's own trims, deletes and reorders; it goes stale only
+    /// when none of the footage it started from is left.
+    func progressiveClipAnalysisAcceptsResults(requestedTotalFrames: Int) -> Bool {
+        guard let projection = progressiveClipAnalysisProjection else {
+            return videoState.totalFrames == requestedTotalFrames
+        }
+        return !projection.isStale(in: nleTimelineClips)
+    }
+
+    /// Where a frame reported by the running analysis is on the timeline now.
+    /// Nil when the user removed that footage while the analysis was running.
+    func progressiveClipAnalysisTimelineFrame(forAnalysisFrame frame: Int) -> Int? {
+        guard let projection = progressiveClipAnalysisProjection else { return frame }
+        return projection.timelineFrame(forAnalysisFrame: frame, in: nleTimelineClips)
+    }
+
+    /// The cut-candidate store follows the drawn timeline, where hidden clips
+    /// take no width. Nil for a cut inside a clip the user hid.
+    func drawnCutCandidateFrame(forTimelineFrame frame: Int) -> Int? {
+        let display = nleTimelineDisplay
+        guard display.isCompressed else { return frame }
+        guard !nleTimelineClips.contains(where: {
+            $0.isDeleted && $0.timelineStartFrame <= frame && frame < $0.timelineEndFrame
+        }) else { return nil }
+        return display.displayFrame(forTimelineFrame: frame)
+    }
+
     func beginProgressiveClipAnalysisEditBatch() {
         guard progressiveClipAnalysisEditSnapshot == nil else { return }
         progressiveClipAnalysisEditSnapshot = currentNLETimelineEditSnapshot()
@@ -165,6 +211,11 @@ extension ContentViewModel {
         progressiveClipAnalysisCutBoundaryCandidatesBefore = timelineCutBoundaryCandidates
         progressiveClipAnalysisExpectedSubtitleRevision = subtitleSourceRevision
         progressiveClipAnalysisHasConcurrentSubtitleEdits = false
+        progressiveClipAnalysisProjection = VideoClipAnalysisTimelineProjection(
+            clips: nleTimelineClips, timelineFPS: nleTimelinePrimaryFPS
+        )
+        progressiveClipAnalysisCutSourceKeys = []
+        progressiveClipAnalysisBatchWasRebased = false
         logAutomation(
             "clip_analysis_edit_batch_started",
             fields: [
@@ -173,6 +224,133 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+    }
+
+    /// A user edit made while the analysis batch is open gets its own undo
+    /// step. Commit the analysis cuts made so far as the step before it, so the
+    /// history stays one line: analysis so far, the user's edit, analysis after.
+    /// Without this the batch's single step would undo the user's edit with it.
+    func commitProgressiveClipAnalysisCutsBeforeUserEdit(
+        userEditBefore: NLETimelineEditSnapshot,
+        userEditBeforeSubtitles: [SubtitleSegment]?
+    ) {
+        guard let snapshot = progressiveClipAnalysisEditSnapshot,
+              snapshot != userEditBefore else { return }
+        let subtitlesAfterAnalysis = userEditBeforeSubtitles ?? subtitles
+        subtitleEditHistory.registerChange(
+            before: progressiveClipAnalysisSubtitlesBefore ?? subtitlesAfterAnalysis,
+            after: subtitlesAfterAnalysis,
+            beforeNLE: snapshot,
+            afterNLE: userEditBefore,
+            beforeSourceOverlays: nil,
+            afterSourceOverlays: nil,
+            navigationAnchor: subtitleHistoryNavigationAnchor
+        )
+        logAutomation(
+            "clip_analysis_edit_batch_committed_before_user_edit",
+            fields: [
+                "clip_count_after": .int(userEditBefore.nleTimelineClips.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    /// The batch continues from the timeline the user's edit left.
+    func rebaseProgressiveClipAnalysisEditBatchAfterUserEdit() {
+        guard progressiveClipAnalysisEditSnapshot != nil else { return }
+        progressiveClipAnalysisEditSnapshot = currentNLETimelineEditSnapshot()
+        progressiveClipAnalysisSubtitlesBefore = subtitles
+        progressiveClipAnalysisCutBoundaryCandidatesBefore = timelineCutBoundaryCandidates
+        progressiveClipAnalysisBatchWasRebased = true
+    }
+
+    /// Joins the two clips a cut separates, when they still continue each other.
+    @discardableResult
+    private func healProgressiveClipAnalysisCut(atTimelineFrame frame: Int) -> Bool {
+        func isVideo(_ clip: AISSProjectMappedClip) -> Bool {
+            clip.kind == .video || clip.timelineTrackType == "video"
+        }
+        let candidateFrame = drawnCutCandidateFrame(forTimelineFrame: frame)
+        guard !timelineCutBoundaryCandidates.candidates.contains(where: {
+                $0.frame == candidateFrame && $0.origin == .manual
+            }),
+            let left = nleTimelineClips.first(where: {
+                isVideo($0) && $0.timelineEndFrame == frame
+            }),
+            let right = nleTimelineClips.first(where: {
+                isVideo($0) && $0.timelineStartFrame == frame
+            }),
+            left.isDeleted == right.isDeleted,
+            let joined = NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+                clipID: left.id, direction: .next, in: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS
+            ),
+            joined.leftClipID == left.id, joined.rightClipID == right.id
+        else { return false }
+        let previousClips = nleTimelineClips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: joined.clips)
+        nleTimelineClips = joined.clips
+        timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore(
+            candidates: timelineCutBoundaryCandidates.candidates.filter {
+                $0.frame != candidateFrame
+            },
+            totalFrames: timelineCutBoundaryCandidates.totalFrames
+        )
+        _ = applyNLETimelineSpeechRangeRemap(
+            previousClips: previousClips, updatedClips: joined.clips
+        )
+        if selectedNLEClipID == joined.removedClipID {
+            selectedNLEClipID = joined.keptClipID
+        }
+        return true
+    }
+
+    /// Precise recovery replaced some provisional cuts with nearby exact ones.
+    /// On a timeline the user left alone, rebuild from the batch baseline as
+    /// before. Once the user edited it, that baseline would discard their edit,
+    /// so take out only the superseded cuts in place.
+    @discardableResult
+    func reconcileProgressiveClipAnalysisCutsForPreciseRecovery(
+        intent: VideoClipAnalysisRunIntent,
+        supersededAnalysisFrames: [Int]
+    ) -> Bool {
+        guard let projection = progressiveClipAnalysisProjection,
+              progressiveClipAnalysisBatchWasRebased
+                || !projection.isUndisturbed(in: nleTimelineClips) else {
+            return restoreProgressiveClipAnalysisBaselineForPreciseRecovery(intent: intent)
+        }
+        guard progressiveClipAnalysisEditSnapshot != nil else { return false }
+        // Only a cut this run made is healed, so a cut that was on the timeline
+        // before the run, or one the user made, stays.
+        let madeByThisRun = progressiveClipAnalysisCutSourceKeys
+        var removedCount = 0
+        for analysisFrame in supersededAnalysisFrames {
+            guard let frame = projection.timelineFrame(
+                forAnalysisFrame: analysisFrame, in: nleTimelineClips
+            ),
+                let opened = nleTimelineClips.first(where: {
+                    ($0.kind == .video || $0.timelineTrackType == "video")
+                        && $0.timelineStartFrame == frame
+                }),
+                madeByThisRun.contains(ProgressiveClipAnalysisCutSourceKey(
+                    sourceInstanceID: opened.sourceInstanceID,
+                    sourceFrame: opened.sourceStartFrame
+                )),
+                healProgressiveClipAnalysisCut(atTimelineFrame: frame)
+            else { continue }
+            removedCount += 1
+        }
+        refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+        logAutomation(
+            "clip_analysis_superseded_cuts_removed_in_place",
+            fields: [
+                "superseded_count": .int(supersededAnalysisFrames.count),
+                "removed_count": .int(removedCount),
+                "clip_count_after": .int(nleTimelineClips.count),
+                "status": .string("ok")
+            ]
+        )
+        return true
     }
 
     @discardableResult
@@ -282,6 +460,11 @@ extension ContentViewModel {
         progressiveClipAnalysisCutBoundaryCandidatesBefore = nil
         progressiveClipAnalysisExpectedSubtitleRevision = nil
         progressiveClipAnalysisHasConcurrentSubtitleEdits = false
+        progressiveClipAnalysisProjection = nil
+        let cutSourceKeys = progressiveClipAnalysisCutSourceKeys
+        let batchWasRebased = progressiveClipAnalysisBatchWasRebased
+        progressiveClipAnalysisCutSourceKeys = []
+        progressiveClipAnalysisBatchWasRebased = false
 
         // Detector callbacks are intentionally progressive, but a final
         // document-wide pass catches any callback that arrived against an
@@ -323,13 +506,16 @@ extension ContentViewModel {
         // reports whether a composition rebuild was actually requested.
         var mediaOutcome: NLEClipSplitMediaOutcome?
         refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+        _ = (cutSourceKeys, batchWasRebased)
         if nleDidChange {
+            isCommittingProgressiveClipAnalysisBatch = true
             registerNLETimelineEdit(
                 before: snapshot,
                 beforeSubtitles: preservesConcurrentSubtitleEdits
                     ? nil
                     : subtitlesBefore
             )
+            isCommittingProgressiveClipAnalysisBatch = false
             refreshNLETimelineUnsavedChanges()
             mediaOutcome = finalizeNLEClipSplitMedia(
                 previousClips: snapshot.nleTimelineClips,
@@ -387,6 +573,11 @@ extension ContentViewModel {
         progressiveClipAnalysisCutBoundaryCandidatesBefore = nil
         progressiveClipAnalysisExpectedSubtitleRevision = nil
         progressiveClipAnalysisHasConcurrentSubtitleEdits = false
+        progressiveClipAnalysisProjection = nil
+        let cutSourceKeys = progressiveClipAnalysisCutSourceKeys
+        let batchWasRebased = progressiveClipAnalysisBatchWasRebased
+        progressiveClipAnalysisCutSourceKeys = []
+        progressiveClipAnalysisBatchWasRebased = false
         let didChange = snapshot != currentNLETimelineEditSnapshot()
             || (!preservesConcurrentSubtitleEdits && subtitlesBefore != subtitles)
             || candidatesBefore != timelineCutBoundaryCandidates
@@ -405,6 +596,29 @@ extension ContentViewModel {
             timelineCutBoundaryCandidates = candidatesBefore
             refreshSubtitleUnsavedChanges()
             refreshCutBoundaryUnsavedChanges()
+        }
+        // The cuts made before the user's edit were committed as their own
+        // undo step. Cancelling takes those out too, as one more step, and
+        // leaves the user's edit.
+        if batchWasRebased {
+            let beforeHeal = currentNLETimelineEditSnapshot()
+            progressiveClipAnalysisCutSourceKeys = cutSourceKeys
+            for key in cutSourceKeys {
+                guard let opened = nleTimelineClips.first(where: {
+                    ($0.kind == .video || $0.timelineTrackType == "video")
+                        && $0.sourceInstanceID == key.sourceInstanceID
+                        && $0.sourceStartFrame == key.sourceFrame
+                }) else { continue }
+                healProgressiveClipAnalysisCut(atTimelineFrame: opened.timelineStartFrame)
+            }
+            progressiveClipAnalysisCutSourceKeys = []
+            if beforeHeal != currentNLETimelineEditSnapshot() {
+                isCommittingProgressiveClipAnalysisBatch = true
+                registerNLETimelineEdit(before: beforeHeal)
+                isCommittingProgressiveClipAnalysisBatch = false
+                refreshNLETimelineUnsavedChanges()
+                refreshCutBoundaryUnsavedChanges()
+            }
         }
         logAutomation(
             "clip_analysis_edit_batch_cancelled",

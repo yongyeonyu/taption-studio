@@ -58,14 +58,18 @@ extension ContentViewModel {
         cancelNLEClipTransitionDraftForTopologyMutation()
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
-        timelineCutBoundaryCandidates = timelineCutBoundaryCandidates.merging(
-            [TimelineCutBoundaryCandidate(
-                frame: result.splitFrame,
-                kind: .exact,
-                origin: cutOrigin
-            )],
-            totalFrames: result.timelineTotalFrames
-        )
+        // The candidate store follows the drawn timeline; a split behind a
+        // hidden clip is drawn earlier than its stored frame.
+        if let candidateFrame = drawnCutCandidateFrame(forTimelineFrame: result.splitFrame) {
+            timelineCutBoundaryCandidates = timelineCutBoundaryCandidates.merging(
+                [TimelineCutBoundaryCandidate(
+                    frame: candidateFrame,
+                    kind: .exact,
+                    origin: cutOrigin
+                )],
+                totalFrames: result.timelineTotalFrames
+            )
+        }
         refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
         nleClipTransitions = retargetedTransitions
         nleClipTransitionDetailsByPair = retargetedDetailsByPair
