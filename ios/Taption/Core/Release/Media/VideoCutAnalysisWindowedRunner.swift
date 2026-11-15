@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
+import os
 @_spi(Tuning) import TaptionCutAnalysisKit
 
 /// App-owned bounded use of the immutable cut runtime. The context is wider
@@ -177,6 +178,28 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         let actualPriority: TaskPriority
     }
 
+    private struct Unit {
+        let window: VideoCutAnalysisWindow
+        let requestedPriority: TaskPriority
+        var wallSeconds: TimeInterval = 0
+    }
+
+    /// Overall progress across units that run side by side: every started
+    /// unit contributes its owned frames times its own fraction.
+    private final class UnitProgress: Sendable {
+        private let inspectedFrames: Int
+        private let frames = OSAllocatedUnfairLock(initialState: [Int: Double]())
+
+        init(inspectedFrames: Int) { self.inspectedFrames = inspectedFrames }
+
+        func update(sequence: Int, ownedFrames: Int, fraction: Double) -> Double {
+            frames.withLock {
+                $0[sequence] = max($0[sequence] ?? 0, Double(ownedFrames) * fraction)
+                return $0.values.reduce(0, +) / Double(max(1, inspectedFrames))
+            }
+        }
+    }
+
     @concurrent
     static func analyze(
         asset: AVAsset,
@@ -189,6 +212,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         contextFrames: Int = VideoCutAnalysisWindow.contextFrameCount,
         inspection: VideoCutAnalysisInspectionPlan? = nil,
         priorityProvider: (@Sendable () -> TaskPriority)? = nil,
+        concurrentUnitsProvider: (@Sendable () -> Int)? = nil,
         progress: (@Sendable (CutAnalysisProgress, Double) -> Void)? = nil,
         windowMeasured: (@Sendable (WindowCost) -> Void)? = nil,
         boundaryResolved: CutBoundaryResolvedHandler? = nil
@@ -225,113 +249,161 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
         var diagnosticsEnded = 0.0
         var diagnosticsActiveSeconds = 0.0
 
-        var completedFrames = 0
         var completedWindowCount = 0
         var windowIndex = windows.startIndex
         var pendingOwnedStart: Int?
-        while windowIndex < windows.endIndex {
-            try checkCancellation(cancellationToken)
-            if pacesForInteractionAndHeat {
-                try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-                if priorityProvider == nil {
-                    try await VideoCutAnalysisExecutionPolicy.waitForInteractionExitHold()
-                }
-            }
-            let requestedPriority = priorityProvider?()
-                ?? (pacesForInteractionAndHeat
-                    ? VideoCutAnalysisExecutionPolicy.currentPriority : Task.currentPriority)
-            let unitFrames = pacesForInteractionAndHeat || priorityProvider != nil
-                ? VideoCutAnalysisExecutionPolicy.contentFrames(
-                    configuredFrames: contentFrames, priority: requestedPriority
-                ) : contentFrames
-            let plannedWindow = windows[windowIndex]
-            let window = plannedWindow.executionUnit(
-                startingAt: pendingOwnedStart ?? plannedWindow.ownedFrames.lowerBound,
-                contentFrames: unitFrames, totalFrames: metadata.totalFrames,
-                contextFrames: contextFrames
-            )
-            let completedFrameCount = completedFrames
-            let windowStarted = ProcessInfo.processInfo.systemUptime
-            let output = try await VideoCutAnalysisWorkExecutor.run(
-                priority: requestedPriority, cancellationToken: cancellationToken
-            ) {
-                try await analyzeWindow(
-                    window, track: track, transform: transform, sourceOrigin: sourceOrigin,
-                    metadata: metadata, analyzer: analyzer, level: level,
-                    levelQualified: levelQualified,
-                    pacesForInteractionAndHeat: pacesForInteractionAndHeat,
-                    cancellationToken: cancellationToken,
-                    progress: { localProgress in
-                        let localFraction = VideoClipAnalysisProgressMapper.overallFraction(
-                            for: localProgress
+        // Units start in source order and may run side by side; their results
+        // are consumed strictly in that order, so cuts, seeds and costs are
+        // published exactly as a one-at-a-time run publishes them.
+        let unitProgress = UnitProgress(inspectedFrames: windows.inspectedFrameCount)
+        var units: [Int: Unit] = [:]
+        var ready: [Int: WindowOutput] = [:]
+        var nextSequence = 0
+        var nextToConsume = 0
+        try await withThrowingTaskGroup(of: (Int, WindowOutput, TimeInterval).self) { group in
+            while true {
+                while windowIndex < windows.endIndex {
+                    try checkCancellation(cancellationToken)
+                    let inFlight = nextSequence - nextToConsume - ready.count
+                    if inFlight > 0 {
+                        let limit = concurrentUnitsProvider?() ?? (
+                            priorityProvider != nil || contentFrames > VideoCutAnalysisWindow.contentFrameCount
+                                ? 1
+                                : pacesForInteractionAndHeat
+                                    ? VideoCutAnalysisExecutionPolicy.currentConcurrentUnits
+                                    : VideoCutAnalysisExecutionPolicy.concurrentUnits(
+                                        priority: .userInitiated
+                                    )
                         )
-                        let overallFraction = (Double(completedFrameCount)
-                            + Double(window.ownedFrames.count) * localFraction)
-                            / Double(windows.inspectedFrameCount)
-                        progress?(localProgress, overallFraction)
+                        // Finished units waiting for an earlier one still hold
+                        // their compact results only; count running units.
+                        if inFlight >= max(1, limit) { break }
                     }
-                )
-            }
-            try checkCancellation(cancellationToken)
-            let local = output.result
-            guard local.totalFrames == window.decodedFrames.count,
-                  local.decodedFrameCount == window.decodedFrames.count,
-                  abs(local.sourceFPS - metadata.sourceFPS) < 0.000_001 else {
-                throw CutAnalysisError.decodeFailed("incomplete or mismatched cut-analysis window")
-            }
-            windowMeasured?(WindowCost(
-                sequence: completedWindowCount + 1, window: window,
-                wallSeconds: ProcessInfo.processInfo.systemUptime - windowStarted,
-                result: local,
-                diagnosticsSeconds: output.diagnosticsEnded - output.diagnosticsStarted,
-                preparedRSSBytes: output.preparedRSSBytes, thermalState: output.thermalState,
-                requestedPriority: requestedPriority, actualPriority: output.actualPriority
-            ))
-            // Half-open ownership publishes each source boundary exactly once.
-            // Keep adjacent exact cuts; proximity alone is not duplication.
-            for boundary in local.boundaries {
-                guard let frame = window.sourceFrame(forLocalFrame: boundary.frame) else {
-                    continue
+                    if pacesForInteractionAndHeat {
+                        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+                        if priorityProvider == nil {
+                            try await VideoCutAnalysisExecutionPolicy.waitForInteractionExitHold()
+                        }
+                    }
+                    let requestedPriority = priorityProvider?()
+                        ?? (pacesForInteractionAndHeat
+                            ? VideoCutAnalysisExecutionPolicy.currentPriority : Task.currentPriority)
+                    let unitFrames = pacesForInteractionAndHeat || priorityProvider != nil
+                        ? VideoCutAnalysisExecutionPolicy.contentFrames(
+                            configuredFrames: contentFrames, priority: requestedPriority
+                        ) : contentFrames
+                    let plannedWindow = windows[windowIndex]
+                    let window = plannedWindow.executionUnit(
+                        startingAt: pendingOwnedStart ?? plannedWindow.ownedFrames.lowerBound,
+                        contentFrames: unitFrames, totalFrames: metadata.totalFrames,
+                        contextFrames: contextFrames
+                    )
+                    if window.ownedFrames.upperBound == plannedWindow.ownedFrames.upperBound {
+                        windowIndex += 1
+                        pendingOwnedStart = nil
+                    } else {
+                        pendingOwnedStart = window.ownedFrames.upperBound
+                    }
+                    let sequence = nextSequence
+                    nextSequence += 1
+                    units[sequence] = Unit(window: window, requestedPriority: requestedPriority)
+                    group.addTask {
+                        let started = ProcessInfo.processInfo.systemUptime
+                        let output = try await VideoCutAnalysisWorkExecutor.run(
+                            priority: requestedPriority, cancellationToken: cancellationToken
+                        ) {
+                            try await analyzeWindow(
+                                window, track: track, transform: transform,
+                                sourceOrigin: sourceOrigin,
+                                metadata: metadata, analyzer: analyzer, level: level,
+                                levelQualified: levelQualified,
+                                pacesForInteractionAndHeat: pacesForInteractionAndHeat,
+                                cancellationToken: cancellationToken,
+                                progress: { localProgress in
+                                    let overallFraction = unitProgress.update(
+                                        sequence: sequence,
+                                        ownedFrames: window.ownedFrames.count,
+                                        fraction: VideoClipAnalysisProgressMapper.overallFraction(
+                                            for: localProgress
+                                        )
+                                    )
+                                    progress?(localProgress, overallFraction)
+                                }
+                            )
+                        }
+                        return (sequence, output, ProcessInfo.processInfo.systemUptime - started)
+                    }
                 }
-                guard frame < metadata.totalFrames,
-                      boundaries.last.map({ $0.frame < frame }) ?? true else {
-                    throw CutAnalysisError.decodeFailed("unordered cut-analysis window result")
+                guard let (finished, finishedOutput, finishedWall) = try await group.next() else {
+                    break
                 }
-                let mapped = CutBoundary(
-                    frame: frame,
-                    timeSeconds: Double(frame) / metadata.sourceFPS,
-                    kind: boundary.kind,
-                    score: boundary.score,
-                    minimumLevel: boundary.minimumLevel
-                )
-                boundaries.append(mapped)
-                try checkCancellation(cancellationToken)
-                await boundaryResolved?(mapped, boundaries.count - 1)
+                ready[finished] = finishedOutput
+                units[finished]?.wallSeconds = finishedWall
+                while let output = ready.removeValue(forKey: nextToConsume),
+                      let unit = units.removeValue(forKey: nextToConsume) {
+                    nextToConsume += 1
+                    let window = unit.window
+                    try checkCancellation(cancellationToken)
+                    let local = output.result
+                    guard local.totalFrames == window.decodedFrames.count,
+                          local.decodedFrameCount == window.decodedFrames.count,
+                          abs(local.sourceFPS - metadata.sourceFPS) < 0.000_001 else {
+                        throw CutAnalysisError.decodeFailed(
+                            "incomplete or mismatched cut-analysis window"
+                        )
+                    }
+                    windowMeasured?(WindowCost(
+                        sequence: completedWindowCount + 1, window: window,
+                        wallSeconds: unit.wallSeconds,
+                        result: local,
+                        diagnosticsSeconds: output.diagnosticsEnded - output.diagnosticsStarted,
+                        preparedRSSBytes: output.preparedRSSBytes,
+                        thermalState: output.thermalState,
+                        requestedPriority: unit.requestedPriority,
+                        actualPriority: output.actualPriority
+                    ))
+                    // Half-open ownership publishes each source boundary exactly once.
+                    // Keep adjacent exact cuts; proximity alone is not duplication.
+                    for boundary in local.boundaries {
+                        guard let frame = window.sourceFrame(forLocalFrame: boundary.frame) else {
+                            continue
+                        }
+                        guard frame < metadata.totalFrames,
+                              boundaries.last.map({ $0.frame < frame }) ?? true else {
+                            throw CutAnalysisError.decodeFailed(
+                                "unordered cut-analysis window result"
+                            )
+                        }
+                        let mapped = CutBoundary(
+                            frame: frame,
+                            timeSeconds: Double(frame) / metadata.sourceFPS,
+                            kind: boundary.kind,
+                            score: boundary.score,
+                            minimumLevel: boundary.minimumLevel
+                        )
+                        boundaries.append(mapped)
+                        try checkCancellation(cancellationToken)
+                        await boundaryResolved?(mapped, boundaries.count - 1)
+                    }
+                    diagnosticsSummary = VideoClipAnalysisZeroCandidateDiagnostics(
+                        combining: [diagnosticsSummary, output.diagnostics]
+                    )
+                    seeds.append(contentsOf: output.recoverySeedFrames)
+                    completedWindowCount += 1
+                    decodedFrames += local.decodedFrameCount
+                    maximumWindowFrames = max(maximumWindowFrames, local.decodedFrameCount)
+                    candidates += local.candidateCount
+                    decodeSeconds += local.decodeSeconds
+                    featureSeconds += local.featureExtractionSeconds
+                    candidateSeconds += local.candidateSeconds
+                    refinementSeconds += local.refinementSeconds
+                    verificationSeconds += local.verificationSeconds
+                    analysisSeconds += local.analysisSeconds
+                    diagnosticsStarted = diagnosticsStarted ?? output.diagnosticsStarted
+                    diagnosticsEnded = output.diagnosticsEnded
+                    diagnosticsActiveSeconds += output.diagnosticsEnded - output.diagnosticsStarted
+                }
             }
-            diagnosticsSummary = VideoClipAnalysisZeroCandidateDiagnostics(
-                combining: [diagnosticsSummary, output.diagnostics]
-            )
-            seeds.append(contentsOf: output.recoverySeedFrames)
-            completedFrames += window.ownedFrames.count
-            completedWindowCount += 1
-            if window.ownedFrames.upperBound == plannedWindow.ownedFrames.upperBound {
-                windowIndex += 1
-                pendingOwnedStart = nil
-            } else {
-                pendingOwnedStart = window.ownedFrames.upperBound
-            }
-            decodedFrames += local.decodedFrameCount
-            maximumWindowFrames = max(maximumWindowFrames, local.decodedFrameCount)
-            candidates += local.candidateCount
-            decodeSeconds += local.decodeSeconds
-            featureSeconds += local.featureExtractionSeconds
-            candidateSeconds += local.candidateSeconds
-            refinementSeconds += local.refinementSeconds
-            verificationSeconds += local.verificationSeconds
-            analysisSeconds += local.analysisSeconds
-            diagnosticsStarted = diagnosticsStarted ?? output.diagnosticsStarted
-            diagnosticsEnded = output.diagnosticsEnded
-            diagnosticsActiveSeconds += output.diagnosticsEnded - output.diagnosticsStarted
         }
         try checkCancellation(cancellationToken)
         let result = CutAnalysisResult(

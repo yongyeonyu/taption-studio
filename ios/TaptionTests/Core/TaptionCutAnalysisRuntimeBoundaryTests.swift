@@ -234,7 +234,8 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
             "Taption/UI/Release/ContentViewModel+NLEProgressiveClipAnalysis.swift"
         )
         #expect(source.contains("if confirmedFrames != provisionalUnion"))
-        #expect(source.contains("restoreProgressiveClipAnalysisBaselineForPreciseRecovery("))
+        #expect(source.contains("reconcileProgressiveClipAnalysisCutsForPreciseRecovery("))
+        #expect(progressive.contains("restoreProgressiveClipAnalysisBaselineForPreciseRecovery("))
         #expect(source.contains("precise_recovery_reconciliation_failed"))
         #expect(progressive.contains("if !intent.resetsExistingSplits"))
         #expect(progressive.contains("timelineCutBoundaryCandidates = candidatesBefore"))

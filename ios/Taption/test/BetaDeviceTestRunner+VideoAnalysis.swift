@@ -2,7 +2,9 @@ import Foundation
 import TaptionSpeechPolicy
 
 #if DEBUG
+import AVFoundation
 import CoreGraphics
+@_spi(Tuning) import TaptionCutAnalysisKit
 
 extension ContentViewModel {
     func performVideoAnalysisBetaDeviceTest(
@@ -60,6 +62,167 @@ extension ContentViewModel {
         provenanceFields["status"] = .string(mediaSHA256 == nil ? "failed" : "ok")
         logAutomation("beta_device_test_media_provenance", fields: provenanceFields)
         proofLogger.log("beta_device_test_media_provenance", fields: provenanceFields)
+
+        // CUTGAP1112: time the decoder alone, with the reader settings the
+        // sealed cut analysis uses, to separate decode from feature cost.
+        if let rawLongSides = ProcessInfo.processInfo
+            .environment["AISS_CUT_ANALYSIS_DECODE_ONLY_LONG_SIDES"] {
+            let mediaURL = configuration.mediaURL
+            for longSide in rawLongSides.split(separator: ",").compactMap({ Int($0) }) {
+                let outcome = await Task.detached(priority: .userInitiated) {
+                    BetaDeviceTestDecodeOnlyBenchmark.run(url: mediaURL, maximumLongSide: longSide)
+                }.value
+                record(
+                    "cut_analysis_decode_only_benchmark",
+                    passed: outcome.frameCount > 0,
+                    fields: [
+                        "maximum_long_side": .int(longSide),
+                        "decoded_width": .int(outcome.width),
+                        "decoded_height": .int(outcome.height),
+                        "frame_count": .int(outcome.frameCount),
+                        "elapsed_sec": .double(outcome.seconds),
+                        "thermal_state_after": .int(ProcessInfo.processInfo.thermalState.rawValue),
+                        "reason": .string(outcome.failure)
+                    ]
+                )
+            }
+            var completedFields = betaDeviceTestFields(configuration: configuration)
+            completedFields["workflow"] = .string("cut_analysis_decode_only_benchmark")
+            completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+            completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+            completedFields["status"] = .string(assertionFailureCount == 0 ? "ok" : "failed")
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+            return
+        }
+
+        // CUTGAP1112: how much faster the same segments finish when the sealed
+        // runtime analyses several of them at once ("start:duration" seconds,
+        // comma separated; widths comma separated).
+        if let rawSegments = ProcessInfo.processInfo
+            .environment["AISS_CUT_ANALYSIS_CONCURRENT_SEGMENTS"] {
+            let environment = ProcessInfo.processInfo.environment
+            let widths = (environment["AISS_CUT_ANALYSIS_CONCURRENT_WIDTHS"] ?? "1,2")
+                .split(separator: ",").compactMap { Int($0) }.filter { $0 > 0 }
+            let rawLevel = Int(environment["AISS_CUT_ANALYSIS_TUNING_LEVELS"] ?? "9") ?? 9
+            let mediaURL = configuration.mediaURL
+            var segmentURLs: [URL] = []
+            for rawSegment in rawSegments.split(separator: ",") {
+                let parts = rawSegment.split(separator: ":").compactMap { Double($0) }
+                guard parts.count == 2,
+                      let url = await BetaDeviceTestTuningTelemetryBenchmark.exportSegment(
+                          of: mediaURL, startSeconds: parts[0], durationSeconds: parts[1]
+                      ) else { continue }
+                segmentURLs.append(url)
+            }
+            if let level = try? CutAnalysisLevel(validating: rawLevel), !segmentURLs.isEmpty {
+                for width in widths {
+                    let urls = segmentURLs
+                    let outcome = await Task.detached(priority: .userInitiated) {
+                        await BetaDeviceTestTuningTelemetryBenchmark.runConcurrently(
+                            urls: urls, level: level, width: width
+                        )
+                    }.value
+                    record(
+                        "cut_analysis_concurrent_window_benchmark",
+                        passed: outcome.completedCount == urls.count,
+                        fields: [
+                            "width": .int(width),
+                            "segment_count": .int(urls.count),
+                            "completed_count": .int(outcome.completedCount),
+                            "precision_step": .int(rawLevel),
+                            "wall_sec": .double(outcome.wallSeconds),
+                            "total_frames": .int(outcome.totalFrames),
+                            "summed_run_wall_sec": .double(outcome.summedRunWallSeconds),
+                            "summed_vision_sec": .double(outcome.summedVisionSeconds),
+                            "summed_orientation_scale_sec": .double(
+                                outcome.summedOrientationScaleSeconds
+                            ),
+                            "summed_reader_wait_sec": .double(outcome.summedReaderWaitSeconds),
+                            "peak_rss_bytes": .int(Int(outcome.peakRSSBytes)),
+                            "detected_frames_by_segment": .string(outcome.detectedSummary),
+                            "thermal_state_after": .int(
+                                ProcessInfo.processInfo.thermalState.rawValue
+                            )
+                        ]
+                    )
+                }
+            }
+            for url in segmentURLs { try? FileManager.default.removeItem(at: url) }
+            var completedFields = betaDeviceTestFields(configuration: configuration)
+            completedFields["workflow"] = .string("cut_analysis_concurrent_window_benchmark")
+            completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+            completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+            completedFields["status"] = .string(assertionFailureCount == 0 ? "ok" : "failed")
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+            return
+        }
+
+        // CUTGAP1112: the sealed runtime's own phase telemetry over short
+        // segments cut from the source without re-encoding ("start:duration"
+        // seconds, comma separated), at each requested raw precision.
+        if let rawSegments = ProcessInfo.processInfo
+            .environment["AISS_CUT_ANALYSIS_TUNING_SEGMENTS"] {
+            let levels = (ProcessInfo.processInfo.environment["AISS_CUT_ANALYSIS_TUNING_LEVELS"]
+                ?? "9").split(separator: ",").compactMap { Int($0) }
+            let mediaURL = configuration.mediaURL
+            for rawSegment in rawSegments.split(separator: ",") {
+                let parts = rawSegment.split(separator: ":").compactMap { Double($0) }
+                guard parts.count == 2 else { continue }
+                let segmentURL = await BetaDeviceTestTuningTelemetryBenchmark.exportSegment(
+                    of: mediaURL, startSeconds: parts[0], durationSeconds: parts[1]
+                )
+                for rawLevel in levels {
+                    var fields: [String: AutomationLogValue] = [
+                        "segment_start_sec": .double(parts[0]),
+                        "segment_duration_sec": .double(parts[1]),
+                        "precision_step": .int(rawLevel)
+                    ]
+                    var passed = false
+                    if let segmentURL,
+                       let level = try? CutAnalysisLevel(validating: rawLevel),
+                       let run = try? await Task.detached(priority: .userInitiated, operation: {
+                           try await TaptionCutAnalyzer().analyzeWithTuningTelemetry(
+                               videoURL: segmentURL, level: level
+                           )
+                       }).value {
+                        let t = run.telemetry
+                        passed = true
+                        fields["total_frames"] = .int(run.result.totalFrames)
+                        fields["detected_frame_count"] = .int(run.result.detectedFrames.count)
+                        fields["total_wall_sec"] = .double(t.totalWallSeconds)
+                        fields["reader_setup_sec"] = .double(t.readerSetupSeconds)
+                        fields["reader_wait_sec"] = .double(t.readerWaitSeconds)
+                        fields["canonical_extraction_sec"] = .double(t.canonicalExtractionSeconds)
+                        fields["verification_detail_sec"] = .double(t.verificationDetailSeconds)
+                        fields["orientation_scale_sec"] = .double(t.orientationScaleSeconds)
+                        fields["sobel_sec"] = .double(t.sobelSeconds)
+                        fields["cheap_edge_sec"] = .double(t.cheapEdgeSeconds)
+                        fields["vision_request_count"] = .int(t.visionRequestCount)
+                        fields["vision_sec"] = .double(t.visionSeconds)
+                        fields["metric_construction_sec"] = .double(t.metricConstructionSeconds)
+                        fields["callback_sec"] = .double(t.callbackSeconds)
+                        fields["decode_sec"] = .double(run.result.decodeSeconds)
+                        fields["feature_extraction_sec"] = .double(run.result.featureExtractionSeconds)
+                        fields["analysis_sec"] = .double(run.result.analysisSeconds)
+                        fields["thermal_state_after"] = .int(
+                            ProcessInfo.processInfo.thermalState.rawValue
+                        )
+                    }
+                    record("cut_analysis_tuning_telemetry_benchmark", passed: passed, fields: fields)
+                }
+                if let segmentURL { try? FileManager.default.removeItem(at: segmentURL) }
+            }
+            var completedFields = betaDeviceTestFields(configuration: configuration)
+            completedFields["workflow"] = .string("cut_analysis_tuning_telemetry_benchmark")
+            completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+            completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+            completedFields["status"] = .string(assertionFailureCount == 0 ? "ok" : "failed")
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+            return
+        }
 
         if let rawPrecision = ProcessInfo.processInfo.environment["AISS_CUT_ANALYSIS_BENCHMARK_PRECISION"] {
             let requestedPrecision = Int(rawPrecision)
@@ -587,4 +750,151 @@ extension ContentViewModel {
     }
 
 }
+nonisolated enum BetaDeviceTestDecodeOnlyBenchmark {
+    struct Outcome: Sendable {
+        var frameCount = 0
+        var seconds = 0.0
+        var width = 0
+        var height = 0
+        var failure = ""
+    }
+
+    /// Reads every video frame as 4:2:0 bi-planar video range without copying,
+    /// optionally scaled inside the reader — the sealed runtime's own request.
+    static func run(url: URL, maximumLongSide: Int) -> Outcome {
+        var outcome = Outcome()
+        let asset = AVURLAsset(url: url)
+        guard let track = asset.tracks(withMediaType: .video).first,
+              let reader = try? AVAssetReader(asset: asset) else {
+            outcome.failure = "reader_unavailable"
+            return outcome
+        }
+        var settings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String:
+                kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        ]
+        let natural = track.naturalSize
+        let longSide = max(abs(natural.width), abs(natural.height))
+        if maximumLongSide > 0, longSide > CGFloat(maximumLongSide) {
+            let scale = CGFloat(maximumLongSide) / longSide
+            func even(_ value: CGFloat) -> Int { max(2, Int((value / 2).rounded()) * 2) }
+            settings[kCVPixelBufferWidthKey as String] = even(abs(natural.width) * scale)
+            settings[kCVPixelBufferHeightKey as String] = even(abs(natural.height) * scale)
+        }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else {
+            outcome.failure = "output_rejected"
+            return outcome
+        }
+        reader.add(output)
+        let started = ProcessInfo.processInfo.systemUptime
+        guard reader.startReading() else {
+            outcome.failure = "cannot_start"
+            return outcome
+        }
+        while let sample = output.copyNextSampleBuffer() {
+            if outcome.frameCount == 0, let image = CMSampleBufferGetImageBuffer(sample) {
+                outcome.width = CVPixelBufferGetWidth(image)
+                outcome.height = CVPixelBufferGetHeight(image)
+            }
+            outcome.frameCount += 1
+        }
+        outcome.seconds = ProcessInfo.processInfo.systemUptime - started
+        if reader.status == .failed {
+            outcome.failure = reader.error?.localizedDescription ?? "failed"
+        }
+        return outcome
+    }
+}
+
+nonisolated enum BetaDeviceTestTuningTelemetryBenchmark {
+    struct ConcurrentOutcome: Sendable {
+        var wallSeconds = 0.0
+        var completedCount = 0
+        var totalFrames = 0
+        var summedRunWallSeconds = 0.0
+        var summedVisionSeconds = 0.0
+        var summedOrientationScaleSeconds = 0.0
+        var summedReaderWaitSeconds = 0.0
+        var peakRSSBytes: UInt64 = 0
+        var detectedSummary = ""
+    }
+
+    /// Analyses every segment, at most `width` at a time, each with its own
+    /// analyzer, and samples resident memory once a second while they run.
+    static func runConcurrently(
+        urls: [URL], level: CutAnalysisLevel, width: Int
+    ) async -> ConcurrentOutcome {
+        var outcome = ConcurrentOutcome()
+        let sampler = Task.detached(priority: .utility) { () -> UInt64 in
+            var peak: UInt64 = 0
+            while !Task.isCancelled {
+                peak = max(peak, UInt64(max(0, PlaybackResourceSampler.memoryOnlySample().processRSSBytes)))
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            return peak
+        }
+        let started = ProcessInfo.processInfo.systemUptime
+        var runs: [(Int, CutAnalysisTuningRun)] = []
+        await withTaskGroup(of: (Int, CutAnalysisTuningRun?).self) { group in
+            var next = 0
+            func add() {
+                guard next < urls.count else { return }
+                let index = next
+                let url = urls[index]
+                next += 1
+                group.addTask(priority: .userInitiated) {
+                    (index, try? await TaptionCutAnalyzer().analyzeWithTuningTelemetry(
+                        videoURL: url, level: level
+                    ))
+                }
+            }
+            for _ in 0..<max(1, width) { add() }
+            for await (index, run) in group {
+                if let run { runs.append((index, run)) }
+                add()
+            }
+        }
+        outcome.wallSeconds = ProcessInfo.processInfo.systemUptime - started
+        sampler.cancel()
+        outcome.peakRSSBytes = await sampler.value
+        runs.sort { $0.0 < $1.0 }
+        outcome.completedCount = runs.count
+        for (_, run) in runs {
+            outcome.totalFrames += run.result.totalFrames
+            outcome.summedRunWallSeconds += run.telemetry.totalWallSeconds
+            outcome.summedVisionSeconds += run.telemetry.visionSeconds
+            outcome.summedOrientationScaleSeconds += run.telemetry.orientationScaleSeconds
+            outcome.summedReaderWaitSeconds += run.telemetry.readerWaitSeconds
+        }
+        outcome.detectedSummary = runs.map { _, run in
+            run.result.detectedFrames.map(String.init).joined(separator: " ")
+        }.joined(separator: "|")
+        return outcome
+    }
+
+    /// Copies one time range of the source into a temporary movie, samples
+    /// untouched, so the sealed runtime can open it as a whole short video.
+    static func exportSegment(
+        of url: URL, startSeconds: Double, durationSeconds: Double
+    ) async -> URL? {
+        let asset = AVURLAsset(url: url)
+        guard let session = AVAssetExportSession(
+            asset: asset, presetName: AVAssetExportPresetPassthrough
+        ) else { return nil }
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cutgap-tuning-\(Int(startSeconds)).mov")
+        try? FileManager.default.removeItem(at: output)
+        session.outputURL = output
+        session.outputFileType = .mov
+        session.timeRange = CMTimeRange(
+            start: CMTime(seconds: startSeconds, preferredTimescale: 600),
+            duration: CMTime(seconds: durationSeconds, preferredTimescale: 600)
+        )
+        await session.export()
+        return session.status == .completed ? output : nil
+    }
+}
+
 #endif

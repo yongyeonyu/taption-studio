@@ -544,6 +544,68 @@ struct VideoCutAnalysisWindowedRunnerTests {
     }
 
     @Test(.timeLimit(.minutes(10)))
+    func unitsRunningSideBySidePublishTheSameCutsInTheSameOrderAsOneAtATime() async throws {
+        let fps = 60_000.0 / 1_001
+        let frames = 4_352
+        let authoredCuts = [1_024, 2_048, 4_096]
+        let url = try await Self.makeFixture(fps: fps, frameCount: frames, cutFrames: authoredCuts)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let metadata = CutAnalysisSourceMetadata(
+            sourceFPS: fps, totalFrames: frames, durationSeconds: Double(frames) / fps
+        )
+        let asset = AVURLAsset(url: url)
+        let level = try CutAnalysisLevel(validating: 10)
+        func run(width: Int) async throws -> (
+            VideoCutAnalysisWindowedRunner.Output, [VideoCutAnalysisWindowedRunner.WindowCost],
+            [Int], [Int], [Double]
+        ) {
+            let costs = CutWindowCostRecorder()
+            let callbacks = CutWindowCallbackRecorder()
+            let progressValues = OSAllocatedUnfairLock(initialState: [Double]())
+            let output = try await VideoCutAnalysisWindowedRunner.analyze(
+                asset: asset, metadata: metadata, level: level,
+                levelQualified: true, pacesForInteractionAndHeat: false,
+                cancellationToken: CutAnalysisCancellationToken(),
+                contentFrames: 1_024,
+                concurrentUnitsProvider: { width },
+                progress: { _, fraction in progressValues.withLock { $0.append(fraction) } },
+                windowMeasured: { costs.append($0) },
+                boundaryResolved: { boundary, index in
+                    await callbacks.append(frame: boundary.frame, index: index)
+                }
+            )
+            return (
+                output, costs.snapshot(), await callbacks.frames, await callbacks.indices,
+                progressValues.withLock { $0 }
+            )
+        }
+        let (serial, serialCosts, serialFrames, serialIndices, _) = try await run(width: 1)
+        let (wide, wideCosts, wideFrames, wideIndices, wideProgress) = try await run(width: 4)
+        #expect(serial.result.detectedFrames == authoredCuts)
+        #expect(wide.result.boundaries == serial.result.boundaries)
+        #expect(wideFrames == serialFrames && wideFrames == authoredCuts)
+        #expect(wideIndices == serialIndices)
+        #expect(wide.windowCount == 5 && serial.windowCount == 5)
+        #expect(wideCosts.map(\.sequence) == [1, 2, 3, 4, 5])
+        #expect(wideCosts.map { $0.window.ownedFrames } == serialCosts.map { $0.window.ownedFrames })
+        #expect(wide.recoverySeedFrames == serial.recoverySeedFrames)
+        #expect(wide.decodedFramesIncludingContext == serial.decodedFramesIncludingContext)
+        #expect(wideProgress.allSatisfy { $0 >= 0 && $0 <= 1.000_001 })
+        func units(_ priority: TaskPriority, gigabytes: Double) -> Int {
+            VideoCutAnalysisExecutionPolicy.concurrentUnits(
+                priority: priority, physicalMemoryBytes: UInt64(gigabytes * 1_073_741_824)
+            )
+        }
+        // Devices report slightly less than their nominal memory.
+        #expect(units(.userInitiated, gigabytes: 15.5) == 4)
+        #expect(units(.userInitiated, gigabytes: 7.5) == 4)
+        #expect(units(.userInitiated, gigabytes: 5.6) == 2)
+        #expect(units(.userInitiated, gigabytes: 3.7) == 1)
+        #expect(units(.utility, gigabytes: 15.5) == 1)
+        #expect(units(.background, gigabytes: 15.5) == 1)
+    }
+
+    @Test(.timeLimit(.minutes(10)))
     func pressuredRunRecoversInsideTheOriginalWindowAndKeepsAuthoredNTSCFrames() async throws {
         let fps = 60_000.0 / 1_001
         let frames = 4_352
@@ -1101,6 +1163,65 @@ struct VideoCutAnalysisExternalSourceTests {
     private static let sourceKey = "TAPTION_CUT_VALIDATION_MOVIE"
     private static let frameCountKey = "TAPTION_CUT_VALIDATION_FRAMES"
     private static let fpsKey = "TAPTION_CUT_VALIDATION_FPS"
+
+    /// Opt-in check that units running side by side publish exactly what a
+    /// one-at-a-time run publishes on a real movie. The source is read only.
+    @Test(.timeLimit(.minutes(180)), .enabled(if: ProcessInfo.processInfo.environment[
+        "TAPTION_CUT_SIDE_BY_SIDE_BENCH"
+    ] == "1"))
+    func realMovieSideBySideUnitsPublishTheSameCutsAsOneAtATime() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment[Self.sourceKey])
+        let frames = try #require(Int(ProcessInfo.processInfo.environment[Self.frameCountKey] ?? ""))
+        let fps = try #require(Double(ProcessInfo.processInfo.environment[Self.fpsKey] ?? ""))
+        let rawLevel = Int(ProcessInfo.processInfo.environment["TAPTION_CUT_VALIDATION_LEVEL"] ?? "") ?? 9
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let metadata = CutAnalysisSourceMetadata(
+            sourceFPS: fps, totalFrames: frames, durationSeconds: Double(frames) / fps
+        )
+        var runs: [[String: Any]] = []
+        var reference: (cuts: [CutBoundary], published: [Int], seeds: [Int], windows: [Range<Int>])?
+        for width in [1, VideoCutAnalysisExecutionPolicy.maximumConcurrentUnits] {
+            let collector = CutWindowCallbackRecorder()
+            let costs = CutWindowCostRecorder()
+            let started = ProcessInfo.processInfo.systemUptime
+            let output = try await VideoCutAnalysisWindowedRunner.analyze(
+                asset: asset, metadata: metadata, level: CutAnalysisLevel(validating: rawLevel),
+                levelQualified: false, pacesForInteractionAndHeat: false,
+                cancellationToken: CutAnalysisCancellationToken(),
+                concurrentUnitsProvider: { width },
+                windowMeasured: { costs.append($0) },
+                boundaryResolved: { cut, index in
+                    await collector.append(frame: cut.frame, index: index)
+                }
+            )
+            let elapsed = ProcessInfo.processInfo.systemUptime - started
+            let published = await collector.frames
+            let windows = costs.snapshot().map { $0.window.ownedFrames }
+            #expect(published == output.result.detectedFrames)
+            #expect(await collector.indices == Array(published.indices))
+            #expect(output.result.totalFrames == frames)
+            if let reference {
+                #expect(output.result.boundaries == reference.cuts)
+                #expect(published == reference.published)
+                #expect(output.recoverySeedFrames == reference.seeds)
+                #expect(windows == reference.windows)
+            } else {
+                #expect(!published.isEmpty)
+                reference = (output.result.boundaries, published, output.recoverySeedFrames, windows)
+            }
+            runs.append([
+                "width": width, "wall_sec": elapsed, "window_count": output.windowCount,
+                "cut_count": published.count, "seed_count": output.recoverySeedFrames.count,
+                "peak_prepared_rss_bytes": costs.snapshot().map(\.preparedRSSBytes).max() ?? 0,
+                "cuts": published
+            ])
+        }
+        let data = try JSONSerialization.data(withJSONObject: [
+            "source_frames": frames, "source_fps": fps, "level": rawLevel, "runs": runs,
+            "scope": "real-media simulator primary cut analysis; pacing, recovery, editor and device excluded"
+        ] as [String: Any], options: [.sortedKeys])
+        print("CUT_SIDE_BY_SIDE_VERDICT " + String(decoding: data, as: UTF8.self))
+    }
 
     /// Opt-in queue-speed comparison on the same real movie. The provided
     /// source is read only; no user project or queue is opened.

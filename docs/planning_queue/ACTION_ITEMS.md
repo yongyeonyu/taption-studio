@@ -259,6 +259,30 @@ item when its outcome is complete. Git retains completed history.
   existing splits, cancelling after an edit does not bring the earlier splits
   back without further undo. Report: `ios/Reports/CUTGAP1112/result.md`.
 
+### PV-009 — Physically validate side-by-side cut-analysis units
+
+- Source (`CUTGAP1112`): `VideoCutAnalysisWindowedRunner` starts bounded units
+  in source order and runs up to four side by side on the foreground lane,
+  consuming results strictly in order. `VideoCutAnalysisExecutionPolicy`
+  limits the count by device memory (7 GB and up four, 5 GB and up two, below
+  that one) and returns to one under heat, memory or interaction pressure.
+- Proved: on iPad Pro, four 70-second segments at the top step ran 2.48x
+  sooner with identical detected frames (`C1_concurrent`); on the simulator,
+  the 30-minute 4K source gave the same 230 cuts, 91 seeds and 27 windows one
+  at a time and four at a time (`sim_side_by_side`).
+- Still open, needs the iPad: the full 30-minute run through the product
+  runner (`P1_p9_wide4`) for wall time, cut identity against the earlier
+  one-at-a-time run, long-run heat and real peak memory. The simulator sampled
+  1,581 MB with four units against 243 MB with one, so the memory thresholds
+  are provisional until a device figure exists; a 6 GB or smaller iPhone has
+  not been measured at all. Not examined: the recovery stage and the editor
+  path with units side by side.
+- Resume: `zsh Reports/CUTGAP1112/build_tests_host.sh`, install over the
+  existing test host, then `zsh Reports/CUTGAP1112/app/run_app_long2.sh
+  P1_p9_wide4 9 standalone_manual 0
+  AISS_CUT_ANALYSIS_BENCHMARK_FORCE_EXTERNAL_POWER=1` from `ios/`. Report:
+  `ios/Reports/CUTGAP1112/result.md`.
+
 ## Bug
 
 ### BUG-002 — Physically close similar-speaker A/B quality

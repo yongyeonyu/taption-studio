@@ -64,6 +64,28 @@ nonisolated enum VideoCutAnalysisExecutionPolicy {
         }
     }
 
+    /// Bounded units run side by side only on the foreground lane, which the
+    /// governor grants while heat, memory and interaction leave headroom. Any
+    /// pressure returns the run to one unit at a time. CUTGAP1112 on iPad Pro:
+    /// four units finished the same windows 2.48x sooner with identical cuts
+    /// and 190 MB more peak memory.
+    static let maximumConcurrentUnits = 4
+
+    /// Every running unit holds its own feature cache. On the 30-minute 4K
+    /// source the simulator sampled 243 MB with one unit and 1,581 MB with
+    /// four, so smaller devices take fewer units before the system can warn:
+    /// 8 GB class and up four, 6 GB class two, below that one.
+    static func concurrentUnits(
+        priority: TaskPriority,
+        physicalMemoryBytes: UInt64 = ProcessInfo.processInfo.physicalMemory
+    ) -> Int {
+        guard priority.rawValue >= TaskPriority.userInitiated.rawValue else { return 1 }
+        if physicalMemoryBytes >= 7_000_000_000 { return maximumConcurrentUnits }
+        return physicalMemoryBytes >= 5_000_000_000 ? 2 : 1
+    }
+
+    static var currentConcurrentUnits: Int { concurrentUnits(priority: currentPriority) }
+
     static var currentPriority: TaskPriority {
         let governor = AdaptiveResourceGovernor.shared
         return priority(
