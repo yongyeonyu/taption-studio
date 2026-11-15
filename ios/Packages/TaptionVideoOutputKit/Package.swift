@@ -9,16 +9,15 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../TaptionSubtitlePolicy"),
-        // The encoder core shared with BOKKI Encoder and BOKKI Editor: a sibling checkout reached through the
-        // symlink beside this package, the way FinalierProjectFormatKit is.
-        .package(path: "../BokkiEncoderKit")
+        // The encoder core shared with BOKKI Encoder and BOKKI Editor, pinned to one version in its own repository.
+        .package(url: "https://github.com/yongyeonyu/bokki-encoder-kit.git", exact: "1.0.0")
     ],
     targets: [
         .target(
             name: "TaptionVideoOutputKit",
             dependencies: [
                 "TaptionSubtitlePolicy",
-                .product(name: "BokkiEncoderCore", package: "BokkiEncoderKit")
+                .product(name: "BokkiEncoderCore", package: "bokki-encoder-kit")
             ]
         ),
         .testTarget(
