@@ -100,7 +100,12 @@ struct QUA015AFixesTests {
 
     @Test func playbackWidgetMoveHelpSlideIsRemovedFromEverySource() throws {
         let removedSlide = "help-touch-widget-slide-19"
-        #expect(HelpGestureSpecCatalog.spec(for: removedSlide) == nil)
+        // The slide left the Help topic and its topic copy. The gesture spec
+        // returned later only as the tour preview for moving the control column.
+        #expect(HelpGestureSpecCatalog.spec(for: removedSlide)?.scene == .moveMenu)
+        #expect(
+            HelpTourCatalog.all.filter { $0.previewSpecID == removedSlide }.map(\.id) == ["controlColumnMove"]
+        )
         let touchWidget = try #require(
             HelpContent.topics.first { $0.id == "help-touch-widget" }
         )

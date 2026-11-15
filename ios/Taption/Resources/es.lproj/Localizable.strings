@@ -1,5 +1,9 @@
 /* Generated from Language/screens. Edit the JSON catalog, not this file. */
 
+/* Screen: avatar_pack */
+"avatarPackManagerCloseButton" = "Cerrar";
+"Close" = "Cerrar";
+
 /* Screen: common */
 "chapterCopiedForYouTubeMessage" = "Capítulos copiados para YouTube.";
 "chapters.copied" = "Capítulos copiados para YouTube.";
@@ -37,6 +41,11 @@
 
 /* Screen: import_export */
 "chapterExportCloseTitle" = "Cerrar";
-"Close" = "Cerrar";
 "chapterExportCopyTitle" = "Copiar";
 "Copy" = "Copiar";
+
+/* Screen: pkg_b */
+"finalierMediaManagerCloseButton" = "Cerrar";
+
+/* Screen: review_pkg */
+"reviewPackageCloseButton" = "Cerrar";

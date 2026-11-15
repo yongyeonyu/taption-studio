@@ -661,7 +661,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift")
         let navigationPreparation = try sourceSlice(
             source,
-            from: "private func prepareBottomMenuNavigationAction()",
+            from: "func prepareBottomMenuNavigationAction()",
             to: "private func prepareBottomMenuPopupAction("
         )
         let popupPreparation = try sourceSlice(

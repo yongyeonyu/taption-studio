@@ -124,8 +124,8 @@
 "Left and right" = "좌우";
 "avatarPackDraftOffsetYLabel" = "상하";
 "Up and down" = "상하";
-"avatarPackDraftResetButton" = "초기화";
-"Reset" = "초기화";
+"avatarPackDraftResetButton" = "재설정";
+"Reset" = "재설정";
 "avatarPackDraftReplaceTileButton" = "타일 {number} 바꾸기";
 "Replace Tile {number}" = "타일 {number} 바꾸기";
 "avatarPackDraftClearTileButton" = "시트 타일 {number} 사용";

@@ -2016,7 +2016,7 @@ struct NLEClipStripTimelineLayoutTests {
             to: "self.cutBoundaryDetectionLastStatus ="
         )
         #expect(completion.contains("autoSplitNLETimelineAtConfirmedCutBoundaries("))
-        #expect(completion.contains("confirmedFrames,"))
+        #expect(completion.contains("placedConfirmedFrames,"))
         #expect(completion.contains("nleTimelineClips.count - initialClipCount"))
     }
 

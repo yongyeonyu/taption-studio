@@ -1,5 +1,9 @@
 /* Generated from Language/screens. Edit the JSON catalog, not this file. */
 
+/* Screen: avatar_pack */
+"avatarPackManagerCloseButton" = "閉じる";
+"Close" = "閉じる";
+
 /* Screen: common */
 "chapterCopiedForYouTubeMessage" = "YouTube用のチャプターをコピーしました。";
 "chapters.copied" = "YouTube用のチャプターをコピーしました。";
@@ -37,6 +41,11 @@
 
 /* Screen: import_export */
 "chapterExportCloseTitle" = "閉じる";
-"Close" = "閉じる";
 "chapterExportCopyTitle" = "コピー";
 "Copy" = "コピー";
+
+/* Screen: pkg_b */
+"finalierMediaManagerCloseButton" = "閉じる";
+
+/* Screen: review_pkg */
+"reviewPackageCloseButton" = "閉じる";
