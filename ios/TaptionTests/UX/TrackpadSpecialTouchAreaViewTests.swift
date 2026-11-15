@@ -372,7 +372,8 @@ struct TrackpadSpecialTouchAreaViewTests {
         )
 
         #expect(source.contains("@Environment(\\.appUILocalization)"))
-        #expect(source.contains("? appUILocalization.text(descriptor.accessibilityLabel)"))
+        // Every special button, the avatar one included, now localizes its label.
+        #expect(source.contains("let accessibilityLabel = appUILocalization.text(descriptor.accessibilityLabel)"))
         #expect(source.components(separatedBy: ".disabled(!enabled)").count - 1 == 2)
     }
 

@@ -1326,12 +1326,13 @@ struct STTRecognitionPopupView: View {
         case .appleSpeechTranscriber:
             "On-device · iOS 26+"
         case .largeV3TurboSTT2:
-            "632 MB · \(descriptor.gate.rawValue)"
+            "632 MB"
         case .smallMultilingual, .mediumMultilingual, .largeMultilingual:
-            descriptor.gate.rawValue
+            // The release gate is an internal catalog fact, not row copy.
+            ""
         }
         guard let installedSizeText = installInfo?.installedSizeText else { return subtitle }
-        return "\(subtitle) · \(installedSizeText)"
+        return subtitle.isEmpty ? installedSizeText : "\(subtitle) · \(installedSizeText)"
     }
 
     private func isDownloading(_ modelID: WhisperRecognitionModelID) -> Bool {
@@ -1623,14 +1624,16 @@ struct STTManagedModelRow: View {
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(appUILocalization.text(subtitle))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.metadataFontSize,
-                                weight: .regular
-                            ))
-                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if !subtitle.isEmpty {
+                            Text(appUILocalization.text(subtitle))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .regular
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .layoutPriority(1)

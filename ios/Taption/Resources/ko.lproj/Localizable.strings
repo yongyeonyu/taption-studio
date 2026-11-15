@@ -4586,7 +4586,8 @@
 "Subtitles" = "자막";
 
 /* Screen: timeline */
-"addSilenceSubtitleTitle" = "자막";
+"addSilenceSubtitleTitle" = "자막 추가";
+"Add subtitle" = "자막 추가";
 "appleSpeechTranscriberModelSubtitle" = "기기 내 처리 · iOS 26+";
 "On-device · iOS 26+" = "기기 내 처리 · iOS 26+";
 "appleSpeechTranscriberModelTitle" = "Apple SpeechTranscriber";
@@ -5080,6 +5081,14 @@
 "Reverts the last edit." = "마지막 편집을 되돌립니다.";
 "phoneQuickRedoHint" = "되돌린 편집을 다시 적용합니다.";
 "Reapplies the edit you undid." = "되돌린 편집을 다시 적용합니다.";
+"timelineTrackpadZoomInTitle" = "자막 구간 확대";
+"Zoom subtitle segments in" = "자막 구간 확대";
+"timelineTrackpadZoomOutTitle" = "자막 구간 축소";
+"Zoom subtitle segments out" = "자막 구간 축소";
+"timelineTrackpadZoomScaleTitle" = "확대 범위";
+"Zoom scale" = "확대 범위";
+"timelineTrackpadFitTimelineTitle" = "타임라인 전체 보기";
+"Fit timeline" = "타임라인 전체 보기";
 
 /* Screen: uxd_c1 */
 "uxd.c1.menu.opens_hint" = "{name} 열기";

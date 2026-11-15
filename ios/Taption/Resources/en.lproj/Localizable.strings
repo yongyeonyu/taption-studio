@@ -4586,7 +4586,8 @@
 "Subtitles" = "Subtitles";
 
 /* Screen: timeline */
-"addSilenceSubtitleTitle" = "Cap";
+"addSilenceSubtitleTitle" = "Add subtitle";
+"Add subtitle" = "Add subtitle";
 "appleSpeechTranscriberModelSubtitle" = "On-device · iOS 26+";
 "On-device · iOS 26+" = "On-device · iOS 26+";
 "appleSpeechTranscriberModelTitle" = "Apple SpeechTranscriber";
@@ -5080,6 +5081,14 @@
 "Reverts the last edit." = "Reverts the last edit.";
 "phoneQuickRedoHint" = "Reapplies the edit you undid.";
 "Reapplies the edit you undid." = "Reapplies the edit you undid.";
+"timelineTrackpadZoomInTitle" = "Zoom subtitle segments in";
+"Zoom subtitle segments in" = "Zoom subtitle segments in";
+"timelineTrackpadZoomOutTitle" = "Zoom subtitle segments out";
+"Zoom subtitle segments out" = "Zoom subtitle segments out";
+"timelineTrackpadZoomScaleTitle" = "Zoom scale";
+"Zoom scale" = "Zoom scale";
+"timelineTrackpadFitTimelineTitle" = "Fit timeline";
+"Fit timeline" = "Fit timeline";
 
 /* Screen: uxd_c1 */
 "uxd.c1.menu.opens_hint" = "Opens {name}";

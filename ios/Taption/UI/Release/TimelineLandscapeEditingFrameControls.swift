@@ -166,7 +166,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                     SegmentToolButton(
                         systemName: "plus",
                         accessibilityID: "button.trackpad.zoom_in",
-                        accessibilityLabel: "Zoom subtitle segments in",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadZoomInTitle,
                         size: buttonSize,
                         iconSizeOverride: defaultIconSize
                     ) {
@@ -179,7 +179,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                     SegmentToolButton(
                         systemName: "minus",
                         accessibilityID: "button.trackpad.zoom_out",
-                        accessibilityLabel: "Zoom subtitle segments out",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadZoomOutTitle,
                         size: buttonSize,
                         iconSizeOverride: defaultIconSize
                     ) {
@@ -192,7 +192,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                     SegmentTextToolButton(
                         title: editorInterfaceSettings.zoomWindowDurationDisplayText,
                         accessibilityID: "button.trackpad.one_frame_scale",
-                        accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadZoomScaleTitle,
                         accentColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                         borderColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                         size: buttonSize,
@@ -214,7 +214,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                     SegmentTextToolButton(
                         title: "\(zoomPercent)%",
                         accessibilityID: "button.trackpad.fit_timeline",
-                        accessibilityLabel: "Fit timeline",
+                        accessibilityLabel: AppUIStrings.timelineTrackpadFitTimelineTitle,
                         accentColor: editorInterfaceSettings.palette.controlAccentB,
                         borderColor: editorInterfaceSettings.palette.controlAccentB,
                         size: buttonSize,

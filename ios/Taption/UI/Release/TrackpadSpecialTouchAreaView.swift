@@ -84,6 +84,7 @@ struct SegmentToolButton: View {
     let statusText: String?
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     init(
         systemName: String,
@@ -145,7 +146,7 @@ struct SegmentToolButton: View {
             size: size
         ))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(appUILocalization.text(accessibilityLabel))
         .accessibilityValue(statusText ?? "")
         .accessibilityIdentifier(accessibilityID)
     }
@@ -161,6 +162,7 @@ struct SegmentTextToolButton: View {
     let fontSize: CGFloat
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     init(
         title: String,
@@ -198,7 +200,7 @@ struct SegmentTextToolButton: View {
             size: size
         ))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(appUILocalization.text(accessibilityLabel))
         .accessibilityValue(title)
         .accessibilityIdentifier(accessibilityID)
     }
@@ -1155,9 +1157,7 @@ private extension TrackpadSpecialTouchAreaView {
         let isInteractionEnabled = descriptor.action == .speakerAvatarExpression
             ? enabled && isVideoLoaded && speakerAvatarTarget?.hasExpressions == true
             : policyEnabled
-        let accessibilityLabel = descriptor.action == .speakerAvatarExpression
-            ? appUILocalization.text(descriptor.accessibilityLabel)
-            : descriptor.accessibilityLabel
+        let accessibilityLabel = appUILocalization.text(descriptor.accessibilityLabel)
         let isVerticalKeyboardTransfer: Bool = {
             switch descriptor.action {
             case .previous, .next:
