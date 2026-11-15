@@ -1,5 +1,5 @@
 {
-  "originHash" : "8575cad71ecadbb6059eada389e0ac0d18ba16f50f23202f9cb11c5a0f3e9e0e",
+  "originHash" : "4aa5191fcd482d62a5b3d00ae99b85012fab66116e8435f6cb6bd9438dadbff4",
   "pins" : [
     {
       "identity" : "argmax-oss-swift",
@@ -7,6 +7,15 @@
       "location" : "https://github.com/argmaxinc/argmax-oss-swift.git",
       "state" : {
         "revision" : "25c62997041c134b03ca82731ce2f6fd2cae1eb9",
+        "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "bokki-encoder-kit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/yongyeonyu/bokki-encoder-kit.git",
+      "state" : {
+        "revision" : "d07b3e2a59704f1e840ade1ebedfad72c6bbed1b",
         "version" : "1.0.0"
       }
     },
