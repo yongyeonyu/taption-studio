@@ -1,4 +1,5 @@
 import AVFoundation
+import BokkiEncoderCore
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -16,6 +17,8 @@ public nonisolated enum HardwareVideoEncoderPerformanceMode: String, Equatable, 
 public nonisolated enum HardwareVideoPipelinePolicy {
     public static let sourceRepository = "yongyeonyu/taption-encoder"
     public static let sourceRevision = "1fab2e446ce2d0f6a19774bc8c4568fe9226925a"
+    /// The encoder core shared with BOKKI Encoder and BOKKI Editor that this build was made with.
+    public static let encoderCoreVersion = EncoderCoreVersion.current
     public static let maximumQueuedFrameCount = 6
     public static let writerBackpressureNanoseconds: UInt64 = 100_000
     public static let maximumWriterStallNanoseconds: UInt64 = 60_000_000_000
@@ -553,7 +556,8 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
         try setRequiredProperty(kVTCompressionPropertyKey_AverageBitRate, value: averageBitRate as CFNumber, name: "bit-rate")
         try setRequiredProperty(kVTCompressionPropertyKey_ExpectedFrameRate, value: frameRate as CFNumber, name: "frame-rate")
         try setRequiredProperty(kVTCompressionPropertyKey_ProfileLevel, value: profileLevel as CFString, name: "profile")
-        #if !targetEnvironment(simulator)
+        // Whether these may be asked for is the shared encoder core's call (never on the simulator).
+        if EncoderPerformanceHints.canPrioritizeSpeed {
             if performanceMode.prioritizesEncodingSpeedOverQuality {
                 try setRequiredProperty(
                     kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
@@ -566,7 +570,7 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
                 _ = setOptionalProperty(kVTCompressionPropertyKey_SourceFrameCount, value: sourceFrameCount as CFNumber)
             }
             _ = setOptionalProperty(kVTCompressionPropertyKey_MaximizePowerEfficiency, value: kCFBooleanFalse)
-        #endif
+        }
         let colors = HEVCExportSettingsBuilder.colorProperties(colorSpace)
         if let primaries = colors[AVVideoColorPrimariesKey] as? String {
             try setRequiredProperty(kVTCompressionPropertyKey_ColorPrimaries, value: primaries as CFString, name: "color-primaries")
