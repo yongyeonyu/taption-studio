@@ -98,6 +98,14 @@
       "scope": "shipping"
     },
     {
+      "id": "swift-package-bokki-encoder-kit",
+      "name": "bokki-encoder-kit",
+      "version": "1.0.0",
+      "kind": "package",
+      "sourceOwner": "https://github.com/yongyeonyu/bokki-encoder-kit.git",
+      "scope": "shipping"
+    },
+    {
       "id": "finalierprojectformatkit",
       "name": "FinalierProjectFormatKit",
       "version": "01.04.00",
