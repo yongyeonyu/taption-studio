@@ -169,3 +169,18 @@ final class SubtitleLearningProposalCoordinator: ObservableObject {
         value == UInt64.max ? 1 : value + 1
     }
 }
+
+extension SubtitleLearningProposalCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \SubtitleLearningProposalCoordinator.phase,
+            \SubtitleLearningProposalCoordinator._phase,
+            \SubtitleLearningProposalCoordinator.progress,
+            \SubtitleLearningProposalCoordinator._progress,
+            \SubtitleLearningProposalCoordinator.batch,
+            \SubtitleLearningProposalCoordinator._batch
+        ]
+    }
+}

@@ -263,3 +263,16 @@ final class BatchCaptionQueueRunCoordinator: ObservableObject {
         phase = .idle
     }
 }
+
+extension BatchCaptionQueueRunCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \BatchCaptionQueueRunCoordinator.selectedVideos,
+            \BatchCaptionQueueRunCoordinator._selectedVideos,
+            \BatchCaptionQueueRunCoordinator.phase,
+            \BatchCaptionQueueRunCoordinator._phase
+        ]
+    }
+}

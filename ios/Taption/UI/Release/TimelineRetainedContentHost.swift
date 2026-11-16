@@ -1930,3 +1930,25 @@ extension TimelineRetainedContentHostingController: TimelineRetainedContentPrese
     }
 }
 #endif
+
+extension TimelineContentTranslationDriver {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \TimelineContentTranslationDriver.contentOffsetX,
+            \TimelineContentTranslationDriver._contentOffsetX
+        ]
+    }
+}
+
+extension TimelineRetainedPageResolutionOwner {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \TimelineRetainedPageResolutionOwner.publishedGeneration,
+            \TimelineRetainedPageResolutionOwner._publishedGeneration
+        ]
+    }
+}

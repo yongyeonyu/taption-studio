@@ -2884,3 +2884,14 @@ struct SubtitleEditorPlaybackFollowLeafReader<Content: View>: View {
         content(leaf.activeSubtitleID)
     }
 }
+
+extension SubtitleEditorPlaybackFollowLeaf {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \SubtitleEditorPlaybackFollowLeaf.activeSubtitleID,
+            \SubtitleEditorPlaybackFollowLeaf._activeSubtitleID
+        ]
+    }
+}

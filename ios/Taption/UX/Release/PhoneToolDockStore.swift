@@ -22,3 +22,14 @@ final class PhoneToolDockStore: ObservableObject {
         openCategory = nil
     }
 }
+
+extension PhoneToolDockStore {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \PhoneToolDockStore.openCategory,
+            \PhoneToolDockStore._openCategory
+        ]
+    }
+}

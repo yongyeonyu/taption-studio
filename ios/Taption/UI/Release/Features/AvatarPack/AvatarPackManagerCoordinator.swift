@@ -588,3 +588,14 @@ final class AvatarPackManagerCoordinator: ObservableObject {
         }
     }
 }
+
+extension AvatarPackManagerCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \AvatarPackManagerCoordinator.state,
+            \AvatarPackManagerCoordinator._state
+        ]
+    }
+}

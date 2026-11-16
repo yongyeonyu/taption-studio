@@ -923,3 +923,14 @@ extension ContentViewModel {
         )
     }
 }
+
+extension NLEClipTrimLivePreviewStore {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \NLEClipTrimLivePreviewStore.presentation,
+            \NLEClipTrimLivePreviewStore._presentation
+        ]
+    }
+}

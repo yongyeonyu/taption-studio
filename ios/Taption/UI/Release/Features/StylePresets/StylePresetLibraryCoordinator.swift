@@ -214,3 +214,26 @@ final class StylePresetLibraryCoordinator: ObservableObject {
         }
     }
 }
+
+extension StylePresetLibraryCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \StylePresetLibraryCoordinator.library,
+            \StylePresetLibraryCoordinator._library,
+            \StylePresetLibraryCoordinator.generation,
+            \StylePresetLibraryCoordinator._generation,
+            \StylePresetLibraryCoordinator.isLibraryLocked,
+            \StylePresetLibraryCoordinator._isLibraryLocked,
+            \StylePresetLibraryCoordinator.nameDraft,
+            \StylePresetLibraryCoordinator._nameDraft,
+            \StylePresetLibraryCoordinator.renameTargetID,
+            \StylePresetLibraryCoordinator._renameTargetID,
+            \StylePresetLibraryCoordinator.deleteCandidateID,
+            \StylePresetLibraryCoordinator._deleteCandidateID,
+            \StylePresetLibraryCoordinator.message,
+            \StylePresetLibraryCoordinator._message
+        ]
+    }
+}

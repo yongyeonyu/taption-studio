@@ -345,3 +345,26 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
         }
     }
 }
+
+extension WordCorrectionNoteEditorViewModel {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \WordCorrectionNoteEditorViewModel.rules,
+            \WordCorrectionNoteEditorViewModel._rules,
+            \WordCorrectionNoteEditorViewModel.suggestions,
+            \WordCorrectionNoteEditorViewModel._suggestions,
+            \WordCorrectionNoteEditorViewModel.autoApplyAfterRecognition,
+            \WordCorrectionNoteEditorViewModel._autoApplyAfterRecognition,
+            \WordCorrectionNoteEditorViewModel.lastMessage,
+            \WordCorrectionNoteEditorViewModel._lastMessage,
+            \WordCorrectionNoteEditorViewModel.hasUnsavedChanges,
+            \WordCorrectionNoteEditorViewModel._hasUnsavedChanges,
+            \WordCorrectionNoteEditorViewModel.glossaryPreview,
+            \WordCorrectionNoteEditorViewModel._glossaryPreview,
+            \WordCorrectionNoteEditorViewModel.glossaryStatus,
+            \WordCorrectionNoteEditorViewModel._glossaryStatus
+        ]
+    }
+}

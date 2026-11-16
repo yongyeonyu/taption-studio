@@ -168,3 +168,36 @@ final class SubtitleLearningDatasetPickerCoordinator: ObservableObject {
         ].contains(url.pathExtension.lowercased())
     }
 }
+
+extension SubtitleLearningDatasetPickerCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \SubtitleLearningDatasetPickerCoordinator.source,
+            \SubtitleLearningDatasetPickerCoordinator._source,
+            \SubtitleLearningDatasetPickerCoordinator.selectedMediaURL,
+            \SubtitleLearningDatasetPickerCoordinator._selectedMediaURL,
+            \SubtitleLearningDatasetPickerCoordinator.photoAssetIdentifier,
+            \SubtitleLearningDatasetPickerCoordinator._photoAssetIdentifier,
+            \SubtitleLearningDatasetPickerCoordinator.pairedSubtitleURL,
+            \SubtitleLearningDatasetPickerCoordinator._pairedSubtitleURL,
+            \SubtitleLearningDatasetPickerCoordinator.selectedPhotoItems,
+            \SubtitleLearningDatasetPickerCoordinator._selectedPhotoItems,
+            \SubtitleLearningDatasetPickerCoordinator.isFileImporterPresented,
+            \SubtitleLearningDatasetPickerCoordinator._isFileImporterPresented,
+            \SubtitleLearningDatasetPickerCoordinator.isPairedSubtitleImporterPresented,
+            \SubtitleLearningDatasetPickerCoordinator._isPairedSubtitleImporterPresented,
+            \SubtitleLearningDatasetPickerCoordinator.isPhotosPickerPresented,
+            \SubtitleLearningDatasetPickerCoordinator._isPhotosPickerPresented,
+            \SubtitleLearningDatasetPickerCoordinator.isArtifactImporterPresented,
+            \SubtitleLearningDatasetPickerCoordinator._isArtifactImporterPresented,
+            \SubtitleLearningDatasetPickerCoordinator.isDatasetExporterPresented,
+            \SubtitleLearningDatasetPickerCoordinator._isDatasetExporterPresented,
+            \SubtitleLearningDatasetPickerCoordinator.datasetDocument,
+            \SubtitleLearningDatasetPickerCoordinator._datasetDocument,
+            \SubtitleLearningDatasetPickerCoordinator.lastError,
+            \SubtitleLearningDatasetPickerCoordinator._lastError
+        ]
+    }
+}

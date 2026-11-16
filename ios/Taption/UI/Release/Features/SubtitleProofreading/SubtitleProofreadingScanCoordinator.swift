@@ -265,3 +265,20 @@ final class SubtitleProofreadingScanCoordinator: ObservableObject {
         scanTask?.cancel()
     }
 }
+
+extension SubtitleProofreadingScanCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \SubtitleProofreadingScanCoordinator.snapshot,
+            \SubtitleProofreadingScanCoordinator._snapshot,
+            \SubtitleProofreadingScanCoordinator.findingsBySegmentID,
+            \SubtitleProofreadingScanCoordinator._findingsBySegmentID,
+            \SubtitleProofreadingScanCoordinator.status,
+            \SubtitleProofreadingScanCoordinator._status,
+            \SubtitleProofreadingScanCoordinator.providerSelection,
+            \SubtitleProofreadingScanCoordinator._providerSelection
+        ]
+    }
+}

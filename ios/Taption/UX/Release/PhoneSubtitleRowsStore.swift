@@ -30,3 +30,14 @@ nonisolated enum PhoneSubtitleRowsHandle {
         return start + Int((-verticalTranslation / rowHeight).rounded())
     }
 }
+
+extension PhoneSubtitleRowsStore {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \PhoneSubtitleRowsStore.extraRows,
+            \PhoneSubtitleRowsStore._extraRows
+        ]
+    }
+}

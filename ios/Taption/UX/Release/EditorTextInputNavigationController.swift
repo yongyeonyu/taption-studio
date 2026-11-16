@@ -3081,3 +3081,25 @@ final class EditorTextInputNavigationController: ObservableObject {
         logLifecycle(phase: phase, fields: fields, flush: flush)
     }
 }
+
+extension EditorTextSynchronizationStore {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \EditorTextSynchronizationStore.state,
+            \EditorTextSynchronizationStore._state
+        ]
+    }
+}
+
+extension EditorTextInputNavigationController {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \EditorTextInputNavigationController.isKeyboardRetentionActive,
+            \EditorTextInputNavigationController._isKeyboardRetentionActive
+        ]
+    }
+}

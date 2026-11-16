@@ -508,3 +508,16 @@ struct TimelineEditingGateReader<Content: View>: View {
             }
     }
 }
+
+extension TimelineInteractionStateStore {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \TimelineInteractionStateStore.committedZoomState,
+            \TimelineInteractionStateStore._committedZoomState,
+            \TimelineInteractionStateStore.committedViewportState,
+            \TimelineInteractionStateStore._committedViewportState
+        ]
+    }
+}

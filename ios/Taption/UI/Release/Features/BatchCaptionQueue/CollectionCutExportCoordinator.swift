@@ -503,3 +503,16 @@ final class CollectionCutExportCoordinator: ObservableObject {
         }.value
     }
 }
+
+extension CollectionCutExportCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \CollectionCutExportCoordinator.isRunning,
+            \CollectionCutExportCoordinator._isRunning,
+            \CollectionCutExportCoordinator.progress,
+            \CollectionCutExportCoordinator._progress
+        ]
+    }
+}

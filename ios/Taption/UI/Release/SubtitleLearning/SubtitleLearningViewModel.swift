@@ -523,3 +523,30 @@ final class SubtitleLearningViewModel: ObservableObject {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
+
+extension SubtitleLearningViewModel {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \SubtitleLearningViewModel.statuses,
+            \SubtitleLearningViewModel._statuses,
+            \SubtitleLearningViewModel.correctionRuleCount,
+            \SubtitleLearningViewModel._correctionRuleCount,
+            \SubtitleLearningViewModel.trainingLanguages,
+            \SubtitleLearningViewModel._trainingLanguages,
+            \SubtitleLearningViewModel.datasetManifest,
+            \SubtitleLearningViewModel._datasetManifest,
+            \SubtitleLearningViewModel.artifactEvaluation,
+            \SubtitleLearningViewModel._artifactEvaluation,
+            \SubtitleLearningViewModel.pendingArtifactIdentifier,
+            \SubtitleLearningViewModel._pendingArtifactIdentifier,
+            \SubtitleLearningViewModel.jobState,
+            \SubtitleLearningViewModel._jobState,
+            \SubtitleLearningViewModel.lastMessage,
+            \SubtitleLearningViewModel._lastMessage,
+            \SubtitleLearningViewModel.lastMessageReplacements,
+            \SubtitleLearningViewModel._lastMessageReplacements
+        ]
+    }
+}

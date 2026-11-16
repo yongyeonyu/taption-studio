@@ -1603,3 +1603,60 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         trace?.log("catalog_publish", "ok", fields: ["entry_count": .int(entries.count)])
     }
 }
+
+extension BatchCaptionQueueCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \BatchCaptionQueueCoordinator.job,
+            \BatchCaptionQueueCoordinator._job,
+            \BatchCaptionQueueCoordinator.activeItemID,
+            \BatchCaptionQueueCoordinator._activeItemID,
+            \BatchCaptionQueueCoordinator.progress,
+            \BatchCaptionQueueCoordinator._progress,
+            \BatchCaptionQueueCoordinator.activity,
+            \BatchCaptionQueueCoordinator._activity,
+            \BatchCaptionQueueCoordinator.estimatedRemainingSeconds,
+            \BatchCaptionQueueCoordinator._estimatedRemainingSeconds,
+            \BatchCaptionQueueCoordinator.isStopping,
+            \BatchCaptionQueueCoordinator._isStopping,
+            \BatchCaptionQueueCoordinator.isPanelDismissed,
+            \BatchCaptionQueueCoordinator._isPanelDismissed,
+            \BatchCaptionQueueCoordinator.isCollapsed,
+            \BatchCaptionQueueCoordinator._isCollapsed,
+            \BatchCaptionQueueCoordinator.isImportMenuPresented,
+            \BatchCaptionQueueCoordinator._isImportMenuPresented,
+            \BatchCaptionQueueCoordinator.isSourceMenuPresented,
+            \BatchCaptionQueueCoordinator._isSourceMenuPresented,
+            \BatchCaptionQueueCoordinator.isOutputMenuPresented,
+            \BatchCaptionQueueCoordinator._isOutputMenuPresented,
+            \BatchCaptionQueueCoordinator.isPhotosPickerPresented,
+            \BatchCaptionQueueCoordinator._isPhotosPickerPresented,
+            \BatchCaptionQueueCoordinator.pickerPurpose,
+            \BatchCaptionQueueCoordinator._pickerPurpose,
+            \BatchCaptionQueueCoordinator.message,
+            \BatchCaptionQueueCoordinator._message,
+            \BatchCaptionQueueCoordinator.requestedFolderURL,
+            \BatchCaptionQueueCoordinator._requestedFolderURL,
+            \BatchCaptionQueueCoordinator.pendingDuplicateAddition,
+            \BatchCaptionQueueCoordinator._pendingDuplicateAddition,
+            \BatchCaptionQueueCoordinator.isDuplicateConfirmationPresented,
+            \BatchCaptionQueueCoordinator._isDuplicateConfirmationPresented,
+            \BatchCaptionQueueCoordinator.pendingExtensionSelection,
+            \BatchCaptionQueueCoordinator._pendingExtensionSelection,
+            \BatchCaptionQueueCoordinator.isExtensionSelectionPresented,
+            \BatchCaptionQueueCoordinator._isExtensionSelectionPresented,
+            \BatchCaptionQueueCoordinator.isImporting,
+            \BatchCaptionQueueCoordinator._isImporting,
+            \BatchCaptionQueueCoordinator.isProjectFolderCreationPresented,
+            \BatchCaptionQueueCoordinator._isProjectFolderCreationPresented,
+            \BatchCaptionQueueCoordinator.systemPauseReason,
+            \BatchCaptionQueueCoordinator._systemPauseReason,
+            \BatchCaptionQueueCoordinator.foregroundPresentation,
+            \BatchCaptionQueueCoordinator._foregroundPresentation,
+            \BatchCaptionQueueCoordinator.isForegroundOpening,
+            \BatchCaptionQueueCoordinator._isForegroundOpening
+        ]
+    }
+}

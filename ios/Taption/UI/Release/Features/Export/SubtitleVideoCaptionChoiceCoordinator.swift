@@ -72,3 +72,16 @@ final class SubtitleVideoCaptionChoiceCoordinator: ObservableObject {
         failure = nil
     }
 }
+
+extension SubtitleVideoCaptionChoiceCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \SubtitleVideoCaptionChoiceCoordinator.isPresented,
+            \SubtitleVideoCaptionChoiceCoordinator._isPresented,
+            \SubtitleVideoCaptionChoiceCoordinator.isRegenerating,
+            \SubtitleVideoCaptionChoiceCoordinator._isRegenerating
+        ]
+    }
+}

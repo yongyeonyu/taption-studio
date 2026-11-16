@@ -510,3 +510,18 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
         try? FileManager.default.removeItem(at: directory)
     }
 }
+
+extension CollectionQueueOutputCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \CollectionQueueOutputCoordinator.isRunning,
+            \CollectionQueueOutputCoordinator._isRunning,
+            \CollectionQueueOutputCoordinator.progress,
+            \CollectionQueueOutputCoordinator._progress,
+            \CollectionQueueOutputCoordinator.activity,
+            \CollectionQueueOutputCoordinator._activity
+        ]
+    }
+}

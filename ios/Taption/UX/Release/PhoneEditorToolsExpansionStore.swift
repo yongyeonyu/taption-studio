@@ -12,3 +12,14 @@ final class PhoneEditorToolsExpansionStore: ObservableObject {
     /// PHNCLS1108: the iPhone playback menu always shows every button.
     @Published var isExpanded = true
 }
+
+extension PhoneEditorToolsExpansionStore {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \PhoneEditorToolsExpansionStore.isExpanded,
+            \PhoneEditorToolsExpansionStore._isExpanded
+        ]
+    }
+}

@@ -233,3 +233,14 @@ struct EditingLatencyScrubStageProbe {
     }
 }
 #endif
+
+extension WaveformPresentationStore {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \WaveformPresentationStore.state,
+            \WaveformPresentationStore._state
+        ]
+    }
+}

@@ -30,6 +30,8 @@ struct TaptionApp: App {
         // Unit-test host only: earlier runs' temporary folders are never read
         // again and would eventually exhaust the host's file descriptors.
         TaptionTemporaryWorkspace.clearUnitTestHostTemporaryLeftovers()
+        // Release main-stack budget on iPad: see PublishedKeyPathPrewarm.
+        PublishedKeyPathPrewarm.run()
         #if os(iOS)
         if #available(iOS 26.0, *) {
             BackgroundBurnedExportCoordinator.shared.registerBackgroundTaskAtLaunch()

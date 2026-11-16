@@ -866,3 +866,28 @@ extension BackgroundBurnedExportCoordinator {
 enum BackgroundBurnedExportCoordinatorError: Error, Equatable {
     case jobAlreadyActive
 }
+
+
+
+extension BackgroundBurnedExportCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \BackgroundBurnedExportCoordinator.job,
+            \BackgroundBurnedExportCoordinator._job,
+            \BackgroundBurnedExportCoordinator.isStopping,
+            \BackgroundBurnedExportCoordinator._isStopping,
+            \BackgroundBurnedExportCoordinator.isPreparingSnapshot,
+            \BackgroundBurnedExportCoordinator._isPreparingSnapshot,
+            \BackgroundBurnedExportCoordinator.preparingProjectIdentifier,
+            \BackgroundBurnedExportCoordinator._preparingProjectIdentifier,
+            \BackgroundBurnedExportCoordinator.preparingProjectDisplayName,
+            \BackgroundBurnedExportCoordinator._preparingProjectDisplayName,
+            \BackgroundBurnedExportCoordinator.resultURL,
+            \BackgroundBurnedExportCoordinator._resultURL,
+            \BackgroundBurnedExportCoordinator.isDetailPresented,
+            \BackgroundBurnedExportCoordinator._isDetailPresented
+        ]
+    }
+}

@@ -126,3 +126,24 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
             : TrackpadPreciseScrubRatePolicy.initialRate
     }
 }
+
+extension TimelinePlayheadKnobModeStore {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \TimelinePlayheadKnobModeStore.playbackSearchMode,
+            \TimelinePlayheadKnobModeStore._playbackSearchMode,
+            \TimelinePlayheadKnobModeStore.isShuttling,
+            \TimelinePlayheadKnobModeStore._isShuttling,
+            \TimelinePlayheadKnobModeStore.shuttleRate,
+            \TimelinePlayheadKnobModeStore._shuttleRate,
+            \TimelinePlayheadKnobModeStore.isPreciseScrubbing,
+            \TimelinePlayheadKnobModeStore._isPreciseScrubbing,
+            \TimelinePlayheadKnobModeStore.isFastSearchTailHeld,
+            \TimelinePlayheadKnobModeStore._isFastSearchTailHeld,
+            \TimelinePlayheadKnobModeStore.preciseScrubRate,
+            \TimelinePlayheadKnobModeStore._preciseScrubRate
+        ]
+    }
+}

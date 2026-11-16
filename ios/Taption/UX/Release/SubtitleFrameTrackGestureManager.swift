@@ -919,3 +919,72 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         }
     }
 }
+
+extension SubtitleFrameTrackGestureManager {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \SubtitleFrameTrackGestureManager.activeBoundaryDragKey,
+            \SubtitleFrameTrackGestureManager._activeBoundaryDragKey,
+            \SubtitleFrameTrackGestureManager.activeBoundaryMergePreview,
+            \SubtitleFrameTrackGestureManager._activeBoundaryMergePreview,
+            \SubtitleFrameTrackGestureManager.activeBoundarySnapFeedback,
+            \SubtitleFrameTrackGestureManager._activeBoundarySnapFeedback,
+            \SubtitleFrameTrackGestureManager.boundaryDragFrameSmoother,
+            \SubtitleFrameTrackGestureManager._boundaryDragFrameSmoother,
+            \SubtitleFrameTrackGestureManager.boundaryDragOriginalSubtitles,
+            \SubtitleFrameTrackGestureManager._boundaryDragOriginalSubtitles,
+            \SubtitleFrameTrackGestureManager.boundaryDragPreviewFrameRanges,
+            \SubtitleFrameTrackGestureManager._boundaryDragPreviewFrameRanges,
+            \SubtitleFrameTrackGestureManager.liveWholeSegmentMoveReplacementSegmentIDs,
+            \SubtitleFrameTrackGestureManager._liveWholeSegmentMoveReplacementSegmentIDs,
+            \SubtitleFrameTrackGestureManager.activeBoundaryDragFrame,
+            \SubtitleFrameTrackGestureManager._activeBoundaryDragFrame,
+            \SubtitleFrameTrackGestureManager.boundaryMergePauseSignature,
+            \SubtitleFrameTrackGestureManager._boundaryMergePauseSignature,
+            \SubtitleFrameTrackGestureManager.boundaryMergePauseFrame,
+            \SubtitleFrameTrackGestureManager._boundaryMergePauseFrame,
+            \SubtitleFrameTrackGestureManager.boundaryMergePauseUntil,
+            \SubtitleFrameTrackGestureManager._boundaryMergePauseUntil,
+            \SubtitleFrameTrackGestureManager.activeSegmentMoveDragKey,
+            \SubtitleFrameTrackGestureManager._activeSegmentMoveDragKey,
+            \SubtitleFrameTrackGestureManager.segmentMoveFrameSmoother,
+            \SubtitleFrameTrackGestureManager._segmentMoveFrameSmoother,
+            \SubtitleFrameTrackGestureManager.segmentMoveOriginalSubtitles,
+            \SubtitleFrameTrackGestureManager._segmentMoveOriginalSubtitles,
+            \SubtitleFrameTrackGestureManager.segmentMoveInsertionCursorFrame,
+            \SubtitleFrameTrackGestureManager._segmentMoveInsertionCursorFrame,
+            \SubtitleFrameTrackGestureManager.segmentMoveInsertionCursorRange,
+            \SubtitleFrameTrackGestureManager._segmentMoveInsertionCursorRange,
+            \SubtitleFrameTrackGestureManager.segmentMovePauseLock,
+            \SubtitleFrameTrackGestureManager._segmentMovePauseLock,
+            \SubtitleFrameTrackGestureManager.segmentMoveSuppressesGapCandidateAttachment,
+            \SubtitleFrameTrackGestureManager._segmentMoveSuppressesGapCandidateAttachment,
+            \SubtitleFrameTrackGestureManager.activeSegmentMoveDragScreenX,
+            \SubtitleFrameTrackGestureManager._activeSegmentMoveDragScreenX,
+            \SubtitleFrameTrackGestureManager.activeSelectionMoveDragKey,
+            \SubtitleFrameTrackGestureManager._activeSelectionMoveDragKey,
+            \SubtitleFrameTrackGestureManager.selectionMoveFrameSmoother,
+            \SubtitleFrameTrackGestureManager._selectionMoveFrameSmoother,
+            \SubtitleFrameTrackGestureManager.selectionMoveOriginalSubtitles,
+            \SubtitleFrameTrackGestureManager._selectionMoveOriginalSubtitles,
+            \SubtitleFrameTrackGestureManager.activeSegmentLongPressSelectionAction,
+            \SubtitleFrameTrackGestureManager._activeSegmentLongPressSelectionAction,
+            \SubtitleFrameTrackGestureManager.activeSegmentDragSelectionAction,
+            \SubtitleFrameTrackGestureManager._activeSegmentDragSelectionAction,
+            \SubtitleFrameTrackGestureManager.dragSelectionAnchorSegmentID,
+            \SubtitleFrameTrackGestureManager._dragSelectionAnchorSegmentID,
+            \SubtitleFrameTrackGestureManager.dragSelectionLastTargetFrame,
+            \SubtitleFrameTrackGestureManager._dragSelectionLastTargetFrame,
+            \SubtitleFrameTrackGestureManager.isDragSelectionActive,
+            \SubtitleFrameTrackGestureManager._isDragSelectionActive,
+            \SubtitleFrameTrackGestureManager.cachedSelectionResolutionContext,
+            \SubtitleFrameTrackGestureManager._cachedSelectionResolutionContext,
+            \SubtitleFrameTrackGestureManager.cachedSelectionResolutionSignature,
+            \SubtitleFrameTrackGestureManager._cachedSelectionResolutionSignature,
+            \SubtitleFrameTrackGestureManager.cachedSelectionResolutionRefreshToken,
+            \SubtitleFrameTrackGestureManager._cachedSelectionResolutionRefreshToken
+        ]
+    }
+}

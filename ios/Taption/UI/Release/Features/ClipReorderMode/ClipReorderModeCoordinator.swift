@@ -744,3 +744,16 @@ final class ClipReorderModeCoordinator: ObservableObject {
         }
     }
 }
+
+extension ClipReorderModeCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \ClipReorderModeCoordinator.presentation,
+            \ClipReorderModeCoordinator._presentation,
+            \ClipReorderModeCoordinator.navigationRevision,
+            \ClipReorderModeCoordinator._navigationRevision
+        ]
+    }
+}

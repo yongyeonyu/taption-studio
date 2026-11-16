@@ -512,3 +512,20 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
         }
     }
 }
+
+extension AutoCaptionTranslationCoordinator {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \AutoCaptionTranslationCoordinator.presentation,
+            \AutoCaptionTranslationCoordinator._presentation,
+            \AutoCaptionTranslationCoordinator.languageCandidates,
+            \AutoCaptionTranslationCoordinator._languageCandidates,
+            \AutoCaptionTranslationCoordinator.languageSearchText,
+            \AutoCaptionTranslationCoordinator._languageSearchText,
+            \AutoCaptionTranslationCoordinator.translationConfiguration,
+            \AutoCaptionTranslationCoordinator._translationConfiguration
+        ]
+    }
+}

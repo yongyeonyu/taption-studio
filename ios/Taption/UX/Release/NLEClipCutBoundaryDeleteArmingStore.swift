@@ -87,3 +87,14 @@ final class NLEClipCutBoundaryDeleteArmingStore: ObservableObject {
         return lastActivation
     }
 }
+
+extension NLEClipCutBoundaryDeleteArmingStore {
+    /// Key paths of every `@Published` property, built at launch by
+    /// `PublishedKeyPathPrewarm` (generated, REL1116ALL).
+    static func publishedKeyPathsForPrewarm() -> [AnyKeyPath] {
+        [
+            \NLEClipCutBoundaryDeleteArmingStore.armingGeneration,
+            \NLEClipCutBoundaryDeleteArmingStore._armingGeneration
+        ]
+    }
+}
