@@ -22,20 +22,31 @@ FINALiER(코드명 Taption, iOS/iPadOS, `/Users/u_mo_c/Documents/taption studio`
   한국어 설명·키워드는 비어 있음. 유료 앱 계약·세금·은행, 가격(14.99), 빌드 연결, 심사용 메모,
   심사 제출은 대표님 지시가 있어야 한다. 사업자등록은 2026-11-17 완료 예정이었다.
 
-## 바로 할 것(우선순위)
+## 이번 채팅의 일: 00.03.64 후속 빌드(대표님 결정 2026-11-16)
+범위(`docs/planning_queue/ACTION_ITEMS.md` RB-002, `ios/Reports/REL1116ALL/result.md` "남은 일"·"대표님 결정"):
+- 남은 결함 수정: 저장(동기화 패키지 누락 시 격리 대신 보류, 메인 스레드 패키지 I/O, 해독 불가 헤드 대체),
+  내보내기(일시정지가 방금 커밋한 청크 덮어씀, 영어 오류 문구 현지화), 일괄 처리(저장마다 전체 재해시,
+  파생 사본 GC, 삭제 묘비), 컷 분석(legacy 만료 시 취소 대신 일시정지, `.inactive` CPU 경로, 백그라운드 GPU
+  요청), Whisper 기본 모델 체크섬 고정, 진단 업로드 상태 문구 현지화.
+- 미룬 파일 분할 2건: `TimelineWaveformGPUScene.swift`, `SharedEditorBottomMenuViews.swift`. 소스 문구 고정
+  테스트(각 20~44곳)를 함께 고친다. 분할 뒤 해당 테스트를 모두 돌리고, 가능하면 동작 기반 테스트로 바꾼다.
+- 사진에 저장하지 않은 백그라운드 내보내기 결과: 새 내보내기를 시작할 때 저장할지 지울지 묻는다.
+- 숨긴 클립 때문에 클립 이동이 거부되면 짧은 상태 문구(영·한, 카탈로그 경유).
+- 끝나면: 집중 테스트 + iPad 스택 게이트 통과 시 버전 컷(00.03.64) → 커밋·푸시 →
+  `ios/Scripts/build_testflight.sh --authorized`로 TestFlight 업로드(대표님 승인됨). 심사 제출은 하지 않는다.
+- 보류: App Store Connect 한국어 문구 입력(초안 `ios/Reports/REL1116ALL/appstore_ko_draft.md`, 부제
+  "자막 만들고 편집하기") — 대표님이 Chrome에서 다시 로그인한 뒤 지시하면 입력·저장만.
+
+## 그 다음(우선순위)
 1. TestFlight 처리 완료와 내부 그룹 배포를 확인하고, iPad 실기에서 설치·실행·영상 열기를 확인한다.
    iPad USB 데이터 포트 고장 이력이 있으니 연결 상태부터 본다.
 2. REL1116ALL의 실기 미검증 항목: 컷 분석 중 백그라운드 전환 후 재개, 숨긴 클립 편집(분할·잇기·트림·
    순서·되돌리기·무음 컷), 세로 영상·가변 프레임 영상 내보내기, 사진 저장 중 일시정지.
-3. 리뷰에서 남긴 후속(보고서 "남은 일" 절): 저장(동기화 패키지 격리, 메인 스레드 I/O, 해독 불가 헤드
-   대체), 내보내기(일시정지가 방금 커밋한 청크 덮어씀, 영어 오류 문구), 일괄 처리(저장마다 전체 재해시,
-   파생 사본 GC, 삭제 묘비), 컷 분석(legacy 만료 시 일시정지 대신 취소, `.inactive`의 CPU 경로,
-   백그라운드 GPU 요청), 숨긴 클립이 있을 때 이동 거부 시 안내 문구, Whisper 기본 모델 체크섬 고정.
-4. 감사 스크립트 정리: `audit_device_surface_release_scope.py`, `audit_paid_public_release_surface.py`,
+3. 감사 스크립트(iPhone 출시 때까지 둠, 대표님 결정): `audit_device_surface_release_scope.py`, `audit_paid_public_release_surface.py`,
    `write_app_store_text_submission_packet.py`, `write_app_store_support_page_artifact.py`가
    아직 "iPad and iPhone"을 기대한다(파이프라인에는 안 쓰임).
-5. iPhone UI 점검표 `ios/Reports/CUTGAP1112/iphone_ui_audit.md`의 B·C 항목은 iPhone 출시 전 일감.
-6. 30분 4K 컷 분석 실기 측정은 13GB 단일 파일 `devicectl` 전송이 실패해 보류 중. 영상을 4GB 미만으로
+4. iPhone UI 점검표 `ios/Reports/CUTGAP1112/iphone_ui_audit.md`의 B·C 항목은 iPhone 출시 전 일감.
+5. 30분 4K 컷 분석 실기 측정은 13GB 단일 파일 `devicectl` 전송이 실패해 보류 중. 영상을 4GB 미만으로
    나누거나 기기에서 직접 가져오는 방식이 필요하다.
 
 ## 반드시 지킬 것
