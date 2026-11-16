@@ -102,6 +102,7 @@ enum AppleSubtitleTranslationProvider {
         try await session.prepareTranslation()
         var translatedByID: [String: String] = [:]
         let source = sourceSegments.filter { !$0.isGap }
+        let sourceIdentifiers = Set(source.map { $0.id.uuidString })
         var offset = 0
         while offset < source.count {
             try Task.checkCancellation()
@@ -116,9 +117,7 @@ enum AppleSubtitleTranslationProvider {
             for response in responses {
                 guard let identifier = response.clientIdentifier,
                       translatedByID[identifier] == nil,
-                      source.contains(where: {
-                          $0.id.uuidString == identifier
-                      }),
+                      sourceIdentifiers.contains(identifier),
                       !response.targetText.trimmingCharacters(
                           in: .whitespacesAndNewlines
                       ).isEmpty else { continue }

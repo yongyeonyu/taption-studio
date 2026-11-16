@@ -233,6 +233,37 @@ struct AIModelArtifactTests {
         #expect(try Data(contentsOf: installURL.appendingPathComponent("probe.bin")) == oldPayload)
     }
 
+    // REL1116ALL: a staging directory orphaned by a killed install is swept by
+    // the next install of that model; other names are left alone.
+    @Test func installStartSweepsOnlyThisModelsOrphanedStaging() async throws {
+        let root = try Self.temporaryDirectory(named: "ai-sweep")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = try Self.fixtureManifest(payload: Data("sweep".utf8), root: root)
+        let modelID = AIModelID.qwen3_1_7b_4bit
+        let orphan = root.appendingPathComponent(
+            ".staging-\(modelID.rawValue)-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        let unrelated = root.appendingPathComponent(
+            ".staging-\(modelID.rawValue)-not-a-uuid",
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: orphan, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: unrelated, withIntermediateDirectories: true)
+        let downloader: AIModelDownload = { _ in throw CancellationError() }
+
+        _ = try? await AIModelInstaller.install(
+            modelID,
+            manifest: manifest,
+            rootURL: root,
+            availableByteCount: Int64.max,
+            downloader: downloader
+        )
+
+        #expect(!FileManager.default.fileExists(atPath: orphan.path))
+        #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    }
+
     private static func temporaryDirectory(named name: String) throws -> URL {
         let url = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("\(name)-\(UUID().uuidString)", isDirectory: true)

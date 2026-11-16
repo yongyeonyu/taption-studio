@@ -1,12 +1,18 @@
 import Combine
 import Foundation
 import TaptionSpeechRuntimeKit
+import UIKit
 
 @MainActor
 final class AITranslationProviderCoordinator: ObservableObject {
     @Published private(set) var presentation: SubtitleTranslationProviderPresentation
     private var selectedModelID: AIModelID
     private var installTask: Task<Void, Never>?
+    // REL1116ALL: the local run is retained here so Cancel can reach it and
+    // the multi-gigabyte model is unloaded when the run ends.
+    private var localRunTask: Task<SubtitleTranslationRunResult, Never>?
+    private var localRunID: UUID?
+    private var memoryWarningObserver: AnyCancellable?
     private var externalRequest: SubtitleTranslationRequest?
     private var externalRequestText: String?
     private var externalProposal: SubtitleTranslationProposal?
@@ -26,6 +32,11 @@ final class AITranslationProviderCoordinator: ObservableObject {
         presentation = SubtitleTranslationProviderPresentation(selectedProvider:
             saved.flatMap { SubtitleTranslationPresentationProvider(rawValue: $0.provider) } ?? .apple)
         refreshModelPresentation()
+        memoryWarningObserver = NotificationCenter.default
+            .publisher(for: UIApplication.didReceiveMemoryWarningNotification)
+            .sink { _ in
+                Task { await LocalLLMRuntimePool.shared.unload() }
+            }
     }
 
     /// Save selection only after the owning menu's primary settings write
@@ -81,10 +92,44 @@ final class AITranslationProviderCoordinator: ObservableObject {
     }
 
     func runLocal(_ run: SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult {
+        // A superseded run is cancelled and drained (including its unload)
+        // before the new one touches the shared runtime.
+        let predecessor = localRunTask
+        predecessor?.cancel()
+        let runID = UUID()
+        let task: Task<SubtitleTranslationRunResult, Never> = Task { @MainActor in
+            _ = await predecessor?.value
+            let result = await self.performLocalRun(run)
+            await LocalLLMRuntimePool.shared.unload()
+            return result
+        }
+        localRunTask = task
+        localRunID = runID
+        let result = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if localRunID == runID {
+            localRunTask = nil
+            localRunID = nil
+        }
+        return result
+    }
+
+    func cancelLocalRun() {
+        localRunTask?.cancel()
+    }
+
+    private func performLocalRun(_ run: SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult {
         let generationID = UUID()
         var tracks: [SubtitleTranslationTrack] = []
         var failures: [String: AutoCaptionTranslationError] = [:]
         for target in run.targetLanguageTags {
+            guard !Task.isCancelled else {
+                failures[target] = .cancelled
+                break
+            }
             do {
                 let request = makeRequest(from: run, target: target)
                 let adapter = LocalQwenSubtitleTranslationAdapter<LocalLLMTranslationRuntime>(modelID: selectedModelID)
@@ -95,6 +140,10 @@ final class AITranslationProviderCoordinator: ObservableObject {
                 }
                 tracks.append(track)
             } catch is CancellationError {
+                failures[target] = .cancelled
+                break
+            } catch LocalQwenSubtitleTranslationAdapterError.cancelled {
+                // The adapter maps task cancellation to its own error.
                 failures[target] = .cancelled
                 break
             } catch {

@@ -600,6 +600,8 @@ enum BurnedSubtitleVideoExportRenderer {
         private let rangeStartSeconds: TimeInterval
         private let duration: TimeInterval
         private let profile: MediaCodecAV1OutputProfile
+        private let sourcePreferredTransform: CGAffineTransform
+        private let gridFrameRange: BurnedSubtitleVideoFrameRange?
         private let context: CIContext
         private let reportProgress: @Sendable (Double) async -> Void
 
@@ -613,6 +615,8 @@ enum BurnedSubtitleVideoExportRenderer {
             rangeStartSeconds: TimeInterval,
             duration: TimeInterval,
             profile: MediaCodecAV1OutputProfile,
+            sourcePreferredTransform: CGAffineTransform,
+            gridFrameRange: BurnedSubtitleVideoFrameRange?,
             reportProgress: @escaping @Sendable (Double) async -> Void
         ) {
             self.reader = reader
@@ -624,6 +628,8 @@ enum BurnedSubtitleVideoExportRenderer {
             self.rangeStartSeconds = rangeStartSeconds
             self.duration = duration
             self.profile = profile
+            self.sourcePreferredTransform = sourcePreferredTransform
+            self.gridFrameRange = gridFrameRange
             self.context = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
             self.reportProgress = reportProgress
         }
@@ -647,9 +653,30 @@ enum BurnedSubtitleVideoExportRenderer {
         ) async throws {
             var frameIndex = 0
             let maximumFrames = max(1, Int((duration * max(fps, 1)).rounded(.up)) * 4 + 240)
-            while let sampleBuffer = output.copyNextSampleBuffer() {
+            var gridResampler = gridFrameRange.map {
+                SourceFrameGridResampler<CMSampleBuffer>(
+                    startFrame: $0.startFrame,
+                    frameCount: $0.frameCount,
+                    fps: fps
+                )
+            }
+            while true {
+                let gridOutput = gridResampler?.next {
+                    output.copyNextSampleBuffer().map {
+                        BurnedSubtitleVideoExportRenderer.gridResamplerInput($0, fps: fps)
+                    }
+                }
+                guard let sampleBuffer = gridResampler == nil
+                    ? output.copyNextSampleBuffer()
+                    : gridOutput?.sample else { break }
                 try Task.checkCancellation()
-                let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                // A frame the resampler repeated or moved is stamped with its
+                // grid slot; an on-grid source frame keeps its own timing.
+                let gridFrame = gridOutput.flatMap { $0.keepsSourceTiming ? nil : $0.gridFrame }
+                let gridStartFrame = gridFrameRange?.startFrame ?? 0
+                let presentationTime = gridFrame.map {
+                    FrameTimeQuantizer.cmTime(for: gridStartFrame + $0, fps: fps)
+                } ?? CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
                 let seconds = presentationTime.seconds
                 guard presentationTime.isValid, presentationTime.isNumeric,
                       seconds.isFinite, seconds >= 0 else {
@@ -667,7 +694,12 @@ enum BurnedSubtitleVideoExportRenderer {
                         "The AV1 source produced an invalid or excessive video frame sequence."
                     )
                 }
-                let frameDuration = CMSampleBufferGetDuration(sampleBuffer)
+                let frameDuration = gridFrame.map {
+                    CMTimeSubtract(
+                        FrameTimeQuantizer.cmTime(for: gridStartFrame + $0 + 1, fps: fps),
+                        presentationTime
+                    )
+                } ?? CMSampleBufferGetDuration(sampleBuffer)
                 let sourceFrameDuration: TimeInterval
                 if frameDuration.isValid, frameDuration.isNumeric,
                    frameDuration.seconds.isFinite, frameDuration.seconds > 0 {
@@ -682,7 +714,10 @@ enum BurnedSubtitleVideoExportRenderer {
                 let timestampNanoseconds = max(0, Int64((relativeSeconds * 1_000_000_000).rounded()))
 
                 let source = BurnedSubtitleVideoExportRenderer.transformedSourceFrame(
-                    CIImage(cvPixelBuffer: sourcePixelBuffer),
+                    BurnedSubtitleVideoExportRenderer.displayOrientedSourceFrame(
+                        CIImage(cvPixelBuffer: sourcePixelBuffer),
+                        preferredTransform: sourcePreferredTransform
+                    ),
                     renderSize: timeline.renderSize,
                     settings: timeline.canvasSettings
                 )
@@ -1979,6 +2014,12 @@ enum BurnedSubtitleVideoExportRenderer {
             trackOutput.alwaysCopiesSampleData = true
             videoOutput = trackOutput
         }
+        // A plain track output hands back sensor-oriented buffers, while the
+        // render size is already display-oriented. The composition output
+        // applies its own layer transforms, so only the direct branch rotates.
+        let sourcePreferredTransform: CGAffineTransform = sourceVideoComposition == nil
+            ? ((try? await videoTrack.load(.preferredTransform)) ?? .identity)
+            : .identity
         guard reader.canAdd(videoOutput) else {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
         }
@@ -2079,6 +2120,17 @@ enum BurnedSubtitleVideoExportRenderer {
         // test run) indefinitely. A healthy CFR pass drains ~duration*fps frames.
         let maxVideoFrames = resolvedRange.frameCount * 4 + 240
         var processedVideoFrames = 0
+        // A background chunk must hold exactly its planned frame count. The
+        // composition output already samples on the frame grid; a direct
+        // source is resampled so a variable-frame-rate file still fills it.
+        var gridResampler: SourceFrameGridResampler<CMSampleBuffer>? =
+            sourceVideoComposition == nil && frameRange != nil
+            ? SourceFrameGridResampler(
+                startFrame: resolvedRange.startFrame,
+                frameCount: resolvedRange.frameCount,
+                fps: plan.fps
+            )
+            : nil
         let ptsRecorder = BurnedSubtitlePTSRecorder()
         let timingTrace = BurnedSubtitleExportTimingTrace(
             tracks: tracks ?? [],
@@ -2181,7 +2233,14 @@ enum BurnedSubtitleVideoExportRenderer {
                 if !videoSourceFinished, directEncoder.canAcceptFrame {
                     let decodeStartedAt = ProcessInfo.processInfo.systemUptime
                     timingTrace.beginOperation("video_read", frame: processedVideoFrames)
-                    if let sampleBuffer = autoreleasepool(invoking: { videoOutput.copyNextSampleBuffer() }) {
+                    let gridOutput = gridResampler?.next {
+                        autoreleasepool(invoking: { videoOutput.copyNextSampleBuffer() }).map {
+                            gridResamplerInput($0, fps: plan.fps)
+                        }
+                    }
+                    if let sampleBuffer = gridResampler == nil
+                        ? autoreleasepool(invoking: { videoOutput.copyNextSampleBuffer() })
+                        : gridOutput?.sample {
                         timingTrace.beginOperation("video_prepare", frame: processedVideoFrames)
                         stageAccumulator.add("decode", startedAt: decodeStartedAt)
                         processedVideoFrames += 1
@@ -2198,7 +2257,13 @@ enum BurnedSubtitleVideoExportRenderer {
                             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
                         }
                         stageAccumulator.add("pixel_buffer_allocation", startedAt: pixelBufferAllocationStartedAt)
-                        let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                        // A frame the resampler repeated or moved is stamped
+                        // with its grid slot; an on-grid source frame keeps its
+                        // own timing, exactly as before.
+                        let gridFrame = gridOutput.flatMap { $0.keepsSourceTiming ? nil : $0.gridFrame }
+                        let presentationTime = gridFrame.map {
+                            FrameTimeQuantizer.cmTime(for: resolvedRange.startFrame + $0, fps: plan.fps)
+                        } ?? CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
                         let relativePresentationTime = CMTimeSubtract(presentationTime, rangeStartTime)
                         guard relativePresentationTime.isValid,
                               relativePresentationTime.isNumeric,
@@ -2208,7 +2273,15 @@ enum BurnedSubtitleVideoExportRenderer {
                                 "The video reader returned a sample outside the requested frame range."
                             )
                         }
-                        let frameDuration = BurnedSubtitleExportTimingTrace.videoDuration(
+                        let frameDuration = gridFrame.map {
+                            CMTimeSubtract(
+                                FrameTimeQuantizer.cmTime(
+                                    for: resolvedRange.startFrame + $0 + 1,
+                                    fps: plan.fps
+                                ),
+                                presentationTime
+                            )
+                        } ?? BurnedSubtitleExportTimingTrace.videoDuration(
                             CMSampleBufferGetDuration(sampleBuffer), fps: plan.fps
                         )
                         let remainingDuration = CMTimeSubtract(timelineDuration, relativePresentationTime)
@@ -2236,7 +2309,10 @@ enum BurnedSubtitleVideoExportRenderer {
                         autoreleasepool {
                             let compositingStartedAt = ProcessInfo.processInfo.systemUptime
                             let source = transformedSourceFrame(
-                                CIImage(cvPixelBuffer: sourcePixelBuffer),
+                                displayOrientedSourceFrame(
+                                    CIImage(cvPixelBuffer: sourcePixelBuffer),
+                                    preferredTransform: sourcePreferredTransform
+                                ),
                                 renderSize: timeline.renderSize,
                                 settings: timeline.canvasSettings
                             )
@@ -2557,6 +2633,10 @@ enum BurnedSubtitleVideoExportRenderer {
             trackOutput.alwaysCopiesSampleData = false
             videoOutput = trackOutput
         }
+        // Same direct-branch orientation rule as the VideoToolbox writer.
+        let sourcePreferredTransform: CGAffineTransform = sourceVideoComposition == nil
+            ? ((try? await videoTrack.load(.preferredTransform)) ?? .identity)
+            : .identity
         guard reader.canAdd(videoOutput) else {
             throw AV1WebMExportError.encoderFailure("The AV1 video reader output is unavailable.")
         }
@@ -2696,6 +2776,8 @@ enum BurnedSubtitleVideoExportRenderer {
             rangeStartSeconds: rangeStartTime.seconds,
             duration: rangeDuration.seconds,
             profile: profile,
+            sourcePreferredTransform: sourcePreferredTransform,
+            gridFrameRange: sourceVideoComposition == nil ? frameRange : nil,
             reportProgress: reportProgress
         )
         let outputDirectory = try TaptionTemporaryWorkspace.makeScopedDirectory(
@@ -4329,6 +4411,155 @@ enum BurnedSubtitleVideoExportRenderer {
                 translationX: -transformedRect.minX,
                 y: -transformedRect.minY
             )
+        )
+    }
+
+    /// Maps a sensor-oriented reader frame into display orientation. Core
+    /// Image is bottom-left based and `preferredTransform` is top-left based,
+    /// so the track transform is wrapped in a vertical flip on each side.
+    nonisolated static func displayOrientationImageTransform(
+        sourceExtent: CGRect,
+        preferredTransform: CGAffineTransform
+    ) -> CGAffineTransform {
+        let displaySize = normalizedRenderSize(
+            naturalSize: sourceExtent.size,
+            preferredTransform: preferredTransform
+        )
+        let imageToVideoSpace = CGAffineTransform(
+            a: 1, b: 0, c: 0, d: -1,
+            tx: -sourceExtent.minX, ty: sourceExtent.maxY
+        )
+        let videoToImageSpace = CGAffineTransform(
+            a: 1, b: 0, c: 0, d: -1,
+            tx: 0, ty: displaySize.height
+        )
+        return imageToVideoSpace
+            .concatenating(normalizedVideoTransform(
+                naturalSize: sourceExtent.size,
+                preferredTransform: preferredTransform
+            ))
+            .concatenating(videoToImageSpace)
+    }
+
+    /// An identity transform returns the frame untouched, so an upright source
+    /// renders exactly as it did before.
+    nonisolated static func displayOrientedSourceFrame(
+        _ source: CIImage,
+        preferredTransform: CGAffineTransform
+    ) -> CIImage {
+        let extent = source.extent
+        guard !preferredTransform.isIdentity,
+              !extent.isInfinite, extent.width > 0, extent.height > 0 else {
+            return source
+        }
+        return source.transformed(by: displayOrientationImageTransform(
+            sourceExtent: extent,
+            preferredTransform: preferredTransform
+        ))
+    }
+
+    /// Places reader frames on the output frame grid: every grid slot takes the
+    /// source frame whose timestamp is nearest, so a gap repeats a frame and a
+    /// burst drops one. A source that is already on the grid passes through one
+    /// frame per slot with `keepsSourceTiming` set.
+    nonisolated struct SourceFrameGridResampler<Sample> {
+        nonisolated struct Input {
+            let sample: Sample
+            let presentationSeconds: TimeInterval
+            let durationSeconds: TimeInterval
+        }
+
+        nonisolated struct Output {
+            let sample: Sample
+            /// Slot index relative to `startFrame`.
+            let gridFrame: Int
+            let keepsSourceTiming: Bool
+        }
+
+        /// Covers a 1/600 s container rounding of an on-grid timestamp.
+        static var onGridToleranceSeconds: TimeInterval { 0.001 }
+
+        let startFrame: Int
+        let frameCount: Int
+        let fps: Double
+        private var held: Input?
+        private var heldWasEmitted = false
+        private var lookahead: Input?
+        private var sourceEnded = false
+        private var nextGridFrame = 0
+
+        init(startFrame: Int, frameCount: Int, fps: Double) {
+            self.startFrame = startFrame
+            self.frameCount = frameCount
+            self.fps = fps
+        }
+
+        /// Returns the frame for the next grid slot, or `nil` once every slot
+        /// is filled (after draining the source) or the source is empty.
+        mutating func next(read: () -> Input?) -> Output? {
+            while nextGridFrame < frameCount {
+                if held == nil {
+                    guard !sourceEnded, let first = read() else {
+                        sourceEnded = true
+                        return nil
+                    }
+                    held = first
+                    heldWasEmitted = false
+                }
+                if lookahead == nil, !sourceEnded {
+                    if let upcoming = read() {
+                        lookahead = upcoming
+                    } else {
+                        sourceEnded = true
+                    }
+                }
+                guard let current = held else { return nil }
+                let gridSeconds = FrameTimeQuantizer.time(for: startFrame + nextGridFrame, fps: fps)
+                if let upcoming = lookahead,
+                   gridSeconds - current.presentationSeconds
+                    > upcoming.presentationSeconds - gridSeconds {
+                    held = upcoming
+                    heldWasEmitted = false
+                    lookahead = nil
+                    continue
+                }
+                let slotSeconds = FrameTimeQuantizer.time(
+                    for: startFrame + nextGridFrame + 1,
+                    fps: fps
+                ) - gridSeconds
+                let output = Output(
+                    sample: current.sample,
+                    gridFrame: nextGridFrame,
+                    keepsSourceTiming: !heldWasEmitted
+                        && abs(current.presentationSeconds - gridSeconds)
+                            <= Self.onGridToleranceSeconds
+                        && abs(current.durationSeconds - slotSeconds)
+                            <= Self.onGridToleranceSeconds
+                )
+                heldWasEmitted = true
+                nextGridFrame += 1
+                return output
+            }
+            while !sourceEnded {
+                if read() == nil { sourceEnded = true }
+            }
+            held = nil
+            lookahead = nil
+            return nil
+        }
+    }
+
+    nonisolated static func gridResamplerInput(
+        _ sampleBuffer: CMSampleBuffer,
+        fps: Double
+    ) -> SourceFrameGridResampler<CMSampleBuffer>.Input {
+        SourceFrameGridResampler<CMSampleBuffer>.Input(
+            sample: sampleBuffer,
+            presentationSeconds: CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds,
+            durationSeconds: BurnedSubtitleExportTimingTrace.videoDuration(
+                CMSampleBufferGetDuration(sampleBuffer),
+                fps: fps
+            ).seconds
         )
     }
 

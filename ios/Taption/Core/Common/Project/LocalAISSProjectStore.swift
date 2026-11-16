@@ -124,7 +124,20 @@ nonisolated struct LocalAISSProjectStore {
         guard !recovery.blockedProjectPaths.contains(Self.canonicalPath(projectURL)) else {
             throw Self.projectDeletionFailure(code: 2)
         }
-        return try deletePackage(at: projectURL)
+        // Deletion takes the project's lock, so it never interleaves with a
+        // publish or an open of the same package.
+        return try Self.serialized(onProjectAt: projectURL) {
+            try deletePackage(at: projectURL)
+        }
+    }
+
+    /// Runs `body` under the per-project lock that open and publish use. A
+    /// package without a readable manifest has no identity to lock on.
+    private static func serialized<T>(onProjectAt projectURL: URL, _ body: () throws -> T) rethrows -> T {
+        guard let projectID = (try? FinalierPackage(url: projectURL).readManifest())?.projectID else {
+            return try body()
+        }
+        return try FinalierProjectRegistry.shared.serialize(projectID, body)
     }
 
     /// Inaccessible projects must remain available for a later deletion retry.
@@ -430,6 +443,14 @@ nonisolated struct LocalAISSProjectStore {
     @discardableResult
     func renameProject(at url: URL, to newName: String) throws -> URL? {
         let projectURL = url.standardizedFileURL
+        // The move takes the project's lock, so an in-flight publish finishes
+        // first and a later one sees that the package is no longer there.
+        return try Self.serialized(onProjectAt: projectURL) {
+            try renameProjectLocked(at: projectURL, to: newName)
+        }
+    }
+
+    private func renameProjectLocked(at projectURL: URL, to newName: String) throws -> URL? {
         guard isManagedProjectURL(projectURL),
               fileManager.fileExists(atPath: projectURL.path) else {
             return nil
@@ -463,6 +484,13 @@ nonisolated struct LocalAISSProjectStore {
     func editProject(at url: URL, title: String, memo: String) throws -> URL? {
         let projectURL = url.standardizedFileURL
         guard isManagedProjectURL(projectURL) else { return nil }
+        // Rename, memo generation and rollback are one step under the lock.
+        return try Self.serialized(onProjectAt: projectURL) {
+            try editProjectLocked(at: projectURL, title: title, memo: memo)
+        }
+    }
+
+    private func editProjectLocked(at projectURL: URL, title: String, memo: String) throws -> URL? {
         let editedProjectID = (try? FinalierPackage(url: projectURL).readManifest())?.projectID
         guard let editedURL = try renameProject(at: projectURL, to: title) else { return nil }
         do {

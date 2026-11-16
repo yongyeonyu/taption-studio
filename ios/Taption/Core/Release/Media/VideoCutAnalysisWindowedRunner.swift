@@ -309,9 +309,12 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
                     units[sequence] = Unit(window: window, requestedPriority: requestedPriority)
                     group.addTask {
                         let started = ProcessInfo.processInfo.systemUptime
-                        let output = try await VideoCutAnalysisWorkExecutor.run(
-                            priority: requestedPriority, cancellationToken: cancellationToken
+                        let output = try await retryingAfterBackgroundInterruption(
+                            cancellationToken: cancellationToken
                         ) {
+                          try await VideoCutAnalysisWorkExecutor.run(
+                            priority: requestedPriority, cancellationToken: cancellationToken
+                          ) {
                             try await analyzeWindow(
                                 window, track: track, transform: transform,
                                 sourceOrigin: sourceOrigin,
@@ -330,6 +333,7 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
                                     progress?(localProgress, overallFraction)
                                 }
                             )
+                          }
                         }
                         return (sequence, output, ProcessInfo.processInfo.systemUptime - started)
                     }
@@ -430,6 +434,47 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
 
     private static func checkCancellation(_ token: CutAnalysisCancellationToken) throws {
         if token.isCancelled || Task.isCancelled { throw CutAnalysisError.cancelled }
+    }
+
+    /// Decoder and GPU work can fail when the app leaves the foreground in the
+    /// middle of a window (iPhone 18 Pro Max, 2026-11-16: `decode_failed` one
+    /// second after backgrounding). A unit publishes nothing until the ordered
+    /// consume loop, so rerunning the same window is safe. Retry only when the
+    /// app left the foreground during the attempt, wait for it to return, and
+    /// give up after two retries so damaged media still fails (REL1116ALL).
+    static func retryingAfterBackgroundInterruption<Output: Sendable>(
+        cancellationToken: CutAnalysisCancellationToken,
+        foreground: AppForegroundState = .shared,
+        maximumRetries: Int = 2,
+        attempt: () async throws -> Output
+    ) async throws -> Output {
+        var retries = 0
+        while true {
+            let generation = foreground.generation
+            do {
+                return try await attempt()
+            } catch let error as CutAnalysisError {
+                guard retries < maximumRetries,
+                      isBackgroundInterruptible(error),
+                      !cancellationToken.isCancelled,
+                      foreground.generation != generation || !foreground.isActive else {
+                    throw error
+                }
+                retries += 1
+                try await foreground.waitUntilActive {
+                    try checkCancellation(cancellationToken)
+                }
+            }
+        }
+    }
+
+    static func isBackgroundInterruptible(_ error: CutAnalysisError) -> Bool {
+        switch error {
+        case .decodeFailed, .cannotStartReader, .cannotCreateReader, .backgroundCPUOvercommitted:
+            return true
+        default:
+            return false
+        }
     }
 
     static func firstPresentationTime(asset: AVAsset, track: AVAssetTrack) throws -> CMTime {

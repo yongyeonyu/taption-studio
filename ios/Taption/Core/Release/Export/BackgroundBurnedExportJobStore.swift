@@ -756,6 +756,10 @@ actor BackgroundBurnedExportJobStore {
         let job = BackgroundBurnedExportJob(snapshot: snapshot)
         try write(job, to: directory)
         try? fileManager.removeItem(at: directory.appendingPathComponent(".staging"))
+        _ = try? removeDeliveredJobs(
+            createdBefore: snapshot.createdAt,
+            keeping: snapshot.jobID
+        )
         return job
     }
 
@@ -875,7 +879,12 @@ actor BackgroundBurnedExportJobStore {
             throw BackgroundBurnedExportJobStoreError.missingJob
         }
         let persisted = try loadJob(job.snapshot.jobID)
-        if persisted.executionGeneration != job.executionGeneration {
+        if job.phase == .completed,
+           job.photosAssetIdentifier != nil,
+           persisted.phase != .cancelled {
+            // The video is already in Photos. A stop that raced the save must
+            // not fence this record out, or the resumed job saves it twice.
+        } else if persisted.executionGeneration != job.executionGeneration {
             let rotatesStopFence = persisted.stopReason != nil
                 && persisted.stopReason == job.stopReason
                 && persisted.phase == job.phase
@@ -1327,6 +1336,39 @@ actor BackgroundBurnedExportJobStore {
         let directory = jobDirectory(for: jobID, root: try requireRootURL())
         guard fileManager.fileExists(atPath: directory.path) else { return }
         try fileManager.removeItem(at: directory)
+    }
+
+    /// Removes finished job directories that a newer job has superseded.
+    /// Only a completed job whose video is confirmed in Photos qualifies. A
+    /// result that was never saved to Photos (declined, or a format delivered
+    /// from Files) may be the only copy, so its directory is left untouched.
+    @discardableResult
+    func removeDeliveredJobs(
+        createdBefore referenceDate: Date,
+        keeping keptJobID: UUID
+    ) throws -> [UUID] {
+        let root = try requireRootURL()
+        guard fileManager.fileExists(atPath: root.path) else { return [] }
+        var removed: [UUID] = []
+        for directory in try fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            guard (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                  let jobID = UUID(uuidString: directory.lastPathComponent),
+                  jobID != keptJobID,
+                  let job = try? loadJob(jobID),
+                  job.phase == .completed,
+                  !job.deliveryNeedsUserConfirmation,
+                  job.photosAssetIdentifier != nil,
+                  job.snapshot.createdAt < referenceDate else {
+                continue
+            }
+            try fileManager.removeItem(at: directory)
+            removed.append(jobID)
+        }
+        return removed
     }
 
     func removeIntermediateArtifacts(for jobID: UUID) throws {

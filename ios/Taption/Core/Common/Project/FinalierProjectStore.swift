@@ -145,6 +145,9 @@ nonisolated enum FinalierProjectStore {
     /// Test seam: observes the thread `publish` runs on (the editor must keep
     /// blob hashing and fsync off the main actor).
     nonisolated(unsafe) static var publishThreadObserver: (@Sendable (_ isMainThread: Bool) -> Void)?
+    /// Test seam: decides `adoptWorkingSet` for the pairs it answers (nil falls
+    /// through), so a failed seed can be exercised.
+    nonisolated(unsafe) static var adoptWorkingSetOverride: (@Sendable (_ source: URL, _ destination: URL) -> Bool?)?
 #endif
 
     // MARK: Coordination
@@ -235,6 +238,14 @@ nonisolated enum FinalierProjectStore {
             if !avatarHandled, let staged = snapshot.stagedSpeakerAvatarAssets {
                 SpeakerAvatarProjectAssetStore.discard(staged, fileManager: fileManager)
             }
+        }
+        // The snapshot belongs to a package that existed when it was captured.
+        // If that package is gone now (renamed or deleted while the save was in
+        // flight), creating one here would resurrect a deleted project or fork
+        // a renamed one under a new identity.
+        guard packageExists || !snapshot.packageExistedAtCapture else {
+            FinalierProjectPaths.discardPendingProjectID(for: packageURL)
+            throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: packageURL.path])
         }
 
         // Previous media catalog and memo, so media ids and the memo survive saves.
@@ -540,6 +551,9 @@ nonisolated enum FinalierProjectStore {
     /// is then left exactly as it was (copy is staged beside it, then swapped).
     @discardableResult
     static func adoptWorkingSet(from sourceURL: URL, to destinationURL: URL) -> Bool {
+#if DEBUG
+        if let overridden = adoptWorkingSetOverride?(sourceURL, destinationURL) { return overridden }
+#endif
         let fileManager = FileManager.default
         let source = FinalierProjectPaths.workingDirectory(for: sourceURL)
         let destination = FinalierProjectPaths.workingDirectory(for: destinationURL)
@@ -578,6 +592,27 @@ nonisolated enum FinalierProjectStore {
             try? fileManager.removeItem(at: staging)
             return false
         }
+    }
+
+    /// The identity an autosave backup is bound to: the package's `projectID`
+    /// and the head generation this session last opened or published. Nil when
+    /// the package has no readable manifest or no readable generation.
+    static func autosaveBackupIdentity(
+        of packageURL: URL
+    ) -> (projectID: UUID, headGenerationID: UUID)? {
+        let canonicalURL = FinalierProjectPaths.canonicalPackageURL(packageURL)
+        guard FinalierProjectPaths.isPackageURL(canonicalURL),
+              let projectID = (try? FinalierPackage(url: canonicalURL).readManifest())?.projectID else {
+            return nil
+        }
+        let known = FinalierProjectRegistry.shared.state(
+            for: FinalierProjectRegistry.Key(projectID: projectID, packageURL: canonicalURL)
+        ).headGenerationID
+        guard let headGenerationID = known
+            ?? lightHead(of: canonicalURL)?.generation.generationID else {
+            return nil
+        }
+        return (projectID, headGenerationID)
     }
 
     // MARK: Light, read-only metadata

@@ -318,7 +318,7 @@ import Testing
         let editorCanvas = try sourceSlice(
             in: source,
             from: "private var editorCanvasView: AnyView",
-            to: "private struct CompanionFolderAccessPickerView"
+            to: "private extension View {"
         )
 
         #expect(editorCanvas.contains(".id(model.isHomeScreen)"))

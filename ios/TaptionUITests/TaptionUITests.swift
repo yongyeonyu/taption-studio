@@ -9661,35 +9661,8 @@ final class TaptionUITests: XCTestCase {
         app.buttons["button.settings.custom_theme.cancel"].firstMatch.tap()
         XCTAssertTrue(settingsPanel.waitForExistence(timeout: 3), "Settings disappeared after canceling theme edit")
 
-        let aiCategory = app.buttons["button.settings.category.ai"].firstMatch
-        XCTAssertTrue(aiCategory.waitForExistence(timeout: 5), "Missing AI category")
-        aiCategory.tap()
-        XCTAssertTrue(
-            app.descendants(matching: .any)["section.settings.ai"].waitForExistence(timeout: 5),
-            "Missing AI settings section"
-        )
-        XCTAssertTrue(
-            app.descendants(matching: .any)["row.settings.ai.provider.apple-foundation-models"]
-                .waitForExistence(timeout: 5),
-            "Missing Apple provider row"
-        )
-        XCTAssertTrue(
-            app.descendants(matching: .any)["row.settings.ai.provider.downloaded-local-llm"]
-                .waitForExistence(timeout: 5),
-            "Missing downloaded-model provider row"
-        )
-        attachDeviceScreenshot(name: "physical-shared-theme-ai-providers")
-
-        for tab in ["subtitleLearning", "correctionNotes"] {
-            let tabButton = app.buttons["button.settings.ai.tab.\(tab)"].firstMatch
-            XCTAssertTrue(tabButton.waitForExistence(timeout: 5), "Missing AI tab \(tab)")
-            tabButton.tap()
-            XCTAssertTrue(
-                app.descendants(matching: .any)["section.settings.ai.\(tab)"].waitForExistence(timeout: 5),
-                "AI tab \(tab) did not publish its content section"
-            )
-            attachDeviceScreenshot(name: "physical-shared-theme-ai-\(tab)")
-        }
+        // REL1116ALL: the AI category is hidden in the first release.
+        XCTAssertFalse(app.buttons["button.settings.category.ai"].firstMatch.exists, "AI category must stay hidden")
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
         XCTAssertTrue(settingsPanel.waitForNonExistence(timeout: 5), "Settings popup did not dismiss")

@@ -26,13 +26,6 @@ nonisolated struct RecognitionTimeRange: Equatable, Codable, Sendable {
     }
 }
 
-nonisolated struct RecognitionStagePacket: Equatable, Sendable {
-    let jobID: UUID
-    let stage: RecognitionStage
-    let progressFraction: Double
-    let sequence: Int
-}
-
 nonisolated struct RecognitionWindowPacket: Equatable, Sendable {
     let jobID: UUID
     let windowID: UUID
@@ -599,18 +592,7 @@ nonisolated enum WhisperRecognitionEnsembleArtifactWriter {
     }
 
     private static func srtTimestamp(_ time: TimeInterval) -> String {
-        let milliseconds = max(0, Int((time * 1_000).rounded()))
-        let hours = milliseconds / 3_600_000
-        let minutes = (milliseconds % 3_600_000) / 60_000
-        let seconds = (milliseconds % 60_000) / 1_000
-        let millis = milliseconds % 1_000
-        return String(
-            format: "%02lld:%02lld:%02lld,%03lld",
-            Int64(hours),
-            Int64(minutes),
-            Int64(seconds),
-            Int64(millis)
-        )
+        SRTFormatter.timestampString(for: time)
     }
 
     private static func sha256Hex(for url: URL) throws -> String {

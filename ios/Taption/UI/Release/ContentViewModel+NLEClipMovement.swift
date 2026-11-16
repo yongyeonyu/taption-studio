@@ -40,11 +40,25 @@ extension ContentViewModel {
         requestedTargetIndex: Int?
     ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        // FEAT-027: the engine refuses to reorder a timeline with holes, and the
+        // strip's indices count drawn clips anyway. With hidden clips the move
+        // runs on the drawn timeline and is mapped back around the holes; it is
+        // refused when the result would not draw exactly as it was moved.
+        let storedClipsBefore = nleTimelineClips
+        let hasHiddenClip = storedClipsBefore.contains(where: \.isDeleted)
         guard case let .success(.moved(result)) = NLESingleVideoTrackEditor.apply(
                 command,
-                to: nleTimelineClips,
+                to: hasHiddenClip ? nleTimelineDrawnClips : storedClipsBefore,
                 timelineFPS: nleTimelinePrimaryFPS
-              ) else {
+              ),
+              let movedStoredClips = hasHiddenClip
+                ? ContentViewModel.nleStoredClipsAfterDrawnMove(
+                    movedDrawnClips: result.clips,
+                    storedClips: storedClipsBefore,
+                    display: nleTimelineDisplay,
+                    fps: nleTimelinePrimaryFPS
+                )
+                : result.clips else {
             logNLEClipMoveIgnored(
                 clipID: clipID,
                 direction: requestedDirection,
@@ -58,11 +72,11 @@ extension ContentViewModel {
         let previousClips = nleTimelineClips
         let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
-        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
-        nleTimelineClips = result.clips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: movedStoredClips)
+        nleTimelineClips = movedStoredClips
         let speechRangeRemap = applyNLETimelineSpeechRangeRemap(
             previousClips: previousClips,
-            updatedClips: result.clips
+            updatedClips: movedStoredClips
         )
         // Same source-anchored re-derivation as the trim path: a reordered clip
         // carries the subtitles covering its source content to its new timeline
@@ -71,7 +85,7 @@ extension ContentViewModel {
         let subtitleCountBeforeMoveSync = subtitles.count
         subtitles = NLESubtitleTrimSync.recomputedSubtitles(
             previousClips: previousClips,
-            updatedClips: result.clips,
+            updatedClips: movedStoredClips,
             subtitles: subtitlesBefore,
             fps: nleTimelinePrimaryFPS
         )
@@ -80,10 +94,12 @@ extension ContentViewModel {
         // Pass the pre-move subtitles so undo restores them alongside the clips.
         registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
+        // Drawn in both paths: with hidden clips the engine moved drawn clips,
+        // and without them the two timelines are the same.
         let focusedFrame = result.timelineStartFrame
         refreshNLETimelinePresentation(
             focusFrame: focusedFrame,
-            sourceName: result.clips.first(where: { $0.id == result.movedClipID })?.displayName ?? videoState.sourceName,
+            sourceName: movedStoredClips.first(where: { $0.id == result.movedClipID })?.displayName ?? videoState.sourceName,
             resolution: videoState.resolution,
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
@@ -137,5 +153,44 @@ extension ContentViewModel {
             fields["to_index"] = .int(targetIndex)
         }
         logAutomation("nle_clip_move_ignored", fields: fields)
+    }
+
+    /// Stored clips for a move that the engine performed on the drawn timeline.
+    ///
+    /// `storedClips(fromDrawn:tombstones:)` keeps every hole at its drawn
+    /// position, which is only a valid stored timeline when no moved clip ends
+    /// up straddling one. The result is therefore projected again and must draw
+    /// exactly as the engine laid it out, with the same holes and no clip lost;
+    /// otherwise the move is refused rather than written with overlapping
+    /// footage.
+    nonisolated static func nleStoredClipsAfterDrawnMove(
+        movedDrawnClips: [AISSProjectMappedClip],
+        storedClips: [AISSProjectMappedClip],
+        display: NLETimelineDisplay,
+        fps: Double
+    ) -> [AISSProjectMappedClip]? {
+        let restored = display.storedClips(
+            fromDrawn: movedDrawnClips,
+            tombstones: storedClips.filter(\.isDeleted)
+        )
+        guard restored.count == storedClips.count else { return nil }
+        let restoredDisplay = NLETimelineDisplay(clips: restored, fps: fps)
+        guard restoredDisplay.deletedFrameRanges == display.deletedFrameRanges else {
+            return nil
+        }
+        let reprojected = restoredDisplay.projectedClips(restored)
+        guard reprojected.count == movedDrawnClips.count else { return nil }
+        let movedByID = Dictionary(
+            movedDrawnClips.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for clip in reprojected {
+            guard let moved = movedByID[clip.id],
+                  moved.timelineStartFrame == clip.timelineStartFrame,
+                  moved.timelineEndFrame == clip.timelineEndFrame else {
+                return nil
+            }
+        }
+        return restored
     }
 }

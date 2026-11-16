@@ -182,6 +182,11 @@ public actor SpeechRuntimeDecoder {
     }
     private let preparedModels = SpeechRuntimePreparedModelCache<PreparedModel>()
     private let tokenizerFolder: URL
+    private typealias TranscribeOutput = [Result<SpeechRuntimeDecodeResult, SpeechRuntimeDecoderFailure>]
+    // REL1116ALL: the last queued decode. Actor reentrancy otherwise lets a
+    // second `transcribe` overlap the first on the shared kit, and the first
+    // run's cleanup then clears the second run's callback and logits filters.
+    private var transcribeTail: Task<TranscribeOutput, Error>?
 
     /// Hub download base for WhisperKit tokenizer snapshots. WhisperKit falls back
     /// to a `huggingface` folder inside Documents when no folder is given, exposing model
@@ -287,6 +292,33 @@ public actor SpeechRuntimeDecoder {
         modelFolder: URL,
         options: SpeechRuntimeDecodingOptions,
         onSegments: (@Sendable ([SpeechRuntimeDecodedSegment]) -> Void)? = nil
+    ) async throws -> [Result<SpeechRuntimeDecodeResult, SpeechRuntimeDecoderFailure>] {
+        let predecessor = transcribeTail
+        let work = Task { () throws -> TranscribeOutput in
+            _ = await predecessor?.result
+            return try await self.performTranscribe(
+                audioURLs: audioURLs,
+                modelFolder: modelFolder,
+                options: options,
+                onSegments: onSegments
+            )
+        }
+        transcribeTail = work
+        defer {
+            if transcribeTail == work { transcribeTail = nil }
+        }
+        return try await withTaskCancellationHandler {
+            try await work.value
+        } onCancel: {
+            work.cancel()
+        }
+    }
+
+    private func performTranscribe(
+        audioURLs: [URL],
+        modelFolder: URL,
+        options: SpeechRuntimeDecodingOptions,
+        onSegments: (@Sendable ([SpeechRuntimeDecodedSegment]) -> Void)?
     ) async throws -> [Result<SpeechRuntimeDecodeResult, SpeechRuntimeDecoderFailure>] {
         let kit = try await whisperKit(for: modelFolder).kit
         installTimestampRulesFilter(on: kit, options: options)

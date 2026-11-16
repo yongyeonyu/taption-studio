@@ -100,6 +100,12 @@ extension ContentViewModel {
     }
 
     func openRecentProject(_ entry: RecentProjectEntry) {
+        // Unsaved edits of the current project are published before another
+        // one replaces the session; a failed save keeps the session.
+        guard !deferSessionReplacementUntilSaved(
+            source: "recent_project_open",
+            replay: { [weak self] in self?.openRecentProject(entry) }
+        ) else { return }
         requestCancelWhisperMenuModelPrewarm(reason: "project_open")
         // Selecting any new browser entry invalidates the previous open before
         // its cancellation-ignoring loader can return.
@@ -239,7 +245,19 @@ extension ContentViewModel {
                     return
                 }
                 self.applyResolvedFinalierOpen(resolved, url: access.url)
-                self.restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
+                // The recovery copy is re-applied only over the exact head it
+                // was captured on, for this same project.
+                guard let openedProjectID = FinalierProjectStore
+                    .autosaveBackupIdentity(of: access.url)?.projectID else {
+                    return
+                }
+                self.restoreRecentAutosaveNLETimelineIfAvailable(
+                    for: entry,
+                    openedFinalierHead: (
+                        projectID: openedProjectID,
+                        generationID: resolved.diagnostics.generationID
+                    )
+                )
             }
         }
         projectOpenLoadSession.install(openTask, for: requestID)
@@ -403,12 +421,38 @@ extension ContentViewModel {
         return env.nleTimelineClips.count > 1 || !env.timelineFillerState.isEmpty
     }
 
-    private func restoreRecentAutosaveNLETimelineIfAvailable(for entry: RecentProjectEntry) {
+    /// `openedFinalierHead` is the package identity and head generation that
+    /// was just installed; nil for a media session, which has no generations.
+    func restoreRecentAutosaveNLETimelineIfAvailable(
+        for entry: RecentProjectEntry,
+        openedFinalierHead: (projectID: UUID, generationID: UUID)? = nil
+    ) {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard let context = entry.autosaveContext else { return }
         do {
             guard let snapshot = try subtitleAutosaveBackupStore.backup(for: context),
                   let env = snapshot.env else {
+                return
+            }
+            if let openedFinalierHead,
+               !snapshot.metadata.isRestorable(
+                overProjectID: openedFinalierHead.projectID,
+                headGenerationID: openedFinalierHead.generationID
+               ) {
+                logAutomation(
+                    "nle_multiclip_autosave_restore_skipped",
+                    fields: [
+                        "source_kind": .string(entry.sourceKind.rawValue),
+                        "has_backup_identity": .bool(
+                            snapshot.metadata.projectID != nil
+                                && snapshot.metadata.parentGenerationID != nil
+                        ),
+                        "same_project": .bool(
+                            snapshot.metadata.projectID == openedFinalierHead.projectID
+                        ),
+                        "status": .string("stale")
+                    ]
+                )
                 return
             }
             let shouldRestoreTimeline = !env.nleTimelineClips.isEmpty

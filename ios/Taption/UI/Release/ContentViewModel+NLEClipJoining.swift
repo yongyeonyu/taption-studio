@@ -29,8 +29,11 @@ extension ContentViewModel {
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
-        if let seamFrame = previousClips.first(where: { $0.id == result.leftClipID })?
-            .timelineEndFrame {
+        // The seam is a stored frame; the candidate store follows the drawn
+        // timeline (FEAT-027). A join never moves a hole, so the display built
+        // from the joined clips maps the seam the same way.
+        if let seamFrame = previousClips.first(where: { $0.id == result.leftClipID })
+            .map({ nleTimelineDisplay.displayFrame(forTimelineFrame: $0.timelineEndFrame) }) {
             timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore(
                 candidates: timelineCutBoundaryCandidates.candidates.filter {
                     $0.frame != seamFrame
@@ -46,9 +49,9 @@ extension ContentViewModel {
         self.selectedNLEClipID = result.keptClipID
         registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
-        let focusedFrame = min(
-            max(videoState.currentFrame, result.timelineStartFrame),
-            max(result.timelineStartFrame, result.timelineEndFrame - 1)
+        let focusedFrame = drawnNLEFocusFrame(
+            withinStoredStart: result.timelineStartFrame,
+            storedEnd: result.timelineEndFrame
         )
         refreshNLETimelinePresentation(
             focusFrame: focusedFrame,
@@ -95,10 +98,14 @@ extension ContentViewModel {
         source: String
     ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        // `frame` is a drawn frame; the planner compares stored clip edges
+        // (FEAT-027). Hidden clips are left out so a seam the strip does not
+        // show can never be the one that is healed.
+        let storedFrame = nleTimelineDisplay.timelineFrame(forDisplayFrame: frame)
         guard let target = NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
-            atFrame: frame,
+            atFrame: storedFrame,
             toleranceFrames: toleranceFrames,
-            in: nleTimelineClips,
+            in: nleTimelineClips.filter { !$0.isDeleted },
             timelineFPS: nleTimelinePrimaryFPS
         ) else {
             // Owner (07-18, log 00:59): distinguish "no boundary in reach"
@@ -109,7 +116,8 @@ extension ContentViewModel {
             // where another starts) — outer edges / gap edges / frame 0 are
             // not seams, and counting them fired the not-joinable toast on
             // single-clip timelines and at the timeline start.
-            let videoClips = nleTimelineClips
+            // Drawn clips against the drawn frame: a seam is what the strip shows.
+            let videoClips = nleTimelineDrawnClips
                 .filter { $0.kind == .video || $0.timelineTrackType == "video" }
             let clipStartFrames = Set(videoClips.map { $0.timelineStartFrame })
             let seamFrames = Set(
@@ -171,7 +179,11 @@ extension ContentViewModel {
                     armingStore.lastCreatedSeamFrame ?? -1
                 ),
                 "post_cut_grace_active": .bool(
-                    !armingStore.isDeleteArmed(seamFrame: target.boundaryFrame)
+                    !armingStore.isDeleteArmed(
+                        seamFrame: nleTimelineDisplay.displayFrame(
+                            forTimelineFrame: target.boundaryFrame
+                        )
+                    )
                 ),
                 "playhead_frame": .int(frame),
                 "boundary_frame": .int(target.boundaryFrame),

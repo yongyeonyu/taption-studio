@@ -208,15 +208,28 @@ extension ContentViewModel {
             ])
             return .refused
         }
+        // `videoState.totalFrames` is the drawn length (FEAT-027). Silence is
+        // found on the drawn timeline — what the owner sees and hears — and
+        // then re-expressed in stored frames for the planner, split at every
+        // hidden clip so no range ever touches one.
         let totalFrames = videoState.totalFrames
         let fps = nleTimelinePrimaryFPS
-        let silence = SilenceCutFramePolicy.removableRanges(
-            speechRanges: waveformSpeechRanges,
+        let display = nleTimelineDisplay
+        let drawnSilence = SilenceCutFramePolicy.removableRanges(
+            speechRanges: display.isCompressed
+                ? waveformSpeechRangesOnDrawnTimeline
+                : waveformSpeechRanges,
             totalFrames: totalFrames,
             fps: fps,
             minimumSilenceSeconds: silenceCutMinimumSeconds,
             speechGuardSeconds: silenceCutSpeechGuardSeconds
         )
+        let silence = ContentViewModel.storedSilenceRanges(
+            fromDrawn: drawnSilence,
+            display: display
+        )
+        let storedTotalFrames = totalFrames
+            + max(0, display.timelineFrameCount - display.displayFrameCount)
         guard !silence.isEmpty else {
             logAutomation("silence_cut_apply_completed", fields: [
                 "range_count": .int(0), "status": .string("no_qualifying_silence")
@@ -233,7 +246,7 @@ extension ContentViewModel {
             try SilenceCutEditPlanner.plan(
                 clips: packageClips,
                 silenceRanges: silence,
-                totalFrames: totalFrames,
+                totalFrames: storedTotalFrames,
                 fps: fps,
                 autoDelete: requestedDelete
             )
@@ -271,25 +284,35 @@ extension ContentViewModel {
         let beforeTimeline = currentNLETimelineEditSnapshot()
         let beforeSubtitles = subtitles
         let beforeCandidates = timelineCutBoundaryCandidates
+        // Drawn bookkeeping: the candidate store and the playhead are drawn,
+        // so they are carried across the removal with the drawn ranges. The
+        // plan's own ranges are stored and equal these while nothing is hidden.
+        let drawnRemovedRanges = plan.removedRanges.isEmpty
+            ? []
+            : drawnSilence.sorted { $0.lowerBound < $1.lowerBound }
         let remainingFrames = totalFrames - plan.removedFrameCount
         let mappedCandidates = beforeCandidates.candidates.compactMap { candidate
             -> TimelineCutBoundaryCandidate? in
             guard let mapped = SilenceCutEditPlanner.survivingFrame(
-                candidate.frame, removedRanges: plan.removedRanges
+                candidate.frame, removedRanges: drawnRemovedRanges
             ), mapped > 0, mapped < remainingFrames else { return nil }
             return TimelineCutBoundaryCandidate(
                 frame: mapped, kind: candidate.kind, origin: candidate.origin
             )
         }
-        let silenceBoundaries = requestedDelete ? plan.joinFrames : plan.splitFrames
+        reconcileNLERuntimeAssets(previousClips: originalClips, updatedClips: rebuilt)
+        nleTimelineClips = rebuilt
+        // The plan's boundaries are stored frames of the edited timeline; the
+        // store wants them where the strip now draws them.
+        let displayAfter = nleTimelineDisplay
+        let silenceBoundaries = (requestedDelete ? plan.joinFrames : plan.splitFrames)
+            .map { displayAfter.displayFrame(forTimelineFrame: $0) }
         let updatedCutCandidates = TimelineCutBoundaryCandidateStore(
             candidates: mappedCandidates + silenceBoundaries.map {
                 TimelineCutBoundaryCandidate(frame: $0, kind: .exact, origin: .silence)
             },
             totalFrames: remainingFrames
         )
-        reconcileNLERuntimeAssets(previousClips: originalClips, updatedClips: rebuilt)
-        nleTimelineClips = rebuilt
         if requestedDelete {
             _ = applyNLETimelineSpeechRangeRemap(
                 previousClips: originalClips, updatedClips: rebuilt
@@ -306,7 +329,7 @@ extension ContentViewModel {
             self.selectedNLEClipID = rebuilt.first?.id
         }
         let focusFrame = SilenceCutEditPlanner.playbackFrame(
-            afterRemoving: plan.removedRanges,
+            afterRemoving: drawnRemovedRanges,
             previousFrame: videoState.currentFrame,
             remainingFrames: remainingFrames
         )
@@ -347,5 +370,35 @@ extension ContentViewModel {
         return compositionReady
             ? .applied(removedFrameCount: plan.removedFrameCount)
             : .appliedWithoutComposition(removedFrameCount: plan.removedFrameCount)
+    }
+
+    /// Drawn silence ranges re-expressed in stored frames.
+    ///
+    /// A drawn range that runs across the join a hidden clip collapsed to is
+    /// two stretches of footage on the stored timeline with the hidden clip
+    /// between them, so it is split at every join. Each piece then lies on kept
+    /// footage, where the drawn and the stored length are the same number of
+    /// frames; only its start is mapped. No result overlaps a hidden clip, which
+    /// is what keeps the planner from cutting or removing one.
+    nonisolated static func storedSilenceRanges(
+        fromDrawn ranges: [Range<Int>],
+        display: NLETimelineDisplay
+    ) -> [Range<Int>] {
+        guard display.isCompressed else { return ranges }
+        let joins = Set(display.deletedFrameRanges.map {
+            display.displayFrame(forTimelineFrame: $0.lowerBound)
+        }).sorted()
+        var stored: [Range<Int>] = []
+        for range in ranges where range.lowerBound < range.upperBound {
+            var cursor = range.lowerBound
+            for join in joins where join > cursor && join < range.upperBound {
+                let start = display.timelineFrame(forDisplayFrame: cursor)
+                stored.append(start..<(start + join - cursor))
+                cursor = join
+            }
+            let start = display.timelineFrame(forDisplayFrame: cursor)
+            stored.append(start..<(start + range.upperBound - cursor))
+        }
+        return stored
     }
 }

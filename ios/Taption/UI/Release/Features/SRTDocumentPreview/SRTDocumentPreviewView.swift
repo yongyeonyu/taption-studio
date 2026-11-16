@@ -67,8 +67,6 @@ struct SRTDocumentPreviewView: View {
     }
 
     private func timestamp(_ value: TimeInterval) -> String {
-        let milliseconds = Int((value * 1_000).rounded())
-        return String(format: "%02d:%02d:%02d,%03d", milliseconds / 3_600_000,
-            milliseconds / 60_000 % 60, milliseconds / 1_000 % 60, milliseconds % 1_000)
+        SRTFormatter.timestampString(for: value)
     }
 }

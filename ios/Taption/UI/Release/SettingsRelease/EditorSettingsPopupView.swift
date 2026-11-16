@@ -152,10 +152,14 @@ struct EditorSettingsPopupView: View {
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
 
     private var visibleCategories: [SettingsCategory] {
+        // First paid release (2026-11-16): the AI tab only said "Coming soon", so
+        // it is left out of the selector. `.ai`, `aiComingSoonContent` and
+        // `aiCategoryContent` stay in the source for when it reopens.
+        let categories = SettingsCategory.allCases.filter { $0 != .ai }
         if showsVoiceSettings {
-            return SettingsCategory.allCases
+            return categories
         } else {
-            return SettingsCategory.allCases.filter { $0 != .speech }
+            return categories.filter { $0 != .speech }
         }
     }
 

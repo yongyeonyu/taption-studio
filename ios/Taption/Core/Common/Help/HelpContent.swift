@@ -302,7 +302,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "Scope and local-first summary\nFINALiER is a local-first subtitle editor for iPad and iPhone. This policy applies only to the Studio product and app. The app can open media and subtitle files, edit them, and save project data locally. The current app does not create a FINALiER account or sign-in profile."
+                    description: "Scope and local-first summary\nFINALiER is a local-first subtitle editor for iPad. This policy applies only to the FINALiER app. The app can open media and subtitle files, edit them, and save project data locally. The current app does not create a FINALiER account or sign-in profile."
                 ),
                 (
                     imageName: nil,
@@ -322,7 +322,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow. The App Store product, entitlement state, and any future premium behavior must match this statement before release."
+                    description: "Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow."
                 ),
                 (
                     imageName: nil,

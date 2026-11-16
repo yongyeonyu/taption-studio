@@ -67,12 +67,6 @@ public nonisolated enum BilingualSubtitleTrackBuilder {
     }
 
     static func srtTimecode(_ seconds: TimeInterval) -> String {
-        let total = max(0, seconds)
-        let ms = Int((total * 1000).rounded())
-        let h = ms / 3_600_000
-        let m = (ms % 3_600_000) / 60_000
-        let s = (ms % 60_000) / 1000
-        let millis = ms % 1000
-        return String(format: "%02d:%02d:%02d,%03d", h, m, s, millis)
+        SRTFormatter.timestampString(for: seconds)
     }
 }

@@ -1837,6 +1837,9 @@ extension ContentViewModel {
                             "status": .string(failure.status),
                             "lifecycle": .string("failed")
                         ]
+                        if !failure.detail.isEmpty {
+                            fields["error_detail"] = .string(failure.detail)
+                        }
                         if let requiredFrames = failure.requiredFrames {
                             fields["required_frames"] = .int(requiredFrames)
                         }
@@ -1926,8 +1929,26 @@ private nonisolated struct VideoClipAnalysisFailure: Sendable {
     let errorCode: String
     let requiredFrames: Int?
     let maximumFrames: Int?
+    /// Error class only (kit reason before any colon, or NSError domain#code),
+    /// so field failures can be told apart without logging paths or content.
+    private(set) var detail = ""
 
     init(error: Error, taskIsCancelled: Bool) {
+        self.init(classifying: error, taskIsCancelled: taskIsCancelled)
+        detail = Self.detail(for: error)
+    }
+
+    private static func detail(for error: Error) -> String {
+        if case let .decodeFailed(reason) = error as? CutAnalysisError {
+            let head = reason.split(separator: ":", maxSplits: 1).first.map(String.init) ?? ""
+            return "decode_failed:" + String(head.prefix(60))
+        }
+        if error is CutAnalysisError || error is CancellationError { return "" }
+        let nsError = error as NSError
+        return "\(nsError.domain)#\(nsError.code)"
+    }
+
+    private init(classifying error: Error, taskIsCancelled: Bool) {
         if taskIsCancelled || error is CancellationError {
             self.init(isCancelled: true, status: "cancelled", errorCode: "cancelled")
             return

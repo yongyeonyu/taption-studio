@@ -6,6 +6,17 @@ import Photos
 // MARK: - Extension
 extension ContentViewModel {
         func handleImportPickerResult(_ result: Result<[URL], Error>) {
+            // A successful pick replaces subtitles or the whole session: publish
+            // the current project's unsaved edits first. Cancel/failure results
+            // replace nothing and pass straight through.
+            if case .success = result,
+               deferSessionReplacementUntilSaved(
+                source: "import_picker",
+                replay: { [weak self] in self?.handleImportPickerResult(result) }
+               ) {
+                isImportPickerPresented = false
+                return
+            }
             let activeMode = importPickerMode
             isImportPickerPresented = false
             switch activeMode {

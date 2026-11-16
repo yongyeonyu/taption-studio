@@ -130,7 +130,8 @@ nonisolated struct NLEClipReorderPreviewLayoutPlan: Sendable {
             sourceMediaDuration: clip.sourceMediaDuration,
             fps: clip.fps,
             sourceSize: clip.sourceSize,
-            sourceInstanceID: clip.sourceInstanceID
+            sourceInstanceID: clip.sourceInstanceID,
+            isDeleted: clip.isDeleted
         )
     }
 
@@ -642,8 +643,9 @@ extension ContentViewModel {
 
         pausePlaybackForTimelineInteraction()
         selectedNLEClipID = plan.clipID
+        // The plan resolves a stored frame; the playhead is drawn (FEAT-027).
         seek(
-            toFrame: plan.targetFrame,
+            toFrame: nleTimelineDisplay.displayFrame(forTimelineFrame: plan.targetFrame),
             exact: true,
             clearsSelection: false,
             seekSettleReason: "clip_reorder_clip_focus"

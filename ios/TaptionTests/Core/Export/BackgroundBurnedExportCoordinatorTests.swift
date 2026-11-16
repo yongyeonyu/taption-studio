@@ -76,6 +76,55 @@ final class BackgroundBurnedExportCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.resultURL, outputURL)
     }
 
+    func testPhotosDeliverySuccessRemovesIntermediateArtifacts() async throws {
+        let rootURL = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let store = BackgroundBurnedExportJobStore(rootURL: rootURL)
+        let snapshot = makeSnapshot(projectIdentifier: "project:/fixture/photos-cleanup.aiss")
+        let outputURL = try await createDeliveringOutput(snapshot: snapshot, store: store)
+        let directory = try await store.jobDirectoryURL(for: snapshot.jobID)
+        let chunksURL = directory.appendingPathComponent("chunks", isDirectory: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: chunksURL.path))
+        let coordinator = BackgroundBurnedExportCoordinator(store: store, photosClient: FakePhotosClient())
+
+        await coordinator.recoverPendingJob()
+        await coordinator.confirmDelivery(jobID: snapshot.jobID, saveToPhotos: true)
+
+        XCTAssertEqual(coordinator.job?.phase, .completed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: chunksURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))
+    }
+
+    func testPauseDuringPhotosSaveStillRecordsDeliveryAndNeverSavesTwice() async throws {
+        let rootURL = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let store = BackgroundBurnedExportJobStore(rootURL: rootURL)
+        let snapshot = makeSnapshot(projectIdentifier: "project:/fixture/photos-pause.aiss")
+        _ = try await createDeliveringOutput(snapshot: snapshot, store: store)
+        let photos = FakePhotosClient()
+        let coordinator = BackgroundBurnedExportCoordinator(store: store, photosClient: photos)
+        photos.onSave = { [weak coordinator] in
+            await coordinator?.pause(jobID: snapshot.jobID)
+            XCTAssertEqual(coordinator?.job?.phase, .paused)
+            // A resume while the save is still running must not start a run.
+            await coordinator?.resume(jobID: snapshot.jobID)
+        }
+
+        await coordinator.recoverPendingJob()
+        await coordinator.confirmDelivery(jobID: snapshot.jobID, saveToPhotos: true)
+
+        XCTAssertEqual(coordinator.job?.phase, .completed)
+        XCTAssertEqual(coordinator.job?.photosAssetIdentifier, "photos-asset-1")
+        XCTAssertFalse(coordinator.isStopping)
+        let persisted = try await store.loadJob(snapshot.jobID)
+        XCTAssertEqual(persisted.phase, .completed)
+        XCTAssertEqual(persisted.photosAssetIdentifier, "photos-asset-1")
+
+        await coordinator.resume(jobID: snapshot.jobID)
+        XCTAssertEqual(coordinator.job?.phase, .completed)
+        XCTAssertEqual(photos.saveCount, 1)
+    }
+
     func testPhotosSaveFailureKeepsOutputAvailableForManualExport() async throws {
         let rootURL = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: rootURL) }
@@ -243,6 +292,7 @@ final class BackgroundBurnedExportCoordinatorTests: XCTestCase {
         var existingLookupFilename: String?
         var saveCount = 0
         var failSave = false
+        var onSave: (() async -> Void)?
 
         func authorizationStatus(for accessLevel: PHAccessLevel) -> PHAuthorizationStatus {
             switch accessLevel {
@@ -260,6 +310,7 @@ final class BackgroundBurnedExportCoordinatorTests: XCTestCase {
         func saveVideo(at url: URL) async throws -> String {
             saveCount += 1
             if failSave { throw FakePhotosError.saveFailed }
+            await onSave?()
             return "photos-asset-1"
         }
     }

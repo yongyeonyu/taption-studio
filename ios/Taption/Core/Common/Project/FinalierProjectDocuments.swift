@@ -147,6 +147,10 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
     let browserMemo: String?
     let stagedSpeakerAvatarAssets: SpeakerAvatarProjectAssetStore.StagedSave?
     let now: Date
+    /// True when the destination package was already on disk when this snapshot
+    /// was captured. Publishing then refuses to mint a new package (a new
+    /// identity) if that package was renamed or deleted in the meantime.
+    let packageExistedAtCapture: Bool
 
     init(
         destinationURL: URL,
@@ -174,7 +178,8 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         subtitleTranslationState: SubtitleTranslationProjectState = .initial,
         browserMemo: String? = nil,
         stagedSpeakerAvatarAssets: SpeakerAvatarProjectAssetStore.StagedSave? = nil,
-        now: Date = Date()
+        now: Date = Date(),
+        packageExistedAtCapture: Bool = false
     ) {
         self.destinationURL = destinationURL
         self.subtitles = subtitles
@@ -202,6 +207,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         self.browserMemo = browserMemo
         self.stagedSpeakerAvatarAssets = stagedSpeakerAvatarAssets
         self.now = now
+        self.packageExistedAtCapture = packageExistedAtCapture
     }
 }
 

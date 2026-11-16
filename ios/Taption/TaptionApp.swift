@@ -90,7 +90,9 @@ struct TaptionApp: App {
         AutomationLogger.shared.log("app_init_step_timing", fields: stepMilliseconds)
         // HARD RELEASE CONTRACT: admin mode was removed wholesale (owner
         // 2026-07-29) — there is no runtime override to reset here any more. The
-        // internal/dev surface is keyed off the compile-time build channel alone.
+        // internal channel is DEBUG, or a Release build with an embedded
+        // provisioning profile (development / ad hoc). App Store and TestFlight
+        // installs resolve to `.release` and follow the device idle-timer setting.
         let appEnvironment = AppEnvironment.current
         #if os(iOS)
         if appEnvironment.channel == .internalBuild {

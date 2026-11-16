@@ -151,8 +151,14 @@ nonisolated enum SpeakerDiarizationEngineModelInstaller {
         }
 
         let installURL = installDirectoryURL(for: id, fileManager: fileManager)
+        let stagingPrefix = ".staging-\(id.rawValue)-"
+        removeStaleStagingDirectories(
+            in: installURL.deletingLastPathComponent(),
+            prefix: stagingPrefix,
+            fileManager: fileManager
+        )
         let stagingURL = installURL.deletingLastPathComponent()
-            .appendingPathComponent(".staging-\(id.rawValue)-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent(stagingPrefix + UUID().uuidString, isDirectory: true)
         // No resume: any previous staging for this engine is worthless.
         try? fileManager.removeItem(at: stagingURL)
         try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: true)
@@ -205,6 +211,22 @@ nonisolated enum SpeakerDiarizationEngineModelInstaller {
             // Fail clean: never leave a half-written artifact set behind.
             try? fileManager.removeItem(at: stagingURL)
             throw error
+        }
+    }
+
+    /// REL1116ALL: a staging directory survives only when the process died
+    /// mid-install. Removes exactly `<prefix><UUID>` siblings and nothing else.
+    private static func removeStaleStagingDirectories(
+        in parentURL: URL,
+        prefix: String,
+        fileManager: FileManager
+    ) {
+        let names = (try? fileManager.contentsOfDirectory(atPath: parentURL.path)) ?? []
+        for name in names where name.hasPrefix(prefix)
+            && UUID(uuidString: String(name.dropFirst(prefix.count))) != nil {
+            try? fileManager.removeItem(
+                at: parentURL.appendingPathComponent(name, isDirectory: true)
+            )
         }
     }
 }

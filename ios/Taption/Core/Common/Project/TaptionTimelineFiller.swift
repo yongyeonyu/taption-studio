@@ -205,7 +205,8 @@ nonisolated enum TaptionTimelineFillerPlanner {
                 sourceMediaDuration: clip.sourceMediaDuration,
                 fps: clip.fps,
                 sourceSize: clip.sourceSize,
-                sourceInstanceID: clip.sourceInstanceID
+                sourceInstanceID: clip.sourceInstanceID,
+                isDeleted: clip.isDeleted
             )
         }
     }

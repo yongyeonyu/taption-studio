@@ -1216,6 +1216,9 @@ final class ContentViewModel: ObservableObject {
     var cutBoundaryDetectionLastTerminalRequestID: UUID?
     var videoCutAnalysisContinuedAnalysisLease: ContinuedAnalysisTaskLease?
     var speakerDiarizationTask: Task<Void, Never>?
+    /// REL1116ALL: a cancelled run that may still be inside the engine. The
+    /// next run awaits it so two analyses never overlap.
+    var speakerDiarizationDrainingTask: Task<Void, Never>?
     var speakerDiarizationRequestID: UUID?
     var speakerDiarizationLastTerminalRequestID: UUID?
     var speakerDiarizationContinuedAnalysisLease: ContinuedAnalysisTaskLease?
@@ -3134,6 +3137,13 @@ final class ContentViewModel: ObservableObject {
             let projectIsMissing = !entry.isCollectionEntry
                 && (try? localProjectStore.isProjectMissing(at: projectURL)) == true
             if removed || projectIsMissing {
+                if !entry.isCollectionEntry {
+                    // A later project reusing this path must not inherit the copy.
+                    removeAutosaveBackup(
+                        for: SubtitleAutosaveBackupStore.projectContext(for: projectURL),
+                        reason: "project_deleted"
+                    )
+                }
                 purgeDeletedProjectFromHome(entry: entry, matchingRecentIDs: matchingRecentIDs,
                     matchingRecentEntries: matchingRecentEntries, posterImagePath: posterImagePath)
             }
@@ -3209,6 +3219,13 @@ final class ContentViewModel: ObservableObject {
                 return
             }
             followRenamedLoadedProject(from: projectURL, to: newURL)
+            if newURL != projectURL {
+                // The recovery copy is keyed by the old path; drop it there.
+                removeAutosaveBackup(
+                    for: SubtitleAutosaveBackupStore.projectContext(for: projectURL),
+                    reason: "project_renamed"
+                )
+            }
             recentProjects = recentProjectStore.removeProjects(path: entry.path)
             let resolvedName = newURL.deletingPathExtension().lastPathComponent
             statusMessage = AppUIStrings.projectRenamedMessage(resolvedName)
@@ -3247,6 +3264,13 @@ final class ContentViewModel: ObservableObject {
                 return
             }
             followRenamedLoadedProject(from: projectURL, to: newURL)
+            if newURL != projectURL {
+                // The recovery copy is keyed by the old path; drop it there.
+                removeAutosaveBackup(
+                    for: SubtitleAutosaveBackupStore.projectContext(for: projectURL),
+                    reason: "project_renamed"
+                )
+            }
             recentProjects = recentProjectStore.removeProjects(path: entry.path)
             statusMessage = AppUIStrings.projectRenamedMessage(
                 newURL.deletingPathExtension().lastPathComponent

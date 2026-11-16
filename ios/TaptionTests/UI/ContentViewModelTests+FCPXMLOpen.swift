@@ -1073,6 +1073,307 @@ extension ContentViewModelTests {
         #expect(model.isHomeScreen)
     }
 
+    // MARK: - Session replacement, recovery copy and working-set adoption
+
+    /// One managed project with a tiny real video, as the app would save it.
+    private func writeSessionReplacementProject(
+        named name: String,
+        text: String,
+        in directory: URL
+    ) async throws -> URL {
+        let videoURL = directory.appendingPathComponent("\(name).mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 30)
+        let projectURL = directory.appendingPathComponent("\(name).finalier", isDirectory: true)
+        _ = try FinalierTestSupport.write(
+            to: projectURL,
+            video: FinalCutProjectExportVideo(
+                fileURL: videoURL,
+                displayName: videoURL.lastPathComponent,
+                duration: 1,
+                fps: 30,
+                width: 160,
+                height: 90
+            ),
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 0.8, text: text)],
+            clips: [
+                FinalCutProjectExportClip(
+                    fileURL: videoURL,
+                    displayName: videoURL.lastPathComponent,
+                    timelineStart: 0,
+                    sourceStart: 0,
+                    duration: 1
+                )
+            ],
+            environment: .empty,
+            styleSettings: SubtitleStyleSettings()
+        )
+        return projectURL
+    }
+
+    @Test func sessionReplacementSavesOnlyADirtySessionThatHasADurableProject() {
+        func requiresSave(
+            dirty: Bool = true,
+            video: Bool = true,
+            help: Bool = false,
+            preview: Bool = false,
+            queue: Bool = false
+        ) -> Bool {
+            ContentViewModel.sessionReplacementRequiresDurableSave(
+                hasUnsavedEditChanges: dirty,
+                isVideoLoaded: video,
+                isHelpPracticeSession: help,
+                isPreviewMode: preview,
+                queueOwnsDurability: queue
+            )
+        }
+        #expect(requiresSave())
+        #expect(!requiresSave(dirty: false))
+        #expect(!requiresSave(video: false))
+        #expect(!requiresSave(help: true))
+        #expect(!requiresSave(preview: true))
+        #expect(!requiresSave(queue: true))
+    }
+
+    @Test func openingAnotherRecentProjectSavesUnsavedSubtitleEditsFirst() async throws {
+        let localProject = makeLocalProjectStore()
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let recentSuiteName = "ContentViewModelSessionReplacementTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let recentStore = RecentProjectStore(defaults: recentDefaults)
+        let firstURL = try await writeSessionReplacementProject(
+            named: "Replace First", text: "Before switch", in: localProject.directory
+        )
+        let secondURL = try await writeSessionReplacementProject(
+            named: "Replace Second", text: "Second project", in: localProject.directory
+        )
+        let secondEntry = try #require(
+            recentStore.recordProject(
+                url: secondURL,
+                autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: secondURL),
+                displayName: "Replace Second"
+            ).first { $0.displayName == "Replace Second" }
+        )
+
+        var eventNames: [String] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory()),
+            automationLogger: { event, _ in eventNames.append(event) }
+        )
+        model.loadFinalierProject(from: firstURL)
+        let subtitleID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: subtitleID, to: "Edited before switch")
+
+        model.openRecentProject(secondEntry)
+        // Nothing is replaced until the save has finished.
+        #expect(model.subtitles.first?.text == "Edited before switch")
+        await waitForViewModelTasks(until: {
+            model.subtitles.first?.text == "Second project"
+        })
+
+        let firstReopened = try FinalierProjectStore.open(url: firstURL)
+        #expect(firstReopened.decoded.subtitles.records.map(\.text) == ["Edited before switch"])
+        #expect(model.subtitles.first?.text == "Second project")
+        let savedIndex = try #require(eventNames.firstIndex(of: "fcpxml_project_saved"))
+        let openedIndex = try #require(eventNames.firstIndex(of: "recent_project_opened"))
+        #expect(savedIndex < openedIndex)
+    }
+
+    @Test func aFailedSaveKeepsTheSessionInsteadOfOpeningAnotherProject() async throws {
+        let recentSuiteName = "ContentViewModelSessionReplacementFailureTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let recentStore = RecentProjectStore(defaults: recentDefaults)
+        let otherURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString)-Other.finalier", isDirectory: true)
+        let otherEntry = try #require(
+            recentStore.recordProject(url: otherURL, displayName: "Other").first { $0.displayName == "Other" }
+        )
+
+        var eventNames: [String] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: LocalAISSProjectStore(
+                projectDirectoryURL: URL(fileURLWithPath: "/dev/null/project", isDirectory: true)
+            ),
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory()),
+            automationLogger: { event, _ in eventNames.append(event) }
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 1,
+            currentFrame: 0,
+            totalFrames: 30,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90),
+            sourceName: "unwritable.mov"
+        )
+        model.replaceSelectedVideoURL(with: URL(fileURLWithPath: "/dev/null/unwritable.mov"))
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 0.8, text: "Unsaved")]
+        model.resetSubtitleSaveBaseline()
+        let subtitleID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: subtitleID, to: "Must stay open")
+
+        model.openRecentProject(otherEntry)
+        await waitForViewModelTasks(until: {
+            eventNames.contains("session_replacement_save_finished")
+        })
+        await waitForViewModelTasks()
+
+        #expect(model.subtitles.first?.text == "Must stay open")
+        #expect(!eventNames.contains("recent_project_opened"))
+        #expect(!eventNames.contains("recent_project_unavailable"))
+        #expect(!model.statusMessage.isEmpty)
+    }
+
+    @Test func aSilentSaveRemovesTheRecoveryCopyItSupersedes() async throws {
+        let localProject = makeLocalProjectStore()
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let projectURL = try await writeSessionReplacementProject(
+            named: "Silent Save", text: "Before", in: localProject.directory
+        )
+        let autosaveStore = SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory())
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: autosaveStore
+        )
+        model.loadFinalierProject(from: projectURL)
+        let context = model.subtitleAutosaveContext
+        let identity = try #require(FinalierProjectStore.autosaveBackupIdentity(of: projectURL))
+        let subtitleID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: subtitleID, to: "Edited")
+
+        model.performAutosaveBackup(reason: "background")
+        await model.subtitleAutosaveBackupWriteTask?.value
+        let written = try #require(try autosaveStore.backup(for: context)).metadata
+        // The copy is bound to the project and the head it was edited on.
+        #expect(written.projectID == identity.projectID)
+        #expect(written.parentGenerationID == identity.headGenerationID)
+
+        let saved = await model.saveProjectAsFCPXML(
+            to: model.fcpxmlProjectSaveURL(),
+            reason: "background",
+            silent: true
+        )
+        await model.subtitleAutosaveBackupWriteTask?.value
+
+        #expect(saved)
+        #expect(try autosaveStore.backup(for: context) == nil)
+    }
+
+    @Test func aRecoveryCopyFromAnOlderHeadIsNotReappliedOnOpen() async throws {
+        let localProject = makeLocalProjectStore()
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let recentSuiteName = "ContentViewModelStaleRecoveryCopyTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let projectURL = try await writeSessionReplacementProject(
+            named: "Stale Copy", text: "Head", in: localProject.directory
+        )
+        let autosaveStore = SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory())
+        var eventNames: [String] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: recentDefaults),
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: autosaveStore,
+            automationLogger: { event, _ in eventNames.append(event) }
+        )
+        model.loadFinalierProject(from: projectURL)
+        let identity = try #require(FinalierProjectStore.autosaveBackupIdentity(of: projectURL))
+        let entry = try #require(model.recentProjects.first { $0.isFinalierProject })
+        let context = try #require(entry.autosaveContext)
+        let clipsAtHead = model.nleTimelineClips
+        func writeCopy(projectID: UUID?, parentGenerationID: UUID?) throws {
+            _ = try autosaveStore.writeBackup(
+                for: context,
+                metadata: SubtitleAutosaveBackupMetadata(
+                    savedAt: Date(timeIntervalSince1970: 1_900_000_000),
+                    trigger: "background",
+                    sourceDisplayName: "Stale Copy",
+                    subtitleCount: 1,
+                    changedSegmentCount: 1,
+                    projectPath: projectURL.path,
+                    subtitlePath: nil,
+                    videoPath: nil,
+                    photoLibraryVideoIdentifier: nil,
+                    subtitleMetadata: nil,
+                    projectID: projectID,
+                    parentGenerationID: parentGenerationID
+                ),
+                srtContent: "",
+                env: SubtitleAutosaveBackupEnvironment(playheadFrame: 0, zoomScale: 1, editHistory: nil)
+            )
+        }
+        let openedHead = (projectID: identity.projectID, generationID: identity.headGenerationID)
+
+        // Captured on an older head: a later save superseded it.
+        try writeCopy(projectID: identity.projectID, parentGenerationID: UUID())
+        model.restoreRecentAutosaveNLETimelineIfAvailable(for: entry, openedFinalierHead: openedHead)
+        // Written by a build that recorded no identity.
+        try writeCopy(projectID: nil, parentGenerationID: nil)
+        model.restoreRecentAutosaveNLETimelineIfAvailable(for: entry, openedFinalierHead: openedHead)
+        // Another project that used to live at this path.
+        try writeCopy(projectID: UUID(), parentGenerationID: identity.headGenerationID)
+        model.restoreRecentAutosaveNLETimelineIfAvailable(for: entry, openedFinalierHead: openedHead)
+
+        #expect(eventNames.filter { $0 == "nle_multiclip_autosave_restore_skipped" }.count == 3)
+        #expect(!eventNames.contains("nle_multiclip_autosave_restored"))
+        #expect(model.nleTimelineClips == clipsAtHead)
+
+        // Captured on exactly the opened head: still re-applied.
+        try writeCopy(projectID: identity.projectID, parentGenerationID: identity.headGenerationID)
+        model.restoreRecentAutosaveNLETimelineIfAvailable(for: entry, openedFinalierHead: openedHead)
+        #expect(eventNames.contains("nle_multiclip_autosave_restored"))
+    }
+
+    @Test func aFailedWorkingSetAdoptionAbortsTheSaveToANewPackage() async throws {
+        let localProject = makeLocalProjectStore()
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let projectURL = try await writeSessionReplacementProject(
+            named: "Adopt Source", text: "Before", in: localProject.directory
+        )
+        let destinationURL = localProject.directory
+            .appendingPathComponent("Adopt Destination.finalier", isDirectory: true)
+        let destinationPath = FinalierProjectPaths.canonicalPackageURL(destinationURL).path
+        FinalierProjectStore.adoptWorkingSetOverride = { _, destination in
+            FinalierProjectPaths.canonicalPackageURL(destination).path == destinationPath ? false : nil
+        }
+        defer { FinalierProjectStore.adoptWorkingSetOverride = nil }
+        var eventNames: [String] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory()),
+            automationLogger: { event, _ in eventNames.append(event) }
+        )
+        model.loadFinalierProject(from: projectURL)
+        let subtitleID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: subtitleID, to: "Edited")
+
+        let saved = await model.saveProjectAsFCPXML(to: destinationURL, reason: "save_action")
+
+        #expect(!saved)
+        #expect(!FileManager.default.fileExists(atPath: destinationURL.path))
+        #expect(model.loadedAISSProjectURL.map(FinalierProjectPaths.canonicalPackageURL)
+            == FinalierProjectPaths.canonicalPackageURL(projectURL))
+        #expect(model.statusMessage == AppUIStrings.localProjectSaveFailed(
+            CocoaError(.fileWriteUnknown).localizedDescription
+        ))
+        #expect(eventNames.contains("fcpxml_project_save_failed"))
+        #expect(!eventNames.contains("fcpxml_project_saved"))
+        #expect(model.unsavedSubtitleChanges.isEmpty == false)
+    }
+
     @Test func coalescedDirtyFCPXMLProjectExitKeepsInitialSourceInExitDiagnostics() async throws {
         let localProject = makeLocalProjectStore()
         try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)

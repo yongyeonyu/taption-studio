@@ -299,18 +299,39 @@ nonisolated enum BatchCaptionCollectionStore {
         return nil
     }
 
-    static func publish(_ job: BatchCaptionQueueJob, queueRoot: URL, trace: ProjectOperationTrace? = nil, reportProgress: Bool = true) throws {
-        guard let reference = job.collectionFolder else { return }
+    /// Returns the re-created folder reference when the recorded bookmark was
+    /// stale or unresolvable; the caller persists it with the queue snapshot.
+    @discardableResult
+    static func publish(_ job: BatchCaptionQueueJob, queueRoot: URL, trace: ProjectOperationTrace? = nil, reportProgress: Bool = true) throws -> BatchCaptionQueueAccessReference? {
+        guard let reference = job.collectionFolder else { return nil }
+        var job = job
         let trace = (trace ?? ProjectOperationTrace("group_create")).adding(["job_id": .string(job.id.uuidString)])
         var stage = "resolve_group_folder"
         var itemID: UUID?
         do {
-            let folder = try reference.resolve()
+            let folder: URL
+            var refreshed: BatchCaptionQueueAccessReference?
+            var rebased = false
+            do {
+                let resolution = try reference.resolveRefreshing()
+                folder = resolution.url
+                refreshed = resolution.refreshed
+            } catch {
+                // An app-owned Documents folder needs no grant: its recorded
+                // (rebased) path stays valid when the bookmark does not.
+                let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                let candidate = BatchCaptionQueueDocumentLocations.recordedAppDocumentsURL(for: reference.url, rootURL: queueRoot)
+                guard canonicalFilePath(candidate).hasPrefix(canonicalFilePath(documents) + "/") else { throw error }
+                folder = candidate
+                rebased = true
+            }
             let accessed = folder.startAccessingSecurityScopedResource()
             defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
             let fm = FileManager.default
             stage = "create_group_folder"
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            if rebased { refreshed = .init(url: folder) }
+            if let refreshed { job.collectionFolder = refreshed }
             let manifestURL = folder.appendingPathComponent("collection.json")
             let firstPublication = !fm.fileExists(atPath: manifestURL.path)
             let verbose = reportProgress || firstPublication
@@ -360,6 +381,7 @@ nonisolated enum BatchCaptionCollectionStore {
             // Children are durable before the one parent publication point.
             try encoder.encode(Document(manifest: manifest, queue: job)).write(to: manifestURL, options: .atomic)
             if verbose { trace.log("publish_group", "ok", fields: ["child_count": .int(children.count)]) }
+            return refreshed
         } catch {
             trace.log(stage, "failed", fields: ["item_id": .string(itemID?.uuidString ?? "")], error: error)
             throw error
@@ -598,11 +620,16 @@ nonisolated enum BatchCaptionCollectionStore {
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         // One generation (the proven one), its blobs and managed media; never a
         // directory copy of the whole source package.
-        try BatchCaptionQueueProjectProofs.writeSnapshot(of: project, to: staging, proofs: proofs)
-        guard BatchCaptionQueueProjectProofs.validates(proofs, in: staging) else {
+        do {
+            try BatchCaptionQueueProjectProofs.writeSnapshot(of: project, to: staging, proofs: proofs)
+            guard BatchCaptionQueueProjectProofs.validates(proofs, in: staging) else {
+                throw BatchCaptionQueueError.invalidSnapshot
+            }
+            try fm.moveItem(at: staging, to: target)
+        } catch {
+            // A failed snapshot or rename must not leave its staging copy behind.
             try? fm.removeItem(at: staging)
-            throw BatchCaptionQueueError.invalidSnapshot
+            throw error
         }
-        try fm.moveItem(at: staging, to: target)
     }
 }

@@ -137,11 +137,22 @@ public nonisolated enum AIModelInstaller {
         }
 
         let parentURL = installURL.deletingLastPathComponent()
+        let stagingPrefix = ".staging-\(id.rawValue)-"
         let stagingURL = parentURL.appendingPathComponent(
-            ".staging-\(id.rawValue)-\(UUID().uuidString)",
+            stagingPrefix + UUID().uuidString,
             isDirectory: true
         )
         try fileManager.createDirectory(at: parentURL, withIntermediateDirectories: true)
+        // REL1116ALL: re-downloadable multi-gigabyte models stay out of backups.
+        var backupValues = URLResourceValues()
+        backupValues.isExcludedFromBackup = true
+        var backupExcludedURL = parentURL
+        try? backupExcludedURL.setResourceValues(backupValues)
+        removeStaleStagingDirectories(
+            in: parentURL,
+            prefix: stagingPrefix,
+            fileManager: fileManager
+        )
         try? fileManager.removeItem(at: stagingURL)
         try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: true)
 
@@ -235,6 +246,22 @@ public nonisolated enum AIModelInstaller {
                 throw AIModelInstallError.cancelled
             }
             throw error
+        }
+    }
+
+    /// REL1116ALL: a staging directory survives only when the process died
+    /// mid-install. Removes exactly `<prefix><UUID>` siblings and nothing else.
+    private static func removeStaleStagingDirectories(
+        in parentURL: URL,
+        prefix: String,
+        fileManager: FileManager
+    ) {
+        let names = (try? fileManager.contentsOfDirectory(atPath: parentURL.path)) ?? []
+        for name in names where name.hasPrefix(prefix)
+            && UUID(uuidString: String(name.dropFirst(prefix.count))) != nil {
+            try? fileManager.removeItem(
+                at: parentURL.appendingPathComponent(name, isDirectory: true)
+            )
         }
     }
 }

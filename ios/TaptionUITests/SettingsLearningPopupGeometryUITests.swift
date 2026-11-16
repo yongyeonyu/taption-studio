@@ -40,13 +40,8 @@ final class SettingsLearningPopupGeometryUITests: XCTestCase {
         let settingsFrame = panel.frame
         attach("settings", app)
 
-        let aiCategory = element("button.settings.category.ai", in: app)
-        XCTAssertTrue(aiCategory.waitForExistence(timeout: 5), "AI category not found")
-        aiCategory.tap()
-        // Owner 2026-11-07: the AI tab shows only "Coming soon"; its learning view stays in code.
-        let comingSoon = element("label.settings.ai.coming_soon", in: app)
-        XCTAssertTrue(comingSoon.waitForExistence(timeout: 5), "AI tab does not say Coming soon")
-        XCTAssertFalse(element("button.settings.ai.tab.correctionNotes", in: app).exists, "AI tab still shows its old tabs")
+        // REL1116ALL: the AI category (previously "Coming soon") is hidden in the first release.
+        XCTAssertFalse(element("button.settings.category.ai", in: app).exists, "AI category must stay hidden")
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         let learningFrame = panel.frame
         attach("ai-coming-soon", app)

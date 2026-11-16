@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import CoreImage
 import CoreVideo
 import Foundation
 import TaptionSubtitlePolicy
@@ -595,6 +596,83 @@ struct SubtitleVideoExportRendererTests {
         #expect(abs(transformedRect.minY) <= 0.001)
         #expect(abs(transformedRect.width - naturalSize.width) <= 0.001)
         #expect(abs(transformedRect.height - naturalSize.height) <= 0.001)
+    }
+
+    @Test func directFileFrameIsRotatedIntoDisplayOrientationBeforeFitting() {
+        // Portrait iPhone clip: a 1920x1080 sensor buffer shown rotated 90°.
+        let sensorExtent = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let preferredTransform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 1080, ty: 0)
+        let transform = BurnedSubtitleVideoExportRenderer.displayOrientationImageTransform(
+            sourceExtent: sensorExtent,
+            preferredTransform: preferredTransform
+        )
+        let displayRect = sensorExtent.applying(transform).standardized
+
+        #expect(abs(displayRect.minX) <= 0.001)
+        #expect(abs(displayRect.minY) <= 0.001)
+        #expect(abs(displayRect.width - 1080) <= 0.001)
+        #expect(abs(displayRect.height - 1920) <= 0.001)
+        // Core Image is bottom-left based: the sensor's top-left pixel lands
+        // at the display's top-right, its bottom-left at the display top-left.
+        let sensorTopLeft = CGPoint(x: 0, y: 1080).applying(transform)
+        let sensorBottomLeft = CGPoint(x: 0, y: 0).applying(transform)
+        #expect(abs(sensorTopLeft.x - 1080) <= 0.001)
+        #expect(abs(sensorTopLeft.y - 1920) <= 0.001)
+        #expect(abs(sensorBottomLeft.x) <= 0.001)
+        #expect(abs(sensorBottomLeft.y - 1920) <= 0.001)
+
+        let upright = CIImage(color: .black).cropped(to: sensorExtent)
+        let untouched = BurnedSubtitleVideoExportRenderer.displayOrientedSourceFrame(
+            upright,
+            preferredTransform: .identity
+        )
+        let rotated = BurnedSubtitleVideoExportRenderer.displayOrientedSourceFrame(
+            upright,
+            preferredTransform: preferredTransform
+        )
+        #expect(untouched.extent == sensorExtent)
+        #expect(abs(rotated.extent.width - 1080) <= 0.001)
+        #expect(abs(rotated.extent.height - 1920) <= 0.001)
+    }
+
+    @Test func gridResamplerPassesAnOnGridSourceThroughUnchanged() {
+        typealias Resampler = BurnedSubtitleVideoExportRenderer.SourceFrameGridResampler<Int>
+        var inputs = (0..<4).map {
+            Resampler.Input(
+                sample: $0,
+                presentationSeconds: Double(10 + $0) / 30,
+                durationSeconds: 1.0 / 30
+            )
+        }[...]
+        var resampler = Resampler(startFrame: 10, frameCount: 4, fps: 30)
+        var outputs: [Resampler.Output] = []
+        while let output = resampler.next(read: { inputs.popFirst() }) {
+            outputs.append(output)
+        }
+
+        #expect(outputs.map(\.sample) == [0, 1, 2, 3])
+        #expect(outputs.map(\.gridFrame) == [0, 1, 2, 3])
+        #expect(outputs.allSatisfy { $0.keepsSourceTiming })
+    }
+
+    @Test func gridResamplerFillsEveryFrameOfAVariableFrameRateChunk() {
+        typealias Resampler = BurnedSubtitleVideoExportRenderer.SourceFrameGridResampler<Int>
+        let timestamps = [0.0, 0.1, 0.11, 0.2, 0.21, 0.22]
+        var inputs = timestamps.enumerated().map {
+            Resampler.Input(sample: $0.offset, presentationSeconds: $0.element, durationSeconds: 0.05)
+        }[...]
+        var resampler = Resampler(startFrame: 0, frameCount: 7, fps: 30)
+        var outputs: [Resampler.Output] = []
+        while let output = resampler.next(read: { inputs.popFirst() }) {
+            outputs.append(output)
+        }
+
+        // Nearest timestamp per slot: gaps repeat a frame, bursts drop one,
+        // and the source is drained once the chunk is full.
+        #expect(outputs.map(\.sample) == [0, 0, 1, 1, 2, 3, 3])
+        #expect(outputs.map(\.gridFrame) == Array(0..<7))
+        #expect(outputs.allSatisfy { !$0.keepsSourceTiming })
+        #expect(inputs.isEmpty)
     }
 
     @Test func burnedCueTimingQuantizationUsesHalfOpenAdjacentFrameIntervals() {

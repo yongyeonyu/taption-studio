@@ -50,6 +50,69 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         FinalierProjectPaths.removeState(for: newURL)
     }
 
+    /// Holds the project's lock on another thread (as an in-flight publish
+    /// does), runs `operation` on a third thread and reports whether it had
+    /// finished while the lock was still held.
+    private func finishedWhileProjectLockWasHeld(
+        projectID: UUID,
+        _ operation: @escaping @Sendable () -> Void
+    ) -> Bool {
+        let lockHeld = DispatchSemaphore(value: 0)
+        let releaseLock = DispatchSemaphore(value: 0)
+        let operationDone = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            FinalierProjectRegistry.shared.serialize(projectID) {
+                lockHeld.signal()
+                releaseLock.wait()
+            }
+        }
+        lockHeld.wait()
+        Thread.detachNewThread {
+            operation()
+            operationDone.signal()
+        }
+        let finishedEarly = operationDone.wait(timeout: .now() + 0.4) == .success
+        releaseLock.signal()
+        if !finishedEarly { operationDone.wait() }
+        return finishedEarly
+    }
+
+    @Test(.tags(.timingSensitive))
+    func renameWaitsForTheProjectLock() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let original = directory.appendingPathComponent("Locked Rename.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original)
+        let identity = try projectID(original)
+        let renamed = directory.appendingPathComponent("Renamed While Locked.finalier", isDirectory: true)
+
+        let finishedEarly = finishedWhileProjectLockWasHeld(projectID: identity) {
+            _ = try? LocalAISSProjectStore(projectDirectoryURL: directory)
+                .renameProject(at: original, to: "Renamed While Locked")
+        }
+
+        #expect(!finishedEarly)
+        #expect(!FileManager.default.fileExists(atPath: original.path))
+        #expect(try projectID(renamed) == identity)
+        FinalierProjectPaths.removeState(for: renamed)
+    }
+
+    @Test(.tags(.timingSensitive))
+    func deleteWaitsForTheProjectLock() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let original = directory.appendingPathComponent("Locked Delete.finalier", isDirectory: true)
+        try FinalierTestSupport.publishProject(at: original)
+        let identity = try projectID(original)
+
+        let finishedEarly = finishedWhileProjectLockWasHeld(projectID: identity) {
+            _ = try? LocalAISSProjectStore(projectDirectoryURL: directory).deleteProject(at: original)
+        }
+
+        #expect(!finishedEarly)
+        #expect(!FileManager.default.fileExists(atPath: original.path))
+    }
+
     @Test func aFailedRenameLeavesTheOriginalPackageUntouched() throws {
         let directory = try FinalierTestSupport.makeProjectDirectory()
         defer { FinalierTestSupport.removeProjectDirectory(directory) }

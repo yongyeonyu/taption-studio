@@ -299,7 +299,10 @@ extension ContentViewModel {
             projectURL: loadedAISSProjectURL
         )
         let owner = WeakSpeakerDiarizationOwner(self)
+        let drainingTask = speakerDiarizationDrainingTask
+        speakerDiarizationDrainingTask = nil
         speakerDiarizationTask = Task.detached(priority: .utility) {
+            _ = await drainingTask?.value
             do {
                 let audio = try await SpeakerDiarizationAudioExtractor.load(
                     from: request.asset,
@@ -416,6 +419,9 @@ extension ContentViewModel {
         guard speakerDiarizationTask != nil || speakerDiarizationRequestID != nil else { return }
         let requestID = speakerDiarizationRequestID
         speakerDiarizationTask?.cancel()
+        if let cancelledTask = speakerDiarizationTask {
+            speakerDiarizationDrainingTask = cancelledTask
+        }
         speakerDiarizationTask = nil
         speakerDiarizationRequestID = nil
         speakerDiarizationProgress = nil

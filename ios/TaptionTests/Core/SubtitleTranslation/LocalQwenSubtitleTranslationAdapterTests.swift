@@ -208,6 +208,29 @@ struct LocalQwenSubtitleTranslationAdapterTests {
     // Default-argument expressions are evaluated in a nonisolated context, so
     // this fixture builder cannot be main-actor isolated — it only assembles
     // value literals and touches no isolated state.
+    // REL1116ALL: batches refer to cues by batch-local index, never by UUID.
+    @Test
+    func batchOutputIsMappedBackToCueIDsByIndex() throws {
+        let request = Self.makeRequest()
+        let batch = request.sourceSegments
+        let prompt = try LocalLLMTranslationRuntime.makePrompt(for: batch, request: request)
+        #expect(!prompt.contains(batch[0].id.uuidString))
+
+        let cues = try LocalLLMTranslationRuntime.makeCues(
+            from: #"{"cues":[{"index":2,"translatedText":"B"},{"index":1,"translatedText":"A"}]}"#,
+            batch: batch
+        )
+        #expect(cues.map(\.cueID) == batch.map(\.id))
+        #expect(cues.map(\.translatedText) == ["A", "B"])
+
+        #expect(throws: LocalLLMTranslationRuntime.RuntimeError.invalidModelOutput) {
+            _ = try LocalLLMTranslationRuntime.makeCues(
+                from: #"{"cues":[{"index":1,"translatedText":"A"},{"index":1,"translatedText":"B"}]}"#,
+                batch: batch
+            )
+        }
+    }
+
     private nonisolated static func makeSegments() -> [SubtitleSegment] {
         [
             SubtitleSegment(

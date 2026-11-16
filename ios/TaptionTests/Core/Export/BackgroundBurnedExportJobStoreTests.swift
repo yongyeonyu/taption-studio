@@ -586,6 +586,51 @@ final class BackgroundBurnedExportJobStoreTests: XCTestCase {
         XCTAssertNotNil(completed)
     }
 
+    func testNewJobRemovesOlderPhotosConfirmedJobAndKeepsUnconfirmedResult() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let store = BackgroundBurnedExportJobStore(rootURL: rootURL)
+        let now = Date()
+
+        let deliveredSnapshot = makeSnapshot(createdAt: now.addingTimeInterval(-300))
+        var delivered = try await store.createJob(snapshot: deliveredSnapshot)
+        delivered.phase = .completed
+        delivered.photosAssetIdentifier = "photos-asset-delivered"
+        try await store.save(delivered)
+
+        let keptSnapshot = makeSnapshot(createdAt: now.addingTimeInterval(-200))
+        var kept = try await store.createJob(snapshot: keptSnapshot)
+        kept.phase = .completed
+        try await store.save(kept)
+
+        let unconfirmedSnapshot = makeSnapshot(createdAt: now.addingTimeInterval(-100))
+        var unconfirmed = try await store.createJob(snapshot: unconfirmedSnapshot)
+        unconfirmed.phase = .completed
+        unconfirmed.photosAssetIdentifier = "photos-asset-uncertain"
+        unconfirmed.deliveryNeedsUserConfirmation = true
+        try await store.save(unconfirmed)
+
+        let deliveredDirectory = try await store.jobDirectoryURL(for: deliveredSnapshot.jobID)
+        let keptDirectory = try await store.jobDirectoryURL(for: keptSnapshot.jobID)
+        let unconfirmedDirectory = try await store.jobDirectoryURL(for: unconfirmedSnapshot.jobID)
+        // Creating the second and third jobs already pruned the first one.
+        XCTAssertFalse(FileManager.default.fileExists(atPath: deliveredDirectory.path))
+
+        let activeSnapshot = makeSnapshot(createdAt: now)
+        _ = try await store.createJob(snapshot: activeSnapshot)
+        let activeDirectory = try await store.jobDirectoryURL(for: activeSnapshot.jobID)
+
+        // Never saved to Photos, or delivery still undecided: the only copy stays.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: keptDirectory.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unconfirmedDirectory.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: activeDirectory.path))
+        let removedAgain = try await store.removeDeliveredJobs(
+            createdBefore: .distantFuture,
+            keeping: activeSnapshot.jobID
+        )
+        XCTAssertEqual(removedAgain, [])
+    }
+
     func testCommitRejectsGapOrDuplicateFrameRange() async throws {
         let rootURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: rootURL) }
@@ -661,7 +706,8 @@ final class BackgroundBurnedExportJobStoreTests: XCTestCase {
         styleSettings: SubtitleStyleSettings = SubtitleStyleSettings(),
         standaloneMedia: BackgroundBurnedExportMediaAsset? = nil,
         renderResources: BackgroundBurnedExportRenderResourcesSnapshot = .init(),
-        loudnessSettings: BackgroundBurnedExportLoudnessSettings? = nil
+        loudnessSettings: BackgroundBurnedExportLoudnessSettings? = nil,
+        createdAt: Date = Date()
     ) -> BackgroundBurnedExportSnapshot {
         BackgroundBurnedExportSnapshot(
             jobID: jobID,
@@ -705,7 +751,8 @@ final class BackgroundBurnedExportJobStoreTests: XCTestCase {
                 audioBitRate: 192_000
             ),
             renderResources: renderResources,
-            loudnessNormalization: loudnessSettings
+            loudnessNormalization: loudnessSettings,
+            createdAt: createdAt
         )
     }
 

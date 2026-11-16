@@ -89,12 +89,16 @@ extension ContentViewModel {
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
+        // The candidate store follows the drawn timeline (FEAT-027), and the
+        // snapshot's cut boundaries were captured from it, so the clip edges
+        // have to be the drawn ones too. `nleTimelineClips` is the snapshot's.
+        let restoredDrawnClips = nleTimelineDrawnClips
         timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
-            clips: snapshot.nleTimelineClips,
+            clips: restoredDrawnClips,
             cutBoundaries: snapshot.cutBoundaries,
             totalFrames: max(
                 snapshot.timelineFillerState.totalFrames,
-                snapshot.nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+                restoredDrawnClips.map(\.timelineEndFrame).max() ?? 0,
                 snapshot.cutBoundaries.map(\.frame).max() ?? 0
             )
         )
@@ -310,17 +314,21 @@ extension ContentViewModel {
         self.selectedNLEClipID = result.clipID
         registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
+        // The result is in stored frames; focus and seek are drawn (FEAT-027).
+        let drawnFocusFrame = nleTimelineDisplay.displayFrame(
+            forTimelineFrame: result.timelineStartFrame
+        )
         refreshNLETimelinePresentation(
-            focusFrame: result.timelineStartFrame,
+            focusFrame: drawnFocusFrame,
             sourceName: result.clips.first(where: { $0.id == result.clipID })?.displayName ?? videoState.sourceName,
             resolution: videoState.resolution,
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
-        seek(toFrame: result.timelineStartFrame, exact: true, clearsSelection: false)
+        seek(toFrame: drawnFocusFrame, exact: true, clearsSelection: false)
         scheduleNLEMultisourcePlayerRebuild(
             reason: "clip_gap_snap",
-            focusFrame: result.timelineStartFrame,
+            focusFrame: drawnFocusFrame,
             preservesExistingSpeechRanges: true
         )
         logAutomation(

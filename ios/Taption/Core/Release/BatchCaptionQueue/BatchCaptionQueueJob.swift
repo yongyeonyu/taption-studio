@@ -13,11 +13,25 @@ nonisolated struct BatchCaptionQueueAccessReference: Codable, Equatable, Sendabl
     }
 
     func resolve() throws -> URL {
-        guard let bookmark else { return url }
+        try resolveRefreshing().url
+    }
+
+    /// A stale bookmark still names its target. Use the resolved URL and hand
+    /// back a re-created reference for the owner to persist; `resolving` is a
+    /// test seam.
+    func resolveRefreshing(
+        resolving: (Data, inout Bool) throws -> URL = { data, stale in
+            try URL(resolvingBookmarkData: data, options: .withoutUI, relativeTo: nil, bookmarkDataIsStale: &stale)
+        }
+    ) throws -> (url: URL, refreshed: BatchCaptionQueueAccessReference?) {
+        guard let bookmark else { return (url, nil) }
         var stale = false
-        let resolved = try URL(resolvingBookmarkData: bookmark, options: .withoutUI, relativeTo: nil, bookmarkDataIsStale: &stale)
-        guard !stale else { throw BatchCaptionQueueError.accessExpired }
-        return resolved
+        let resolved = try resolving(bookmark, &stale)
+        guard stale else { return (resolved, nil) }
+        let accessed = resolved.startAccessingSecurityScopedResource()
+        defer { if accessed { resolved.stopAccessingSecurityScopedResource() } }
+        let renewed = BatchCaptionQueueAccessReference(url: resolved)
+        return (resolved, renewed.bookmark == nil ? nil : renewed)
     }
 }
 

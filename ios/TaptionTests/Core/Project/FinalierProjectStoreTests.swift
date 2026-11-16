@@ -152,7 +152,8 @@ struct FinalierProjectStoreTests {
         markers: [TaptionProjectMarkerRecord] = [],
         translation: SubtitleTranslationProjectState = .initial,
         analysis: SpeechTimelineAnalysis? = nil,
-        now: Date = Date()
+        now: Date = Date(),
+        packageExistedAtCapture: Bool = false
     ) -> TaptionFinalierSaveSnapshot {
         let resolvedClips = clips ?? [
             clip("clip-a", order: 0, start: 0, end: 100, source: fixture.sourceURL, instance: "instance-A"),
@@ -185,11 +186,64 @@ struct FinalierProjectStoreTests {
             speechRanges: [WaveformSpeechRange(start: 0.2, end: 1.4)],
             speechTimelineAnalysis: analysis,
             subtitleTranslationState: translation,
-            now: now
+            now: now,
+            packageExistedAtCapture: packageExistedAtCapture
         )
     }
 
     private func publishedSequence(_ outcome: FinalierSaveOutcome) -> Int { outcome.generation.sequence }
+
+    // MARK: Disappeared package
+
+    @Test func publishRefusesToRecreateAPackageThatDisappearedAfterCapture() throws {
+        let fixture = try makeFixture(named: "Disappeared")
+        defer { fixture.cleanup() }
+        try FinalierProjectStore.publish(snapshot: snapshot(fixture))
+        // Captured for the existing package, then the package is renamed away
+        // (the same on-disk result as a delete) before the publish runs.
+        let captured = snapshot(fixture, subtitles: subtitles(text: "late"), packageExistedAtCapture: true)
+        let renamed = fixture.root.appendingPathComponent("Renamed.finalier", isDirectory: true)
+        try FileManager.default.moveItem(at: fixture.packageURL, to: renamed)
+
+        #expect(throws: (any Error).self) {
+            try FinalierProjectStore.publish(snapshot: captured)
+        }
+
+        #expect(!FileManager.default.fileExists(atPath: fixture.packageURL.path))
+        let surviving = try FinalierProjectStore.open(url: renamed)
+        #expect(surviving.generation.sequence == 1)
+        #expect(surviving.decoded.subtitles.records.first?.text == "first")
+        FinalierProjectPaths.removeState(for: renamed)
+    }
+
+    @Test func aNewPackageIsStillCreatedWhenNoneExistedAtCapture() throws {
+        let fixture = try makeFixture(named: "Fresh")
+        defer { fixture.cleanup() }
+
+        let outcome = try FinalierProjectStore.publish(snapshot: snapshot(fixture))
+
+        #expect(outcome.generation.sequence == 1)
+        #expect(FileManager.default.fileExists(atPath: fixture.packageURL.path))
+    }
+
+    @Test func autosaveBackupIdentityFollowsThePublishedHead() throws {
+        let fixture = try makeFixture(named: "Identity")
+        defer { fixture.cleanup() }
+        #expect(FinalierProjectStore.autosaveBackupIdentity(of: fixture.packageURL) == nil)
+
+        let first = try FinalierProjectStore.publish(snapshot: snapshot(fixture))
+        let afterFirst = try #require(FinalierProjectStore.autosaveBackupIdentity(of: fixture.packageURL))
+        let second = try FinalierProjectStore.publish(
+            snapshot: snapshot(fixture, subtitles: subtitles(text: "second save"), packageExistedAtCapture: true)
+        )
+        let afterSecond = try #require(FinalierProjectStore.autosaveBackupIdentity(of: fixture.packageURL))
+
+        #expect(afterFirst.projectID == first.projectID)
+        #expect(afterFirst.headGenerationID == first.generation.generationID)
+        #expect(afterSecond.projectID == first.projectID)
+        #expect(afterSecond.headGenerationID == second.generation.generationID)
+        #expect(afterSecond.headGenerationID != afterFirst.headGenerationID)
+    }
 
     // MARK: Fidelity
 

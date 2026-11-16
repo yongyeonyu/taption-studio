@@ -282,6 +282,10 @@ extension ContentViewModel {
     /// project browser, with the selected item's security scope held for the
     /// duration of the open.
     func openFinalierProjectFromExternalURL(_ url: URL) {
+        guard !deferSessionReplacementUntilSaved(
+            source: "finalier_external_open",
+            replay: { [weak self] in self?.openFinalierProjectFromExternalURL(url) }
+        ) else { return }
         requestCancelWhisperMenuModelPrewarm(reason: "project_open")
         let didAccess = url.startAccessingSecurityScopedResource()
         defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
@@ -296,6 +300,11 @@ extension ContentViewModel {
     /// independent managed package (new `projectID`) and opens it. The current
     /// project stays untouched on disk.
     func openFinalierConflictVersionAsCopy() {
+        guard finalierConflictPrompt != nil else { return }
+        guard !deferSessionReplacementUntilSaved(
+            source: "finalier_conflict_copy_open",
+            replay: { [weak self] in self?.openFinalierConflictVersionAsCopy() }
+        ) else { return }
         guard let prompt = finalierConflictPrompt else { return }
         finalierConflictPrompt = nil
         let stem = prompt.packageURL.deletingPathExtension().lastPathComponent

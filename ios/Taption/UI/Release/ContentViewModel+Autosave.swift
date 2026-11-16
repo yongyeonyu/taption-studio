@@ -210,6 +210,11 @@ extension ContentViewModel {
         }
 
         let context = subtitleAutosaveContext
+        // Binds the backup to the package and the head it was edited on top of,
+        // so a later open re-applies it only over that exact generation.
+        let backupIdentity = loadedAISSProjectURL.flatMap(
+            FinalierProjectStore.autosaveBackupIdentity(of:)
+        )
         let metadata = SubtitleAutosaveBackupMetadata(
             savedAt: Date(),
             trigger: reason,
@@ -220,7 +225,9 @@ extension ContentViewModel {
             subtitlePath: activeSRTSaveURL?.standardizedFileURL.path,
             videoPath: selectedVideoURL?.standardizedFileURL.path,
             photoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier,
-            subtitleMetadata: subtitleMetadataSidecarSnapshot
+            subtitleMetadata: subtitleMetadataSidecarSnapshot,
+            projectID: backupIdentity?.projectID,
+            parentGenerationID: backupIdentity?.headGenerationID
         )
 
         let env = SubtitleAutosaveBackupEnvironment(
@@ -311,7 +318,12 @@ extension ContentViewModel {
         subtitleAutosaveTask?.cancel()
         subtitleAutosaveTask = nil
 
-        let context = subtitleAutosaveContext
+        removeAutosaveBackup(for: subtitleAutosaveContext, reason: reason.rawValue)
+    }
+
+    /// Removes the recovery copy of one context without touching the pending
+    /// autosave task (a durable publish may be running inside that task).
+    func removeAutosaveBackup(for context: SubtitleAutosaveBackupContext, reason: String) {
         let sourceDisplayName = subtitleAutosaveSourceDisplayName
         let store = subtitleAutosaveBackupStore
         let previousWriteTask = subtitleAutosaveBackupWriteTask
@@ -334,7 +346,7 @@ extension ContentViewModel {
                 self.logAutomation(
                     "subtitle_autosave_backup_removed",
                     fields: [
-                        "reason": .string(reason.rawValue),
+                        "reason": .string(reason),
                         "source_display_name": .string(sourceDisplayName),
                         "status": .string("ok")
                     ]
@@ -345,7 +357,7 @@ extension ContentViewModel {
             self.logAutomation(
                 "subtitle_autosave_backup_remove_failed",
                 fields: [
-                    "reason": .string(reason.rawValue),
+                    "reason": .string(reason),
                     "source_display_name": .string(sourceDisplayName),
                     "status": .string("error"),
                     "failure": .string(failure)
@@ -353,4 +365,80 @@ extension ContentViewModel {
             )
         }
     }
+
+    // MARK: - Session replacement
+
+    /// Whether replacing the editor session must first publish the current one.
+    /// Mirrors the Home-exit durability boundary (`editorHomeExitSaveDecision`):
+    /// only a session with loaded video has a durable project to write.
+    nonisolated static func sessionReplacementRequiresDurableSave(
+        hasUnsavedEditChanges: Bool,
+        isVideoLoaded: Bool,
+        isHelpPracticeSession: Bool,
+        isPreviewMode: Bool,
+        queueOwnsDurability: Bool
+    ) -> Bool {
+        hasUnsavedEditChanges
+            && isVideoLoaded
+            && !isHelpPracticeSession
+            && !isPreviewMode
+            && !queueOwnsDurability
+    }
+
+    /// Call first in a user-initiated open/import that replaces the session.
+    /// Returns true when the caller must return now: the current project is
+    /// being saved, and `replay` runs once that save succeeded. A failed save
+    /// keeps the session and leaves the save routine's failure message up.
+    func deferSessionReplacementUntilSaved(
+        source: String,
+        replay: @escaping @MainActor () -> Void
+    ) -> Bool {
+        let modelID = ObjectIdentifier(self)
+        guard !SessionReplacementSaveGate.settledModels.contains(modelID),
+              Self.sessionReplacementRequiresDurableSave(
+                hasUnsavedEditChanges: hasAutosaveEligibleEditChanges,
+                isVideoLoaded: isVideoLoaded,
+                isHelpPracticeSession: isHelpPracticeSession,
+                isPreviewMode: previewMode,
+                queueOwnsDurability: batchCaptionQueueOwnsDurability
+                    || batchCaptionQueueEditorSession != nil
+              ) else {
+            return false
+        }
+        logAutomation(
+            "session_replacement_save_started",
+            fields: ["source": .string(source), "status": .string("started")]
+        )
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let statusBeforeSave = self.statusMessage
+            let saved = await self.saveCurrentProjectAsFCPXMLForSaveAction(
+                reason: SubtitleAutosaveTrigger.importReplace.rawValue
+            )
+            if !saved, self.statusMessage == statusBeforeSave {
+                // The save stopped without its own message; never fail silently.
+                self.statusMessage = AppUIStrings.autosaveFailedMessage
+            }
+            self.logAutomation(
+                "session_replacement_save_finished",
+                fields: [
+                    "source": .string(source),
+                    "status": .string(saved ? "ok" : "blocked")
+                ]
+            )
+            guard saved else { return }
+            // One save per request: the replay passes the gate even when an
+            // edit landed while the save was publishing.
+            SessionReplacementSaveGate.settledModels.insert(modelID)
+            defer { SessionReplacementSaveGate.settledModels.remove(modelID) }
+            replay()
+        }
+        return true
+    }
+}
+
+/// Models whose pending session replacement already saved and is replaying.
+@MainActor
+private enum SessionReplacementSaveGate {
+    static var settledModels = Set<ObjectIdentifier>()
 }

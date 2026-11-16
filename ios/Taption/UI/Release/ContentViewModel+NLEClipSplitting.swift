@@ -95,6 +95,12 @@ extension ContentViewModel {
             transitions: nleClipTransitions,
             detailsByPair: nleClipTransitionDetailsByPair
         )
+        // Speech ranges and subtitles are stored-domain and keep the stored
+        // frame; the playhead, the composition and the strip are drawn
+        // (FEAT-027), so everything that focuses or draws uses this one.
+        let drawnSplitFrame = nleTimelineDisplay.displayFrame(
+            forTimelineFrame: projectedSplitFrame
+        )
         let speechRangeCountAfter = splitWaveformSpeechRanges(
             atTimelineFrame: projectedSplitFrame
         )
@@ -111,7 +117,7 @@ extension ContentViewModel {
             && (isPlaying || playbackController.isPlaying)
         if !preservesActivePlaybackPresentation {
             refreshNLETimelinePresentation(
-                focusFrame: projectedSplitFrame,
+                focusFrame: drawnSplitFrame,
                 sourceName: result.clips.first(where: { $0.id == result.rightClipID })?.displayName ?? videoState.sourceName,
                 resolution: videoState.resolution,
                 details: videoState.details,
@@ -129,7 +135,7 @@ extension ContentViewModel {
             finalizeNLEClipSplitMedia(
                 previousClips: previousClips,
                 updatedClips: result.clips,
-                focusFrame: projectedSplitFrame,
+                focusFrame: drawnSplitFrame,
                 reason: "clip_split"
             )
         }
@@ -138,7 +144,7 @@ extension ContentViewModel {
         // touch and undo the cut. Disarm just that seam for the policy grace
         // window; every other seam stays tappable.
         NLEClipCutBoundaryDeleteArmingStore.shared.noteCutCreated(
-            seamFrame: projectedSplitFrame
+            seamFrame: drawnSplitFrame
         )
         logAutomation(
             "nle_clip_split",
@@ -148,6 +154,7 @@ extension ContentViewModel {
                 "split_frame": .int(result.splitFrame),
                 "canonical_split_frame": .int(result.splitFrame),
                 "projected_split_frame": .int(projectedSplitFrame),
+                "drawn_split_frame": .int(drawnSplitFrame),
                 "projection_delta_frames": .int(result.splitFrame - projectedSplitFrame),
                 "clip_count_after": .int(nleTimelineClips.count),
                 "transition_count_after": .int(nleClipTransitions.count),

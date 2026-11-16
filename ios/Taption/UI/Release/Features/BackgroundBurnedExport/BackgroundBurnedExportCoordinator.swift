@@ -86,6 +86,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     private var backgroundExecutionAdmissionPending = false
     private var backgroundedDuringAdmission = false
     private var resumeAfterStop = false
+    private var photosSaveInFlightJobID: UUID?
 
     init(
         store: BackgroundBurnedExportJobStore = .shared,
@@ -219,9 +220,17 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                 if let completed = try await store.loadMostRecentCompletedResult() {
                     job = completed
                     await updateResultURL(for: completed)
+                    _ = try? await store.removeDeliveredJobs(
+                        createdBefore: completed.snapshot.createdAt,
+                        keeping: completed.snapshot.jobID
+                    )
                 }
                 return
             }
+            _ = try? await store.removeDeliveredJobs(
+                createdBefore: restored.snapshot.createdAt,
+                keeping: restored.snapshot.jobID
+            )
             let integrity = try await store.validateCompletedChunks(restored)
             restored = integrity.0
             switch BackgroundBurnedExportRecoveryPolicy.action(
@@ -292,6 +301,9 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             resumeAfterStop = true
             return
         }
+        // A Photos save that is still running finishes the job by itself;
+        // resuming now would deliver the same video a second time.
+        guard photosSaveInFlightJobID != jobID else { return }
         guard var current = job,
               current.snapshot.jobID == jobID,
               current.phase == .paused
@@ -658,19 +670,32 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         guard owns(saving.snapshot.jobID, generation: saving.executionGeneration), !isStopping else {
             return
         }
+        photosSaveInFlightJobID = saving.snapshot.jobID
         do {
             let assetIdentifier = try await photosClient.saveVideo(at: outputURL)
-            guard owns(saving.snapshot.jobID, generation: saving.executionGeneration), !isStopping else {
+            photosSaveInFlightJobID = nil
+            // The video is in Photos now. A pause or a background stop that
+            // arrived during the save must still record it as delivered, or
+            // the resumed job would save a duplicate. Only a cancel, which
+            // deletes the job, skips the record.
+            guard var saved = job,
+                  saved.snapshot.jobID == saving.snapshot.jobID,
+                  cancelledJobID != saving.snapshot.jobID else {
                 return
             }
-            var saved = saving
+            requestedStopReason = nil
+            resumeAfterStop = false
+            isStopping = false
             saved.photosAssetIdentifier = assetIdentifier
             saved.deliveryNeedsUserConfirmation = false
+            saved.stopReason = nil
+            saved.inFlightRange = nil
             saved.phase = .completed
             job = saved
             try? await store.save(saved)
-            await postCompletionNotification(for: saved)
+            await completeJob(saved)
         } catch {
+            photosSaveInFlightJobID = nil
             guard owns(saving.snapshot.jobID, generation: saving.executionGeneration), !isStopping else {
                 return
             }

@@ -558,7 +558,6 @@ struct BatchCaptionCollectionStoreTests {
         #expect(try Data(contentsOf: ledger(in: native)) == bytes)
         let restarted = BatchCaptionQueueStore(rootURL: local)
         #expect(try await restarted.isCollectionProjectDeleted(for: job.id) == false)
-        #expect(try await restarted.restore()?.items[0].hasUserEdits == true)
         let manifestBytes = try Data(contentsOf: manifest)
         await #expect(throws: BatchCaptionQueueError.interrupted) { try await restarted.save(job) }
         await #expect(throws: BatchCaptionQueueError.interrupted) {
@@ -585,6 +584,100 @@ struct BatchCaptionCollectionStoreTests {
             #expect(try await restarted.restore() == nil)
             await #expect(throws: CancellationError.self) { try await restarted.save(job) }
         }
+    }
+
+    /// A partial removal must not freeze the queue for good: the next cold
+    /// restore finishes the recorded intent and publication works again.
+    @Test(arguments: [false, true])
+    func coldRestoreCompletesInterruptedDeletionAndUnblocksPublication(child: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = root.appendingPathComponent("local")
+        let folder = root.appendingPathComponent("group")
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("controlled"), displayName: "Controlled.mov")
+        item.hasUserEdits = true
+        item.editGeneration = 2
+        job.items = [item]
+        job.collectionFolder = .init(url: folder)
+        let native = folder.appendingPathComponent("children/\(item.id.uuidString)/edits/project.finalier")
+        try writeProject(native, text: "saved user edit")
+        try await BatchCaptionQueueStore(rootURL: local).save(job)
+        let retained = folder.appendingPathComponent("retained.srt")
+        let retainedBytes = Data("independent retained export".utf8)
+        try retainedBytes.write(to: retained)
+        let failed = BatchCaptionQueueStore(rootURL: local,
+            fileManager: CollectionRemoveFailingFileManager(failedURL: native))
+        let manifest = folder.appendingPathComponent("collection.json")
+        await #expect(throws: CocoaError.self) {
+            try await failed.deleteCollectionProject(at: manifest, expectedID: job.id, childID: child ? item.id : nil)
+        }
+        let restarted = BatchCaptionQueueStore(rootURL: local)
+        await #expect(throws: BatchCaptionQueueError.interrupted) { try await restarted.save(job) }
+        let restored = try await restarted.restore()
+        #expect(!FileManager.default.fileExists(atPath: native.path))
+        #expect(try Data(contentsOf: retained) == retainedBytes)
+        if child {
+            #expect(restored?.items[0].hasUserEdits == false)
+            try await restarted.save(try #require(restored))
+        } else {
+            #expect(restored == nil)
+            #expect(try await restarted.isCollectionProjectDeleted(for: job.id))
+        }
+    }
+
+    @Test func staleFolderBookmarkResolvesAndIsRecreated() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let moved = root.appendingPathComponent("moved")
+        try FileManager.default.createDirectory(at: moved, withIntermediateDirectories: true)
+        let reference = BatchCaptionQueueAccessReference(url: root)
+        _ = try #require(reference.bookmark)
+        let resolution = try reference.resolveRefreshing { _, stale in stale = true; return moved }
+        #expect(resolution.url == moved)
+        #expect(resolution.refreshed?.url == moved && resolution.refreshed?.bookmark != nil)
+        #expect(try reference.resolveRefreshing().refreshed == nil)
+    }
+
+    @Test func publishFallsBackToAppDocumentsWhenFolderBookmarkCannotResolve() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let group = documents.appendingPathComponent("unresolvable-bookmark-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: group) }
+        func unresolvable(_ url: URL) throws -> BatchCaptionQueueAccessReference {
+            try JSONDecoder().decode(BatchCaptionQueueAccessReference.self,
+                from: JSONSerialization.data(withJSONObject: [
+                    "url": url.absoluteString, "bookmark": Data([1, 2, 3]).base64EncodedString()
+                ]))
+        }
+        var job = BatchCaptionQueueJob()
+        job.items = [BatchCaptionQueueItem(source: .photos("controlled"), displayName: "Controlled.mov")]
+        job.collectionFolder = try unresolvable(group)
+        #expect(throws: (any Error).self) { try job.collectionFolder?.resolve() }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("local"))
+        try await store.save(job)
+        #expect(FileManager.default.fileExists(atPath: group.appendingPathComponent("collection.json").path))
+        // The re-created reference is persisted for the next cold restore.
+        let restored = try #require(try await store.restore())
+        #expect(try restored.collectionFolder?.resolve().lastPathComponent == group.lastPathComponent)
+        // A folder outside app Documents never falls back to its recorded path.
+        let external = root.appendingPathComponent("external")
+        job.collectionFolder = try unresolvable(external)
+        await #expect(throws: (any Error).self) { try await store.save(job) }
+        #expect(!FileManager.default.fileExists(atPath: external.path))
+    }
+
+    @Test func failedNativeCopyLeavesNoStagingDirectory() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parent = root.appendingPathComponent("children")
+        #expect(throws: (any Error).self) {
+            try BatchCaptionCollectionStore.copyNativeProject(
+                from: root.appendingPathComponent("missing/project.finalier"),
+                to: parent.appendingPathComponent("target"), proofs: nil)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: parent.path).isEmpty)
     }
 
     @Test func legacyDeletionRecordRemainsReadable() async throws {

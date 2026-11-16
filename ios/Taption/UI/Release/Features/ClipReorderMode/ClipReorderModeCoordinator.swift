@@ -360,6 +360,8 @@ final class ClipReorderModeCoordinator: ObservableObject {
     private(set) var usedProjectionCache = false
     private var policySnapshot: NLEClipEditSessionEngineAdapter.Snapshot?
     private var thumbnailsByID: [String: ClipReorderThumbnailDescriptor] = [:]
+    /// Hidden clips (FEAT-027) the session carries but never presents.
+    private var hiddenClipIDs: Set<String> = []
     private let documentPreviewScheduler: ClipReorderDocumentPreviewScheduler
     private let presentationLatencyRecorder = ClipReorderLatencyRecorder()
     private var selectionSubscription: AnyCancellable?
@@ -412,9 +414,24 @@ final class ClipReorderModeCoordinator: ObservableObject {
     ) -> Bool {
         guard !presentation.isActive else { return false }
         presentationLatencyRecorder.begin()
+        // FEAT-027: a hidden clip stays in the session's permutation so its
+        // hole travels with the order, but it is never a thumbnail.
+        let sessionHiddenClipIDs = Set(
+            documentSnapshot.timeline.nleTimelineClips
+                .filter { $0.isVideoTimelineClip && $0.isDeleted }
+                .map(\.id)
+        )
         let orderedClips = clips
-            .filter(\.isVideoTimelineClip)
+            .filter { $0.isVideoTimelineClip && !$0.isDeleted }
+            .filter { !sessionHiddenClipIDs.contains($0.id) }
             .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        guard sessionHiddenClipIDs.isEmpty || orderedClips.count > 1 else {
+            return false
+        }
+        let sessionPreferredClipID = sessionHiddenClipIDs.isEmpty
+            ? preferredClipID
+            : preferredClipID.flatMap { sessionHiddenClipIDs.contains($0) ? nil : $0 }
+                ?? orderedClips.first?.id
         guard let firstClip = orderedClips.first,
               orderedClips.allSatisfy({ clip in
                   clip.timelineTrackID == firstClip.timelineTrackID
@@ -428,7 +445,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
             subtitles: documentSnapshot.subtitles,
             transitions: documentSnapshot.timeline.nleClipTransitions,
             transitionDetails: documentSnapshot.timeline.nleClipTransitionDetails,
-            selectedClipID: preferredClipID,
+            selectedClipID: sessionPreferredClipID,
             timelineFPS: documentSnapshot.timeline.nleTimelinePrimaryFPS,
             projectionCache: projectionCache,
             speechTimelineAnalysis: speechTimelineAnalysis,
@@ -451,6 +468,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         }
         thumbnailsByID = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
         self.documentSnapshot = documentSnapshot
+        hiddenClipIDs = sessionHiddenClipIDs
         self.expectedTimelineRevision = expectedTimelineRevision
         expectedSubtitleSourceRevision = documentSnapshot.subtitleSourceRevision
         policySnapshot = snapshot
@@ -541,7 +559,10 @@ final class ClipReorderModeCoordinator: ObservableObject {
             )
         } ?? [:]
         var fileRevisionByURL: [URL: String] = [:]
-        let descriptors = snapshot.orderedClipIDs.compactMap { clipID in
+        let presentedClipIDs = hiddenClipIDs.isEmpty
+            ? snapshot.orderedClipIDs
+            : snapshot.orderedClipIDs.filter { !hiddenClipIDs.contains($0) }
+        let descriptors = presentedClipIDs.compactMap { clipID in
             clipByID[clipID].map { clip in
                 ClipReorderThumbnailDescriptor(
                     clip: clip,
@@ -551,7 +572,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
                 )
             }
         }
-        guard descriptors.count == snapshot.orderedClipIDs.count,
+        guard descriptors.count == presentedClipIDs.count,
               descriptors != presentation.orderedThumbnails else {
             return false
         }
@@ -637,6 +658,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         frameSubscription = nil
         documentPreviewScheduler.cancel()
         documentSnapshot = nil
+        hiddenClipIDs.removeAll()
         expectedTimelineRevision = nil
         expectedSubtitleSourceRevision = nil
         usedProjectionCache = false
@@ -654,7 +676,9 @@ final class ClipReorderModeCoordinator: ObservableObject {
         presentation = ClipReorderModePresentation(
             isActive: true,
             orderedThumbnails: snapshot.orderedClipIDs.compactMap { thumbnailsByID[$0] },
-            sourceClipIDs: snapshot.sourceClipIDs,
+            sourceClipIDs: hiddenClipIDs.isEmpty
+                ? snapshot.sourceClipIDs
+                : snapshot.sourceClipIDs.filter { !hiddenClipIDs.contains($0) },
             activeClipID: activeClipID,
             draggedClipID: draggedClipID,
             hasChanges: snapshot.hasChanges,
@@ -666,8 +690,25 @@ final class ClipReorderModeCoordinator: ObservableObject {
         }
     }
 
-    private func applyMove(clipID: String, to targetIndex: Int) -> Bool {
-        guard policySnapshot?.move(
+    /// The thumbnails are the visible clips only, so a thumbnail index has to
+    /// be turned into the session's index, which still counts hidden clips.
+    /// The target is the slot of the visible clip currently at that index.
+    private func sessionTargetIndex(forThumbnailIndex targetIndex: Int) -> Int? {
+        guard !hiddenClipIDs.isEmpty else { return targetIndex }
+        guard let orderedClipIDs = policySnapshot?.orderedClipIDs else { return nil }
+        var visibleIndex = 0
+        for (index, clipID) in orderedClipIDs.enumerated()
+        where !hiddenClipIDs.contains(clipID) {
+            if visibleIndex == targetIndex { return index }
+            visibleIndex += 1
+        }
+        return nil
+    }
+
+    private func applyMove(clipID: String, to thumbnailIndex: Int) -> Bool {
+        guard !hiddenClipIDs.contains(clipID),
+              let targetIndex = sessionTargetIndex(forThumbnailIndex: thumbnailIndex),
+              policySnapshot?.move(
                 clipID: clipID,
                 to: targetIndex
               ) == true,

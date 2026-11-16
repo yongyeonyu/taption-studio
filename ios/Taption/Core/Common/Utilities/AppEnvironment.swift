@@ -39,17 +39,31 @@ struct AppEnvironment: Equatable, Sendable {
         )
     }
 
+    /// A sandbox receipt is what TestFlight installs *and* App Review sessions
+    /// carry, so it must never open the internal surface in a shipping Release
+    /// build (owner 2026-11-16). Only the `TAPTION_TESTS_APP` test host still
+    /// honours it.
+    nonisolated static var sandboxReceiptOpensInternalChannel: Bool {
+        #if TAPTION_TESTS_APP
+        return true
+        #else
+        return false
+        #endif
+    }
+
     nonisolated static func resolvedChannel(
         forcedAppChannel: AppChannel?,
         hasEmbeddedProvisioningProfile: Bool,
         hasTestFlightSandboxReceipt: Bool = false,
-        buildConfiguration: AppBuildConfiguration = .current
+        buildConfiguration: AppBuildConfiguration = .current,
+        sandboxReceiptOpensInternalChannel: Bool = AppEnvironment.sandboxReceiptOpensInternalChannel
     ) -> AppChannel {
         switch buildConfiguration {
         case .debug:
             return forcedAppChannel ?? .internalBuild
         case .release:
-            return hasEmbeddedProvisioningProfile || hasTestFlightSandboxReceipt ? .internalBuild : .release
+            let receiptOpensInternal = sandboxReceiptOpensInternalChannel && hasTestFlightSandboxReceipt
+            return hasEmbeddedProvisioningProfile || receiptOpensInternal ? .internalBuild : .release
         }
     }
 
@@ -84,14 +98,18 @@ struct AppEnvironment: Equatable, Sendable {
     // opened the STT2 auto-caption slot for verified TestFlight installs. STT2
     // now ships to everyone (paid app, no gating — owner 2026-07-29), so the
     // probe had no callers left and was removed with it. The synchronous
-    // sandbox-receipt check above is unrelated and still drives channel
-    // detection.
+    // sandbox-receipt check above is unrelated; it now feeds channel detection
+    // only in the `TAPTION_TESTS_APP` test host.
 
-    /// HARD RELEASE CONTRACT: the only thing that can open an internal/dev surface
-    /// is the *build channel*, which is fixed at compile time. Admin mode — the
-    /// in-memory `adminModeOverride` flipped by a hidden quadrant-tap gesture — was
-    /// removed wholesale (owner 2026-07-29). There is deliberately no runtime
-    /// switch left, so an App Store build has no path into a dev surface at all.
+    /// HARD RELEASE CONTRACT: the internal/dev surface opens only for a DEBUG
+    /// build, or for a Release build that still carries an embedded provisioning
+    /// profile (development / ad hoc installs; App Store and TestFlight
+    /// processing strips it). The channel is resolved once at launch from those
+    /// install facts, not purely at compile time. A sandbox receipt no longer
+    /// counts in a shipping build, and admin mode — the in-memory
+    /// `adminModeOverride` flipped by a hidden quadrant-tap gesture — was removed
+    /// wholesale (owner 2026-07-29), so an App Store or TestFlight install has no
+    /// path into a dev surface.
     nonisolated var supportsInternalBuildControls: Bool {
         channel == .internalBuild
     }

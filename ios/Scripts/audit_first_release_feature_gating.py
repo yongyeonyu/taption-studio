@@ -72,7 +72,8 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 app_environment_text,
                 [
                     "case .release:",
-                    "hasEmbeddedProvisioningProfile || hasTestFlightSandboxReceipt ? .internalBuild : .release",
+                    "let receiptOpensInternal = sandboxReceiptOpensInternalChannel && hasTestFlightSandboxReceipt",
+                    "hasEmbeddedProvisioningProfile || receiptOpensInternal ? .internalBuild : .release",
                     "hasEmbeddedProvisioningProfile()",
                     "hasTestFlightSandboxReceipt()",
                     'NSSelectorFromString("appStoreReceiptURL")',

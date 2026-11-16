@@ -264,7 +264,7 @@ actor BatchCaptionQueueStore {
         var stage = "validate_queue_snapshot"
         if verbose { trace.log(stage) }
         do {
-            let job = try retainingUndeletedProjects(in: job)
+            var job = try retainingUndeletedProjects(in: job)
             if publishingCollection { try requirePublicationAllowed(for: job.id) }
             try BatchCaptionQueueSnapshotPolicy.validate(job)
             let directory = jobDirectory(job.id)
@@ -274,8 +274,10 @@ actor BatchCaptionQueueStore {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             stage = "publish_group"
-            if publishingCollection {
-                try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL, trace: trace, reportProgress: verbose)
+            if publishingCollection,
+               let refreshed = try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL, trace: trace, reportProgress: verbose) {
+                // Persist the re-created bookmark so the next cold restore resolves it.
+                job.collectionFolder = refreshed
             }
             stage = "write_queue_snapshot"
             if verbose { trace.log(stage) }
@@ -296,12 +298,35 @@ actor BatchCaptionQueueStore {
         guard fileManager.fileExists(atPath: current.path) else { return nil }
         let identity = try String(contentsOf: current, encoding: .utf8)
         guard let id = UUID(uuidString: identity) else { throw BatchCaptionQueueError.invalidSnapshot }
+        completePendingProjectDeletion(for: id)
         guard try !projectDeletion(for: id).groupDeleted else { return nil }
         var job = try JSONDecoder().decode(BatchCaptionQueueJob.self,
             from: Data(contentsOf: jobDirectory(id).appendingPathComponent("queue.json")))
         try BatchCaptionQueueSnapshotPolicy.validate(job, expectedID: id)
         job = BatchCaptionQueueSnapshotPolicy.recovered(job, panelDismissed: try isPanelDismissed(for: id))
         return try retainingUndeletedProjects(in: job)
+    }
+
+    /// A partial removal leaves a durable intent that blocks every later
+    /// publication of this queue. Removal is idempotent, so a cold restore
+    /// finishes the recorded deletion; an unavailable folder keeps the intent
+    /// for an explicit retry. Sources and retained SRT/MOVs stay protected by
+    /// the same preflight.
+    private func completePendingProjectDeletion(for id: UUID) {
+        guard let pending = try? projectDeletion(for: id).pending,
+              let data = try? Data(contentsOf: jobDirectory(id).appendingPathComponent("queue.json")),
+              let saved = try? JSONDecoder().decode(BatchCaptionQueueJob.self, from: data),
+              BatchCaptionQueueSnapshotPolicy.isValid(saved, expectedID: id),
+              let reference = saved.collectionFolder else { return }
+        let manifest = reference.url.appendingPathComponent("collection.json")
+        if pending.group {
+            _ = try? deleteCollectionProject(at: manifest, expectedID: id, childID: nil)
+            return
+        }
+        // Each child completes its own intent; only the last one can republish.
+        for childID in pending.childEditGenerations.keys.sorted().compactMap({ UUID(uuidString: $0) }) {
+            _ = try? deleteCollectionProject(at: manifest, expectedID: id, childID: childID)
+        }
     }
 
     func itemDirectory(jobID: UUID, itemID: UUID, revisionID: UUID? = nil) throws -> URL {

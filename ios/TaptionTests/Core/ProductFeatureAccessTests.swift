@@ -26,7 +26,17 @@ struct ProductFeatureAccessTests {
                 forcedAppChannel: nil,
                 hasEmbeddedProvisioningProfile: false,
                 hasTestFlightSandboxReceipt: true,
-                buildConfiguration: .release
+                buildConfiguration: .release,
+                sandboxReceiptOpensInternalChannel: false
+            ) == .release
+        )
+        #expect(
+            AppEnvironment.resolvedChannel(
+                forcedAppChannel: nil,
+                hasEmbeddedProvisioningProfile: false,
+                hasTestFlightSandboxReceipt: true,
+                buildConfiguration: .release,
+                sandboxReceiptOpensInternalChannel: true
             ) == .internalBuild
         )
     }

@@ -167,8 +167,8 @@ enum BackgroundBurnedExportRuntime {
                 formatSignature = outputConfiguration.videoFormatSignature
             }
             defer {
-                try? FileManager.default.removeItem(at: renderedURL)
                 try? FileManager.default.removeItem(at: renderedURL.appendingPathExtension("timing.json"))
+                ContentViewModel.removeExportOutputAndScopedDirectory(at: renderedURL)
             }
             try Task.checkCancellation()
             if !renderedPlan.timingTraceJSON.isEmpty,
@@ -780,6 +780,7 @@ enum BackgroundBurnedExportRuntimeError: LocalizedError {
     case missingInput
     case outputFormatUnavailable
     case outputValidationFailed
+    case insufficientStorage
 
     var errorDescription: String? {
         switch self {
@@ -791,6 +792,8 @@ enum BackgroundBurnedExportRuntimeError: LocalizedError {
             AppUIStrings.backgroundBurnedExportFormatUnavailableMessage
         case .outputValidationFailed:
             AppUIStrings.backgroundBurnedExportOutputValidationFailedMessage
+        case .insufficientStorage:
+            BatchCaptionQueueStrings.diskFull
         }
     }
 }

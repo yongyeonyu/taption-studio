@@ -1492,25 +1492,26 @@ private struct STTPopupGuidance: Identifiable {
     static func missingSTT1(selectedModelName: String) -> Self {
         Self(
             id: "missing_stt1",
-            title: "Whisper Model Required",
-            message: "Download \(selectedModelName) before starting Auto Caption.",
-            action: .downloadSTT1
+            title: AppUIStrings.sttGuidanceWhisperModelRequiredTitle,
+            message: AppUIStrings.sttGuidanceDownloadBeforeAutoCaptionTemplate,
+            action: .downloadSTT1,
+            replacements: ["{value1}": selectedModelName]
         )
     }
 
     /// Every model was deselected, so no lane can start.
     static let noModelSelected = Self(
         id: "no_model_selected",
-        title: "Recognition Model Required",
-        message: "Select a recognition model before starting Auto Caption.",
+        title: AppUIStrings.sttGuidanceRecognitionModelRequiredTitle,
+        message: AppUIStrings.sttGuidanceSelectModelBeforeAutoCaptionMessage,
         action: .acknowledge
     )
 
     /// No second model picked yet, so there is no STT2 lane to compare against.
     static let missingSTT2Selection = Self(
         id: "missing_stt2_selection",
-        title: "STT2 Model Required",
-        message: "Select a second recognition model to fill the STT2 slot.",
+        title: AppUIStrings.sttGuidanceSTT2ModelRequiredTitle,
+        message: AppUIStrings.sttGuidanceSelectSecondModelMessage,
         action: .acknowledge
     )
 
@@ -1520,9 +1521,10 @@ private struct STTPopupGuidance: Identifiable {
     ) -> Self {
         Self(
             id: "missing_stt2_model",
-            title: "STT2 Model Required",
-            message: "Download \(name) before enabling STT2.",
-            action: .downloadModel(modelID)
+            title: AppUIStrings.sttGuidanceSTT2ModelRequiredTitle,
+            message: AppUIStrings.sttGuidanceDownloadBeforeSTT2Template,
+            action: .downloadModel(modelID),
+            replacements: ["{value1}": name]
         )
     }
 

@@ -416,6 +416,14 @@ extension ContentViewModel {
                     "reason": .string("exact_seek_incomplete")
                 ]
             )
+            // This completion fires once per composition apply. An incomplete
+            // seek means a newer seek superseded it on the committed
+            // composition, so nothing would ever clear the preview later:
+            // hand off now instead of leaving the live preview on screen.
+            clearNLEClipTrimLivePreviewState(
+                restoringPreviousPlayer: false,
+                reason: "committed_composition_seek_superseded"
+            )
             return
         }
         clearNLEClipTrimLivePreviewState(
@@ -680,9 +688,9 @@ extension ContentViewModel {
         // `refreshSubtitleUnsavedChanges()`, so no separate refresh follows.
         registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: previousSubtitles)
         let undoRegisteredAt = ProcessInfo.processInfo.systemUptime
-        let focusedFrame = min(
-            max(videoState.currentFrame, result.timelineStartFrame),
-            max(result.timelineStartFrame, result.timelineEndFrame - 1)
+        let focusedFrame = drawnNLEFocusFrame(
+            withinStoredStart: result.timelineStartFrame,
+            storedEnd: result.timelineEndFrame
         )
         refreshNLETimelinePresentation(
             focusFrame: focusedFrame,
@@ -831,9 +839,13 @@ extension ContentViewModel {
             subtitles: subtitles,
             fps: normalizedFPS,
             totalFrames: totalFrames,
-            playheadFrame: max(0, videoState.currentFrame),
+            // The clip edge, subtitles and speech ranges are stored frames, so
+            // the playhead and the drawn cut candidates are converted to match.
+            playheadFrame: max(0, storedPlayheadFrame),
             speechRanges: waveformSpeechRanges,
-            cutCandidates: timelineMagneticCutBoundaryCandidates()
+            cutCandidates: storedCutBoundaryCandidates(
+                fromDrawn: timelineMagneticCutBoundaryCandidates()
+            )
         )
         let result = SubtitleBoundarySnapping.snapResult(
             requestedFrame: requestedBoundaryFrame,

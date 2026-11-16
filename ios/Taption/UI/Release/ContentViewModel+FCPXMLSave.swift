@@ -71,8 +71,22 @@ extension ContentViewModel {
             loadedAISSProjectURL.map(FinalierProjectPaths.canonicalPackageURL) != projectURL
         let previousProjectURL = loadedAISSProjectURL
         if createsNewProjectBundle {
-            if let previousProjectURL, FinalierProjectPaths.isPackageURL(previousProjectURL) {
-                FinalierProjectStore.adoptWorkingSet(from: previousProjectURL, to: projectURL)
+            if let previousProjectURL, FinalierProjectPaths.isPackageURL(previousProjectURL),
+               !FinalierProjectStore.adoptWorkingSet(from: previousProjectURL, to: projectURL) {
+                // Without the previous working set the new package would be
+                // published missing its blob-class assets (audio enhancement,
+                // avatar packs). Stop before anything is written.
+                let failure = CocoaError(.fileWriteUnknown).localizedDescription
+                statusMessage = AppUIStrings.localProjectSaveFailed(failure)
+                logAutomation(
+                    "fcpxml_project_save_failed",
+                    fields: [
+                        "reason": .string(reason),
+                        "status": .string("error"),
+                        "error": .string("working_set_adoption_failed")
+                    ]
+                )
+                return false
             }
             markSourceSubtitleStructureForNewProjectSession(
                 reason: "new_project_bundle_saved"
@@ -204,7 +218,12 @@ extension ContentViewModel {
                     )
                 },
                 subtitleTranslationState: subtitleTranslationState,
-                stagedSpeakerAvatarAssets: stagedSpeakerAvatarAssets
+                stagedSpeakerAvatarAssets: stagedSpeakerAvatarAssets,
+                packageExistedAtCapture: FileManager.default.fileExists(
+                    atPath: projectURL.appendingPathComponent(
+                        TaptionFinalierPackageLayout.manifestFileName
+                    ).path
+                )
             )
             // The snapshot is immutable, so blob hashing, copies and fsync run
             // off the main actor. The baseline is captured HERE (the state the
@@ -266,6 +285,13 @@ extension ContentViewModel {
             // Publish the saved snapshot and its baseline before any further
             // suspension. Edits made while the optional cache writes run remain dirty.
             resetSubtitleSaveBaseline(to: baseline)
+            // The published generation supersedes the recovery copy, silent
+            // saves included; a stale copy must not outlive the head it was
+            // captured on.
+            removeAutosaveBackup(
+                for: SubtitleAutosaveBackupStore.projectContext(for: outcome.projectURL),
+                reason: reason
+            )
             logAutomation(
                 "fcpxml_project_saved",
                 fields: [

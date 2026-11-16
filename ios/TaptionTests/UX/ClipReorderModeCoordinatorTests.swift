@@ -2241,6 +2241,40 @@ struct ClipReorderModeCoordinatorTests {
         )
     }
 
+    /// FEAT-027: a hidden clip stays in the session's permutation, but it is
+    /// never a thumbnail, and a thumbnail index is translated past it.
+    @MainActor
+    @Test func hiddenClipsAreNeverThumbnailsAndMovesSkipThem() {
+        let size = CGSize(width: 16, height: 9)
+        let clips = [
+            Self.clip(id: "clip_0", order: 0, sourceSize: size),
+            Self.clip(id: "clip_1", order: 1, sourceSize: size, isDeleted: true),
+            Self.clip(id: "clip_2", order: 2, sourceSize: size),
+            Self.clip(id: "clip_3", order: 3, sourceSize: size)
+        ]
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips, preferredClipID: "clip_1"
+        ))
+        defer { coordinator.finish() }
+        #expect(
+            coordinator.presentation.orderedThumbnails.map(\.id)
+                == ["clip_0", "clip_2", "clip_3"]
+        )
+        #expect(coordinator.presentation.sourceClipIDs == ["clip_0", "clip_2", "clip_3"])
+        #expect(coordinator.presentation.activeClipID == "clip_0")
+
+        // Thumbnail index 1 is clip_2, which sits at session index 2.
+        let ordered = coordinator.move(clipID: "clip_3", to: 1)
+        #expect(ordered == ["clip_0", "clip_1", "clip_3", "clip_2"])
+        #expect(
+            coordinator.presentation.orderedThumbnails.map(\.id)
+                == ["clip_0", "clip_3", "clip_2"]
+        )
+        #expect(coordinator.move(clipID: "clip_1", to: 0) == nil)
+    }
+
     private static func documentSnapshot(
         clips: [AISSProjectMappedClip],
         subtitles: [SubtitleSegment] = [],
@@ -2281,7 +2315,8 @@ struct ClipReorderModeCoordinatorTests {
         timelineTrackType: String = "video",
         timelineTrackID: String = "video_track_0",
         timelineTrackOrder: Int = 0,
-        timelineStartFrame: Int? = nil
+        timelineStartFrame: Int? = nil,
+        isDeleted: Bool = false
     ) -> AISSProjectMappedClip {
         let start = timelineStartFrame ?? order * 30
         return AISSProjectMappedClip(
@@ -2305,7 +2340,8 @@ struct ClipReorderModeCoordinatorTests {
             sourceMediaDuration: 1,
             fps: 30,
             sourceSize: sourceSize,
-            sourceInstanceID: "source_\(id)"
+            sourceInstanceID: "source_\(id)",
+            isDeleted: isDeleted
         )
     }
 }

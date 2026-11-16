@@ -91,7 +91,8 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
                     case .debug:
                         return forcedAppChannel ?? .internalBuild
                     case .release:
-                        return hasEmbeddedProvisioningProfile || hasTestFlightSandboxReceipt ? .internalBuild : .release
+                        let receiptOpensInternal = sandboxReceiptOpensInternalChannel && hasTestFlightSandboxReceipt
+                        return hasEmbeddedProvisioningProfile || receiptOpensInternal ? .internalBuild : .release
                     }
                 }
                 static func receiptURL() {

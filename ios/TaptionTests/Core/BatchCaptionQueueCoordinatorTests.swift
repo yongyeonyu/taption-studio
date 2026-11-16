@@ -1001,6 +1001,81 @@ struct BatchCaptionQueueCoordinatorTests {
         #expect(!c.isRunning)
         await fixture.cleanup()
     }
+
+    /// `start` can refuse after `restartItem` demoted the card: the managed
+    /// project directory is missing (confirmation, then cancelled) or is a file.
+    @Test(arguments: [false, true])
+    func restartRefusedByStartKeepsCompletedCardAndResults(promptsForFolder: Bool) async throws {
+        let fixture = try await Fixture.make(itemCount: 2, firstItemCompleted: true)
+        var saved = fixture.coordinator.job
+        saved.items[0].hasProjectSnapshot = true
+        saved.items[0].subtitleCount = 3
+        try await fixture.store.save(saved)
+        let blocked = fixture.root.appendingPathComponent("blocked-project")
+        if !promptsForFolder { try Data().write(to: blocked) }
+        let c = try await Fixture.restore(store: fixture.store, projectDirectory: blocked, createProjectDirectory: false)
+        var calls = 0
+        c.runner = { _, item, _ in calls += 1; return item }
+        c.latestSettings = { Self.settings(autoCaptionEnabled: true) }
+        let original = c.job
+        #expect(original.items[0].canOpen)
+        c.restartItem(original.items[0].id, editedProject: fixture.root.appendingPathComponent("edit/project.finalier"))
+        if promptsForFolder {
+            #expect(c.isProjectFolderCreationPresented && c.job.items[0].phase == .ready)
+            c.cancelProjectFolderCreation()
+        }
+        #expect(c.job == original)
+        #expect(!c.isRunning && calls == 0)
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func systemResumeKeepsThePausedRunSelection() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        c.systemResumeCooldownSeconds = 0
+        c.systemResumeConditions = { .init() }
+        let selectedID = c.job.items[0].id
+        let unselected = c.job.items[1]
+        var called: [UUID] = []
+        c.runner = { _, item, _ in
+            called.append(item.id)
+            if called.count == 1 { try await Task.sleep(nanoseconds: 10_000_000_000) }
+            var result = item
+            result.phase = .completed
+            return result
+        }
+        c.start(settings: Self.settings(autoCaptionEnabled: true), selectedItemIDs: [selectedID])
+        try await Self.waitUntil { called.count == 1 }
+        c.handleMemoryWarning()
+        #expect(c.systemPauseReason == .memoryPressure)
+        // The automatic resume must rerun only the selected card.
+        try await Self.waitUntil { c.job.phase == .stopped && !c.isStopping }
+        #expect(called == [selectedID, selectedID])
+        #expect(c.job.items[0].phase == .completed && c.job.items[1] == unselected)
+        c.runner = nil
+        await fixture.cleanup()
+    }
+
+    @Test func unresolvableCollectionFolderCanBeChosenAgain() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        var saved = fixture.coordinator.job
+        saved.collectionFolder = try JSONDecoder().decode(BatchCaptionQueueAccessReference.self,
+            from: JSONSerialization.data(withJSONObject: [
+                "url": fixture.root.appendingPathComponent("lost-group").absoluteString,
+                "bookmark": Data([1, 2, 3]).base64EncodedString()
+            ]))
+        #expect(throws: (any Error).self) { try saved.collectionFolder?.resolve() }
+        try await fixture.store.save(saved, publishingCollection: false)
+        let c = try await Fixture.restore(store: fixture.store)
+        #expect(c.canChooseCollectionFolder)
+        await c.setCollectionFolder(fixture.folderURL)
+        let chosen = try #require(c.job.collectionFolder).resolve()
+        #expect(chosen.deletingLastPathComponent().lastPathComponent == fixture.folderURL.lastPathComponent)
+        #expect(FileManager.default.fileExists(atPath: chosen.appendingPathComponent("collection.json").path))
+        #expect(!c.canChooseCollectionFolder)
+        await fixture.cleanup()
+    }
     @Test func duplicateConfirmationDisablesResumeWithoutChangingQueue() async throws {
         let fixture = try await Fixture.make(itemCount: 1)
         var job = fixture.coordinator.job

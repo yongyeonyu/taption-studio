@@ -1035,6 +1035,21 @@ extension ContentViewModel {
         }
     }
 
+    /// Removes a finished export file and, when the renderer wrote it into its
+    /// own `<prefix>-<UUID>` folder under the temporary export directory, that
+    /// folder too. A shared directory is never removed.
+    nonisolated static func removeExportOutputAndScopedDirectory(at outputURL: URL) {
+        let fileManager = FileManager.default
+        try? fileManager.removeItem(at: outputURL)
+        let directory = outputURL.deletingLastPathComponent().standardizedFileURL
+        let exportDirectory = TaptionTemporaryWorkspace.exportDirectory().standardizedFileURL
+        guard directory.deletingLastPathComponent().standardizedFileURL.path == exportDirectory.path,
+              UUID(uuidString: String(directory.lastPathComponent.suffix(36))) != nil else {
+            return
+        }
+        try? fileManager.removeItem(at: directory)
+    }
+
     private func finalizeRenderedVideoExport(
         outputURL: URL,
         operation: SubtitleVideoExportProgressOperation,
@@ -1044,14 +1059,14 @@ extension ContentViewModel {
         subtitleVideoExportTask = Task { [weak self] in
             guard let self,
                   self.ownsSubtitleVideoExportSession(sessionID) else {
-                try? FileManager.default.removeItem(at: outputURL)
+                ContentViewModel.removeExportOutputAndScopedDirectory(at: outputURL)
                 return
             }
             do {
                 _ = try await PhotoLibraryVideoSavePipeline.saveVideo(at: outputURL)
                 await MainActor.run {
                     guard self.ownsSubtitleVideoExportSession(sessionID) else {
-                        try? FileManager.default.removeItem(at: outputURL)
+                        ContentViewModel.removeExportOutputAndScopedDirectory(at: outputURL)
                         return
                     }
                     self.subtitleVideoExportTask = nil
@@ -1080,12 +1095,12 @@ extension ContentViewModel {
                             "output_filename": .string(completedFilename)
                         ]
                     )
-                    try? FileManager.default.removeItem(at: outputURL)
+                    ContentViewModel.removeExportOutputAndScopedDirectory(at: outputURL)
                 }
             } catch {
                 await MainActor.run {
                     guard self.ownsSubtitleVideoExportSession(sessionID) else {
-                        try? FileManager.default.removeItem(at: outputURL)
+                        ContentViewModel.removeExportOutputAndScopedDirectory(at: outputURL)
                         return
                     }
                     self.subtitleVideoExportTask = nil

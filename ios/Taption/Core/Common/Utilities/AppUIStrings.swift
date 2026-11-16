@@ -543,7 +543,7 @@ enum AppUIStrings {
     static let settingsTemporaryStorageLogicalAllocatedTemplate = "Logical {logical} · Allocated {allocated}"
     static let settingsTemporaryStorageDeferredE5RTTitle = "E5RT cleanup scheduled for next launch"
     static let settingsDiagnosticsLogExportTitle = "Send Logs"
-    static let settingsDiagnosticsLogExportDetail = "Save current automation and interaction logs to iCloud Drive > TaptionLogs."
+    static let settingsDiagnosticsLogExportDetail = "Save current automation and interaction logs to iCloud Drive > FINALiER > TaptionLogs."
     static let settingsDiagnosticsLogExportActionTitle = "Upload"
     static let settingsBugReportTitle = "Report a Problem"
     static let settingsBugReportDetail = "Review a sanitized recent diagnostics package, then email it to FINALiER Support or share the file. Nothing leaves the device until you approve it in Mail or the share sheet."
@@ -638,6 +638,13 @@ enum AppUIStrings {
     /// what it does — it cross-validates STT1 against STT2 ("STT2 교차 검증").
     static let sttSTT2CrossValidationTitle = "STT2 Cross-Validation"
     static let sttSTT2CrossValidationUnavailableTitle = "STT2 Cross-Validation Unavailable"
+    static let sttGuidanceWhisperModelRequiredTitle = "Whisper Model Required"
+    static let sttGuidanceRecognitionModelRequiredTitle = "Recognition Model Required"
+    static let sttGuidanceSTT2ModelRequiredTitle = "STT2 Model Required"
+    static let sttGuidanceDownloadBeforeAutoCaptionTemplate = "Download {value1} before starting Auto Caption."
+    static let sttGuidanceSelectModelBeforeAutoCaptionMessage = "Select a recognition model before starting Auto Caption."
+    static let sttGuidanceSelectSecondModelMessage = "Select a second recognition model to fill the STT2 slot."
+    static let sttGuidanceDownloadBeforeSTT2Template = "Download {value1} before enabling STT2."
     static let sttSTT2CrossValidationPhoneUnavailableReason =
         "STT2 cross-validation is unavailable on iPhone. Selective STT2 remains available."
     static let sttSTT2CrossValidationMemoryReason =

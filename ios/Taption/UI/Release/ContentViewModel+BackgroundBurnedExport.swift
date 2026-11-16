@@ -213,6 +213,15 @@ extension ContentViewModel {
             guard finalizedSnapshot.isValid() else {
                 throw BackgroundBurnedExportRuntimeError.invalidSnapshot
             }
+            // The sources are staged; the render still needs its chunks, the
+            // assembled file and the Photos copy, so refuse before it starts.
+            try Self.requireBackgroundBurnedExportFreeSpace(
+                byteCount: 3 * Self.backgroundBurnedExportEstimatedOutputByteCount(
+                    configuration: outputConfiguration,
+                    totalFrameCount: totalFrameCount
+                ),
+                at: stagingDirectory
+            )
             AutomationLogger.shared.log("background_burned_export_snapshot_prepared", fields: [
                 "job_id": .string(jobID.uuidString),
                 "project_generation": .string(finalizedSnapshot.projectGeneration),
@@ -349,6 +358,10 @@ extension ContentViewModel {
            FileManager.default.fileExists(atPath: sourceURL.path) {
             let didAccess = sourceURL.startAccessingSecurityScopedResource()
             defer { if didAccess { sourceURL.stopAccessingSecurityScopedResource() } }
+            try Self.requireBackgroundBurnedExportFreeSpace(
+                byteCount: Self.backgroundBurnedExportFileByteCount(at: sourceURL),
+                at: stagingDirectory
+            )
             let media = try await store.copyInput(
                 from: sourceURL,
                 jobID: jobID,
@@ -405,6 +418,10 @@ extension ContentViewModel {
                FileManager.default.fileExists(atPath: sourceURL.path) {
                 let didAccess = sourceURL.startAccessingSecurityScopedResource()
                 defer { if didAccess { sourceURL.stopAccessingSecurityScopedResource() } }
+                try Self.requireBackgroundBurnedExportFreeSpace(
+                    byteCount: Self.backgroundBurnedExportFileByteCount(at: sourceURL),
+                    at: stagingDirectory
+                )
                 media = try await store.copyInput(
                     from: sourceURL,
                     jobID: jobID,
@@ -494,6 +511,49 @@ extension ContentViewModel {
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         return "\(size):\(Int64(modified * 1_000))"
+    }
+
+    /// Video and audio bytes the frozen output configuration produces for the
+    /// whole timeline. Audio falls back to the stereo AAC rate when a format
+    /// (Opus) records no bit rate.
+    nonisolated static func backgroundBurnedExportEstimatedOutputByteCount(
+        configuration: BackgroundBurnedExportOutputConfiguration,
+        totalFrameCount: Int
+    ) -> Int64 {
+        guard configuration.frameRateNumerator > 0, totalFrameCount > 0 else { return 0 }
+        let seconds = Double(totalFrameCount) * Double(configuration.frameRateDenominator)
+            / Double(configuration.frameRateNumerator)
+        let bitsPerSecond = Double(max(0, configuration.videoAverageBitRate))
+            + Double(configuration.audioBitRate ?? 192_000)
+        return Int64((seconds * bitsPerSecond / 8).rounded(.up))
+    }
+
+    /// `nil` free space means the sample is unavailable, so the export proceeds.
+    nonisolated static func backgroundBurnedExportHasFreeSpace(
+        requiredByteCount: Int64,
+        availableByteCount: Int64?
+    ) -> Bool {
+        guard let availableByteCount else { return true }
+        return availableByteCount >= requiredByteCount
+    }
+
+    private nonisolated static func backgroundBurnedExportFileByteCount(at url: URL) -> Int64 {
+        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+    }
+
+    private nonisolated static func requireBackgroundBurnedExportFreeSpace(
+        byteCount: Int64,
+        at directory: URL
+    ) throws {
+        let available = (try? directory.resourceValues(
+            forKeys: [.volumeAvailableCapacityForImportantUsageKey]
+        ))?.volumeAvailableCapacityForImportantUsage
+        guard backgroundBurnedExportHasFreeSpace(
+            requiredByteCount: byteCount,
+            availableByteCount: available
+        ) else {
+            throw BackgroundBurnedExportRuntimeError.insufficientStorage
+        }
     }
 
     private nonisolated func materializeBackgroundBurnedExportAsset(

@@ -29,6 +29,23 @@ struct SubtitleAutosaveBackupMetadata: Codable, Equatable, Sendable {
     let videoPath: String?
     let photoLibraryVideoIdentifier: String?
     let subtitleMetadata: SubtitleMetadataSidecar?
+    /// Identity of the `.finalier` package the backup was captured from and the
+    /// head generation the edits were made on top of. Nil for media sessions
+    /// and for backups written before these fields existed.
+    var projectID: UUID? = nil
+    var parentGenerationID: UUID? = nil
+
+    /// A backup may be re-applied over an opened package only when it was
+    /// captured from that same project on top of exactly the opened head. A
+    /// backup without the identity (written by an older build) is never
+    /// re-applied: its age relative to the head cannot be proven, and applying
+    /// a stale one silently reverts the saved timeline.
+    nonisolated func isRestorable(
+        overProjectID openedProjectID: UUID,
+        headGenerationID: UUID
+    ) -> Bool {
+        projectID == openedProjectID && parentGenerationID == headGenerationID
+    }
 }
 
 struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {

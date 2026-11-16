@@ -51,6 +51,60 @@ struct SubtitleAutosaveBackupStoreTests {
         ])
     }
 
+    @Test func backupIdentityRoundTripsAndRestoresOnlyOverItsOwnHead() throws {
+        let directoryURL = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: directoryURL)
+        let context = SubtitleAutosaveBackupContext(
+            displayStem: "identity fixture",
+            rawIdentity: "identity-fixture"
+        )
+        let projectID = UUID()
+        let parentGenerationID = UUID()
+        var written = metadata(savedAt: Date(timeIntervalSince1970: 1_900_000_000), trigger: "background")
+        written.projectID = projectID
+        written.parentGenerationID = parentGenerationID
+        _ = try store.writeBackup(
+            for: context,
+            metadata: written,
+            srtContent: "",
+            env: environment(playheadFrame: 3)
+        )
+
+        let restored = try #require(try store.backup(for: context)).metadata
+
+        #expect(restored.projectID == projectID)
+        #expect(restored.parentGenerationID == parentGenerationID)
+        #expect(restored.isRestorable(overProjectID: projectID, headGenerationID: parentGenerationID))
+        // A later save moved the head: the copy is stale.
+        #expect(!restored.isRestorable(overProjectID: projectID, headGenerationID: UUID()))
+        // Another project now lives at the same path.
+        #expect(!restored.isRestorable(overProjectID: UUID(), headGenerationID: parentGenerationID))
+    }
+
+    @Test func backupWrittenBeforeIdentityExistedDecodesAndIsNeverRestorable() throws {
+        let legacyJSON = """
+        {
+          "changedSegmentCount" : 1,
+          "savedAt" : "2030-03-17T17:46:40Z",
+          "sourceDisplayName" : "Legacy fixture",
+          "subtitleCount" : 1,
+          "trigger" : "background"
+        }
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let legacy = try decoder.decode(
+            SubtitleAutosaveBackupMetadata.self,
+            from: Data(legacyJSON.utf8)
+        )
+
+        #expect(legacy.projectID == nil)
+        #expect(legacy.parentGenerationID == nil)
+        #expect(!legacy.isRestorable(overProjectID: UUID(), headGenerationID: UUID()))
+    }
+
     @Test func currentPointerPublishesOnlyOneCompleteGeneration() throws {
         let directoryURL = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }

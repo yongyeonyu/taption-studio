@@ -66,8 +66,16 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         let selectedItemIDs: Set<UUID>?
         let trace: ProjectOperationTrace?
         var regenerationInputs: [BatchCaptionQueueSubtitleRegenerationInput] = []
+        /// The completed card a reanalysis demoted before this start was admitted.
+        var restartOriginal: BatchCaptionQueueItem?
     }
     private var pendingProjectFolderStart: PendingProjectFolderStart?
+    /// The admitted run's item selection, kept for in-process automatic resume
+    /// (cold recovery never resumes on its own). Nil means the whole queue.
+    private var runSelection: (jobID: UUID, itemIDs: Set<UUID>)?
+    private var resumeSelection: Set<UUID>? {
+        runSelection?.jobID == job.id ? runSelection?.itemIDs : nil
+    }
 
     struct ExtensionSelection: Identifiable {
         let id = UUID()
@@ -280,8 +288,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         clearSystemPause(resetAttempts: false)
         message = nil
         // A system resume is not a user Start: keep the frozen run settings so
-        // the foreground document cannot rebase unfinished checkpoints.
-        start(settings: job.settings)
+        // the foreground document cannot rebase unfinished checkpoints, and
+        // keep the paused run's selection.
+        start(settings: job.settings, selectedItemIDs: resumeSelection)
     }
 
     @Published private(set) var foregroundPresentation: BatchCaptionQueueForegroundPresentation = .none
@@ -377,7 +386,13 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         }
         return snapshot
     }
-    var canChooseCollectionFolder: Bool { job.collectionFolder == nil && (canEditQueue || canResume) }
+    var canChooseCollectionFolder: Bool {
+        guard canEditQueue || canResume else { return false }
+        guard let reference = job.collectionFolder else { return true }
+        // A folder whose bookmark no longer resolves fails every save; only
+        // then may the user choose it again.
+        return (try? reference.resolve()) == nil
+    }
     var canRetryFailed: Bool { failedCount > 0 && canEditQueue }
     var overallProgress: Double {
         progressSummary.overallProgress(activeFraction: progress)
@@ -879,6 +894,7 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
                   inputProofs != nil else { message = BatchCaptionQueueStrings.unavailable; return }
             relative = path
         } else { relative = nil }
+        let original = job.items[index]
         if job.items[index].srtDelivered { job.items[index].replaceableSRTProof = job.items[index].srtProof }
         if job.items[index].movieDelivered { job.items[index].replaceableMovieProof = job.items[index].movieProof }
         BatchCaptionQueueProjectProofs.invalidateStageResults(in: &job.items[index])
@@ -895,7 +911,21 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         job.items[index].failureDetail = nil
         job.items[index].automaticRetryCount = nil
         job.items[index].automaticRetryFailure = nil
+        let ownsPendingStart = pendingProjectFolderStart == nil
         start(settings: settings, selectedItemIDs: [id])
+        settleRestart(original, jobID: job.id, ownsPendingStart: ownsPendingStart)
+    }
+
+    /// `start` can still refuse after the card was demoted. A refused or
+    /// cancelled reanalysis leaves the completed card and its results as they were.
+    private func settleRestart(_ original: BatchCaptionQueueItem, jobID: UUID, ownsPendingStart: Bool = true) {
+        guard task == nil else { return }
+        if ownsPendingStart, pendingProjectFolderStart != nil {
+            pendingProjectFolderStart?.restartOriginal = original
+            return
+        }
+        guard job.id == jobID, let index = job.items.firstIndex(where: { $0.id == original.id }) else { return }
+        job.items[index] = original
     }
 
     /// Stage results produced under another settings fingerprint are stale for
@@ -1085,6 +1115,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             }
         }
         guard job.remainingCount > 0 else { return }
+        // A partial run (selected cards or failed-only retry) resumes with the
+        // cards it was admitted with, not the whole queue.
+        runSelection = selectedItemIDs == nil && !retryFailed ? nil : (jobID: job.id, itemIDs: selectedRunIDs)
         if systemPauseReason != nil { clearSystemPause(resetAttempts: false) }
         let token = UUID()
         generation = token
@@ -1228,8 +1261,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
         guard let pending, job.id == pending.jobID, panelDismissalID == pending.dismissalID,
               !isStopping, !isImporting, task == nil, canBeginProcessing() else {
             pending?.trace?.log("project_folder_confirmation", "discarded", fields: ["reason": .string("request_superseded")])
+            if let pending, let original = pending.restartOriginal { settleRestart(original, jobID: pending.jobID) }
             return
         }
+        defer { if let original = pending.restartOriginal { settleRestart(original, jobID: pending.jobID) } }
         do {
             try FileManager.default.createDirectory(at: subtitleProjectDirectoryURL, withIntermediateDirectories: true)
             start(settings: pending.settings, retryFailed: pending.retryFailed, selectedItemIDs: pending.selectedItemIDs,
@@ -1244,8 +1279,10 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     func cancelProjectFolderCreation(cancelOutput: Bool = true) {
         pendingProjectFolderStart?.trace?.log("project_folder_confirmation", cancelOutput ? "cancelled" : "confirmed")
         if cancelOutput { outputRun.cancel() }
+        let cancelled = cancelOutput ? pendingProjectFolderStart : nil
         pendingProjectFolderStart = nil
         isProjectFolderCreationPresented = false
+        if let cancelled, let original = cancelled.restartOriginal { settleRestart(original, jobID: cancelled.jobID) }
     }
 
     func pause(systemInitiated: Bool = false, reason: BatchCaptionQueueSystemPauseReason? = nil) {
@@ -1319,7 +1356,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     }
 
     func applicationWillEnterForeground() {
-        if job.resumeOnForeground, !isStopping, task == nil { start(settings: job.settings) }
+        if job.resumeOnForeground, !isStopping, task == nil {
+            start(settings: job.settings, selectedItemIDs: resumeSelection)
+        }
     }
 
     func updateProgress(_ fraction: Double, force: Bool = false) {
@@ -1503,7 +1542,9 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
             isStopping = false
             if pendingClearJobID == job.id {
                 clear()
-            } else if job.resumeOnForeground, UIApplication.shared.applicationState == .active { start() }
+            } else if job.resumeOnForeground, UIApplication.shared.applicationState == .active {
+                start(settings: job.settings, selectedItemIDs: resumeSelection)
+            }
             else {
                 outputRun.processingSettled()
                 if systemPauseReason != nil { attemptSystemResume() }

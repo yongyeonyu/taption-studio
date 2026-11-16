@@ -4,7 +4,7 @@ enum AppStoreSubmissionMetadata {
     static let displayName = "FINALiER"
     static let bundleIdentifier = "com.taption.studio"
     static let sku = "taption-ios-001"
-    static let publicReleaseDeviceFamily = "iPad and iPhone"
+    static let publicReleaseDeviceFamily = "iPad"
     static let publicReleaseOrientation = "Landscape and portrait integrated edit mode"
     static let primaryCategory = "Photo & Video"
     static let ageRating = "4+"
@@ -28,17 +28,17 @@ enum AppStoreMetadataLimits {
 enum AppStoreProductPageCopy {
     static let appName = AppStoreSubmissionMetadata.displayName
     static let subtitle = "Create and Edit Captions"
-    static let promotionalText = "Edit SRT subtitles and create on-device Auto Caption drafts with a touch-first iPad and iPhone timeline, video preview, waveform, split, merge, and snap tools."
-    static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,iPhone"
+    static let promotionalText = "Edit SRT subtitles and create on-device Auto Caption drafts with a touch-first iPad timeline, video preview, waveform, split, merge, and snap tools."
+    static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad"
 
     static let description = """
-FINALiER is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad and iPhone.
+FINALiER is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad.
 
-The public release supports iPad and iPhone. It uses a shared editor contract with layouts tuned for each device, including an integrated edit mode that keeps the software keyboard, touchpad, player, waveform, and segment timeline in one editing surface.
+The first public release is for iPad. It includes an integrated edit mode that keeps the software keyboard, touchpad, player, waveform, and segment timeline in one editing surface.
 
 Open a subtitle file, a video file, or a matching SRT and video pair. FINALiER keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel like a lightweight video editing tool.
 
-Create automatic subtitle drafts with on-device Auto Caption. Media stays on the device, model resources are static app-container files, and model files can be removed from the Auto Caption menu when storage needs to be reclaimed.
+Create automatic subtitle drafts with on-device Auto Caption. Media stays on the device. Recognition models download only when you choose one, and downloaded models can be removed in Settings when storage needs to be reclaimed.
 
 Built for touch and Apple Pencil:
 - Pan and pinch the timeline from a dedicated trackpad area.
@@ -49,7 +49,7 @@ Built for touch and Apple Pencil:
 - Merge subtitles or delete a covered subtitle with explicit proposal actions.
 - Double-tap text when keyboard editing is needed.
 
-The black neon interface is designed for long editing sessions, fast scanning, and precise frame-based corrections. Style controls let you preview subtitle text, border, shadow, and background settings before export.
+The black neon interface is designed for long editing sessions, fast scanning, and precise frame-based corrections. Style controls let you preview subtitle text, border, shadow, and background settings before export. Save edited subtitles as SRT, or export a video with the subtitles burned in.
 
 FINALiER's first public release is a paid upfront app with no ads and no in-app purchases. It contains no advertising and no ad tracking.
 
@@ -57,13 +57,13 @@ FINALiER keeps user-selected subtitle and video files on device unless the user 
 """
 
     static let reviewNotes = [
-        "The current build is an on-device SRT subtitle editor for iPad and iPhone with shared editing behavior and device-tuned layouts.",
+        "The current build is an on-device SRT subtitle editor for iPad.",
         "Open File accepts SRT, supported video files, matching same-basename SRT/video pairs, and .finalier project packages saved by FINALiER.",
-        "Current user-visible export saves edited SRT through the iOS document exporter.",
+        "Export saves edited SRT through the iOS document exporter and can also save a video with subtitles burned in, a transparent subtitle video, or a cut video to Photos or a folder the user chooses.",
         "First public release is a paid upfront app with no in-app purchases.",
-        "On-device Auto Caption is included in the paid app; model resources are static, checksum-oriented local ML resource files, not executable code, and are removable from the Auto Caption menu.",
+        "On-device Auto Caption is included in the paid app; recognition models are downloaded only when the user chooses one; they are local ML resource files, not executable code, and are removable in Settings.",
         "Auto Caption and editing must not interrupt playback, dragging, playhead timing adjustment, text editing, or active rendering.",
-        "The app does not upload user media, subtitle text, waveform data, Auto Caption drafts, or local diagnostics in the current build."
+        "The app does not upload user media, subtitle text, waveform data, or Auto Caption drafts. Diagnostics stay on the device unless the user chooses to email a problem report or save a log package to their own iCloud Drive."
     ]
 
     static let screenshotCaptions = [

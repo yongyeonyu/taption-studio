@@ -1772,6 +1772,7 @@ struct ContentView: View {
                                 .applicationWillEnterForeground()
                         }
                     }
+                    AppForegroundState.shared.update(isActive: nextPhase == .active)
                     model.setVideoClipAnalysisBackgroundSafeComputePreferred(
                         nextPhase != .active
                     )
@@ -2675,6 +2676,7 @@ struct ContentView: View {
             },
             onCancelSubtitleTranslation: {
                 subtitleTranslationCoordinator.cancel()
+                aiTranslationProviderCoordinator.cancelLocalRun()
             },
             onExportSubtitleTranslationSRT: {
                 presentSubtitleTranslationSRTExporter()
@@ -3053,7 +3055,7 @@ struct ContentView: View {
                 guard !model.isSubtitleVideoExportInProgress else { return }
                 let didBegin = clipReorderModeCoordinator.begin(
                     documentSnapshot: model.makeNLEClipReorderDocumentSnapshot(),
-                    clips: model.nleTimelineClips,
+                    clips: model.nleTimelineDrawnClips,
                     preferredClipID: preferredClipID,
                     resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID(),
                     projectionCache: model.nleClipEditProjectionCache,
@@ -3290,7 +3292,14 @@ struct ContentView: View {
             },
             onSplitNLEClip: { clipID, splitFrame in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
-                return model.splitNLEClip(clipID, atFrame: splitFrame)
+                // The canvas resolves a drawn frame; the engine cuts stored clips.
+                return model.splitNLEClip(
+                    clipID,
+                    atFrame: model.storedNLEClipFrame(
+                        forDrawnFrame: splitFrame,
+                        inClip: clipID
+                    )
+                )
             },
             onAdjustSelectedNLEClip: { edge, direction, frameDelta in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
@@ -3661,255 +3670,6 @@ struct ContentView: View {
         .id(model.isHomeScreen))
     }
 }
-
-private struct CompanionFolderAccessPickerView: UIViewControllerRepresentable {
-    let initialDirectoryURL: URL?
-    let onCompletion: (Result<[URL], Error>) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: [.folder],
-            asCopy: false
-        )
-        picker.allowsMultipleSelection = false
-        picker.directoryURL = initialDirectoryURL
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {
-        uiViewController.directoryURL = initialDirectoryURL
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onCompletion: onCompletion)
-    }
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let onCompletion: (Result<[URL], Error>) -> Void
-
-        init(onCompletion: @escaping (Result<[URL], Error>) -> Void) {
-            self.onCompletion = onCompletion
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onCompletion(.success(urls))
-        }
-
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            onCompletion(.failure(CocoaError(.userCancelled)))
-        }
-    }
-}
-
-private struct SubtitleVideoExportPickerView: UIViewControllerRepresentable {
-    let exportURL: URL
-    let onCompletion: (Result<URL, Error>) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forExporting: [exportURL],
-            asCopy: true
-        )
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(exportURL: exportURL, onCompletion: onCompletion)
-    }
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let exportURL: URL
-        private let onCompletion: (Result<URL, Error>) -> Void
-
-        init(exportURL: URL, onCompletion: @escaping (Result<URL, Error>) -> Void) {
-            self.exportURL = exportURL
-            self.onCompletion = onCompletion
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onCompletion(.success(urls.first ?? exportURL))
-        }
-
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            onCompletion(.failure(CocoaError(.userCancelled)))
-        }
-    }
-}
-
-private struct TranslationSRTExportPickerView: UIViewControllerRepresentable {
-    let exportURL: URL
-    let onCompletion: (Result<URL, Error>) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forExporting: [exportURL],
-            asCopy: true
-        )
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(
-        _ uiViewController: UIDocumentPickerViewController,
-        context: Context
-    ) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(exportURL: exportURL, onCompletion: onCompletion)
-    }
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let exportURL: URL
-        private let onCompletion: (Result<URL, Error>) -> Void
-        private var isFinished = false
-
-        init(
-            exportURL: URL,
-            onCompletion: @escaping (Result<URL, Error>) -> Void
-        ) {
-            self.exportURL = exportURL
-            self.onCompletion = onCompletion
-        }
-
-        func documentPicker(
-            _ controller: UIDocumentPickerViewController,
-            didPickDocumentsAt urls: [URL]
-        ) {
-            finish(.success(urls.first ?? exportURL))
-        }
-
-        func documentPickerWasCancelled(
-            _ controller: UIDocumentPickerViewController
-        ) {
-            finish(.failure(CocoaError(.userCancelled)))
-        }
-
-        private func finish(_ result: Result<URL, Error>) {
-            guard !isFinished else { return }
-            isFinished = true
-            onCompletion(result)
-        }
-    }
-}
-
-private struct FCPXMLExportPickerView: UIViewControllerRepresentable {
-    let exportURLs: [URL]
-    let onCompletion: (Result<[URL], Error>) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forExporting: exportURLs,
-            asCopy: true
-        )
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(exportURLs: exportURLs, onCompletion: onCompletion)
-    }
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let exportURLs: [URL]
-        private let onCompletion: (Result<[URL], Error>) -> Void
-
-        init(exportURLs: [URL], onCompletion: @escaping (Result<[URL], Error>) -> Void) {
-            self.exportURLs = exportURLs
-            self.onCompletion = onCompletion
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onCompletion(.success(urls.isEmpty ? exportURLs : urls))
-        }
-
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            onCompletion(.failure(CocoaError(.userCancelled)))
-        }
-    }
-}
-
-private struct TaptionProjectExportPickerView: UIViewControllerRepresentable {
-    let exportURL: URL
-    let onCompletion: (Result<URL, Error>) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forExporting: [exportURL],
-            asCopy: true
-        )
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(exportURL: exportURL, onCompletion: onCompletion)
-    }
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let exportURL: URL
-        private let onCompletion: (Result<URL, Error>) -> Void
-
-        init(exportURL: URL, onCompletion: @escaping (Result<URL, Error>) -> Void) {
-            self.exportURL = exportURL
-            self.onCompletion = onCompletion
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onCompletion(.success(urls.first ?? exportURL))
-        }
-
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            onCompletion(.failure(CocoaError(.userCancelled)))
-        }
-    }
-}
-
-private struct LumaProjectExportPickerView: UIViewControllerRepresentable {
-    let exportURLs: [URL]
-    let onCompletion: (Result<[URL], Error>) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forExporting: exportURLs,
-            asCopy: true
-        )
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(exportURLs: exportURLs, onCompletion: onCompletion)
-    }
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let exportURLs: [URL]
-        private let onCompletion: (Result<[URL], Error>) -> Void
-
-        init(exportURLs: [URL], onCompletion: @escaping (Result<[URL], Error>) -> Void) {
-            self.exportURLs = exportURLs
-            self.onCompletion = onCompletion
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onCompletion(.success(urls.isEmpty ? exportURLs : urls))
-        }
-
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            onCompletion(.failure(CocoaError(.userCancelled)))
-        }
-    }
-}
-
 
 private extension View {
     /// Keeps each layer's huge concrete type off the 1 MB device main stack. Needed in

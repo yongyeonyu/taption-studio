@@ -72,6 +72,56 @@ extension ContentViewModel {
         return display.timelineFrame(forDisplayFrame: drawn)
     }
 
+    /// The stored frame of a drawn frame that lies on a clip the strip shows.
+    ///
+    /// Anchored on the clip's own start rather than point-inverted: a kept clip
+    /// never contains a hole, so the offset into it is the same number of frames
+    /// on both timelines and no join bias is involved. A clip that is not drawn
+    /// (unknown or hidden) falls back to the point inverse.
+    func storedNLEClipFrame(forDrawnFrame drawnFrame: Int, inClip clipID: String) -> Int {
+        let display = nleTimelineDisplay
+        guard display.isCompressed else { return drawnFrame }
+        guard let stored = nleTimelineClips.first(where: { $0.id == clipID }),
+              let drawn = nleTimelineDrawnClips.first(where: { $0.id == clipID }) else {
+            return display.timelineFrame(forDisplayFrame: drawnFrame)
+        }
+        return stored.timelineStartFrame + (drawnFrame - drawn.timelineStartFrame)
+    }
+
+    /// The drawn playhead held inside a clip whose span is given in stored
+    /// frames, as the drawn frame an edit should focus.
+    ///
+    /// Only the start is mapped; the end is the start plus the length, because
+    /// a kept clip contains no hole and the point mapping at a join picks the
+    /// far side of it.
+    func drawnNLEFocusFrame(withinStoredStart storedStart: Int, storedEnd: Int) -> Int {
+        let drawnStart = nleTimelineDisplay.displayFrame(forTimelineFrame: storedStart)
+        let drawnEnd = drawnStart + max(0, storedEnd - storedStart)
+        return min(
+            max(videoState.currentFrame, drawnStart),
+            max(drawnStart, drawnEnd - 1)
+        )
+    }
+
+    /// The drawn cut-candidate store re-expressed in stored frames, for the
+    /// comparisons that run against stored clip edges.
+    func storedCutBoundaryCandidates(
+        fromDrawn store: TimelineCutBoundaryCandidateStore
+    ) -> TimelineCutBoundaryCandidateStore {
+        let display = nleTimelineDisplay
+        guard display.isCompressed else { return store }
+        return TimelineCutBoundaryCandidateStore(
+            candidates: store.candidates.map { candidate in
+                TimelineCutBoundaryCandidate(
+                    frame: display.timelineFrame(forDisplayFrame: candidate.frame),
+                    kind: candidate.kind,
+                    origin: candidate.origin
+                )
+            },
+            totalFrames: max(store.totalFrames, display.timelineFrameCount)
+        )
+    }
+
     /// The strip's hit-test index, rebuilt for the drawn rows so a tap lands on
     /// the block it is over rather than on whatever the stored row's times point
     /// at. The projection keeps ids, so selection by id is unaffected.
