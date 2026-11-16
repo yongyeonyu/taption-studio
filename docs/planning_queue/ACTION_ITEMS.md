@@ -23,13 +23,24 @@ closes a physical gate.
 - Release plan (owner, 2026-11-16): the first paid release is **iPad-only at
   US$14.99, one-time (paid upfront)**. iPhone ships in a later release, and the
   price becomes **US$19.99** when it does.
-- At the candidate cut, change `TARGETED_DEVICE_FAMILY` from `"1,2"` to iPad
-  only (`"2"`) on every configuration in `ios/taption.xcodeproj/project.pbxproj`
-  (8 literals today). In the same change update what pins the two-family value:
-  `ios/Scripts/audit_device_surface_release_scope.py` (expects `"1,2"`),
-  `docs/project_reference/COMPATIBLE_DEVICES.md`, App Store metadata and
-  screenshots. Do not change the device family before the cut. iPhone source
-  stays in `main`; project data stays lossless across both devices.
+- Done at 00.03.63 (369): the app target is iPad-only (`TARGETED_DEVICE_FAMILY
+  = 2`); the `Taption Tests` host keeps `"1,2"` for iPhone measurement. 369 is
+  on TestFlight (`ios/Reports/TestFlight/00.03.63-369.json`). The four
+  iPhone-era audit scripts (`audit_device_surface_release_scope.py`,
+  `audit_paid_public_release_surface.py`,
+  `write_app_store_text_submission_packet.py`,
+  `write_app_store_support_page_artifact.py`) still expect "iPad and iPhone"
+  and stay as they are until the iPhone release (owner, 2026-11-16).
+- Owner decisions 2026-11-16: fix the REL1116ALL follow-ups before review in
+  the next build (00.03.64), including the two deferred file splits
+  (`TimelineWaveformGPUScene.swift`, `SharedEditorBottomMenuViews.swift`) with
+  their source-pin tests; an unsaved background export result is offered for
+  saving or deletion when a new export starts; a clip move refused because of a
+  hidden clip shows a short status message. Review submission waits until the
+  iPad is repaired and the candidate is checked on it. Korean App Store
+  description and keywords: draft for the owner first, then enter and save.
+  iPhone source stays in `main`; project data stays lossless across both
+  devices.
 - Freeze the source scope only after the release blockers close, reconcile
   active worktrees, then cut once immediately before the requested physical
   install, archive or TestFlight cycle. Every piece of evidence must name the
