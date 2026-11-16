@@ -121,7 +121,7 @@ struct TaptionStudioSoftVisualSystemTests {
                 "TaptionStandardToggleSwitch(isOn:"
             ),
             (
-                "Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+                "Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift",
                 "TaptionStandardToggleSwitch(isOn:"
             )
         ] {

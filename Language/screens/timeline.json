@@ -198,6 +198,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "clipMoveBlockedByHiddenClipMessage",
+      "source": "Can't move across a hidden clip.",
+      "eng": "Can't move across a hidden clip.",
+      "kor": "숨긴 클립을 넘어 옮길 수 없습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "clipReorderTransitionRemovalTitle",
       "source": "Remove disconnected transitions?",
       "eng": "Remove disconnected transitions?",

@@ -50,8 +50,16 @@ extension ContentViewModel {
                 command,
                 to: hasHiddenClip ? nleTimelineDrawnClips : storedClipsBefore,
                 timelineFPS: nleTimelinePrimaryFPS
-              ),
-              let movedStoredClips = hasHiddenClip
+              ) else {
+            logNLEClipMoveIgnored(
+                clipID: clipID,
+                direction: requestedDirection,
+                targetIndex: requestedTargetIndex,
+                startedAt: operationStartedAt
+            )
+            return false
+        }
+        guard let movedStoredClips = hasHiddenClip
                 ? ContentViewModel.nleStoredClipsAfterDrawnMove(
                     movedDrawnClips: result.clips,
                     storedClips: storedClipsBefore,
@@ -59,6 +67,9 @@ extension ContentViewModel {
                     fps: nleTimelinePrimaryFPS
                 )
                 : result.clips else {
+            // The engine could move the drawn clips, but the result cannot be
+            // stored around the hidden clip; say why instead of failing silently.
+            statusMessage = AppUIStrings.clipMoveBlockedByHiddenClipMessage
             logNLEClipMoveIgnored(
                 clipID: clipID,
                 direction: requestedDirection,

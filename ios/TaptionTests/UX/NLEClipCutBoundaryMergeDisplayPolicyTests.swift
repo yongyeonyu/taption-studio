@@ -555,7 +555,7 @@ struct NLEClipCutBoundaryMergeDisplayPolicyTests {
         let menuSource = try String(
             contentsOf: releaseRoot
                 .deletingLastPathComponent()
-                .appendingPathComponent("Common/SharedEditorBottomMenuViews.swift"),
+                .appendingPathComponent("Common/SharedEditorBottomMenuTransportViews.swift"),
             encoding: .utf8
         )
 

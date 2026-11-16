@@ -21,7 +21,7 @@ private let autoCaptionHostSourceCheckoutAvailable = FileManager.default.fileExi
 @Suite(.serialized)
 @MainActor
 struct AutoCaptionMenuOwnerBatchTests {
-    private static let panelPath = "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+    private static let panelPath = "Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift"
 
     // MARK: - 1. Model checkbox gating
 
@@ -357,7 +357,7 @@ struct AutoCaptionMenuOwnerBatchTests {
         "Source inspection requires the host checkout."
     ))
     func bottomMenuIconsAreTenPercentSmallerThanThePriorSizes() throws {
-        let source = try sourceFile(Self.panelPath)
+        let source = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         #expect(source.contains("iconSize: compact ? 20.7 : 22.5"))
         #expect(!source.contains("iconSize: compact ? 23 : 25"))
     }

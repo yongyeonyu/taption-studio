@@ -36,7 +36,7 @@ struct BottomMenuPresentationTests {
             )
         }
 
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let shared = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         #expect(shared.contains(".renderingMode(.template)"))
         #expect(shared.contains("palette.bottomMenuIconDefault"))
         #expect(shared.contains("palette.bottomMenuIconSelected"))
@@ -64,7 +64,7 @@ struct BottomMenuPresentationTests {
         #expect(palette.contains("hasSplitControlAppearance ? controlIslandMutedText"))
         #expect(palette.contains("onLightSurface: usesLightControlAppearance"))
 
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let shared = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         #expect(shared.contains("palette.bottomMenuIconProgress"))
         #expect(!shared.contains(
             ") ? editorInterfaceSettings.palette.accentPrimary : nil"
@@ -72,7 +72,7 @@ struct BottomMenuPresentationTests {
     }
 
     @Test func bottomMenuIconStylePreservesInteractionContract() throws {
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let shared = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         let iconGlyph = try Self.sourceSlice(
             in: shared,
             from: "private struct BottomMenuIconGlyph: View {",
@@ -117,7 +117,7 @@ struct BottomMenuPresentationTests {
     @Test func iPadBottomMenuUsesOneVisibleGapWithoutChangingPhoneLayout() throws {
         let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
         let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let shared = try EditorSourceContractReader.sharedEditorBottomMenuSources()
 
         #expect(pad.contains("static let baseVisibleGap: CGFloat = 24"))
         #expect(pad.contains("HStack(spacing: 0)"))
@@ -209,7 +209,7 @@ struct BottomMenuPresentationTests {
             from: "private var projectMenu: some View {",
             to: "private func padMenuItem(_ itemID: BottomMenuItemID)"
         )
-        let sharedSource = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let sharedSource = try EditorSourceContractReader.sharedEditorBottomMenuSources()
 
         #expect(projectMenu.contains("onProjectMenuPopup()"))
         #expect(projectMenu.contains(".buttonStyle(.plain)"))
@@ -689,9 +689,7 @@ struct BottomMenuPresentationTests {
         #expect(!padBar.contains("AppUIStrings.videoAnalysisMenuTitle"))
         #expect(!padBar.contains("onVADMenu"))
 
-        let sharedBar = try Self.sourceText(
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
-        )
+        let sharedBar = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         #expect(sharedBar.contains(
             "if isClipAnalysisRunning { return clipAnalysisProgress ?? 0 }"
         ))
@@ -971,7 +969,7 @@ struct BottomMenuPresentationTests {
     /// 챕터/자막/자동 자막/설정/도움말) has to reach the shared tap row: the shared
     /// text button, the merged Auto Caption button and both custom iPad buttons.
     @Test func everyBottomMenuEntryEmitsTheSharedTapRow() throws {
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let shared = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
         let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
 
@@ -1120,7 +1118,7 @@ struct BottomMenuPresentationTests {
     @Test func playbackRepositionBuildsFiveLivePreviewDestinationsOnPadAndPhone() throws {
         let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
         let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let shared = try EditorSourceContractReader.sharedEditorBottomMenuSources()
 
         for source in [pad, phone] {
             #expect(source.contains("PlaybackWidgetPosition.allCases.map"))
@@ -1139,7 +1137,7 @@ struct BottomMenuPresentationTests {
         let callSite = try Self.sourceText(
             "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift"
         )
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let shared = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
         let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
         let landscape = try Self.sourceText(

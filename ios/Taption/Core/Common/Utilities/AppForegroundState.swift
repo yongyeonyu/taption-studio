@@ -10,6 +10,8 @@ nonisolated final class AppForegroundState: @unchecked Sendable {
 
     private struct State {
         var isActive = true
+        var isBackground = false
+        var isAnalysisPausedUntilActive = false
         var generation: UInt64 = 0
     }
 
@@ -17,12 +19,33 @@ nonisolated final class AppForegroundState: @unchecked Sendable {
 
     var isActive: Bool { state.withLock { $0.isActive } }
     var generation: UInt64 { state.withLock { $0.generation } }
+    /// True only for scene phase `.background`. `.inactive` (Control Center,
+    /// notification shade, app switcher peek) is still foreground: GPU work is
+    /// permitted there, so it must not switch analysis to the CPU path.
+    var isBackground: Bool { state.withLock { $0.isBackground } }
+    var isAnalysisPausedUntilActive: Bool {
+        state.withLock { $0.isAnalysisPausedUntilActive }
+    }
 
-    func update(isActive: Bool) {
+    func update(isActive: Bool, isBackground: Bool = false) {
         state.withLock { current in
+            current.isBackground = isBackground && !isActive
+            if isActive {
+                current.isAnalysisPausedUntilActive = false
+            }
             guard current.isActive != isActive else { return }
             current.isActive = isActive
             current.generation &+= 1
+        }
+    }
+
+    /// Finite background time expired: hold analysis at its next checkpoint
+    /// instead of cancelling it. Cleared when the scene becomes active again.
+    /// Ignored while active so a stale request cannot pause foreground work.
+    func pauseAnalysisUntilActive() {
+        state.withLock { current in
+            guard !current.isActive else { return }
+            current.isAnalysisPausedUntilActive = true
         }
     }
 
@@ -33,6 +56,20 @@ nonisolated final class AppForegroundState: @unchecked Sendable {
         shouldStop: () throws -> Void
     ) async throws {
         while !isActive {
+            try shouldStop()
+            try await Task.sleep(nanoseconds: pollNanoseconds)
+        }
+        try shouldStop()
+    }
+
+    /// Returns immediately unless analysis was paused by an expired background
+    /// assertion; then waits for the foreground. Progress already published is
+    /// kept, and the caller resumes from where it stopped.
+    func waitWhileAnalysisPaused(
+        pollNanoseconds: UInt64 = 500_000_000,
+        shouldStop: () throws -> Void
+    ) async throws {
+        while isAnalysisPausedUntilActive {
             try shouldStop()
             try await Task.sleep(nanoseconds: pollNanoseconds)
         }

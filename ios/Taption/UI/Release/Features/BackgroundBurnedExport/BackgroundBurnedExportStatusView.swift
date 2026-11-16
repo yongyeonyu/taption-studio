@@ -48,6 +48,34 @@ struct BackgroundBurnedExportStatusView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .alert(
+            text(AppUIStrings.backgroundBurnedExportUnsavedResultTitle),
+            isPresented: $coordinator.isUnsavedResultPromptPresented
+        ) {
+            if coordinator.unsavedResultCanSaveToPhotos {
+                Button(text(AppUIStrings.backgroundBurnedExportSaveToPhotosTitle)) {
+                    resolveUnsavedResult(.saveToPhotos)
+                }
+                .accessibilityIdentifier("button.background_export.unsaved_result.save_to_photos")
+            }
+            Button(text(AppUIStrings.backgroundBurnedExportDeleteResultTitle), role: .destructive) {
+                resolveUnsavedResult(.delete)
+            }
+            .accessibilityIdentifier("button.background_export.unsaved_result.delete")
+            Button(text(AppUIStrings.commonCancelTitle), role: .cancel) {
+                resolveUnsavedResult(.cancel)
+            }
+            .accessibilityIdentifier("button.background_export.unsaved_result.cancel")
+        } message: {
+            Text(text(coordinator.unsavedResultCanSaveToPhotos
+                ? AppUIStrings.backgroundBurnedExportUnsavedResultMessage
+                : AppUIStrings.backgroundBurnedExportUnsavedResultFilesOnlyMessage))
+        }
+    }
+
+    private func resolveUnsavedResult(_ choice: BackgroundBurnedExportUnsavedResultChoice) {
+        let coordinator = coordinator
+        Task { await coordinator.resolveUnsavedResult(choice) }
     }
 
     private var detailSheet: some View {
@@ -98,7 +126,8 @@ struct BackgroundBurnedExportStatusView: View {
                         .tint(palette.accentPrimaryStroke)
 
                     if let lastError = job.lastError, !lastError.isEmpty {
-                        Text(lastError)
+                        // Recorded as catalog source copy; localized here.
+                        Text(text(lastError))
                             .font(Self.metadataFont)
                             .foregroundStyle(palette.secondaryText)
                     }

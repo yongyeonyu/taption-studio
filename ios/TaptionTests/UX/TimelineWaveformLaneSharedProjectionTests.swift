@@ -645,9 +645,6 @@ struct TimelineWaveformLaneSharedProjectionTests {
     }
 
     private func sourceText(_ path: String) throws -> String {
-        try String(
-            contentsOf: iosRoot().appendingPathComponent(path),
-            encoding: .utf8
-        )
+        try EditorSourceContractReader.read(path)
     }
 }

@@ -162,7 +162,7 @@ struct TrackpadShuttleAndFrameDetentTests {
 
     @Test func footerBoundaryJumpButtonsRetainNormalActionOnly() throws {
         let source = try Self.sourceText(
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+            "Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift"
         )
         let previousStart = try #require(source.range(of: #"accessibilityID: "button.video.prevCut""#))
         let previousEnd = try #require(source.range(
@@ -795,9 +795,7 @@ struct TrackpadShuttleAndFrameDetentTests {
     }
 
     @Test func selectedOrEngagedFastSearchGuideStaysOnTransportAndPreciseScrubLeavesNoVerticalRuler() throws {
-        let shared = try Self.sourceText(
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
-        )
+        let shared = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         let trackpad = try Self.sourceText(
             "Taption/UI/Release/TimelineTrackpadView.swift"
         )
@@ -852,7 +850,7 @@ struct TrackpadShuttleAndFrameDetentTests {
             "Taption/UI/Release/TimelinePlayheadKnobModeStore.swift"
         )
         let transport = try Self.sourceText(
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+            "Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift"
         )
         let normalPlayback = try Self.sourceText(
             "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"

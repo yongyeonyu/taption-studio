@@ -236,7 +236,7 @@ struct ThermalWorkloadPolicyTests {
             "Taption/Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift",
             "Taption/Core/Release/Speech/Whisper/WhisperRecognitionSelectiveSTT2Policy.swift",
             "Taption/UI/Common/SubtitleVideoExportThermalNotice.swift",
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+            "Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift",
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift",
             "Taption/UI/Release/ContentViewModel+WhisperMenuRecognition.swift",
             "Taption/UI/Release/Features/BatchCaptionQueue/BatchCaptionQueueCoordinator.swift",

@@ -514,6 +514,92 @@ struct FinalierProjectStoreTests {
         #expect(third.generation.sequence == 3)
     }
 
+    /// Publishes a head the package accepts (hashes match) but whose timeline
+    /// the editor cannot decode, on top of the current head.
+    private func publishRawHead(
+        _ fixture: Fixture,
+        editingTimeline edit: (inout [String: TaptionFinalierJSONValue]) -> Void
+    ) throws -> TaptionFinalierGeneration {
+        let package = FinalierPackage(url: fixture.packageURL)
+        let head = try package.open().head
+        guard case .object(var timeline) = head.document.timeline else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        edit(&timeline)
+        let document = TaptionFinalierDocument(
+            timeline: .object(timeline),
+            subtitles: head.document.subtitles,
+            settings: head.document.settings,
+            translations: head.document.translations,
+            media: head.document.media
+        )
+        let blobs = head.generation.blobs.map {
+            FinalierBlobInput(role: $0.role, source: .file(package.blobURL(sha256: $0.sha256)))
+        }
+        return try package.publish(
+            FinalierGenerationInput(document: document, blobs: blobs, appBuild: "test")
+        ).generation
+    }
+
+    private func generationDirectoryNames(_ fixture: Fixture) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(
+            atPath: fixture.packageURL.appendingPathComponent("Generations").path
+        ).sorted()
+    }
+
+    @Test func anUndecodableHeadOpensItsNearestDecodableAncestorWithoutQuarantine() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let good = try FinalierProjectStore.publish(snapshot: snapshot(fixture, subtitles: subtitles(text: "good")))
+        let broken = try publishRawHead(fixture) { $0["total_frames"] = .string("not a frame count") }
+        #expect(broken.sequence == 2)
+
+        let opened = try FinalierProjectStore.open(url: fixture.packageURL)
+        #expect(opened.generation.generationID == good.generation.generationID)
+        #expect(opened.undecodableGenerationIDs == [broken.generationID])
+        #expect(opened.quarantined.isEmpty)
+        #expect(opened.decoded.subtitles.records.first?.text == "good")
+
+        guard case .opened(let plan, let diagnostics) = ContentViewModel.resolveFinalierOpenPlan(
+            url: fixture.packageURL
+        ) else {
+            Issue.record("must open the last decodable generation")
+            return
+        }
+        #expect(diagnostics.generationSequence == 1)
+        #expect(plan.importedSubtitles.first?.text == "good")
+        // The undecodable head is kept as it is; nothing was quarantined.
+        #expect(try generationDirectoryNames(fixture)
+            == [good.generation.directoryName, broken.directoryName].sorted())
+        #expect(!FileManager.default.fileExists(
+            atPath: fixture.packageURL.appendingPathComponent("Quarantine")
+                .appendingPathComponent(broken.directoryName).path
+        ))
+
+        // The next save becomes the head and opens directly.
+        let third = try FinalierProjectStore.publish(
+            snapshot: snapshot(fixture, subtitles: subtitles(text: "again"), packageExistedAtCapture: true)
+        )
+        #expect(third.generation.sequence == 3)
+        let reopened = try FinalierProjectStore.open(url: fixture.packageURL)
+        #expect(reopened.generation.generationID == third.generation.generationID)
+        #expect(reopened.undecodableGenerationIDs.isEmpty)
+    }
+
+    @Test func aHeadWithAnUnreadableTimelineSchemaFailsInsteadOfOpeningAnAncestor() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let good = try FinalierProjectStore.publish(snapshot: snapshot(fixture, subtitles: subtitles(text: "good")))
+        let newer = try publishRawHead(fixture) { $0["schema"] = .string("finalier.timeline.v99") }
+
+        // Opening the ancestor would let the next save supersede the newer edits.
+        #expect(throws: FinalierProjectStoreError.invalidDocument("schema")) {
+            try FinalierProjectStore.open(url: fixture.packageURL)
+        }
+        #expect(try generationDirectoryNames(fixture)
+            == [good.generation.directoryName, newer.directoryName].sorted())
+    }
+
     @Test func aNewerFormatIsRejectedWithoutModifyingThePackage() throws {
         let fixture = try makeFixture()
         defer { fixture.cleanup() }
@@ -797,6 +883,37 @@ struct FinalierWorkingSetAdoptionTests {
         #expect(siblings == ["destination"])
     }
 
+    @MainActor
+    @Test func adoptionFromTheMainActorCopiesTheWorkingSetOffTheMainThread() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("adopt-main-\(UUID().uuidString)", isDirectory: true)
+        let sourceURL = root.appendingPathComponent("Source.finalier", isDirectory: true)
+        let destinationURL = root.appendingPathComponent("Destination.finalier", isDirectory: true)
+        let sourceSet = FinalierProjectPaths.workingDirectory(for: sourceURL)
+        let destinationSet = FinalierProjectPaths.workingDirectory(for: destinationURL)
+        defer {
+            try? FileManager.default.removeItem(at: sourceSet)
+            try? FileManager.default.removeItem(at: destinationSet)
+            try? FileManager.default.removeItem(at: root)
+            FinalierProjectPaths.discardPendingProjectID(for: sourceURL)
+            FinalierProjectPaths.discardPendingProjectID(for: destinationURL)
+        }
+        try FileManager.default.createDirectory(at: sourceSet, withIntermediateDirectories: true)
+        try Data("adopted".utf8).write(to: sourceSet.appendingPathComponent("marker.txt"))
+        let log = AdoptionThreadLog()
+        let destinationPath = destinationURL.standardizedFileURL.path
+        FinalierProjectStore.adoptWorkingSetThreadObserver = { destination, isMainThread in
+            if destination.standardizedFileURL.path == destinationPath { log.record(isMainThread) }
+        }
+        defer { FinalierProjectStore.adoptWorkingSetThreadObserver = nil }
+
+        #expect(await FinalierProjectStore.adoptWorkingSetOffMain(from: sourceURL, to: destinationURL))
+
+        #expect(log.values == [false])
+        let text = try String(contentsOf: destinationSet.appendingPathComponent("marker.txt"), encoding: .utf8)
+        #expect(text == "adopted")
+    }
+
     @Test func failedCopyKeepsTheExistingDestination() throws {
         let source = try makeDirectory("source", file: "new")
         let destination = try makeDirectory("destination", file: "old")
@@ -808,5 +925,22 @@ struct FinalierWorkingSetAdoptionTests {
         #expect(!ok)
         let text = try String(contentsOf: destination.appendingPathComponent("marker.txt"), encoding: .utf8)
         #expect(text == "old")
+    }
+}
+
+private final class AdoptionThreadLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [Bool] = []
+
+    func record(_ isMainThread: Bool) {
+        lock.lock()
+        recorded.append(isMainThread)
+        lock.unlock()
+    }
+
+    var values: [Bool] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
     }
 }

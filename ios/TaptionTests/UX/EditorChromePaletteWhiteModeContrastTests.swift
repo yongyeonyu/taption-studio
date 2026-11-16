@@ -1025,7 +1025,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
             "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift"
         )
         let autoCaption = try Self.packedSourceText(
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+            "Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift"
         )
 
         #expect(popup.contains(".background(chromeStyle.cardBackground)"))

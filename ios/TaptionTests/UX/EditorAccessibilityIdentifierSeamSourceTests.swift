@@ -11,7 +11,7 @@ struct EditorAccessibilityIdentifierSeamSourceTests {
     // MARK: - Product seams
 
     @Test func transportRailKeepsEveryControlIdentifierOnTheSharedButton() throws {
-        let source = try sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let source = try sourceText("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         let rail = try sourceSlice(
             in: source,
             from: "struct FooterVideoTransportControlsView",

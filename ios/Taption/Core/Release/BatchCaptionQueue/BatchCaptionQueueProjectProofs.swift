@@ -65,6 +65,14 @@ nonisolated enum BatchCaptionQueueProjectProofs {
     }
 
     static func validates(_ proofs: [String: BatchCaptionQueueFileProof]?, in directory: URL) -> Bool {
+        var memo = TaptionFileProofMemo()
+        return validates(proofs, in: directory, memo: &memo)
+    }
+
+    /// Same verdict as a fresh hash of every file; a file whose change stamp
+    /// (device, inode, size, mtime, ctime) is unchanged reuses its memoized proof.
+    static func validates(_ proofs: [String: BatchCaptionQueueFileProof]?, in directory: URL,
+                          memo: inout TaptionFileProofMemo) -> Bool {
         let prefix = "project.finalier/" + TaptionFinalierPackageLayout.generationsDirectoryName + "/"
         guard let proofs, proofs.keys.contains(where: {
             $0.hasPrefix(prefix) && $0.hasSuffix("/" + TaptionFinalierPackageLayout.generationFileName)
@@ -72,7 +80,7 @@ nonisolated enum BatchCaptionQueueProjectProofs {
         let directory = directory.resolvingSymlinksInPath().standardizedFileURL
         for (relative, proof) in proofs {
             guard let url = try? TaptionContainedPath.resolve(relative, in: directory, syntax: .fileSystem) else { return false }
-            guard (try? BatchCaptionQueueStore.proof(at: url)) == proof else { return false }
+            guard (try? memo.proof(at: url)) == proof else { return false }
         }
         return true
     }

@@ -62,6 +62,8 @@ struct ChapterMenuDiscoverabilityTests {
         for path in [
             "Taption/ContentView.swift",
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+            "Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift",
+            "Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift",
             "Taption/UI/Release/EditorCanvasView.swift",
             "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift",
             "Taption/UI/Release/Pad/PadBottomMenuBarView.swift",

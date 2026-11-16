@@ -8,6 +8,8 @@ nonisolated enum EditorSourceContractReader {
         "Taption/UI/Release/TimelineTrackHostView.swift"
     private static let subtitleFrameTrackEntry =
         "Taption/UI/Release/SubtitleFrameTrackView.swift"
+    private static let timelineWaveformGPUSceneEntry =
+        "Taption/UI/Release/TimelineWaveformGPUScene.swift"
 
     private static let timelineHostFiles = [
         "Taption/UI/Release/TimelinePinchSurfaceCoordinator.swift",
@@ -31,6 +33,15 @@ nonisolated enum EditorSourceContractReader {
         "Taption/UI/Release/SubtitleFrameTrackView+Interaction.swift",
     ]
 
+    /// Kept in the original declaration order, so a slice between two
+    /// markers reads the same code it read before the file was split.
+    private static let timelineWaveformGPUSceneFiles = [
+        timelineWaveformGPUSceneEntry,
+        "Taption/UI/Release/TimelineWaveformGPUScene+PresentedFrameTelemetry.swift",
+        "Taption/UI/Release/TimelineWaveformGPUScene+SurfaceState.swift",
+        "Taption/UI/Release/TimelineWaveformGPUScene+HostView.swift",
+    ]
+
     static func read(_ relativePath: String) throws -> String {
         let paths: [String]
         switch relativePath {
@@ -38,6 +49,8 @@ nonisolated enum EditorSourceContractReader {
             paths = timelineHostFiles
         case subtitleFrameTrackEntry:
             paths = subtitleFrameTrackFiles
+        case timelineWaveformGPUSceneEntry:
+            paths = timelineWaveformGPUSceneFiles
         default:
             paths = [relativePath]
         }
@@ -50,6 +63,23 @@ nonisolated enum EditorSourceContractReader {
 
     static func subtitleFrameTrackSources() throws -> String {
         try read(subtitleFrameTrackEntry)
+    }
+
+    static func timelineWaveformGPUSceneSources() throws -> String {
+        try read(timelineWaveformGPUSceneEntry)
+    }
+
+    /// Every fragment of the shared bottom-menu views, for whole-file
+    /// `contains` checks. The fragments are not in the original declaration
+    /// order (the menu button primitives stay at the end of the first file),
+    /// so a marker-to-marker slice is only valid here when both markers sit in
+    /// the same fragment; otherwise read that one fragment directly.
+    static func sharedEditorBottomMenuSources() throws -> String {
+        try [
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+            "Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift",
+            "Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift",
+        ].map(readSingleFile).joined(separator: "\n")
     }
 
     private static func readSingleFile(_ relativePath: String) throws -> String {

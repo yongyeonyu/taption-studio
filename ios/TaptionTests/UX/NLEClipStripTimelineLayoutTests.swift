@@ -1505,12 +1505,10 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func videoTransportLongPressRunsAlongsideButtonAndSuppressesReleaseTap() throws {
-        let source = try sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
-        let body = try sourceSlice(
-            in: source,
-            from: "struct VideoTransportButton: View",
-            to: "struct BottomMenuTextLabel: View"
-        )
+        let source = try sourceText("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
+        // VideoTransportButton and its eraser icon close the transport file.
+        let start = try #require(source.range(of: "struct VideoTransportButton: View"))
+        let body = source[start.lowerBound...]
 
         #expect(body.contains("Button {"))
         #expect(body.contains(".simultaneousGesture("))

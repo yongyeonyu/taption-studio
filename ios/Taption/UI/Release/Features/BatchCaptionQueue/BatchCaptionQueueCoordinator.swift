@@ -659,6 +659,11 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
 
     func remove(_ id: UUID) {
         guard let item = job.items.first(where: { $0.id == id }), canRemove(item) else { return }
+        if !item.phase.isSuccessful {
+            // Durable before publication: a failed or late save cannot restore it.
+            do { try store.recordRemovedItems([id], for: job.id) }
+            catch { message = error.localizedDescription; return }
+        }
         var updated = job
         if item.phase.isSuccessful { updated.archivedItems = (updated.archivedItems ?? []) + [item] }
         updated.items.removeAll { $0.id == id }

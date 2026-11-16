@@ -173,7 +173,7 @@ struct EditorInputCallbackVisibilityContractTests {
 
     @Test func pencilButtonAdmissionAndEditOutcomeShareOneCorrelationID() throws {
         let transportSource = try sourceFile(
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+            "Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift"
         )
         // The slice ends at the *next* transport button, not at `title: "I"`.
         // The tab-timing control used to sit after the pencil, so "I" was a

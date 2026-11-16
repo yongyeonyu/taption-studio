@@ -11,7 +11,7 @@ import Testing
 ///    via requestSubtitleDelete).
 struct TransportEraserAndPencilPlacementSourceTests {
     @Test func transportRowOrdersEraserAfterScissorsAndPencilAfterPlay() throws {
-        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         let rowBody = try sourceSlice(
             source,
             from: "struct FooterVideoTransportControlsView",
@@ -32,7 +32,7 @@ struct TransportEraserAndPencilPlacementSourceTests {
     }
 
     @Test func pencilKeepsSizeHitAreaAndEnableConditionAfterMove() throws {
-        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         let rowBody = try sourceSlice(
             source,
             from: "struct FooterVideoTransportControlsView",
@@ -109,7 +109,7 @@ struct TransportEraserAndPencilPlacementSourceTests {
     }
 
     @Test func tabTimingUsesTheInwardArrowVectorInsteadOfATextGlyph() throws {
-        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         let icon = try sourceSlice(
             source,
             from: "private struct TransportTabTimingIcon",
@@ -135,7 +135,7 @@ struct TransportEraserAndPencilPlacementSourceTests {
     }
 
     @Test func eraserUsesLongPressModeToggleAndCompositeTargetGlyphs() throws {
-        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         let rowBody = try sourceSlice(
             source,
             from: "struct FooterVideoTransportControlsView",
@@ -150,15 +150,14 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(rowBody.contains("onEraseClipSegment?()"))
         #expect(rowBody.contains("onEraseSubtitleSegment?()"))
 
-        let iconBody = try sourceSlice(
-            source,
-            from: "private struct TransportEraserModeIcon",
-            to: "struct BottomMenuTextLabel"
-        )
+        // The eraser icon closes the transport file.
+        let iconStart = try #require(source.range(of: "private struct TransportEraserModeIcon"))
+        let iconBody = String(source[iconStart.lowerBound...])
         #expect(iconBody.contains("TransportFilmCutTargetGlyph()"))
         #expect(iconBody.contains(#"Text(verbatim: "A")"#))
         #expect(iconBody.contains(#"Image(systemName: "eraser")"#))
-        #expect(!source.contains("struct VideoTransportEraseMenuButton"))
+        let bottomMenuSources = try EditorSourceContractReader.sharedEditorBottomMenuSources()
+        #expect(!bottomMenuSources.contains("struct VideoTransportEraseMenuButton"))
 
         let mainMenuSource = try sourceFile(
             "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift"

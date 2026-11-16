@@ -52,7 +52,7 @@ struct EditorPencilInkPolicyTests {
 
     @Test func transportPencilReadsOnlyTheTwoPaletteTokens() throws {
         let source = try Self.sourceFile(
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+            "Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift"
         )
         let start = try #require(source.range(of: "accessibilityID: \"button.video.editSubtitle\""))
         let tail = source[start.lowerBound...]

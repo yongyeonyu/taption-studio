@@ -68,6 +68,9 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     @Published private(set) var preparingProjectDisplayName: String?
     @Published private(set) var resultURL: URL?
     @Published var isDetailPresented = false
+    /// Owner decision: a new export first asks what to do with a finished
+    /// result that is not in Photos, instead of leaving it behind.
+    @Published var isUnsavedResultPromptPresented = false
 
     private let store: BackgroundBurnedExportJobStore
     private let runner: Runner
@@ -87,6 +90,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     private var backgroundedDuringAdmission = false
     private var resumeAfterStop = false
     private var photosSaveInFlightJobID: UUID?
+    private var pendingNewExportStart: (jobID: UUID, start: @MainActor () -> Void)?
 
     init(
         store: BackgroundBurnedExportJobStore = .shared,
@@ -137,6 +141,79 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         preparingProjectIdentifier = projectIdentifier
         preparingProjectDisplayName = projectDisplayName
         return true
+    }
+
+    /// The finished result whose video was never saved to Photos, while its
+    /// output file is still on disk.
+    var unsavedCompletedResult: BackgroundBurnedExportJob? {
+        guard let job,
+              job.phase == .completed,
+              job.photosAssetIdentifier == nil,
+              !isStopping,
+              let resultURL,
+              FileManager.default.fileExists(atPath: resultURL.path) else {
+            return nil
+        }
+        return job
+    }
+
+    var unsavedResultCanSaveToPhotos: Bool {
+        guard let format = unsavedCompletedResult?.snapshot.outputFormat else { return false }
+        return format == .mp4 || format == .mov
+    }
+
+    /// Holds a new export back while an unsaved result exists and asks the
+    /// user to save or delete it first. Returns `false` when nothing needs a
+    /// decision; the caller then starts the export itself.
+    func deferNewExportForUnsavedResult(
+        _ start: @escaping @MainActor () -> Void
+    ) -> Bool {
+        guard let unsaved = unsavedCompletedResult else { return false }
+        pendingNewExportStart = (unsaved.snapshot.jobID, start)
+        isUnsavedResultPromptPresented = true
+        return true
+    }
+
+    /// Applies the user's choice for the unsaved result, then starts the held
+    /// export. Cancel, or a Photos save that does not finish, starts nothing.
+    func resolveUnsavedResult(_ choice: BackgroundBurnedExportUnsavedResultChoice) async {
+        isUnsavedResultPromptPresented = false
+        guard let pending = pendingNewExportStart else { return }
+        pendingNewExportStart = nil
+        guard choice != .cancel else { return }
+        guard let current = unsavedCompletedResult,
+              current.snapshot.jobID == pending.jobID else {
+            // Resolved elsewhere meanwhile; nothing is left behind.
+            pending.start()
+            return
+        }
+        switch choice {
+        case .saveToPhotos:
+            guard unsavedResultCanSaveToPhotos else { return }
+            await deliverToPhotos(current)
+            guard job?.snapshot.jobID == pending.jobID,
+                  job?.phase == .completed,
+                  job?.photosAssetIdentifier != nil else {
+                // Permission or the save failed; the detail sheet shows why
+                // and keeps the video.
+                isDetailPresented = true
+                return
+            }
+        case .delete:
+            do {
+                try await store.removeJob(pending.jobID)
+            } catch {
+                isDetailPresented = true
+                return
+            }
+            if job?.snapshot.jobID == pending.jobID {
+                job = nil
+                resultURL = nil
+            }
+        case .cancel:
+            return
+        }
+        pending.start()
     }
 
     func registerBackgroundTaskAtLaunch() {
@@ -288,7 +365,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             current.phase = .paused
             current.stopReason = .userPaused
             job = current
-            try? await store.save(current)
+            await saveStopRecordKeepingCommittedProgress(current)
         }
         executionTask?.cancel()
         if executionTask == nil {
@@ -312,6 +389,9 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             return
         }
         do {
+            // The in-memory copy can miss a chunk the runtime committed just
+            // before the stop; validating it alone would delete that chunk.
+            current = try await store.mergingCommittedProgress(into: current)
             current = try await store.validateCompletedChunks(current).0
         } catch {
             current.phase = .failed
@@ -488,7 +568,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                 failed.inFlightRange = nil
                 failed.lastError = error.localizedDescription
                 self.job = failed
-                try? await self.store.save(failed)
+                await self.saveStopRecordKeepingCommittedProgress(failed)
                 self.executionTask = nil
                 self.releaseBackgroundExecution(success: false)
                 self.isStopping = false
@@ -529,7 +609,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         current.stopReason = reason
         current.phase = reason == .systemExpiration ? .recoveryRequired : .paused
         job = current
-        try? await store.save(current)
+        await saveStopRecordKeepingCommittedProgress(current)
         executionTask?.cancel()
         if executionTask == nil {
             await finishStoppedRun(jobID: current.snapshot.jobID, generation: current.executionGeneration)
@@ -554,13 +634,28 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         current.executionGeneration = UUID()
         current.lastError = nil
         job = current
-        try? await store.save(current)
+        await saveStopRecordKeepingCommittedProgress(current)
         requestedStopReason = nil
         isStopping = false
         if resumeAfterStop {
             resumeAfterStop = false
             await resume(jobID: current.snapshot.jobID)
         }
+    }
+
+    /// Persists a stop or failure record and adopts the checkpoints the
+    /// manifest already holds, so a chunk committed just before the stop is
+    /// never overwritten by this older copy.
+    private func saveStopRecordKeepingCommittedProgress(
+        _ record: BackgroundBurnedExportJob
+    ) async {
+        guard let saved = try? await store.saveKeepingCommittedProgress(record),
+              job?.snapshot.jobID == saved.snapshot.jobID,
+              job?.executionGeneration == saved.executionGeneration,
+              job?.phase == saved.phase else {
+            return
+        }
+        job = saved
     }
 
     private func finishCancelledJob(jobID: UUID) async {
@@ -863,6 +958,12 @@ extension BackgroundBurnedExportCoordinator {
     }
 }
 
+enum BackgroundBurnedExportUnsavedResultChoice: Equatable, Sendable {
+    case saveToPhotos
+    case delete
+    case cancel
+}
+
 enum BackgroundBurnedExportCoordinatorError: Error, Equatable {
     case jobAlreadyActive
 }
@@ -887,7 +988,9 @@ extension BackgroundBurnedExportCoordinator {
             \BackgroundBurnedExportCoordinator.resultURL,
             \BackgroundBurnedExportCoordinator._resultURL,
             \BackgroundBurnedExportCoordinator.isDetailPresented,
-            \BackgroundBurnedExportCoordinator._isDetailPresented
+            \BackgroundBurnedExportCoordinator._isDetailPresented,
+            \BackgroundBurnedExportCoordinator.isUnsavedResultPromptPresented,
+            \BackgroundBurnedExportCoordinator._isUnsavedResultPromptPresented
         ]
     }
 }

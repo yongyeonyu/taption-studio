@@ -37,7 +37,10 @@ closes a physical gate.
   their source-pin tests; an unsaved background export result is offered for
   saving or deletion when a new export starts; a clip move refused because of a
   hidden clip shows a short status message. Review submission waits until the
-  iPad is repaired and the candidate is checked on it. Korean App Store
+  iPad is repaired and the candidate is checked on it. Those follow-ups are in
+  00.03.64 (370) (`ios/Reports/REL0364FUP/result.md`); the default Whisper
+  model checksum pin is held (no authoritative manifest hash, download not
+  pinned to an upstream revision). Korean App Store
   description and keywords: draft for the owner first, then enter and save.
   iPhone source stays in `main`; project data stays lossless across both
   devices.

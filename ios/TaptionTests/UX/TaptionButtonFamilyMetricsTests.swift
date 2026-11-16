@@ -193,7 +193,7 @@ struct TaptionButtonFamilyMetricsTests {
                 ["TaptionButtonFamily.listRowAction.metrics"]
             ),
             (
-                "Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+                "Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift",
                 [
                     ".taptionButtonFamilyLayoutNeutralHitTarget(",
                     "TaptionButtonFamily.listRowAction.metrics"

@@ -70,6 +70,18 @@ nonisolated enum ContinuedAnalysisExpirationDisposition: Equatable, Sendable {
     }
 }
 
+/// Clip analysis keeps its progress across an expired legacy finite
+/// background assertion: the app is about to be suspended, not killed, so the
+/// run pauses and resumes on foreground. Other expirations still cancel.
+nonisolated enum VideoCutAnalysisExpirationResponse: Equatable, Sendable {
+    case pauseUntilForeground
+    case cancel
+
+    static func resolve(legacyBackgroundTimeExpired: Bool) -> Self {
+        legacyBackgroundTimeExpired ? .pauseUntilForeground : .cancel
+    }
+}
+
 nonisolated struct ContinuedAnalysisTaskLease: Hashable, Sendable {
     fileprivate let ownerID: UUID
     let components: Set<ContinuedAnalysisComponent>
@@ -114,6 +126,11 @@ final class ContinuedAnalysisTaskCoordinator {
     private var terminalRecordOrder: [String] = []
     private var localization = AppUILocalization.english
     private(set) var hasExpiredBackgroundContinuation = false
+    /// Set when the legacy `beginBackgroundTask` assertion expired. Unlike a
+    /// continued-processing expiration, clip analysis then pauses (keeps its
+    /// progress, resumes on foreground) instead of being cancelled. Survives
+    /// the session teardown so the observer can read it; a new session resets.
+    private(set) var hasExpiredLegacyBackgroundTime = false
     private var requestedGPU = false
 
     var allowsBackgroundGPU: Bool {
@@ -195,6 +212,7 @@ final class ContinuedAnalysisTaskCoordinator {
         )
         componentFailures = []
         hasExpiredBackgroundContinuation = false
+        hasExpiredLegacyBackgroundTime = false
         let identifier = "\(Self.submittedIdentifierPrefix).\(UUID().uuidString.lowercased())"
         sessionIdentifier = identifier
         AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(true)
@@ -422,6 +440,7 @@ final class ContinuedAnalysisTaskCoordinator {
                     applicationIsBackgrounded: applicationState == .background
                 )
                 self.hasExpiredBackgroundContinuation = true
+                self.hasExpiredLegacyBackgroundTime = true
                 AutomationLogger.shared.log(
                     "continued_analysis_expired",
                     fields: [

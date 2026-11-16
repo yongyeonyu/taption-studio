@@ -392,9 +392,7 @@ struct TaptionEngineImportBoundaryTests {
         let layerAdapter = try Self.sourceFile(
             "Taption/UI/Release/TimelineRetainedContentHost.swift"
         )
-        let sceneAdapter = try Self.sourceFile(
-            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
-        )
+        let sceneAdapter = try EditorSourceContractReader.timelineWaveformGPUSceneSources()
 
         #expect(pixelWindowAdapter.contains("WaveformRetainedPagePlan.residentWindow"))
         #expect(pixelWindowAdapter.contains("WaveformRetainedPagePlan.canReuseWindow"))

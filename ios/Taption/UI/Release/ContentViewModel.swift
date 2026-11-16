@@ -4031,8 +4031,11 @@ final class ContentViewModel: ObservableObject {
             )
         }
         refreshTemporaryWorkspaceUsage()
-        statusMessage = AppUIStrings.diagnosticsLogICloudExportedMessage(
-            filename: result.destinationURL.lastPathComponent
+        // Template + substitution: a pre-filled sentence matches no catalog
+        // source, so the status log localizes the template, then fills it.
+        EditorStatusEventCenter.post(
+            AppUIStrings.diagnosticsLogICloudExportedTemplate,
+            replacements: ["{filename}": result.destinationURL.lastPathComponent]
         )
         AutomationLogger.shared.log(
             "diagnostics_log_icloud_export_queued",

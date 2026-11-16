@@ -197,6 +197,23 @@ extension ContentViewModelTests {
         #expect(model.videoState.currentFrame == 60)
     }
 
+    @Test func aMoveRefusedByAHiddenClipReportsWhy() {
+        let clips = [
+            hiddenDomainClip("a", 0, 60, order: 0),
+            hiddenDomainClip("b", 60, 120, order: 1, deleted: true),
+            hiddenDomainClip("c", 120, 220, order: 2)
+        ]
+        let model = hiddenDomainModel(clips: clips)
+        model.statusMessage = ""
+
+        // c is longer than a, so moving it first would straddle the hole.
+        #expect(!model.moveNLEClip("c", toSameTrackIndex: 0))
+
+        #expect(model.statusMessage == AppUIStrings.clipMoveBlockedByHiddenClipMessage)
+        #expect(model.nleTimelineClips.map(\.id) == ["a", "b", "c"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60, 120])
+    }
+
     // MARK: - Silence cut
 
     @Test func drawnSilenceIsSplitAroundAHiddenClip() {

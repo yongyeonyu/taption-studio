@@ -4,6 +4,11 @@ import TaptionFileSupportKit
 actor BatchCaptionQueueStore {
     let rootURL: URL
     private let fileManager: FileManager
+    /// Checkpoint proofs of the most recently published queue, keyed by file
+    /// change stamp, so a save does not rehash unchanged items. Reset per job.
+    private var publicationProofs: (jobID: UUID, memo: TaptionFileProofMemo)?
+    /// Checkpoint file proofs reused instead of rehashed for the current job.
+    var publicationProofReuseCount: Int { publicationProofs?.memo.hitCount ?? 0 }
 
     nonisolated private static func defaultRootURL(fileManager: FileManager) -> URL {
         fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -254,6 +259,39 @@ actor BatchCaptionQueueStore {
         return try JSONDecoder().decode(Bool.self, from: Data(contentsOf: url))
     }
 
+    /// Removed (not archived) cards. The tombstone is written synchronously
+    /// before the removal is published, so a failed or late save, a cold
+    /// restore or a group reopen cannot bring the card back. Item IDs are never
+    /// reused: every import creates a fresh identity.
+    nonisolated func recordRemovedItems(_ ids: Set<UUID>, for jobID: UUID) throws {
+        guard !ids.isEmpty else { return }
+        let merged = try removedItemIDs(for: jobID).union(ids)
+        let directory = jobDirectory(jobID)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(merged.map(\.uuidString).sorted()).write(
+            to: directory.appendingPathComponent("removed-items.json"), options: .atomic)
+    }
+
+    nonisolated func removedItemIDs(for jobID: UUID) throws -> Set<UUID> {
+        let url = jobDirectory(jobID).appendingPathComponent("removed-items.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let names = try JSONDecoder().decode([String].self, from: Data(contentsOf: url))
+        return Set(try names.map {
+            guard let id = UUID(uuidString: $0) else { throw BatchCaptionQueueError.invalidSnapshot }
+            return id
+        })
+    }
+
+    private func retainingUnremovedItems(in job: BatchCaptionQueueJob) throws -> BatchCaptionQueueJob {
+        let removed = try removedItemIDs(for: job.id)
+        guard !removed.isEmpty else { return job }
+        var result = job
+        result.items.removeAll { removed.contains($0.id) }
+        result.archivedItems?.removeAll { removed.contains($0.id) }
+        if let active = result.collectionActiveItemID, removed.contains(active) { result.collectionActiveItemID = nil }
+        return result
+    }
+
     func save(_ job: BatchCaptionQueueJob, publishingCollection: Bool = true,
               selectingAsCurrent: Bool = true, trace: ProjectOperationTrace? = nil) throws {
         let firstSave = !fileManager.fileExists(atPath: jobDirectory(job.id).appendingPathComponent("queue.json").path)
@@ -264,7 +302,7 @@ actor BatchCaptionQueueStore {
         var stage = "validate_queue_snapshot"
         if verbose { trace.log(stage) }
         do {
-            var job = try retainingUndeletedProjects(in: job)
+            var job = try retainingUnremovedItems(in: retainingUndeletedProjects(in: job))
             if publishingCollection { try requirePublicationAllowed(for: job.id) }
             try BatchCaptionQueueSnapshotPolicy.validate(job)
             let directory = jobDirectory(job.id)
@@ -274,10 +312,14 @@ actor BatchCaptionQueueStore {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             stage = "publish_group"
-            if publishingCollection,
-               let refreshed = try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL, trace: trace, reportProgress: verbose) {
-                // Persist the re-created bookmark so the next cold restore resolves it.
-                job.collectionFolder = refreshed
+            if publishingCollection {
+                var memo = publicationProofs?.jobID == job.id ? publicationProofs!.memo : TaptionFileProofMemo()
+                defer { publicationProofs = (jobID: job.id, memo: memo) }
+                if let refreshed = try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL, trace: trace,
+                    reportProgress: verbose, proofMemo: &memo) {
+                    // Persist the re-created bookmark so the next cold restore resolves it.
+                    job.collectionFolder = refreshed
+                }
             }
             stage = "write_queue_snapshot"
             if verbose { trace.log(stage) }
@@ -294,6 +336,7 @@ actor BatchCaptionQueueStore {
     }
 
     func restore() throws -> BatchCaptionQueueJob? {
+        collectStaleCutInputs()
         let current = rootURL.appendingPathComponent("current.txt")
         guard fileManager.fileExists(atPath: current.path) else { return nil }
         let identity = try String(contentsOf: current, encoding: .utf8)
@@ -304,7 +347,7 @@ actor BatchCaptionQueueStore {
             from: Data(contentsOf: jobDirectory(id).appendingPathComponent("queue.json")))
         try BatchCaptionQueueSnapshotPolicy.validate(job, expectedID: id)
         job = BatchCaptionQueueSnapshotPolicy.recovered(job, panelDismissed: try isPanelDismissed(for: id))
-        return try retainingUndeletedProjects(in: job)
+        return try retainingUnremovedItems(in: retainingUndeletedProjects(in: job))
     }
 
     /// A partial removal leaves a durable intent that blocks every later
@@ -394,7 +437,8 @@ actor BatchCaptionQueueStore {
         if try projectDeletion(for: document.queue.id).pending?.group == true {
             throw BatchCaptionQueueError.interrupted
         }
-        return try retainingUndeletedProjects(in: BatchCaptionCollectionStore.restore(from: url, queueRoot: rootURL))
+        return try retainingUnremovedItems(in: retainingUndeletedProjects(in:
+            BatchCaptionCollectionStore.restore(from: url, queueRoot: rootURL)))
     }
 
     func recordUserEdit(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem, project: URL) throws -> Date {
@@ -435,9 +479,41 @@ actor BatchCaptionQueueStore {
 
     func cutInputSnapshot(from project: URL, jobID: UUID, itemID: UUID) throws -> URL {
         let proofs = try BatchCaptionQueueProjectProofs.capture(at: project, fileManager: fileManager)
-        let target = jobDirectory(jobID).appendingPathComponent("cut-inputs/\(UUID().uuidString)/\(itemID.uuidString)")
+        let allocation = UUID()
+        Self.liveCutInputs.insert(allocation)
+        let target = jobDirectory(jobID).appendingPathComponent("cut-inputs/\(allocation.uuidString)/\(itemID.uuidString)")
         try BatchCaptionCollectionStore.copyNativeProject(from: project, to: target, proofs: proofs)
         return target.appendingPathComponent("project.finalier")
+    }
+
+    /// Cut inputs are derived copies that only this process's export and
+    /// preparation session reference (in memory). Every allocation made by an
+    /// earlier process is therefore unreferenced and is removed; allocations of
+    /// the current process, queue checkpoints, collection folders and sources
+    /// are never touched. Only `<job>/cut-inputs/<UUID>` entries are candidates.
+    func collectStaleCutInputs() {
+        guard let jobs = try? fileManager.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: nil) else { return }
+        for job in jobs where UUID(uuidString: job.lastPathComponent) != nil {
+            let inputs = job.appendingPathComponent("cut-inputs", isDirectory: true)
+            guard let values = try? inputs.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isDirectory == true, values.isSymbolicLink != true,
+                  let entries = try? fileManager.contentsOfDirectory(at: inputs, includingPropertiesForKeys: nil) else { continue }
+            for entry in entries {
+                guard let allocation = UUID(uuidString: entry.lastPathComponent),
+                      !Self.liveCutInputs.contains(allocation) else { continue }
+                try? fileManager.removeItem(at: entry)
+            }
+        }
+    }
+
+    nonisolated private static let liveCutInputs = LiveCutInputs()
+
+    /// Process-wide, so a second store instance never collects a live copy.
+    nonisolated private final class LiveCutInputs: @unchecked Sendable {
+        private let lock = NSLock()
+        private var allocations = Set<UUID>()
+        func insert(_ id: UUID) { lock.lock(); allocations.insert(id); lock.unlock() }
+        func contains(_ id: UUID) -> Bool { lock.lock(); defer { lock.unlock() }; return allocations.contains(id) }
     }
 
     func reanalysisInputURL(job: BatchCaptionQueueJob, item: BatchCaptionQueueItem) throws -> URL {

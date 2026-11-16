@@ -720,6 +720,7 @@ enum AppUIStrings {
     static let clipReorderScrollTitle = "Scroll clip list"
     static let clipReorderSeekBarTitle = "Clip list position"
     static let clipReorderModeFinishBeforeSaveMessage = "Finish Clip Edit before saving."
+    static let clipMoveBlockedByHiddenClipMessage = "Can't move across a hidden clip."
     static let clipReorderTransitionRemovalTitle = "Remove disconnected transitions?"
     static let clipReorderTransitionRemovalMessage =
         "This order disconnects {count} transition(s). Continue and remove them?"

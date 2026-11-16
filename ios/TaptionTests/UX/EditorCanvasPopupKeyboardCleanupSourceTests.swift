@@ -298,7 +298,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     }
 
     @Test func mainBoundaryTransportStaysYellowAndDoesNotRouteThroughSelectedClip() throws {
-        let footerSource = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let footerSource = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         let footerBody = try sourceSlice(
             footerSource,
             from: "struct FooterVideoTransportControlsView",

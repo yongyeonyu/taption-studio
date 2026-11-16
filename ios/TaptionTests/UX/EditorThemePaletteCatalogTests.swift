@@ -565,7 +565,7 @@ struct EditorThemePaletteCatalogTests {
         ))
 
         let transport = try Self.sourceFile(
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+            "Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift"
         )
         #expect(transport.contains("palette.playbackSearchModeAccent("))
         #expect(transport.contains("palette.playbackPlayInk"))

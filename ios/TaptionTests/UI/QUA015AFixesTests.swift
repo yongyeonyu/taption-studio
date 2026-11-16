@@ -52,7 +52,7 @@ struct QUA015AFixesTests {
     }
 
     @Test func transportEraserReadsAndWritesThePersistedTarget() throws {
-        let transport = try sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let transport = try sourceText("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         #expect(transport.contains("editorInterfaceSettings.playheadEraserTarget"))
         let canvas = try sourceText("Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift")
         let landscape = try sourceText(

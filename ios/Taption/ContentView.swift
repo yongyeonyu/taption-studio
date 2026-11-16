@@ -1772,9 +1772,15 @@ struct ContentView: View {
                                 .applicationWillEnterForeground()
                         }
                     }
-                    AppForegroundState.shared.update(isActive: nextPhase == .active)
+                    AppForegroundState.shared.update(
+                        isActive: nextPhase == .active,
+                        isBackground: nextPhase == .background
+                    )
+                    // `.inactive` (Control Center, notification shade) is
+                    // still foreground and may use the GPU; only a real
+                    // background switches clip analysis to CPU-only Vision.
                     model.setVideoClipAnalysisBackgroundSafeComputePreferred(
-                        nextPhase != .active
+                        nextPhase == .background
                     )
                     if nextPhase != .active {
                         cancelNLEClipReorderModeIfNeeded()

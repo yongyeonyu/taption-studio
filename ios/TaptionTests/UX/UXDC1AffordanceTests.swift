@@ -22,7 +22,7 @@ struct UXDC1AffordanceTests {
     }
 
     @Test func modelRowShowsLocalizedActionsOnlyWhenTheyApply() throws {
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift")
         let row = try Self.sourceSlice(
             in: shared,
             from: "struct STTManagedModelRow: View {",
@@ -41,7 +41,7 @@ struct UXDC1AffordanceTests {
     }
 
     @Test func autoCaptionTabNamesItsFunctionInsteadOfRepeatingThePopupTitle() throws {
-        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift")
         let header = try Self.sourceSlice(
             in: shared,
             from: "private var header: some View {",

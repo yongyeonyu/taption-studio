@@ -1141,6 +1141,22 @@ struct BatchCaptionQueueCoordinatorTests {
         await fixture.cleanup()
     }
 
+    @Test func removedPendingCardStaysRemovedAfterStaleSaveAndRestore() async throws {
+        let fixture = try await Fixture.make(itemCount: 2)
+        let c = fixture.coordinator
+        let stale = c.job
+        let removed = stale.items[1].id
+        c.remove(removed)
+        #expect(c.job.items.map(\.id) == [stale.items[0].id])
+        #expect(try c.store.removedItemIDs(for: stale.id) == [removed])
+        _ = try await Self.waitForSavedItems(c)
+        // A snapshot captured before the removal must not bring the card back.
+        try await fixture.store.save(stale)
+        let restored = try #require(try await fixture.store.restore())
+        #expect(restored.allItems.map(\.id) == [stale.items[0].id])
+        await fixture.cleanup()
+    }
+
     @Test func addingAfterAllCompletedCardsAreRemovedStartsAFreshBatchAndPreservesOldOutputs() async throws {
         let fixture = try await Fixture.make(itemCount: 1, firstItemCompleted: true)
         var previous = fixture.coordinator.job

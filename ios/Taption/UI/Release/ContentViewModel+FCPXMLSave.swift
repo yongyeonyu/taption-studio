@@ -72,7 +72,7 @@ extension ContentViewModel {
         let previousProjectURL = loadedAISSProjectURL
         if createsNewProjectBundle {
             if let previousProjectURL, FinalierProjectPaths.isPackageURL(previousProjectURL),
-               !FinalierProjectStore.adoptWorkingSet(from: previousProjectURL, to: projectURL) {
+               !(await FinalierProjectStore.adoptWorkingSetOffMain(from: previousProjectURL, to: projectURL)) {
                 // Without the previous working set the new package would be
                 // published missing its blob-class assets (audio enhancement,
                 // avatar packs). Stop before anything is written.
@@ -88,6 +88,10 @@ extension ContentViewModel {
                 )
                 return false
             }
+            // The adoption copy ran off the main actor; re-validate before
+            // marking the new session.
+            guard deletionGeneration == projectDeletionGeneration else { return false }
+            if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return false }
             markSourceSubtitleStructureForNewProjectSession(
                 reason: "new_project_bundle_saved"
             )

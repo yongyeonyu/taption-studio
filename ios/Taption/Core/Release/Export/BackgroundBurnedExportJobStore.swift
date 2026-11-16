@@ -706,6 +706,23 @@ nonisolated enum BackgroundBurnedExportJobStoreError: Error, Equatable {
     case fileIntegrityFailure
 }
 
+/// A store failure can reach `lastError` through `localizedDescription`; it
+/// carries catalog source copy so the detail sheet can localize it.
+extension BackgroundBurnedExportJobStoreError: LocalizedError {
+    nonisolated var errorDescription: String? {
+        switch self {
+        case .activeJobAlreadyExists:
+            AppUIStrings.backgroundBurnedExportAlreadyRunningMessage
+        case .invalidSnapshot:
+            AppUIStrings.backgroundBurnedExportInvalidSnapshotMessage
+        case .invalidManifest, .unsupportedSchema, .missingJob:
+            AppUIStrings.backgroundBurnedExportCheckpointUnavailableMessage
+        case .unavailable, .invalidChunk, .fileOutsideJob, .fileIntegrityFailure:
+            AppUIStrings.backgroundBurnedExportStorageFailedMessage
+        }
+    }
+}
+
 actor BackgroundBurnedExportJobStore {
     static let shared = BackgroundBurnedExportJobStore()
 
@@ -909,6 +926,42 @@ actor BackgroundBurnedExportJobStore {
             throw CancellationError()
         }
         try write(job, to: directory)
+    }
+
+    /// Returns `job` carrying the checkpoints the manifest already records.
+    /// The runtime commits a chunk or artifact here before its report reaches
+    /// the coordinator, so the coordinator's copy can be one checkpoint behind.
+    /// A stop or resume built from that copy must never drop committed output.
+    func mergingCommittedProgress(
+        into job: BackgroundBurnedExportJob
+    ) throws -> BackgroundBurnedExportJob {
+        let persisted = try loadJob(job.snapshot.jobID)
+        var merged = job
+        merged.completedChunks = persisted.completedChunks
+        merged.audioRelativePath = persisted.audioRelativePath
+        merged.outputRelativePath = persisted.outputRelativePath
+        merged.audioArtifact = persisted.audioArtifact
+        merged.outputArtifact = persisted.outputArtifact
+        merged.audioStageComplete = persisted.audioStageComplete
+        merged.loudnessMeasurement = persisted.loudnessMeasurement
+        merged.encodedLoudnessMeasurement = persisted.encodedLoudnessMeasurement
+        merged.loudnessGainDB = persisted.loudnessGainDB
+        merged.correctiveGainDB = persisted.correctiveGainDB
+        merged.loudnessCorrectionCount = persisted.loudnessCorrectionCount
+        merged.loudnessAnalysisComplete = persisted.loudnessAnalysisComplete
+        return merged
+    }
+
+    /// Saves a coordinator stop record without overwriting checkpoints that
+    /// were committed after the coordinator's copy was taken. The merge and
+    /// the write run in one actor turn, so no commit can land between them.
+    @discardableResult
+    func saveKeepingCommittedProgress(
+        _ job: BackgroundBurnedExportJob
+    ) throws -> BackgroundBurnedExportJob {
+        let merged = try mergingCommittedProgress(into: job)
+        try save(merged)
+        return merged
     }
 
     func validateInputFiles(for snapshot: BackgroundBurnedExportSnapshot) throws {
@@ -1158,7 +1211,7 @@ actor BackgroundBurnedExportJobStore {
             job.audioRelativePath = nil
             job.audioStageComplete = false
             job.phase = .processingAudio
-            job.lastError = "The continuous audio artifact failed integrity validation."
+            job.lastError = AppUIStrings.backgroundBurnedExportAudioIntegrityFailedMessage
             didChange = true
         }
         if let artifact = job.outputArtifact,
@@ -1167,7 +1220,7 @@ actor BackgroundBurnedExportJobStore {
             job.outputArtifact = nil
             job.outputRelativePath = nil
             job.phase = job.audioStageComplete ? .assembling : .processingAudio
-            job.lastError = "The assembled output failed integrity validation."
+            job.lastError = AppUIStrings.backgroundBurnedExportOutputIntegrityFailedMessage
             didChange = true
         }
         if validated.count != job.completedChunks.count {
@@ -1182,7 +1235,7 @@ actor BackgroundBurnedExportJobStore {
             job.completedChunks = validated
             job.phase = .renderingVideo
             job.phaseProgress = 0
-            job.lastError = "A checkpoint was missing or failed integrity validation."
+            job.lastError = AppUIStrings.backgroundBurnedExportChunkIntegrityFailedMessage
             didChange = true
         }
         if job.audioStageComplete, job.audioArtifact == nil, job.audioRelativePath != nil {

@@ -450,6 +450,11 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
     ) async throws -> Output {
         var retries = 0
         while true {
+            // Expired finite background time pauses, never cancels: hold the
+            // unit until the foreground returns, then run it (REL1116ALL).
+            try await foreground.waitWhileAnalysisPaused {
+                try checkCancellation(cancellationToken)
+            }
             let generation = foreground.generation
             do {
                 return try await attempt()
@@ -460,7 +465,9 @@ nonisolated enum VideoCutAnalysisWindowedRunner {
                       foreground.generation != generation || !foreground.isActive else {
                     throw error
                 }
-                retries += 1
+                if !foreground.isAnalysisPausedUntilActive {
+                    retries += 1
+                }
                 try await foreground.waitUntilActive {
                     try checkCancellation(cancellationToken)
                 }

@@ -17,7 +17,7 @@ import Testing
 /// wiring live in the view body — a correct policy with the old body would still
 /// show both groups and both switches.
 struct AutoCaptionPanelUnifiedModelListSourceTests {
-    private static let panelPath = "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+    private static let panelPath = "Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift"
 
     @Test func autoCaptionPanelRendersExactlyOneModelListCoveringEveryModel() throws {
         let body = try popupBody()

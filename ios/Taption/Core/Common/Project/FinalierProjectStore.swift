@@ -98,6 +98,10 @@ nonisolated struct FinalierOpenedProject: Sendable {
     let mediaURLByID: [String: URL]
     /// Media ids whose bookmark/path no longer resolves to a file.
     let unresolvedMediaIDs: Set<String>
+    /// Newer generations that passed the package checks but did not decode as
+    /// an editor document; `generation` is then their nearest decodable
+    /// ancestor. They stay in the package untouched (never quarantined).
+    var undecodableGenerationIDs: [UUID] = []
 }
 
 /// User-facing classification of a failed open.
@@ -148,6 +152,8 @@ nonisolated enum FinalierProjectStore {
     /// Test seam: decides `adoptWorkingSet` for the pairs it answers (nil falls
     /// through), so a failed seed can be exercised.
     nonisolated(unsafe) static var adoptWorkingSetOverride: (@Sendable (_ source: URL, _ destination: URL) -> Bool?)?
+    /// Test seam: observes the thread the working-set adoption copy runs on.
+    nonisolated(unsafe) static var adoptWorkingSetThreadObserver: (@Sendable (_ destination: URL, _ isMainThread: Bool) -> Void)?
 #endif
 
     // MARK: Coordination
@@ -387,7 +393,8 @@ nonisolated enum FinalierProjectStore {
     /// Opens the highest valid generation, rebuilds the working set from its
     /// blobs and decodes the canonical documents. A newer invalid generation is
     /// quarantined by the package; sibling heads and quarantine records are
-    /// returned for the caller to surface once.
+    /// returned for the caller to surface once. A head that validates but does
+    /// not decode opens its nearest decodable ancestor instead.
     static func open(
         url: URL,
         environment: FinalierPackageEnvironment = FinalierPackageEnvironment(),
@@ -403,11 +410,13 @@ nonisolated enum FinalierProjectStore {
         return try FinalierProjectRegistry.shared.serialize(projectID) {
             try coordinated(reading: packageURL) {
                 let opened = try package.open()
-                let decoded = try FinalierDocumentMapper.decode(opened.head.document)
+                let readable = try newestDecodableGeneration(of: opened, in: package)
+                let generation = readable.generation
+                let decoded = readable.decoded
                 try materializeWorkingSet(
                     package: package,
                     projectID: projectID,
-                    generation: opened.head.generation,
+                    generation: generation,
                     translationsData: decoded.translationsData,
                     fileManager: fileManager
                 )
@@ -415,13 +424,13 @@ nonisolated enum FinalierProjectStore {
                     FinalierProjectPaths.speechTimelineAnalysisRole,
                     SpeechTimelineAnalysis.self,
                     package: package,
-                    generation: opened.head.generation
+                    generation: generation
                 )
                 let baseline = try? readBlob(
                     FinalierProjectPaths.recognitionBaselineRole,
                     WordCorrectionRecognitionBaseline.self,
                     package: package,
-                    generation: opened.head.generation
+                    generation: generation
                 )
                 var urls: [String: URL] = [:]
                 var unresolved = Set<String>()
@@ -436,12 +445,12 @@ nonisolated enum FinalierProjectStore {
                 ) {
                     $0.catalog = decoded.mediaCatalog
                     $0.memo = .some(decoded.settings.browserMemo)
-                    $0.headGenerationID = opened.head.generation.generationID
+                    $0.headGenerationID = generation.generationID
                 }
                 return FinalierOpenedProject(
                     packageURL: packageURL,
                     projectID: projectID,
-                    generation: opened.head.generation,
+                    generation: generation,
                     conflictHeads: opened.conflictHeads,
                     quarantined: opened.quarantined,
                     decoded: decoded,
@@ -453,10 +462,72 @@ nonisolated enum FinalierProjectStore {
                     },
                     recognitionBaseline: baseline.flatMap { $0.isValid ? $0 : nil },
                     mediaURLByID: urls,
-                    unresolvedMediaIDs: unresolved
+                    unresolvedMediaIDs: unresolved,
+                    undecodableGenerationIDs: readable.skippedGenerationIDs
                 )
             }
         }
+    }
+
+    /// The head's editor document, or, when the head passed the package checks
+    /// but does not decode, the nearest ancestor that does. A head written with
+    /// a schema this build cannot read still fails: opening an ancestor there
+    /// would let the next save supersede the newer edits.
+    static func newestDecodableGeneration(
+        of opened: FinalierOpenResult,
+        in package: FinalierPackage
+    ) throws -> (
+        generation: TaptionFinalierGeneration,
+        decoded: FinalierDecodedDocument,
+        skippedGenerationIDs: [UUID]
+    ) {
+        let headError: Error
+        do {
+            return (opened.head.generation, try FinalierDocumentMapper.decode(opened.head.document), [])
+        } catch let error as FinalierProjectStoreError where error == .invalidDocument("schema") {
+            throw error
+        } catch {
+            headError = error
+        }
+        let generationsURL = package.url.appendingPathComponent(
+            TaptionFinalierPackageLayout.generationsDirectoryName, isDirectory: true
+        )
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: generationsURL.path)) ?? []
+        var directoryByID: [UUID: String] = [:]
+        for name in names {
+            if let parsed = TaptionFinalierPackageLayout.parseGenerationDirectoryName(name) {
+                directoryByID[parsed.generationID] = name
+            }
+        }
+        var skipped = [opened.head.generation.generationID]
+        var visited = Set(skipped)
+        var pending = opened.head.generation.parentGenerationIDs
+        while !pending.isEmpty {
+            let parentID = pending.removeFirst()
+            guard visited.insert(parentID).inserted, let name = directoryByID[parentID] else { continue }
+            let ledgerURL = generationsURL.appendingPathComponent(name, isDirectory: true)
+                .appendingPathComponent(TaptionFinalierPackageLayout.generationFileName)
+            guard let ledger = try? Data(contentsOf: ledgerURL),
+                  let generation = try? TaptionFinalierGeneration.decode(ledger),
+                  generation.generationID == parentID,
+                  generation.projectID == opened.manifest.projectID
+            else { continue }
+            if let document = try? loadDocument(of: generation, in: package),
+               let decoded = try? FinalierDocumentMapper.decode(document) {
+                AutomationLogger.shared.log(
+                    "finalier_open_undecodable_head_fallback",
+                    fields: [
+                        "opened_sequence": .int(generation.sequence),
+                        "skipped_count": .int(skipped.count),
+                        "reason": .string(String(describing: headError))
+                    ]
+                )
+                return (generation, decoded, skipped)
+            }
+            skipped.append(parentID)
+            pending.append(contentsOf: generation.parentGenerationIDs)
+        }
+        throw headError
     }
 
     private static func requestDownloadIfNeeded(_ packageURL: URL) {
@@ -553,12 +624,23 @@ nonisolated enum FinalierProjectStore {
     static func adoptWorkingSet(from sourceURL: URL, to destinationURL: URL) -> Bool {
 #if DEBUG
         if let overridden = adoptWorkingSetOverride?(sourceURL, destinationURL) { return overridden }
+        adoptWorkingSetThreadObserver?(destinationURL, Thread.isMainThread)
 #endif
         let fileManager = FileManager.default
         let source = FinalierProjectPaths.workingDirectory(for: sourceURL)
         let destination = FinalierProjectPaths.workingDirectory(for: destinationURL)
         guard source != destination, fileManager.fileExists(atPath: source.path) else { return true }
         return replaceDirectory(at: destination, withCopyOf: source, fileManager: fileManager)
+    }
+
+    /// `adoptWorkingSet` for a main-actor caller: the directory copy runs on a
+    /// detached task, so a large working set (avatar packs, enhanced audio)
+    /// never blocks the main actor. The caller publishes nothing until it
+    /// resumes with the result.
+    static func adoptWorkingSetOffMain(from sourceURL: URL, to destinationURL: URL) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            adoptWorkingSet(from: sourceURL, to: destinationURL)
+        }.value
     }
 
     /// Copies `source` beside `destination`, then swaps; on any failure the

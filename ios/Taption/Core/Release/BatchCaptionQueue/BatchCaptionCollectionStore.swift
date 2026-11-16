@@ -303,6 +303,15 @@ nonisolated enum BatchCaptionCollectionStore {
     /// stale or unresolvable; the caller persists it with the queue snapshot.
     @discardableResult
     static func publish(_ job: BatchCaptionQueueJob, queueRoot: URL, trace: ProjectOperationTrace? = nil, reportProgress: Bool = true) throws -> BatchCaptionQueueAccessReference? {
+        var proofMemo = TaptionFileProofMemo()
+        return try publish(job, queueRoot: queueRoot, trace: trace, reportProgress: reportProgress, proofMemo: &proofMemo)
+    }
+
+    /// `proofMemo` lets repeated saves skip rehashing checkpoint files whose
+    /// change stamp is unchanged; any rewrite or replacement is hashed again.
+    @discardableResult
+    static func publish(_ job: BatchCaptionQueueJob, queueRoot: URL, trace: ProjectOperationTrace? = nil, reportProgress: Bool = true,
+                        proofMemo: inout TaptionFileProofMemo) throws -> BatchCaptionQueueAccessReference? {
         guard let reference = job.collectionFolder else { return nil }
         var job = job
         let trace = (trace ?? ProjectOperationTrace("group_create")).adding(["job_id": .string(job.id.uuidString)])
@@ -346,12 +355,12 @@ nonisolated enum BatchCaptionCollectionStore {
             stage = "publish_group_children"
             for item in job.allItems {
                 itemID = item.id
-                let relative = try publishedCheckpointDirectory(item, in: folder)
+                let relative = try publishedCheckpointDirectory(item, in: folder, memo: &proofMemo)
                 let source = internalDirectory(job: job, item: item, queueRoot: queueRoot)
                 let checkpoint = try contained(relative, in: folder)
                 if item.hasProjectSnapshot {
-                    if !checkpointIsComplete(item, in: checkpoint) {
-                        guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: source) else {
+                    if !checkpointIsComplete(item, in: checkpoint, memo: &proofMemo) {
+                        guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: source, memo: &proofMemo) else {
                             throw BatchCaptionQueueError.invalidSnapshot
                         }
                         try copyCheckpoint(from: source, to: checkpoint, item: item)
@@ -531,14 +540,15 @@ nonisolated enum BatchCaptionCollectionStore {
         return "children/\(item.id.uuidString)/revisions/\(item.artifactRevisionID?.uuidString ?? "legacy")/\(identity.isEmpty ? "pending" : identity)"
     }
 
-    private static func publishedCheckpointDirectory(_ item: BatchCaptionQueueItem, in folder: URL) throws -> String {
+    private static func publishedCheckpointDirectory(_ item: BatchCaptionQueueItem, in folder: URL,
+                                                     memo: inout TaptionFileProofMemo) throws -> String {
         let current = checkpointDirectory(item)
         if FileManager.default.fileExists(atPath: try contained(current, in: folder).path) { return current }
         let legacy = legacyCheckpointDirectory(item)
         // An unchanged, fully verified legacy bundle already owns its bytes.
         // Reuse it instead of duplicating large retained MOVs on upgrade. A new
         // sidecar generation fails this proof check and takes the new identity.
-        return checkpointIsComplete(item, in: try contained(legacy, in: folder)) ? legacy : current
+        return checkpointIsComplete(item, in: try contained(legacy, in: folder), memo: &memo) ? legacy : current
     }
 
     private static func restoredCheckpointDirectory(_ item: BatchCaptionQueueItem, in folder: URL) throws -> URL {
@@ -600,11 +610,18 @@ nonisolated enum BatchCaptionCollectionStore {
     }
 
     private static func checkpointIsComplete(_ item: BatchCaptionQueueItem, in directory: URL) -> Bool {
-        guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: directory) else { return false }
-        return [("captions.srt", item.srtProof), ("captions.mov", item.movieProof)].allSatisfy { name, proof in
-            guard let proof else { return true }
-            return (try? BatchCaptionQueueStore.proof(at: directory.appendingPathComponent(name))) == proof
+        var memo = TaptionFileProofMemo()
+        return checkpointIsComplete(item, in: directory, memo: &memo)
+    }
+
+    private static func checkpointIsComplete(_ item: BatchCaptionQueueItem, in directory: URL,
+                                             memo: inout TaptionFileProofMemo) -> Bool {
+        guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: directory, memo: &memo) else { return false }
+        for (name, proof) in [("captions.srt", item.srtProof), ("captions.mov", item.movieProof)] {
+            guard let proof else { continue }
+            guard (try? memo.proof(at: directory.appendingPathComponent(name))) == proof else { return false }
         }
+        return true
     }
 
     static func copyNativeProject(from project: URL, to target: URL,

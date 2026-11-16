@@ -428,7 +428,7 @@ struct AutoCaptionMenuOwnerBuild38Tests {
 
         // 자동 자막 keeps its title/toggle row but intentionally omits the
         // explanatory line below the title.
-        let panel = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let panel = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuSTTViews.swift")
         let header = try sourceSlice(
             panel,
             from: "private var header: some View {",

@@ -1263,8 +1263,10 @@ extension EditorCanvasView {
                     )
                 } else {
                     let reason = deliveryError.localizedDescription
-                    diagnosticsLogExportErrorMessage =
-                        AppUIStrings.diagnosticsLogPackageFailed(reason)
+                    diagnosticsLogExportErrorMessage = appUILocalization.text(
+                        AppUIStrings.diagnosticsLogPackageFailedTemplate,
+                        replacements: ["{reason}": reason]
+                    )
                     isDiagnosticsLogExportErrorPresented = true
                     AutomationLogger.shared.log(
                         "diagnostics_log_package_failed",
@@ -1276,7 +1278,10 @@ extension EditorCanvasView {
                 }
             } catch {
                 let reason = error.localizedDescription
-                diagnosticsLogExportErrorMessage = AppUIStrings.diagnosticsLogPackageFailed(reason)
+                diagnosticsLogExportErrorMessage = appUILocalization.text(
+                    AppUIStrings.diagnosticsLogPackageFailedTemplate,
+                    replacements: ["{reason}": reason]
+                )
                 isDiagnosticsLogExportErrorPresented = true
                 AutomationLogger.shared.log(
                     "diagnostics_log_package_failed",

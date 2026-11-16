@@ -42,6 +42,22 @@ extension ContentViewModel {
         presentationReferenceWidth: CGFloat?
     ) {
         let coordinator = BackgroundBurnedExportCoordinator.shared
+        // A finished result that is not in Photos is saved or deleted first;
+        // the same request starts once the user has chosen.
+        if coordinator.deferNewExportForUnsavedResult({ [weak self] in
+            self?.startBackgroundBurnedSubtitleVideoExport(
+                source: source,
+                subtitles: subtitles,
+                styleSettings: styleSettings,
+                outputFormat: outputFormat,
+                sourceDisplayName: sourceDisplayName,
+                fps: fps,
+                canvasSettings: canvasSettings,
+                presentationReferenceWidth: presentationReferenceWidth
+            )
+        }) {
+            return
+        }
         let projectIdentifier = backgroundBurnedExportProjectIdentifier
         let projectDisplayName = loadedAISSProjectURL?.deletingPathExtension().lastPathComponent
             ?? sourceDisplayName

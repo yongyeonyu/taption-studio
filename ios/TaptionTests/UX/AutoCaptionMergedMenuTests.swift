@@ -49,7 +49,6 @@ struct AutoCaptionMergedMenuTests {
     }
 
     private static let menuPath = "Taption/UI/Release/WaveformVADRunPopupView.swift"
-    private static let panelPath = "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
     private static let canvasPopupsPath = "Taption/UI/Release/EditorCanvasView+Popups.swift"
 
     // MARK: - 1. Tab structure
@@ -352,7 +351,7 @@ struct AutoCaptionMergedMenuTests {
 
     @Test func recognitionStartsWithoutPowerPromptAndCutAnalysisOwnsThePowerGate() throws {
         let menu = try sourceFile(Self.menuPath)
-        let panel = try sourceFile(Self.panelPath)
+        let panel = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
         let cut = try sourceFile("Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift")
 
@@ -422,7 +421,7 @@ struct AutoCaptionMergedMenuTests {
 
     @Test func eachFeatureHasAHeaderGateAndEachTabHasItsOwnProgressBar() throws {
         let menu = try sourceFile(Self.menuPath)
-        let panel = try sourceFile(Self.panelPath)
+        let panel = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         let segmented = try sourceFile("Taption/UI/Common/SharedEditorPopupViews.swift")
 
         #expect(panel.contains("toggle.auto_caption_menu.auto_caption"))
@@ -452,7 +451,7 @@ struct AutoCaptionMergedMenuTests {
     }
 
     @Test func autoCaptionRemovesAvailableModelTextAndSpeakerUsesTheSameModelRows() throws {
-        let panel = try sourceFile(Self.panelPath)
+        let panel = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         let menu = try sourceFile(Self.menuPath)
 
         #expect(panel.contains("descriptor.id == .appleSpeechTranscriber"))
@@ -532,7 +531,7 @@ struct AutoCaptionMergedMenuTests {
         #expect(menu.contains("button.waveform_vad_run.clip_analysis"))
         #expect(menu.contains("button.video_analysis.speaker_recognition"))
 
-        let panel = try sourceFile(Self.panelPath)
+        let panel = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         #expect(panel.contains("button.stt_popup.start"))
         #expect(panel.contains("AppUIStrings.autoCaptionStartButtonTitle"))
 
@@ -703,7 +702,7 @@ struct AutoCaptionMergedMenuTests {
     @Test func subtitleTimingHeadingIsDeletedFromTheAutoCaptionTab() throws {
         // Code only: a comment that names the deleted label must not satisfy —
         // or falsify — an assertion about what the panel renders.
-        let panel = try sourceFile(Self.panelPath)
+        let panel = try EditorSourceContractReader.sharedEditorBottomMenuSources()
             .split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")

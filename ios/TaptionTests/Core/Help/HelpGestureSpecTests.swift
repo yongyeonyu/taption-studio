@@ -102,7 +102,7 @@ struct HelpGestureSpecTests {
     }
 
     @Test func buttonHoldLiteralsStillMatchTheTransportButton() throws {
-        let url = Self.iosRoot.appendingPathComponent("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let url = Self.iosRoot.appendingPathComponent("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
         #expect(source.contains("longPressToggle != nil ? 0.5 : 0.32"))
         #expect(HelpGestureConstants.buttonToggleHold == 0.5)

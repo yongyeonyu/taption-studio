@@ -515,7 +515,22 @@ extension ContentViewModel {
             if whisperUserRecognitionTask != nil {
                 stopWhisperRecognition()
             }
-            cancelBackgroundCutBoundaryDetection(reason: "continued_processing_expired")
+            switch VideoCutAnalysisExpirationResponse.resolve(
+                legacyBackgroundTimeExpired: ContinuedAnalysisTaskCoordinator.shared
+                    .hasExpiredLegacyBackgroundTime
+            ) {
+            case .pauseUntilForeground:
+                AppForegroundState.shared.pauseAnalysisUntilActive()
+                logAutomation(
+                    "clip_analysis_paused_after_expiration",
+                    fields: [
+                        "route": .string("legacy_finite_background_time"),
+                        "status": .string("paused")
+                    ]
+                )
+            case .cancel:
+                cancelBackgroundCutBoundaryDetection(reason: "continued_processing_expired")
+            }
             cancelSpeakerDiarization(reason: "continued_processing_expired")
             cancelWaveformLoad(resetState: false)
             logAutomation(
@@ -864,6 +879,11 @@ extension ContentViewModel {
             let initialClipCount = nleTimelineClips.count
             let owner = WeakCutAnalysisOwner(self)
             let cancellationToken = CutAnalysisCancellationToken()
+            // iOS forbids GPU work in the background: a run that starts there
+            // must request CPU-only Vision from its first frame.
+            cancellationToken.setPrefersBackgroundSafeCompute(
+                AppForegroundState.shared.isBackground
+            )
             cutAnalysisCancellationToken = cancellationToken
             cutBoundaryDetectionTask = Task(
                 priority: analysisPriority
@@ -1117,6 +1137,11 @@ extension ContentViewModel {
                             // editing needs the headroom.
                             try await BackgroundAnalysisCheckpointPolicy.checkpoint()
                         }
+                        try await AppForegroundState.shared.waitWhileAnalysisPaused {
+                            if cancellationToken.isCancelled || Task.isCancelled {
+                                throw CutAnalysisError.cancelled
+                            }
+                        }
                         let cache = try await VideoCutAnalysisWorkExecutor.run(
                             priority: VideoCutAnalysisExecutionPolicy.currentPriority,
                             cancellationToken: cancellationToken
@@ -1136,6 +1161,11 @@ extension ContentViewModel {
                         }
                         if intent.pacesForInteractionAndHeat {
                             try await BackgroundAnalysisCheckpointPolicy.checkpoint()
+                        }
+                        try await AppForegroundState.shared.waitWhileAnalysisPaused {
+                            if cancellationToken.isCancelled || Task.isCancelled {
+                                throw CutAnalysisError.cancelled
+                            }
                         }
                         let result = try await VideoCutAnalysisWorkExecutor.run(
                             priority: VideoCutAnalysisExecutionPolicy.currentPriority,
