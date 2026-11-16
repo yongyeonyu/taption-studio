@@ -7,17 +7,13 @@ description: Prepare, verify, or review a Taption patch/build bump and matching 
 
 ## Decide whether to bump
 
-- Read `docs/project_reference/VERSIONING.md` before editing.
-- Do not bump during ordinary source edits, code review, simulator testing or a
-  Draft PR iteration.
-- Freeze the intended source scope, then increment patch and build together once
-  immediately before an owner-requested physical install, archive or TestFlight
-  candidate.
-- Do not bump for unchanged tests, a same-candidate reinstall, a test-runner-only
-  retry or a failed command that changed no source.
-- Never install or distribute code changed after a candidate cut under that old
-  version/build. Cut the next candidate only when the revised source is ready
-  for another physical or distribution cycle.
+- Read `docs/project_reference/VERSIONING.md` before editing; its
+  "Candidate-cut policy" decides whether a bump is justified. In short: freeze
+  the source scope, then bump patch and build together once, immediately before
+  an owner-requested physical install, archive or TestFlight candidate, and
+  never for a retry, a reinstall or unchanged source.
+- Check `docs/planning_queue/ACTION_ITEMS.md` `RB-002` for changes that belong
+  to the cut itself (for example the device family of the first paid release).
 - Treat source revision, app version/build, installed readback and App Store
   state as separate facts.
 
@@ -60,7 +56,8 @@ executing a named test, physical interaction or install/readback gate.
 
 ## Git safety
 
-- Stage the project file only through its lower-case tracked path.
+- Stage the project file only through its lower-case tracked path, and only
+  the paths of the bump itself (`AGENTS.md` "Git").
 - Commit, push, merge or delete branches only when the user explicitly asks.
 - After a bump commit, inspect the committed lower-case pbxproj values with
   `git show`.

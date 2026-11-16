@@ -15,7 +15,12 @@ ios/Scripts/build_testflight.sh --authorized
 
 `--authorized` is the explicit upload authorization `AGENTS.md` requires. Without
 it the run stops after a verified IPA and uploads nothing (exit 22). The trigger
-phrase *is* the authorization; a scheduled or unattended run is not.
+phrase *is* the authorization; a scheduled or unattended run is not. Archive
+approval alone does not authorize an upload.
+
+Delivery is complete only with Apple processing, the designated Internal group's
+build and tester visibility, and separate device install/launch/behavior
+evidence.
 
 ## Stages
 
@@ -49,6 +54,13 @@ flag. Run it alone with `ios/Scripts/check_release_stack.sh`; `--stack-kb` and
 `appstoreconnect_config.py` is the only reader of those values. Everything else
 asks it. That is what makes "the upload used the configured Issuer ID" a
 checkable fact instead of an assumption about the operator's shell.
+
+The Issuer ID is opaque: copy it byte for byte and never "normalise" it. A
+mismatch with `~/.appstoreconnect/issuer-id.txt` (gate `issuer_drift`) is a
+stop, not something to correct by hand. A one-character slip still parses as a
+valid UUID and Apple answers `401 NOT_AUTHORIZED`, which reads like a wrong
+team or a revoked key; re-run `ios/Scripts/testflight_preflight.sh`, which
+needs no archive, before concluding anything about the credential.
 
 ## The altool exit-code trap
 
@@ -96,24 +108,7 @@ before archiving, because `archive_testflight.sh` rejects an archive built from
 a dirty tree. `build_testflight.sh` therefore verifies the candidate rather than
 creating it.
 
-## Status as of 2026-10-24
-
-The pipeline is implemented and has delivered a build end to end:
-
-```
-Issuer ID     : 229c124e-7477-462c-b3f0-3180eb81ff25
-Key ID        : AGB82JKGT3   (AuthKey_AGB82JKGT3.p8, valid EC P-256)
-Candidate     : 00.03.47 (353), com.taption.studio
-DELIVERY-UUID : 91638b18-b96e-44e6-ae3e-cc92c8129259
-BUILD-STATUS  : VALID        IMPORT-STATUS: VALID
-Audience      : INTERNAL_ONLY, IS-ON-APP-STORE-CONNECT: true, APPLE-ID 6797375445
-Evidence      : ios/Reports/TestFlight/00.03.47-353.json
-```
-
-Archive 36 min, export ~1 min, upload ~8 min including altool's own processing
-poll.
-
-### Environment requirements found the hard way
+## Environment requirements
 
 Two things make a headless run fail for reasons that look like build errors:
 
@@ -121,18 +116,19 @@ Two things make a headless run fail for reasons that look like build errors:
   `~/Library/Developer/Xcode/DerivedData/.../info.plist` and the archive dies
   with "Couldn't create workspace arena folder" plus
   `NSFileWriteNoPermissionError` on `LogStoreManifest.plist`. Point the build
-  inside the workspace:
+  at a writable directory on the external work volume
+  (`taption-validate-change` "Build safely"):
 
   ```bash
-  DERIVED_DATA_PATH="$PWD/ios/build/DerivedData" ios/Scripts/build_testflight.sh --authorized
+  DERIVED_DATA_PATH="<work volume>/archive-dd" ios/Scripts/build_testflight.sh --authorized
   ```
 
-  `archive_testflight.sh` honours that variable; the directory is gitignored.
+  `archive_testflight.sh` honours that variable.
 - **An out-of-date CoreSimulator is a warning here, not a blocker.** A
   `generic/platform=iOS` archive does not need the simulator; the log prints
   `SimServiceContext ... returned nil` and continues.
 
-### Reading the verdict out of the upload log
+## Reading the verdict out of the upload log
 
 `altool --upload-app` already polls processing and prints the outcome of *this*
 upload, so the log is self-sufficient:
@@ -144,76 +140,30 @@ upload, so the log is self-sufficient:
 =         BUILD-AUDIENCE-TYPE: INTERNAL_ONLY
 ```
 
-The first version of the verifier took "the first UUID in the log" as the
-delivery id. That UUID was the `CDUploads` bookkeeping id, so
-`--build-status --delivery-id` answered `404 There is no resource of type
-'builds'` and a **delivered** build was reported as unverified. The verifier now
-reads `DELIVERY-UUID` by name, judges the log's own status block first, and only
-falls back to polling when the log has no block (an interrupted upload).
+The verifier reads `DELIVERY-UUID` by name (the first UUID in the log is the
+`CDUploads` bookkeeping id, which `--build-status` answers with a 404), judges
+the log's own status block first, and falls back to polling only when the log
+has no block (an interrupted upload).
 
 `build_testflight.sh --verify-only` re-runs exactly that step against an existing
 log and rewrites the evidence, preserving the archive/IPA facts it did not
 observe. Use it after Apple finishes processing, or after the verifier is fixed.
 
-### What the local evidence file is, and is not
+## What the local evidence file is, and is not
 
 `[6/9] build not already delivered` reads
 `ios/Reports/TestFlight/<version>-<build>.json`. That is a **cache of past runs
-by this pipeline**, not a query of Apple: build 352 was delivered before this
-file existed, so the gate passed it and Apple rejected the upload with `409
+by this pipeline**, not a query of Apple: a build delivered another way passes
+the gate and Apple rejects the upload with `409
 ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE`. Treat the gate as a cheap duplicate
 guard for this machine, and Apple's 409 as the authority.
 
-### How the Issuer ID was wrong once, and what now prevents it
+## Reading `--list-apps`
 
-The Issuer ID was first recorded as `...-3181eb81ff25` — one character away from
-the real `...-3180eb81ff25`. It parsed as a valid UUID, the `.p8` was valid, and
-Apple answered `401 NOT_AUTHORIZED`, which reads exactly like "wrong team" or
-"revoked key". The pipeline was then reported as blocked on a credential problem
-that did not exist.
+`--list-apps` prints a `Running altool at path ...` preamble and then a
+**top-level JSON array**. The parser slices from the first `[` or `{` and reads
+`bundleId` (altool's camelCase) as well as `bundleID`/`bundle_id`; parsing from
+the first `{` reports a healthy credential as invalid JSON.
 
-Two guards now exist, because format validation cannot catch this class of error:
-
-1. `resolve()` compares the committed Issuer ID with the machine's own record at
-   `~/.appstoreconnect/issuer-id.txt` and fails with gate `issuer_drift` when
-   they disagree (no record on the machine is not an error). Two records of one
-   credential must not disagree silently.
-2. `testflight_preflight.sh` prints that file's path in its 401 advice, so the
-   first thing to check is the machine's record rather than a human memory.
-
-The same run also exposed a checker bug worth remembering: `--list-apps` emits a
-`Running altool at path ...` preamble and then a **top-level JSON array**. Parsing
-from the first `{` starts inside the first element and always fails, so a healthy
-credential was reported as "altool output is not valid JSON". The parser now
-slices from the first `[` or `{`, and reads `bundleId` (altool's camelCase) as
-well as `bundleID` / `bundle_id`.
-
-A 401 still means one of: a near-miss transcription, an Issuer ID from a
-different team than the key, or a revoked key. Re-run
-`ios/Scripts/testflight_preflight.sh` — it needs no archive to answer that.
-
-The Issuer ID was first recorded as `...-3181eb81ff25` — one character away from
-the real `...-3180eb81ff25`. It parsed as a valid UUID, the `.p8` was valid, and
-Apple answered `401 NOT_AUTHORIZED`, which reads exactly like "wrong team" or
-"revoked key". The pipeline was then reported as blocked on a credential problem
-that did not exist.
-
-Two guards now exist, because format validation cannot catch this class of error:
-
-1. `resolve()` compares the committed Issuer ID with the machine's own record at
-   `~/.appstoreconnect/issuer-id.txt` and fails with gate `issuer_drift` when
-   they disagree (no record on the machine is not an error). Two records of one
-   credential must not disagree silently.
-2. `testflight_preflight.sh` prints that file's path in its 401 advice, so the
-   first thing to check is the machine's record rather than a human memory.
-
-The same run also exposed a checker bug worth remembering: `--list-apps` emits a
-`Running altool at path ...` preamble and then a **top-level JSON array**. Parsing
-from the first `{` starts inside the first element and always fails, so a healthy
-credential was reported as "altool output is not valid JSON". The parser now
-slices from the first `[` or `{`, and reads `bundleId` (altool's camelCase) as
-well as `bundleID` / `bundle_id`.
-
-A 401 still means one of: a near-miss transcription, an Issuer ID from a
-different team than the key, or a revoked key. Re-run
-`ios/Scripts/testflight_preflight.sh` — it needs no archive to answer that.
+Timing for planning: archive about 36 min, export about 1 min, upload about
+8 min including altool's processing poll.

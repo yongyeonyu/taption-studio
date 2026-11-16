@@ -112,6 +112,11 @@
   Its optional pending intent freezes publication after a partial remove while
   preserving saved edit/restore fields; native-tree preflight rejects protected
   or unreadable targets before writing intent. Completion follows native cleanup.
+  A cold `restore()` of the current queue finishes a recorded pending intent
+  through the same preflighted removal; an unavailable folder keeps it pending.
+  A stale collection-folder bookmark resolves to its target and is re-created
+  on the next publication; an unresolvable one falls back only to the rebased
+  path inside app Documents, otherwise the folder may be chosen again.
   The same local store captures current Documents roots in
   `app-document-roots.json`; only these app-authored roots permit sandbox rebasing.
   External and unknown legacy roots retain their URLs and require valid access.

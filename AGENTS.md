@@ -29,39 +29,83 @@
 - Follow the user's current global working principles. Address 대표님 in polite
   Korean; report results, evidence and remaining limits concisely.
 - Track each request by a ten-character ID in its `ios/Reports/<ID>/result.md`
-  (cause, solution, acceptance criteria, evidence). There is no root queue file.
-  An explicit 실행/수정/재구성/ㄱㄱ/전체 진행 instruction authorizes its scope;
-  do not wait for a second magic phrase or approval.
+  (cause, solution, acceptance criteria, evidence, remaining gates); no root
+  queue or per-chat handoff file. An explicit 실행/수정/재구성/ㄱㄱ/전체 진행
+  instruction authorizes its scope; do not wait for a second approval.
 - Start with `git status --short --branch`. Use the closest owner and focused
   tests in `docs/project_reference/CODEMAP.md`; read only the relevant section.
 - Current files and current-session evidence outrank memory and dated handoffs.
   Unknown failures: reproduce, list competing causes, make the cheapest
-  distinguishing measurement. Read history only when current evidence is insufficient.
+  distinguishing measurement.
 - Derive a path/symbol allowlist before editing. Preserve unrelated dirty work;
   do not expand UI, behavior, data, architecture or test expectations beyond the
-  request. Report the exact paths/reason before editing another unapproved owner.
-- No unsolicited refactoring, renaming, reformatting, packages or cleanup.
-  Compare final changed paths with the allowlist; never stage an unexpected path.
-- Do not create temporary branches/worktrees without permission. Main commits,
-  staging, push, merge, branch deletion and worktree cleanup require an explicit
-  request. Existing authorization persists. Verify real GitHub protection/CI
-  before claiming it exists; never bypass it.
-- Keep an approved change set together. Use a PR only when requested or when
-  its branch workflow is authorized; do not force an unapproved branch to proceed.
+  request. Report the exact paths and reason before editing another owner. No
+  unsolicited refactoring, renaming, reformatting, packages or cleanup.
+- Many tests pin the exact source text of a named file (`sourceText(...)`,
+  `sourceSlice(...)`). After moving code between files, search the tests for the
+  old path and symbol, update the pinned path and run those tests. Write new
+  tests against behavior, not source text.
 - Parallelize only independent work with disjoint ownership. Use Luna, never SOL
-  or fast mode; Fable 5.1 (`claude-fable-5-1`) is also allowed for agents. Keep timeline core under one writer. Pass bounded files/goals/
-  constraints instead of the entire conversation; do not create coordination timers.
-- Freeze participating writers before building. A failed build is retried only
-  after its specific cause or prerequisite changes; preserve other sessions' locks.
+  or fast mode; Fable 5.1 (`claude-fable-5-1`) is also allowed for agents. Keep
+  timeline core under one writer. Pass bounded files/goals/constraints instead
+  of the entire conversation; do not create coordination timers.
 - Before using Claude Code, follow its repo wrappers and enable both `caveman`
   and `ponytail`; report unavailable prerequisites before delegation.
 
+## Git
+
+- Commit, staging, push, merge, PR, branch deletion, temporary branches or
+  worktrees and worktree cleanup each need an explicit request; an existing
+  authorization persists. Keep an approved change set together.
+- Stage only the paths of your own patch, never whatever `git diff` shows:
+  other sessions leave dirty files in the same tree. `ios/Reports/` is
+  git-ignored, so stage a tracked report with `git add -u -- <path>` and a new
+  one that must be tracked with `git add -f -- <path>`.
+- Verify real GitHub protection/CI before claiming it exists; never bypass it.
+  No destructive Git recovery.
+
+## Xcode builds and tests
+
+Procedure, flags and Xcode 27 diagnostics: `taption-validate-change` "Build
+safely". Documentation-only work needs no Xcode build.
+
+- Every Xcode build, test and archive holds the owner-aware lock in
+  `ios/Scripts/build_lock.sh`; never use a bare mkdir lock or remove another
+  session's lock. Freeze participating writers first; retry a failed build only
+  after its specific cause changes.
+- The Mac's internal disk is nearly full: DerivedData, build output, simulator
+  data, temporary files and test media go on the external work volume.
+- Never patch `SourcePackages` or `Package.resolved`, or downgrade/update a
+  dependency, to get past a compile error; read the expanded compile command.
+
+## Evidence and delivery
+
+- Source/build, install/readback, named-test execution, physical observation
+  and App Store state are separate facts; none follows from an earlier one
+  (`docs/quality_validation/VALIDATION.md`). Never close a physical or
+  listening gate with simulator or numeric evidence.
+- Default app UI and runtime testing to a connected physical device through
+  `devicectl`. Devices are shared and hold user data: follow
+  `taption-device-handoff` before touching one.
+- Preserve exact Swift Testing selectors, including `()`, and confirm every
+  requested selector appears in the xcresult.
+- Store logs and generated output under `ios/Reports/<ID>/`; return only errors,
+  summaries and required ranges.
+- Cut a candidate version only after source freeze and immediately before
+  authorized physical or distribution work (`taption-release-version`).
+- Upload requires explicit authorization. "테스트플라이트 연결해서 빌드업해" means
+  `ios/Scripts/build_testflight.sh --authorized`. Read
+  `docs/project_reference/TESTFLIGHT_PIPELINE.md` before any upload or `altool`
+  step: it owns the credential, Issuer ID, verdict and delivery rules.
+- Preserve source, user records, evidence and active artifacts; clean only
+  verified regenerable, inactive output owned by this run. No blanket cache
+  purge or trash emptying.
+
 ## Read workflows on demand
 
-Select only the skills needed for the current work under `.agents/skills/`.
-Read a selected `SKILL.md` completely on first use. Reuse it in this conversation
-unless it changed or the evidence is insufficient; do not preload the catalog,
-linked documents, old logs or unrelated skills.
+Select only the skills needed for the current work. Read a selected `SKILL.md`
+completely on first use and reuse it in this conversation unless it changed; do
+not preload the catalog, linked documents, old logs or unrelated skills.
 
 | Work | Skill |
 |---|---|
@@ -71,65 +115,6 @@ linked documents, old logs or unrelated skills.
 | STT, VAD, speaker, Voice, TTS, AI models/licenses | `taption-speech-ai` |
 | Tests, builds, logs, xcresult and evidence verdicts | `taption-validate-change` |
 | Candidate version/build and release note | `taption-release-version` |
-| Physical install, readback and runtime proof | `taption-device-handoff` |
+| Physical install, readback, device data and runtime proof | `taption-device-handoff` |
 | Development docs, AGENTS and repo skills | `taption-maintain-docs` |
 | Shipping/accessibility copy | `taption-localize-ui` |
-
-## Xcode 27
-
-- Xcode 27 is supported. Lifetimes/StrictConcurrency diagnostics alone do not
-  establish dependency incompatibility. Never patch `SourcePackages` or
-  `Package.resolved` to bypass compilation.
-- A bare agent invocation can select swift-collections' Swift 6 manifest while
-  omitting the `Lifetimes` feature, then surface follow-on StrictConcurrency
-  diagnostics in WhisperKit. Treat that sequence as a missing Taption build
-  compatibility configuration. Inspect the expanded compile command before
-  diagnosing the app source, dependency graph or installed Xcode.
-- Device Debug: `ios/Scripts/build_xcode27_device.sh <device-udid>` owns the lock
-  and builds `-O`; an `-Onone` device app overflows the 1 MB main stack.
-- Archive: acquire `ios/Scripts/build_lock.sh`, then run
-  `ios/Scripts/archive_testflight.sh`. Every other Xcode build/test must acquire
-  and release the same owner-aware lock. Never replace it with a bare mkdir lock.
-- Direct calls retain `SWIFT_VERSION=5` and all flags:
-  `-Xfrontend -disable-sandbox -Xfrontend -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex`.
-  Disable the device Debug index store. Check expanded compiler arguments before
-  proposing a downgrade, dependency update or compatibility workaround.
-
-## Evidence and delivery
-
-- Default app UI and runtime testing to a connected physical device through
-  `devicectl` (install, launch with the internal-channel seams, screenshot and
-  log capture) plus named XCUITests run against the device id. Use Device Hub
-  only when the owner asks for it or a hands-on touch gate needs it. Follow
-  `taption-device-handoff` for execution and unavailable-device fallbacks;
-  focused unit tests and builds remain separate proof surfaces.
-- Keep source/build, install/readback, named-test execution, physical observation
-  and App Store state separate. No later gate follows merely from an earlier one.
-- Preserve exact Swift Testing selectors, including `()`. Confirm every requested
-  selector appears in the xcresult; a passing aggregate can hide unmatched tests.
-- Store large logs in `ios/Reports/`; return only errors, summaries and required
-  ranges. Reuse a running session handle, and wait meaningfully instead of
-  repeated status calls. Do not rerun passed tests without changes or new risk.
-- Cut a new candidate version only after source freeze and immediately before
-  authorized physical/distribution work; use the version and device skills.
-- Upload requires explicit authorization. TestFlight delivery includes processing,
-  the designated Internal group's build/tester visibility, and separate device
-  install/launch/behavior evidence. Archive approval alone does not authorize upload.
-- The trigger phrase "테스트플라이트 연결해서 빌드업해" means
-  `ios/Scripts/build_testflight.sh --authorized`: pre-flight → archive → export →
-  upload → verify → evidence. `--authorized` *is* the authorization; without it the
-  run stops after a verified IPA. Credentials resolve only through
-  `ios/Config/AppStoreConnect.json`, and **never judge an `altool` step by its exit
-  status — it returns 0 on a 401**. The Issuer ID is opaque: copy it byte for
-  byte, never "normalise" it, and treat a mismatch with
-  `~/.appstoreconnect/issuer-id.txt` as a stop. See
-  `docs/project_reference/TESTFLIGHT_PIPELINE.md`.
-- Keep remaining gates and evidence links in the request's `ios/Reports/<ID>/`
-  report and the active release note. Do not close physical/listening gates with
-  simulator or numeric evidence. Do not create per-chat handoff files.
-- `docs/` holds current contracts, durable unfinished `ACTION_ITEMS.md` and one
-  active release note. Procedures/references belong in the relevant skill;
-  generated fixtures, logs and previews belong in `ios/Reports/` or active `handoff/`.
-- Documentation-only work needs no Xcode build. Preserve source, user records,
-  evidence and active artifacts; clean only verified regenerable, inactive output
-  owned by this run. No blanket cache purge, trash emptying or destructive Git recovery.

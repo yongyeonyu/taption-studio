@@ -22,10 +22,9 @@ that can establish the changed owner's claim:
 7. archive, upload or App Store state.
 
 Report each surface separately. Never infer a later surface from an earlier one.
-For app UI and runtime testing, use the Device Hub default and fallback procedure
-in `taption-device-handoff`. The list above classifies evidence; it does not make
-simulator behavior the default before physical testing. Keep focused unit tests,
-build checks and the documentation-only exception appropriate to the change.
+The list classifies evidence; it does not make the simulator the default. App UI
+and runtime testing default to a connected physical device through `devicectl`,
+following `taption-device-handoff` (which also owns the fallbacks).
 
 ## Documentation-only changes
 
@@ -51,6 +50,11 @@ If the active release note or version changed, also run
 - Classify zero executed tests as no evidence, not PASS or product FAIL.
 - Expand to broad suites only when the change radius or user request requires
   them.
+- Do not rerun a passed test without a source change or a new risk.
+- After moving or renaming code, find the tests that pin its source text
+  (`rg -n 'sourceText\(|sourceSlice\(' ios/TaptionTests | rg '<old file name>'`),
+  update the pinned path and run them. They fail on a pure move, which is a
+  stale pin, not a product regression.
 
 For paid-public, Help or copy-only changes, run the focused policy and
 localization audits first. Do not add STT or full regression solely because the
@@ -81,20 +85,55 @@ Report a suite that cannot be made to fail as no evidence, not as PASS.
 
 - Confirm all participating writers have finished before starting the build.
   After a failure, fix its concrete cause before retrying the same lane.
+- Serialize every Xcode build, test and archive: `source
+  ios/Scripts/build_lock.sh`, `taption_build_lock_acquire || exit 1`, run, then
+  `taption_build_lock_release`. The lock records its owner pid and reclaims a
+  dead owner's lock; never remove another live session's lock by hand.
+- Keep build output off the internal disk. Confirm the external work volume is
+  mounted (`/Volumes/TaptionWork` at the time of writing; check `ls /Volumes`
+  and its free space) and point everything at it:
+  - `TMPDIR=<volume>/tmp`;
+  - `-derivedDataPath <volume>/<lane>-dd` for a direct `xcodebuild`;
+  - `TAPTION_DERIVED_DATA_PATH` for `build_xcode27_device.sh` (default `/tmp/sg-dd`);
+  - `DERIVED_DATA_PATH` for `archive_testflight.sh`/`build_testflight.sh`;
+  - `TAPTION_STACK_GATE_DERIVED_DATA` for `check_release_stack.sh`;
+  - test media and device-transfer staging under `<volume>/media`.
+  If the volume is missing, stop and report it instead of falling back to
+  `/tmp` or `~/Library`.
 - Reuse identical compiler/index settings for a shared DerivedData lane;
-  changing flags between host and test builds can invalidate its build cache.
-- Serialize every Xcode build by sourcing `ios/Scripts/build_lock.sh` and
-  calling `taption_build_lock_acquire`.
-- Never replace the owner-aware lock with a bare `mkdir`.
-- Release the lock through the script and clean only DerivedData created by the
-  current run.
+  changing flags between host and test builds invalidates its build cache.
+- Clean only DerivedData created by the current run.
+- Reuse a running build or test session and wait for it; do not poll status
+  repeatedly or start a second copy.
 - Treat build success as compilation/signing proof only.
+
+### Xcode 27
+
+- Xcode 27 is supported. Lifetimes/StrictConcurrency diagnostics alone do not
+  show a dependency incompatibility. A bare invocation can select
+  swift-collections' Swift 6 manifest without the `Lifetimes` feature and then
+  surface follow-on StrictConcurrency errors in WhisperKit: that is a missing
+  build configuration, not an app, dependency-graph or Xcode defect.
+- Direct `xcodebuild` calls keep `SWIFT_VERSION=5` and all of
+  `-Xfrontend -disable-sandbox -Xfrontend -enable-experimental-feature -Xfrontend Lifetimes -enable-bare-slash-regex`.
+  Inspect the expanded compile command before proposing a downgrade, dependency
+  update or workaround. Never patch `SourcePackages` or `Package.resolved`.
+- Device Debug: `ios/Scripts/build_xcode27_device.sh <device-udid>` takes the
+  lock itself, builds `-O` and disables the index store. An `-Onone` device app
+  overflows the 1 MB main stack; the Release stack gate is
+  `ios/Scripts/check_release_stack.sh`.
+- Archive: acquire the lock, then `ios/Scripts/archive_testflight.sh`; the full
+  pipeline is `docs/project_reference/TESTFLIGHT_PIPELINE.md`.
+- Sandbox failures that look like source errors (macro expansion, run-script
+  phases, DerivedData, package resolution) are classified in `VALIDATION.md`
+  "Nested sandbox" and "Sandboxed `xcodebuild`".
 
 ## Validate on a connected device
 
-When UI/runtime testing is in scope, the standing Device Hub default applies;
+When UI/runtime testing is in scope, the standing `devicectl` default applies;
 do not require the user to request the same test route again. Keep device actions
-within the authorized task and use `taption-device-handoff` for the procedure.
+within the authorized task and use `taption-device-handoff` for the procedure,
+the shared-device queue and the data-preservation rules.
 Use `ios/Scripts/list_test_devices.sh` and the canonical connected-device
 runner/install scripts instead of hard-coded device IDs.
 
@@ -136,8 +175,7 @@ app version/build and session time.
 
 Do not run unit tests on a simulator that the Help capture UI tests are using:
 the host app is killed by memory pressure (signal kill, load 100+). Use a
-separate simulator or wait for the capture run to end, and keep taking the
-build lock for every Xcode build or test.
+separate simulator or wait for the capture run to end.
 
 ## Report
 

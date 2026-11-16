@@ -453,3 +453,54 @@ position is reconciliation, with its existing fallback used before native mount.
 - Canonical frame, subtitle and clip mutations remain with their existing
   document owners. The trackpad package has no mutable project state or
   persistence and cannot commit a gesture more than once.
+
+## Hidden-clip stored and drawn timeline boundary (`FEAT-027`)
+
+Hiding a clip never removes it. The clip keeps its stored frames and carries
+`isDeleted` (`timeline.json` key `is_deleted`, see `project-storage.md`).
+
+- **Two timelines.** The stored timeline (with hidden clips) is what the edit
+  engine, the document, undo and the `.finalier` package read. The drawn
+  timeline is the stored one with hidden spans collapsed; the strip, canvas,
+  playback composition, waveform peaks and user exports read it.
+  `NLETimelineDisplay` is the only owner of the projection and delegates the
+  arithmetic to the kit's `FinalierTimelineMapping`: `projectedClips`,
+  `projectedSubtitles`, `projectedSpeechRanges`, `hiddenMarkers`, and the
+  inverse `storedClips(fromDrawn:tombstones:)`. Only hidden spans collapse; a
+  gap between visible clips keeps its width.
+- **Never hand a drawn clip to the edit engine.** It would see no holes and
+  close the user's hides for good. The view model exposes the drawn set as
+  `nleTimelineDrawnClips`/`nleTimelineDrawnTotalFrames` and the waveform reads
+  `nleWaveformTimelineClips`; source-peak hydration keeps the stored clips.
+- **Engine.** `NLESingleVideoTrackCommand.markDeleted`/`restore` change
+  visibility only. `move`, `moveToIndex`, `trim` and `addCut` refuse while a
+  hole exists. The last visible clip cannot be hidden.
+- **Subtitles.** A hidden clip takes its subtitles with it (owner decision): a
+  row inside the hole is dropped from the drawn list, never slid onto surviving
+  footage. `correctedSubtitlesForCurrentFPS()` is drawn (exports, user SRT);
+  `correctedStoredSubtitlesForCurrentFPS()` is the only list that may be
+  written back or saved to the package and crash-recovery backup
+  (`DrawnSubtitleDomainSourceContractTests`).
+- **Strip writes are translated.** The strip speaks drawn frames and every
+  write is a stored frame: boundary drag, segment move, selection move and the
+  segment commit plan go through the anchored `storedStripFrame(_:anchoredAt:storedAnchor:)`;
+  silence rows resolve through `storedStripRow(_:)`; boundary-alignment gestures
+  search with `storedPlayheadFrame`. A bare point inverse at a join stretches a
+  row across the hole.
+- **Composition length** is the drawn clip total minus accepted transition
+  overlaps, maxed with filler, plus only the subtitle tail that hangs past the
+  picture (`nlePlaybackMinimumTimelineFrames`). `waveformSpeechRanges` stays
+  stored; the strip paints `waveformSpeechRangesOnDrawnTimeline`.
+- **Restore.** A chip at each collapse point (`hiddenMarkers`) restores the
+  earliest clip hidden there, one undo entry per tap; both editor routes pass
+  the markers to the strip. A settled, unstretched retained page is placed by
+  its viewport `bounds.origin` (`TimelineRetainedSettledPlacementPolicy`), not a
+  transform on the hosting view, so accessibility frames match the pixels.
+- **Diagnosis.** For "a tap on the timeline did nothing", read
+  `nle_scrub_touch_captured_diag` first: it records the touch point, the
+  exclusion rects held and whether the point was inside them.
+- Proof: `NLETimelineDisplayTests`, `NLESingleVideoTrackEngineDeletedClipTests`,
+  `NLEClipStripDrawnTimelineTests`,
+  `ContentViewModelTests+PlaybackCompositionLength.swift`,
+  `HiddenClipMarkerRestoreUITests` (device). Open gates: `ACTION_ITEMS.md`
+  `PV-010`.

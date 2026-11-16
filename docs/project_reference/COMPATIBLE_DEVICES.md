@@ -6,9 +6,12 @@
   on the project's Debug/Release plus the `TaptionTests` and legacy
   `Taption Tests` configurations (6 literals of 10 build configurations); the
   `Taption` app and `TaptionUITests` targets inherit the project value.
-- Public device families: iPad and iPhone. `TARGETED_DEVICE_FAMILY = "1,2"` on
+- Device families in source: iPad and iPhone. `TARGETED_DEVICE_FAMILY = "1,2"` on
   every configuration in `ios/taption.xcodeproj/project.pbxproj` (8 literals),
-  including the legacy `Taption Tests` target.
+  including the legacy `Taption Tests` target. The first paid release is
+  iPad-only; the value changes at that candidate cut, not before
+  (`docs/planning_queue/ACTION_ITEMS.md` `RB-002`). Update this section in the
+  same change.
 - Algorithms, project format, editing semantics, analysis and export behavior
   are shared. Only layout and resource tuning may differ.
 

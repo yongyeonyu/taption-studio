@@ -13,7 +13,8 @@ description: Create, audit, reorganize, or update Taption development documentat
   point to repository skills instead of copying procedures.
 - current request and current-session evidence: immediate shift work and label
   risk; do not create a repository handoff file for transient state.
-- `docs/planning_queue/ACTION_ITEMS.md`: durable unfinished work only.
+- `docs/planning_queue/ACTION_ITEMS.md`: durable unfinished work and the
+  current release plan only; a few lines per item with a pointer.
 - `docs/project_reference/CODEMAP.md`: current source owners and focused tests.
 - `docs/quality_validation/VALIDATION.md`: proof definitions and current gates.
 - `docs/project_reference/VERSIONING.md`: version contract.
@@ -24,7 +25,12 @@ description: Create, audit, reorganize, or update Taption development documentat
 - `ios/Reports/` and `handoff/`: generated/run evidence.
 - Git: completed review and implementation history removed from current docs.
 
-Do not duplicate an item between owners.
+Do not duplicate an item between owners. When a rule is needed in a second
+place, link to its owner instead of restating it. Rule owners that are easy to
+duplicate: build lock, work volume and Xcode flags → `taption-validate-change`;
+shared-device queue, device data and media transfer → `taption-device-handoff`;
+upload, credentials and `altool` verdicts → `TESTFLIGHT_PIPELINE.md`; Git
+staging → `AGENTS.md`.
 
 ## Keep always-on context small
 
@@ -64,13 +70,17 @@ Repository skills live at `.agents/skills/<skill-name>/SKILL.md`. Add matching
   Add a new feature section to the matching area file and keep the index row
   accurate.
 - Keep `ACTION_ITEMS.md` as named unfinished outcomes, not a repeated product
-  contract or device-operation manual.
+  contract, implementation diary or device-operation manual. When an item's
+  source work lands, move the lasting design rules into the matching
+  `boundaries/` file and leave only the open gates.
 
 ## Edit safely
 
 - Start from `git status --short --branch` and preserve unrelated dirty work.
 - Verify current paths and symbols before changing prose.
-- Use `apply_patch` for edits.
+- Use the available patch/edit tool; do not rewrite a file you have not read.
+- Before deleting a claim, check it against current source with `rg`; when
+  unsure, keep it.
 - Update a core document only when its current contract or routing changes.
 - Do not run Xcode for documentation-only changes.
 

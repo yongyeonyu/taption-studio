@@ -27,7 +27,8 @@
   `MonetizationPolicy`, `RemoveAdsStoreKitClient` 또는 AdMob adapter를 두지
   않는다.
 - App Store metadata는 `Paid upfront`, IAP `None`, privacy label
-  `Data Not Collected` 방향을 따른다.
+  `Data Not Collected` 방향을 따른다. 첫 유료 출시의 가격과 기기 범위는
+  `docs/planning_queue/ACTION_ITEMS.md` `RB-002`가 소유한다.
 - 릴리즈 표면 감사 스크립트: `python3 ios/Scripts/audit_paid_public_release_surface.py`
   (금지 토큰 `NSUserTrackingUsageDescription`, `SKAdNetworkItems`, `GoogleMobileAds` 등과
   위 `PaidPublicReleasePolicy` 상수값을 함께 검사).

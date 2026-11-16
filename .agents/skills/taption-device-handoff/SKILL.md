@@ -53,16 +53,28 @@ source. Those Git actions still require explicit owner authorization.
 
 ## Build, install and read back
 
-- Serialize every Xcode operation by sourcing `ios/Scripts/build_lock.sh` and
-  acquiring its owner-aware lock.
-- Use the repository's canonical connected-device build/install scripts.
-- Keep adequate disk headroom and clean only build output created by the
-  current cycle.
+- Build under the lock and on the external work volume as described in
+  `taption-validate-change` "Build safely"; device Debug builds use
+  `ios/Scripts/build_xcode27_device.sh`.
+- Clean only build output created by the current cycle.
 - Record build, signing, install, launch and bundle readback as separate facts.
 - Read back bundle ID, app version, build and embedded source SHA from the
   installed app or its generated provenance; do not infer them from filenames.
 - Representative media may be Git-ignored and must be provisioned explicitly
   before interaction testing.
+
+## Share the device
+
+Physical devices are shared with other sessions and hold the owner's data.
+
+- Before any device action read `/tmp/device-queue.md`. If another session's
+  line for that device is open, wait or use another device. Append your own
+  line (time, device id and name, request ID, what and how long) and append a
+  closing line when you finish. Never rewrite or delete other lines.
+- Install over the existing app only. Never uninstall or delete an app, erase
+  app data, reboot, restart or stop a device, and never pass
+  `--remove-existing-content true`.
+- Leave the device as you found it apart from the files your request owns.
 
 ## Preserve physical-device data before provisioning
 
@@ -76,10 +88,15 @@ source. Those Git actions still require explicit owner authorization.
 - Stage fixtures under a request-owned directory. For a file transfer, pass its
   complete destination filename and verify that it is not an existing directory.
   Never use a parent directory path as a file destination.
-- Never pass `--remove-existing-content true` to `devicectl device copy to` on
-  a user device. A narrow destination path is not a safe deletion boundary for
-  this option. Directory transfers must explicitly preserve existing contents;
-  prefer individually addressed files when modifying an existing directory.
+- `--remove-existing-content true` on `devicectl device copy to` is forbidden
+  because a narrow destination path is not a safe deletion boundary for it.
+  Directory transfers must preserve existing contents; prefer individually
+  addressed files when modifying an existing directory.
+- Keep each transferred media file to a few GB. `devicectl device copy to`
+  fails on a single file of about 13 GB with a closed socket, over both Wi-Fi
+  and USB, after most of the wait has been spent. Use a shorter or
+  lower-bitrate representative clip, or split the media and transfer the parts;
+  record the substitution in the report because it changes what the run proves.
 - Read back staged files and recheck the preserved user paths. If any original
   path disappears or changes unexpectedly, stop provisioning, installs and
   output work, preserve the incident evidence and restore verified backups.
@@ -111,10 +128,6 @@ source. Those Git actions still require explicit owner authorization.
   session logs. Close only the behavior those observations actually demonstrate.
   Distinguish Device Hub interactions from the owner's direct finger, trackpad
   or listening observations.
-- Physical devices are shared with other sessions: read `/tmp/device-queue.md`
-  and add your own line before use, install over the existing app only, and close
-  the line afterwards. Never stop, reboot or delete apps on a device another
-  session is using.
 - Device Hub clicks can stop reaching the app without any error. After every
   step confirm the effect with a `devicectl device capture screenshot` of the
   device, not the mirror; when two attempts change nothing, stop, record the

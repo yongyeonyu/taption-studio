@@ -8,7 +8,8 @@ owner document needed for the task.
 
 | Path | Sole purpose |
 |---|---|
-| [`planning_queue/ACTION_ITEMS.md`](planning_queue/ACTION_ITEMS.md) | Durable unfinished work |
+| [`../AGENTS.md`](../AGENTS.md) | Always-on invariants, Git/build safety and skill routing |
+| [`planning_queue/ACTION_ITEMS.md`](planning_queue/ACTION_ITEMS.md) | Durable unfinished work and the current release plan |
 | [`project_reference/CODEMAP.md`](project_reference/CODEMAP.md) | Source-owner and focused-test routing |
 | [`project_reference/COMPATIBLE_DEVICES.md`](project_reference/COMPATIBLE_DEVICES.md) | Public device and resource contract |
 | [`project_reference/FEATURE_BOUNDARIES.md`](project_reference/FEATURE_BOUNDARIES.md) | Feature-ownership rules and the index of [`boundaries/`](project_reference/boundaries/) (per-area feature state and composition ownership) |
@@ -40,10 +41,11 @@ matching skill:
 |---|---|
 | Resume | [`taption-resume-work`](../.agents/skills/taption-resume-work/SKILL.md) |
 | Timeline/editor | [`taption-edit-timeline`](../.agents/skills/taption-edit-timeline/SKILL.md) |
+| Avatar packs | [`taption-avatar-pack`](../.agents/skills/taption-avatar-pack/SKILL.md) |
 | Speech/AI/licenses | [`taption-speech-ai`](../.agents/skills/taption-speech-ai/SKILL.md) |
-| Validation | [`taption-validate-change`](../.agents/skills/taption-validate-change/SKILL.md) |
+| Validation, builds, work volume | [`taption-validate-change`](../.agents/skills/taption-validate-change/SKILL.md) |
 | Version/release | [`taption-release-version`](../.agents/skills/taption-release-version/SKILL.md) |
-| Physical-device handoff | [`taption-device-handoff`](../.agents/skills/taption-device-handoff/SKILL.md) |
+| Physical-device handoff, shared-device queue | [`taption-device-handoff`](../.agents/skills/taption-device-handoff/SKILL.md) |
 | Documentation | [`taption-maintain-docs`](../.agents/skills/taption-maintain-docs/SKILL.md) |
 | Localization | [`taption-localize-ui`](../.agents/skills/taption-localize-ui/SKILL.md) |
 

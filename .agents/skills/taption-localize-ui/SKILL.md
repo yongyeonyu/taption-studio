@@ -8,10 +8,13 @@ description: Add or change Taption user-visible menu, button, help, status, erro
 ## Select the language owner
 
 1. Find the matching file under `Language/screens/*.json`.
-2. Use `eng` as the required shipping base.
+2. Use `eng` as the required source and shipping base, and author `kor` in the
+   same change for every shipping entry; a Korean public release may not ship
+   `N/A` or machine-translated copy. Korean uses normal spacing such as
+   `자동 자막` and `영상 분석`.
 3. Preserve the reserved three-letter language fields and the existing schema.
-4. Keep user-visible app strings English. Korean names in discussion use normal
-   spacing such as `자동 자막` and `영상 분석`.
+4. Edit only the authored files under `Language/screens/`; the generated
+   catalog is rewritten by `build_localization.py write`.
 5. Reuse an existing semantic key when the meaning is identical; create a new
    key when behavior or accessibility meaning differs.
 
@@ -28,7 +31,12 @@ copy directly in Swift.
 
 ## Help copy
 
-- Treat `Language/screens/help.json` as the Help source of truth.
+- Treat `Language/screens/help.json` as the Help source of truth and
+  `Language/screens/help_tutorial_core.json` as the tutorial, welcome and
+  chapter copy source. The full Help rule is
+  `docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md` "Help 정책".
+- Icon controls stay icon-only (`AGENTS.md`): put their meaning in the
+  accessibility label/hint and Help, never in a visible caption or tooltip.
 - Treat `HelpContent.swift` fallback topics as a fail-safe only.
 - Do not run `ios/Scripts/sync_notion_help.py` until it writes the JSON source
   instead of replacing the Swift fallback.

@@ -187,8 +187,9 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   ranges, compressed display duration, whole↔display projection and the
   x↔seconds geometry. It is not a format seam — none of it is persisted — but it
   is the one place the two apps must agree, because a hidden clip changes what a
-  pixel means. FINALiER does not call it yet (it has no hidden-clip mode); BOKKI
-  does, and keeps the old names as typealiases in `TimelineInteraction.swift`
+  pixel means. FINALiER reaches it through `NLETimelineDisplay`
+  (`editor-timeline.md` "Hidden-clip stored and drawn timeline boundary"); BOKKI
+  calls it directly and keeps the old names as typealiases in `TimelineInteraction.swift`
   because `App/` is not a SwiftPM target and a rename there would compile
   unchecked.
 

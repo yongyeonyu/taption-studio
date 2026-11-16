@@ -174,8 +174,9 @@ like a different defect:
 - **DerivedData.** `xcodebuild` may fail to write
   `~/Library/Developer/Xcode/DerivedData/.../info.plist` (`Operation not
   permitted`, `Unable to write to info file`) even when the surrounding shell can
-  `touch` the same path. Pass `-derivedDataPath /tmp/<name>-dd`. This is a
-  harness workaround, not a project setting — never commit it into the pbxproj.
+  `touch` the same path. Pass an explicit `-derivedDataPath` on the external
+  work volume (`taption-validate-change` "Build safely"). This is a harness
+  workaround, not a project setting — never commit it into the pbxproj.
 - **Package resolution.** `-list` and builds fail with `Couldn't fetch updates
   from remote repositories` (exit 74) when the session has no network. Pass
   `-disableAutomaticPackageResolution`; the resolved state is already pinned by
