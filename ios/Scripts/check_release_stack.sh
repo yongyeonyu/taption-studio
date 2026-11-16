@@ -37,12 +37,12 @@ import json, sys
 runtimes = json.load(sys.stdin)["devices"]
 for runtime in sorted((r for r in runtimes if "iOS" in r), reverse=True):
     for device in runtimes[runtime]:
-        if device["name"].startswith("iPhone"):
+        if device["name"].startswith("iPad"):  # app target is iPad-only (00.03.63)
             print(device["udid"]); raise SystemExit
 ')"
 fi
 if [[ -z "$SIMULATOR" ]]; then
-  echo "No available iPhone simulator." >&2
+  echo "No available iPad simulator." >&2
   exit 1
 fi
 

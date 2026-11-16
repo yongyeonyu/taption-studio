@@ -41,10 +41,12 @@ struct AppEnvironment: Equatable, Sendable {
 
     /// A sandbox receipt is what TestFlight installs *and* App Review sessions
     /// carry, so it must never open the internal surface in a shipping Release
-    /// build (owner 2026-11-16). Only the `TAPTION_TESTS_APP` test host still
-    /// honours it.
+    /// build on a device (owner 2026-11-16). The `TAPTION_TESTS_APP` test host
+    /// and Simulator builds still honour it: every Simulator install carries a
+    /// sandbox receipt, TestFlight/App Store never install on a Simulator, and
+    /// the Release stack gate drives its UI test through the internal seams.
     nonisolated static var sandboxReceiptOpensInternalChannel: Bool {
-        #if TAPTION_TESTS_APP
+        #if TAPTION_TESTS_APP || targetEnvironment(simulator)
         return true
         #else
         return false
