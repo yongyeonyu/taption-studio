@@ -88,9 +88,9 @@ public enum SpeechRuntimeModelCatalog {
             isMultilingual: true,
             gate: .firstProof,
             requiresChecksum: true,
-            checksum: nil,
-            checksumAlgorithm: nil,
-            expectedByteCount: nil,
+            checksum: "63f6b65d0a9d6076b94057f57a8bead59139b59411dc9df60d9a9a5080ff96eb",
+            checksumAlgorithm: checksumAlgorithm,
+            expectedByteCount: 486_487_465,
             isRuntimeDownloadSupported: true,
             // argmaxinc/whisperkit-coreml 2026-08-19. This revision's
             // openai_whisper-small reproduces sha256-directory-v1

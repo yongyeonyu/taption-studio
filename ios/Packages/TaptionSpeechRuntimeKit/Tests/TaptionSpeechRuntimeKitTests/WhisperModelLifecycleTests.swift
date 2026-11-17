@@ -10,7 +10,7 @@ struct WhisperModelLifecycleTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let modelFolder = root
             .appendingPathComponent("models/argmaxinc/whisperkit-coreml", isDirectory: true)
-            .appendingPathComponent("openai_whisper-small", isDirectory: true)
+            .appendingPathComponent("openai_whisper-large-v3-v20240930_626MB", isDirectory: true)
         let lifecycle = SpeechRuntimeWhisperModelLifecycle(
             containerURL: root,
             downloader: { _, downloadBase in
@@ -30,7 +30,7 @@ struct WhisperModelLifecycleTests {
         )
 
         let verified = try await lifecycle.downloadAndVerify(
-            .smallMultilingual,
+            .largeMultilingual,
             downloadBase: root,
             excludingRelativePaths: ["taption-model-install.json"]
         )
@@ -43,11 +43,11 @@ struct WhisperModelLifecycleTests {
                     .path
             )
         )
-        #expect((await lifecycle.record(for: .smallMultilingual)).state == .installed)
+        #expect((await lifecycle.record(for: .largeMultilingual)).state == .installed)
 
-        try await lifecycle.deleteArtifact(.smallMultilingual, at: modelFolder)
+        try await lifecycle.deleteArtifact(.largeMultilingual, at: modelFolder)
         #expect(!FileManager.default.fileExists(atPath: modelFolder.path))
-        #expect((await lifecycle.record(for: .smallMultilingual)).state == .missing)
+        #expect((await lifecycle.record(for: .largeMultilingual)).state == .missing)
     }
 
     @Test("Caller-owned downloader cannot publish outside its model root")
@@ -79,12 +79,12 @@ struct WhisperModelLifecycleTests {
             )
         ) {
             try await lifecycle.downloadAndVerify(
-                .smallMultilingual,
+                .largeMultilingual,
                 downloadBase: root
             )
         }
         #expect(FileManager.default.fileExists(atPath: modelFolder.path))
-        #expect((await lifecycle.record(for: .smallMultilingual)).state == .missing)
+        #expect((await lifecycle.record(for: .largeMultilingual)).state == .missing)
     }
 
     @Test("Install verifies, publishes, reads back and deletes an artifact")
@@ -102,18 +102,18 @@ struct WhisperModelLifecycleTests {
             }
         )
 
-        let installed = try await lifecycle.install(.smallMultilingual)
-        #expect(installed.modelID == .smallMultilingual)
+        let installed = try await lifecycle.install(.largeMultilingual)
+        #expect(installed.modelID == .largeMultilingual)
         #expect(installed.byteCount > 0)
         #expect(installed.checksum.count == 64)
         #expect(FileManager.default.fileExists(atPath: installed.localURL.path))
-        let readback = try await lifecycle.readback(.smallMultilingual)
+        let readback = try await lifecycle.readback(.largeMultilingual)
         #expect(readback == installed)
-        #expect((await lifecycle.record(for: .smallMultilingual)).state == .installed)
+        #expect((await lifecycle.record(for: .largeMultilingual)).state == .installed)
 
-        try await lifecycle.delete(.smallMultilingual)
+        try await lifecycle.delete(.largeMultilingual)
         #expect(!FileManager.default.fileExists(atPath: installed.localURL.path))
-        #expect((await lifecycle.record(for: .smallMultilingual)).state == .missing)
+        #expect((await lifecycle.record(for: .largeMultilingual)).state == .missing)
     }
 
     @Test("Pinned artifact mismatch never replaces the installed directory")

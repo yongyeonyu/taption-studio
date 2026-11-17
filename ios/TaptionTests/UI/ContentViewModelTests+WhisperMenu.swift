@@ -337,11 +337,11 @@ extension ContentViewModelTests {
         let fileManager = WhisperMenuTestFileManager()
         defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             fileManager: fileManager
         )
         let legacyModelURL = ContentViewModel.legacyWhisperMenuModelDirectoryURL(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             fileManager: fileManager
         )
         try? fileManager.removeItem(at: modelURL)
@@ -351,11 +351,11 @@ extension ContentViewModelTests {
         try createCompleteWhisperMenuModelFixture(at: modelURL, fileManager: fileManager)
         let checksum = try WhisperRecognitionModelChecksum.digest(for: modelURL)
         let installInfo = WhisperRecognitionModelInstallInfo(
-            modelID: .smallMultilingual,
-            runtimeVariant: "openai_whisper-small",
+            modelID: .largeMultilingual,
+            runtimeVariant: "openai_whisper-large-v3-v20240930_626MB",
             modelRepository: "argmaxinc/whisperkit-coreml",
-            installedVersion: "openai_whisper-small-previous",
-            availableVersion: "openai_whisper-small-previous",
+            installedVersion: "openai_whisper-large-v3-v20240930_626MB-previous",
+            availableVersion: "openai_whisper-large-v3-v20240930_626MB-previous",
             checksum: checksum,
             installedAtISO8601: "2026-07-01T00:00:00Z",
             localPathTail: modelURL.lastPathComponent
@@ -375,14 +375,14 @@ extension ContentViewModelTests {
             fileManager: fileManager
         )
 
-        let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
+        let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.largeMultilingual])
         let expectedByteCount = try WhisperRecognitionModelChecksum.byteCount(
             for: modelURL,
             excludingRelativePaths: [ContentViewModel.whisperMenuModelInstallInfoFilename]
         )
-        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
-        #expect(restoredInfo.installedVersion == "openai_whisper-small-previous")
-        #expect(restoredInfo.availableVersion == "openai_whisper-small")
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.largeMultilingual))
+        #expect(restoredInfo.installedVersion == "openai_whisper-large-v3-v20240930_626MB-previous")
+        #expect(restoredInfo.availableVersion == "openai_whisper-large-v3-v20240930_626MB")
         #expect(restoredInfo.isUpdateAvailable)
         #expect(restoredInfo.checksum == checksum)
         #expect(restoredInfo.checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm)
@@ -400,7 +400,7 @@ extension ContentViewModelTests {
         let fileManager = WhisperMenuTestFileManager()
         defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             fileManager: fileManager
         )
         try? fileManager.removeItem(at: modelURL)
@@ -408,11 +408,11 @@ extension ContentViewModelTests {
         try createCompleteWhisperMenuModelFixture(at: modelURL, fileManager: fileManager)
         let actualChecksum = try WhisperRecognitionModelChecksum.digest(for: modelURL)
         let installInfo = WhisperRecognitionModelInstallInfo(
-            modelID: .smallMultilingual,
-            runtimeVariant: "openai_whisper-small",
+            modelID: .largeMultilingual,
+            runtimeVariant: "openai_whisper-large-v3-v20240930_626MB",
             modelRepository: "argmaxinc/whisperkit-coreml",
-            installedVersion: "openai_whisper-small",
-            availableVersion: "openai_whisper-small",
+            installedVersion: "openai_whisper-large-v3-v20240930_626MB",
+            availableVersion: "openai_whisper-large-v3-v20240930_626MB",
             checksum: String(repeating: "0", count: 64),
             installedAtISO8601: "2026-07-01T00:00:00Z",
             localPathTail: modelURL.lastPathComponent
@@ -432,12 +432,12 @@ extension ContentViewModelTests {
             fileManager: fileManager
         )
 
-        let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
+        let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.largeMultilingual])
         let expectedByteCount = try WhisperRecognitionModelChecksum.byteCount(
             for: modelURL,
             excludingRelativePaths: [ContentViewModel.whisperMenuModelInstallInfoFilename]
         )
-        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.largeMultilingual))
         #expect(restoredInfo.checksum == actualChecksum)
         #expect(restoredInfo.checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm)
         #expect(restoredInfo.checksumSource == WhisperRecognitionModelChecksumSource.artifactDigest)
@@ -448,10 +448,40 @@ extension ContentViewModelTests {
             event == "whisper_menu_model_cache_restored"
                 && fields["restored_model_count"] == .int(1)
                 && fields["checksum_mismatch_model_count"] == .int(1)
-                && fields["checksum_mismatch_model_ids"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)
+                && fields["checksum_mismatch_model_ids"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue)
                 && fields["checksum_mismatch_repaired_model_count"] == .int(1)
-                && fields["checksum_mismatch_repaired_model_ids"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)
+                && fields["checksum_mismatch_repaired_model_ids"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue)
                 && fields["checksum_verified_model_count"] == .int(1)
+        })
+    }
+
+    @Test func whisperMenuHydrateRejectsSmallDirectoryThatDiffersFromPinnedManifest() throws {
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
+        let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        try createCompleteWhisperMenuModelFixture(at: modelURL, fileManager: fileManager)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        model.hydrateWhisperMenuInstalledModelsFromDisk(
+            reason: "unit_test",
+            fileManager: fileManager
+        )
+
+        #expect(WhisperRecognitionModelCatalog.descriptor(for: .smallMultilingual)?.hasPinnedArtifactManifest == true)
+        #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual] == nil)
+        #expect(ContentViewModel.readWhisperMenuModelInstallInfo(modelURL: modelURL) == nil)
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_cache_restore_skipped"
+                && fields["restored_model_count"] == .int(0)
+                && fields["checksum_mismatch_model_ids"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)
+                && fields["checksum_mismatch_repaired_model_count"] == .int(0)
         })
     }
 
@@ -526,11 +556,11 @@ extension ContentViewModelTests {
         let fileManager = WhisperMenuTestFileManager()
         defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             fileManager: fileManager
         )
         let legacyModelURL = ContentViewModel.legacyWhisperMenuModelDirectoryURL(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             fileManager: fileManager
         )
         try? fileManager.removeItem(at: modelURL)
@@ -548,7 +578,7 @@ extension ContentViewModelTests {
             fileManager: fileManager
         )
 
-        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.largeMultilingual))
         #expect(fileManager.fileExists(
             atPath: modelURL
                 .appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true)
@@ -564,11 +594,11 @@ extension ContentViewModelTests {
         let fileManager = WhisperMenuTestFileManager()
         defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             fileManager: fileManager
         )
         let downloadCacheURL = ContentViewModel.whisperMenuModelDownloadCacheDirectoryURL(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             fileManager: fileManager
         )
         try? fileManager.removeItem(at: modelURL)
@@ -586,10 +616,10 @@ extension ContentViewModelTests {
             fileManager: fileManager
         )
 
-        let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
-        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.largeMultilingual])
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.largeMultilingual))
         #expect(
-            model.whisperMenuModelURLsByID[.smallMultilingual]?.standardizedFileURL.path
+            model.whisperMenuModelURLsByID[.largeMultilingual]?.standardizedFileURL.path
                 == modelURL.standardizedFileURL.path
         )
         #expect(ContentViewModel.isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager))
@@ -2215,9 +2245,22 @@ extension ContentViewModelTests {
 
         // Models without a pinned artifact size are not preflighted.
         #expect(ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             availableByteCount: 0
         ) == nil)
+
+        // Small is pinned, so its download is preflighted like Medium.
+        let smallBytes = Int64(486_487_465)
+        #expect(ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
+            for: .smallMultilingual,
+            availableByteCount: smallBytes + headroom
+        ) == nil)
+        let smallShortfall = ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
+            for: .smallMultilingual,
+            availableByteCount: smallBytes + headroom - 1
+        )
+        #expect(smallShortfall?.requiredByteCount == smallBytes + headroom)
+        #expect(smallShortfall?.availableByteCount == smallBytes + headroom - 1)
     }
 
     @Test func whisperMenuDownloadFailureDetailNamesFailureCategory() {

@@ -458,7 +458,7 @@ extension ContentViewModel {
         whisperMenuSavedSelectionAwaitingModelRestore = false
         if didForceModelStorageFixture {
             // Launch hydration can finish after the UI-test fixture has pinned
-            // Small. Keep that deterministic choice and never prewarm the fake
+            // its selected model. Keep that deterministic choice and never prewarm the fake
             // artifacts through the normal selection path.
             selectWhisperMenuModelForModelStorageFixture(
                 Self.whisperModelStorageFixtureSelectedModelID

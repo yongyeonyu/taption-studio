@@ -22,17 +22,17 @@ extension ContentViewModelTests {
     }
 
     @Test func modelStorageFixturePlanTargetsTwoInstalledOneUnused() {
-        #expect(ContentViewModel.whisperModelStorageFixtureModelIDs == [.smallMultilingual, .largeMultilingual])
-        #expect(ContentViewModel.whisperModelStorageFixtureSelectedModelID == .smallMultilingual)
+        #expect(ContentViewModel.whisperModelStorageFixtureModelIDs == [.largeV3TurboSTT2, .largeMultilingual])
+        #expect(ContentViewModel.whisperModelStorageFixtureSelectedModelID == .largeV3TurboSTT2)
         #expect(ContentViewModel.whisperModelStorageFixtureUnusedModelID == .largeMultilingual)
         // Deterministic payload: identical inputs produce identical bytes so
         // repeated runs digest identically; distinct paths never collide.
         #expect(
-            ContentViewModel.whisperModelStorageFixtureArtifactPayload(modelID: .smallMultilingual, relativePath: "config.json")
-                == ContentViewModel.whisperModelStorageFixtureArtifactPayload(modelID: .smallMultilingual, relativePath: "config.json")
+            ContentViewModel.whisperModelStorageFixtureArtifactPayload(modelID: .largeV3TurboSTT2, relativePath: "config.json")
+                == ContentViewModel.whisperModelStorageFixtureArtifactPayload(modelID: .largeV3TurboSTT2, relativePath: "config.json")
         )
         #expect(
-            ContentViewModel.whisperModelStorageFixtureArtifactPayload(modelID: .smallMultilingual, relativePath: "config.json")
+            ContentViewModel.whisperModelStorageFixtureArtifactPayload(modelID: .largeV3TurboSTT2, relativePath: "config.json")
                 != ContentViewModel.whisperModelStorageFixtureArtifactPayload(modelID: .largeMultilingual, relativePath: "config.json")
         )
     }
@@ -43,7 +43,7 @@ extension ContentViewModelTests {
         removeModelStorageFixtureDirectories(fileManager: fileManager)
         defer { removeModelStorageFixtureDirectories(fileManager: fileManager) }
 
-        let modelID = WhisperRecognitionModelID.smallMultilingual
+        let modelID = WhisperRecognitionModelID.largeV3TurboSTT2
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: modelID,
             fileManager: fileManager
@@ -93,8 +93,8 @@ extension ContentViewModelTests {
             fileManager: fileManager
         )
 
-        #expect(model.whisperRecognitionMenuState.installedModelIDs == [.smallMultilingual, .largeMultilingual])
-        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
+        #expect(model.whisperRecognitionMenuState.installedModelIDs == [.largeV3TurboSTT2, .largeMultilingual])
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .largeV3TurboSTT2)
         let summary = model.whisperModelStorageSummary
         #expect(summary.installedModelCount == 2)
         #expect(summary.unusedModelIDs == [.largeMultilingual])
@@ -113,8 +113,8 @@ extension ContentViewModelTests {
         #expect(fields["installed_model_count"] == .int(2))
         #expect(fields["unused_model_count"] == .int(1))
         #expect(fields["unused_model_ids"] == .string("large_multilingual"))
-        #expect(fields["selected_model_id"] == .string("small_multilingual"))
-        #expect(fields["fabricated_model_ids"] == .string("large_multilingual,small_multilingual"))
+        #expect(fields["selected_model_id"] == .string("large_v3_turbo_stt2"))
+        #expect(fields["fabricated_model_ids"] == .string("large_multilingual,large_v3_turbo_stt2"))
 
         // One-shot guard: a second application never re-fires.
         model.applyForcedModelStorageFixtureIfNeeded(
@@ -124,7 +124,7 @@ extension ContentViewModelTests {
         #expect(recorder.events.filter { $0.0 == "model_storage_forced_fixture" }.count == 1)
     }
 
-    @Test func modelStorageFixtureRemainsPinnedToSmallAfterLaterDiskHydration() throws {
+    @Test func modelStorageFixtureRemainsPinnedToSelectedModelAfterLaterDiskHydration() throws {
         let fileManager = WhisperMenuTestFileManager()
         defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         removeModelStorageFixtureDirectories(fileManager: fileManager)
@@ -142,7 +142,7 @@ extension ContentViewModelTests {
             fileManager: fileManager
         )
 
-        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .largeV3TurboSTT2)
         #expect(model.whisperModelStorageSummary.unusedModelIDs == [.largeMultilingual])
     }
 
@@ -162,8 +162,8 @@ extension ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.installedModelIDs.isEmpty)
         #expect(!model.didForceModelStorageFixture)
         #expect(!recorder.events.contains { $0.0 == "model_storage_forced_fixture" })
-        let smallURL = ContentViewModel.whisperMenuModelDirectoryURL(for: .smallMultilingual, fileManager: fileManager)
-        #expect(!fileManager.fileExists(atPath: smallURL.path))
+        let selectedURL = ContentViewModel.whisperMenuModelDirectoryURL(for: .largeV3TurboSTT2, fileManager: fileManager)
+        #expect(!fileManager.fileExists(atPath: selectedURL.path))
     }
 
     @Test func modelStorageFixtureNeverOverwritesPreexistingCompleteModel() throws {
@@ -172,11 +172,11 @@ extension ContentViewModelTests {
         removeModelStorageFixtureDirectories(fileManager: fileManager)
         defer { removeModelStorageFixtureDirectories(fileManager: fileManager) }
 
-        // Simulate a real (non-fixture) complete Small install.
-        let smallURL = ContentViewModel.whisperMenuModelDirectoryURL(for: .smallMultilingual, fileManager: fileManager)
-        try createCompleteWhisperMenuModelFixture(at: smallURL, fileManager: fileManager)
+        // Simulate a real (non-fixture) complete Large V3 Turbo install.
+        let selectedURL = ContentViewModel.whisperMenuModelDirectoryURL(for: .largeV3TurboSTT2, fileManager: fileManager)
+        try createCompleteWhisperMenuModelFixture(at: selectedURL, fileManager: fileManager)
         let sentinelURL = ContentViewModel.whisperMenuModelArtifactURL(
-            modelURL: smallURL,
+            modelURL: selectedURL,
             relativePath: "config.json"
         )
         let preexistingContent = try Data(contentsOf: sentinelURL)
@@ -192,7 +192,7 @@ extension ContentViewModelTests {
 
         #expect(try Data(contentsOf: sentinelURL) == preexistingContent)
         let fields = try #require(recorder.events.last { $0.0 == "model_storage_forced_fixture" }?.1)
-        #expect(fields["preexisting_model_ids"] == .string("small_multilingual"))
+        #expect(fields["preexisting_model_ids"] == .string("large_v3_turbo_stt2"))
         #expect(fields["fabricated_model_ids"] == .string("large_multilingual"))
         #expect(fields["status"] == .string("ok"))
     }
@@ -213,23 +213,23 @@ extension ContentViewModelTests {
         )
 
         model.deleteUnusedWhisperRecognitionModels(fileManager: fileManager)
-        let smallURL = ContentViewModel.whisperMenuModelDirectoryURL(for: .smallMultilingual, fileManager: fileManager)
+        let selectedURL = ContentViewModel.whisperMenuModelDirectoryURL(for: .largeV3TurboSTT2, fileManager: fileManager)
         let largeURL = ContentViewModel.whisperMenuModelDirectoryURL(for: .largeMultilingual, fileManager: fileManager)
         for _ in 0..<40 where fileManager.fileExists(atPath: largeURL.path) {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
 
         #expect(!fileManager.fileExists(atPath: largeURL.path))
-        #expect(ContentViewModel.isCompleteWhisperMenuModelDirectory(smallURL, fileManager: fileManager))
-        #expect(model.whisperRecognitionMenuState.installedModelIDs == [.smallMultilingual])
-        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
+        #expect(ContentViewModel.isCompleteWhisperMenuModelDirectory(selectedURL, fileManager: fileManager))
+        #expect(model.whisperRecognitionMenuState.installedModelIDs == [.largeV3TurboSTT2])
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .largeV3TurboSTT2)
         #expect(model.whisperModelStorageSummary.unusedModelIDs.isEmpty)
 
         let startedFields = try #require(
             recorder.events.last { $0.0 == "whisper_menu_unused_models_delete_started" }?.1
         )
         #expect(startedFields["unused_model_ids"] == .string("large_multilingual"))
-        #expect(startedFields["selected_model_id"] == .string("small_multilingual"))
+        #expect(startedFields["selected_model_id"] == .string("large_v3_turbo_stt2"))
         let completedEvents = recorder.events.filter { $0.0 == "whisper_menu_model_delete_completed" }
         #expect(completedEvents.count == 1)
         let completedFields = try #require(completedEvents.last?.1)

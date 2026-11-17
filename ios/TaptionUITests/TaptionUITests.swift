@@ -4669,7 +4669,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     /// DEX-104 / KPD-083 device proof: with the env-gated model-storage
-    /// fixture the app fabricates two tiny installed models (Small selected,
+    /// fixture the app fabricates two tiny installed models (Large V3 Turbo selected,
     /// Large unused) without any network download, then this test drives the
     /// real settings "모델 저장 공간" delete-unused button and asserts the
     /// genuine deletion automation logs — unused model removed, active model
@@ -4694,7 +4694,7 @@ final class TaptionUITests: XCTestCase {
                 && ($0["installed_model_count"] as? Int) == 2
                 && ($0["unused_model_count"] as? Int) == 1
                 && ($0["unused_model_ids"] as? String) == "large_multilingual"
-                && ($0["selected_model_id"] as? String) == "small_multilingual"
+                && ($0["selected_model_id"] as? String) == "large_v3_turbo_stt2"
         }
 
         let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
@@ -4724,7 +4724,7 @@ final class TaptionUITests: XCTestCase {
             ($0["status"] as? String) == "started"
                 && ($0["unused_model_ids"] as? String) == "large_multilingual"
                 && ($0["unused_model_count"] as? Int) == 1
-                && ($0["selected_model_id"] as? String) == "small_multilingual"
+                && ($0["selected_model_id"] as? String) == "large_v3_turbo_stt2"
         }
         _ = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",
@@ -4737,16 +4737,16 @@ final class TaptionUITests: XCTestCase {
         }
 
         // Active model must stay intact: no delete event for the selected
-        // Small model anywhere in this run's diagnostics.
+        // Large V3 Turbo model anywhere in this run's diagnostics.
         let entries = latestDiagnosticsEntries(timeout: 2)
-        let smallDeleteEvents = entries.filter {
+        let selectedDeleteEvents = entries.filter {
             (($0["event"] as? String) == "whisper_menu_model_delete_completed"
                 || ($0["event"] as? String) == "whisper_menu_model_delete_started")
-                && ($0["model_id"] as? String) == "small_multilingual"
+                && ($0["model_id"] as? String) == "large_v3_turbo_stt2"
         }
         XCTAssertTrue(
-            smallDeleteEvents.isEmpty,
-            "Delete-unused must not touch the active Small model; saw \(smallDeleteEvents)"
+            selectedDeleteEvents.isEmpty,
+            "Delete-unused must not touch the active Large V3 Turbo model; saw \(selectedDeleteEvents)"
         )
     }
 

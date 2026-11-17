@@ -8,7 +8,7 @@ extension ContentViewModel {
     /// `ContentViewModel` directly instead of `XCUIApplication` taps so the
     /// in-app Test Console covers the pure state/diagnostics assertions of:
     ///   - testModelStorageDeleteUnusedForcedFixture (delete-unused removes the
-    ///     unused Large model while the selected Small model stays intact)
+    ///     unused Large model while the selected Large V3 Turbo model stays intact)
     ///
     /// Both seams are callable in-process: the fixture apply path
     /// (`applyForcedModelStorageFixtureIfNeeded`, mirroring the
@@ -66,7 +66,7 @@ extension ContentViewModel {
             didForceModelStorageFixture = originalDidForceFixture
         }
 
-        // Seed the deterministic two-model fixture (Small selected, Large unused).
+        // Seed the deterministic two-model fixture (Large V3 Turbo selected, Large unused).
         seedForcedModelStorageFixture()
         try? await Task.sleep(nanoseconds: 300_000_000)
 
@@ -76,7 +76,7 @@ extension ContentViewModel {
         if seededSummary.unusedModelIDs.map(\.rawValue).joined(separator: ",") != "large_multilingual" {
             failures.append("unused_model_ids")
         }
-        if whisperRecognitionMenuState.selectedModelID != .smallMultilingual {
+        if whisperRecognitionMenuState.selectedModelID != .largeV3TurboSTT2 {
             failures.append("selected_model_id")
         }
         proofLogger.log(
@@ -104,7 +104,7 @@ extension ContentViewModel {
             }
         }
         if !deletedUnused { failures.append("unused_not_deleted") }
-        if !whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual) {
+        if !whisperRecognitionMenuState.installedModelIDs.contains(.largeV3TurboSTT2) {
             failures.append("selected_deleted")
         }
         if whisperRecognitionMenuState.installedModelIDs.count != 1 {

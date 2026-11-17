@@ -4,18 +4,19 @@ import Foundation
 /// "모델 저장 공간" cleanup proof (KPD-083). Real model downloads are
 /// hundreds of MB and network-bound, so with
 /// `AISS_FORCE_MODEL_STORAGE_FIXTURE=1` the app fabricates two tiny
-/// on-disk model directories (Small = selected/active, Large = unused)
-/// that pass the exact structural + digest validation the real restore
-/// path (`restoredWhisperMenuModels`) applies — the restore digest is
-/// self-computed from the files, never checked against real weights, so
-/// no network is required. Delete-unused then exercises the genuine
+/// on-disk model directories (Large V3 Turbo = selected/active, Large =
+/// unused) that pass the exact structural + digest validation the real
+/// restore path (`restoredWhisperMenuModels`) applies. Both models have no
+/// pinned artifact manifest, so their restore digest is self-computed from
+/// the files and no network is required. A model with a pinned manifest
+/// (Small, Medium) cannot be fabricated: restore rejects it. Delete-unused then exercises the genuine
 /// file-removal path and its automation logs. Env-only seam: unset in
 /// release, zero behavior change.
 extension ContentViewModel {
     nonisolated static let whisperModelStorageFixtureEnvironmentKey = "AISS_FORCE_MODEL_STORAGE_FIXTURE"
 
     /// Deterministic target state: installed=2, unused=1.
-    nonisolated static let whisperModelStorageFixtureSelectedModelID: WhisperRecognitionModelID = .smallMultilingual
+    nonisolated static let whisperModelStorageFixtureSelectedModelID: WhisperRecognitionModelID = .largeV3TurboSTT2
     nonisolated static let whisperModelStorageFixtureUnusedModelID: WhisperRecognitionModelID = .largeMultilingual
 
     nonisolated static var whisperModelStorageFixtureModelIDs: [WhisperRecognitionModelID] {
@@ -88,7 +89,7 @@ extension ContentViewModel {
 
     /// Env-gated (XCUITest/beta) fixture application: fabricates the two
     /// model directories, hydrates them through the normal restore path,
-    /// pins selection to Small, and logs `model_storage_forced_fixture`
+    /// pins selection to Large V3 Turbo, and logs `model_storage_forced_fixture`
     /// (mirrors `nle_multiclip_forced_fixture`).
     func applyForcedModelStorageFixtureIfNeeded(
         environment: [String: String] = ProcessInfo.processInfo.environment,
