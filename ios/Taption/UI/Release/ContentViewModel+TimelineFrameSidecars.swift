@@ -288,11 +288,14 @@ extension ContentViewModel {
         ) else { return }
         requestCancelWhisperMenuModelPrewarm(reason: "project_open")
         let didAccess = url.startAccessingSecurityScopedResource()
-        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
         isProjectBrowserPresented = false
-        guard loadFinalierProject(from: url) else {
-            projectImportErrorMessage = statusMessage
-            return
+        // A Files/iCloud package is read off the main actor; the scope is held
+        // until the open finished or was replaced.
+        loadFinalierProjectOffMain(from: url, source: "finalier_external_open") { [weak self] outcome in
+            if didAccess { url.stopAccessingSecurityScopedResource() }
+            if outcome == .failed, let self {
+                self.projectImportErrorMessage = self.statusMessage
+            }
         }
     }
 
@@ -309,16 +312,25 @@ extension ContentViewModel {
         finalierConflictPrompt = nil
         let stem = prompt.packageURL.deletingPathExtension().lastPathComponent
         let destination = localProjectStore.newFinalierProjectURL(projectName: "\(stem) copy")
-        do {
-            let copied = try FinalierProjectStore.copyPackage(
-                from: prompt.packageURL,
-                generation: prompt.conflictGeneration,
-                to: destination
-            )
-            loadFinalierProject(from: copied)
-        } catch {
-            statusMessage = AppUIStrings.finalierConflictCopyFailed(error.localizedDescription)
-            projectImportErrorMessage = statusMessage
-        }
+        let sourceURL = prompt.packageURL
+        let generation = prompt.conflictGeneration
+        // The copy carries the package's managed media, so it runs with the
+        // open off the main actor.
+        loadFinalierProjectOffMain(
+            from: destination,
+            source: "finalier_conflict_copy_open",
+            prepare: { destination in
+                try FinalierProjectStore.copyPackage(
+                    from: sourceURL,
+                    generation: generation,
+                    to: destination
+                )
+            },
+            prepareFailed: { [weak self] error in
+                guard let self else { return }
+                self.statusMessage = AppUIStrings.finalierConflictCopyFailed(error.localizedDescription)
+                self.projectImportErrorMessage = self.statusMessage
+            }
+        )
     }
 }

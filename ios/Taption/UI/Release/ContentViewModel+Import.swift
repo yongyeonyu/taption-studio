@@ -120,17 +120,24 @@ extension ContentViewModel {
             let pathExtension = projectURL.pathExtension.lowercased()
             switch pathExtension {
             case TaptionFinalierDocumentType.filenameExtension:
-                if !loadFinalierProject(from: projectURL) {
-                    projectImportErrorMessage = statusMessage
-                } else {
-                    logAutomation(
-                        "project_folder_import_route",
-                        fields: [
-                            "status": .string("ok"),
-                            "route": .string("finalier"),
-                            "filename": .string(AutomationLogger.pathTail(projectURL))
-                        ]
-                    )
+                // Read off the main actor; the folder's import scopes stay held.
+                loadFinalierProjectOffMain(from: projectURL, source: "project_folder_import") { [weak self] outcome in
+                    guard let self else { return }
+                    switch outcome {
+                    case .opened:
+                        self.logAutomation(
+                            "project_folder_import_route",
+                            fields: [
+                                "status": .string("ok"),
+                                "route": .string("finalier"),
+                                "filename": .string(AutomationLogger.pathTail(projectURL))
+                            ]
+                        )
+                    case .failed:
+                        self.projectImportErrorMessage = self.statusMessage
+                    case .superseded:
+                        break
+                    }
                 }
             case "fcpxml":
                 // Third-party Final Cut Pro project: imported into a NEW project.

@@ -698,6 +698,52 @@ final class BackgroundBurnedExportJobStoreTests: XCTestCase {
         )
     }
 
+    func testManifestRebasingMovesStoredClipPathsIntoTheCurrentContainer() {
+        let jobID = UUID()
+        let directory = URL(fileURLWithPath: "/private/var/mobile/Containers/Data/Application/NEW/Library/Application Support/BackgroundBurnedExports/\(jobID.uuidString.lowercased())", isDirectory: true)
+        let id = jobID.uuidString.lowercased()
+        let escaped = #"{"a":"file:\/\/\/private\/var\/OLD\/BackgroundBurnedExports\/\#(id)\/inputs\/a.mov","b":"file:///private/var/OLD2/BackgroundBurnedExports/\#(id)/inputs/b.mov","c":"https://example.com/\#(id)"}"#
+        let rebased = BackgroundBurnedExportJobStore.manifestDataRebasingJobDirectory(
+            Data(escaped.utf8), jobID: jobID, directory: directory
+        )
+        // The tail after the job id keeps its JSON `\/` escaping, which decodes
+        // to the same URL; compare without it.
+        let text = (rebased.flatMap { String(data: $0, encoding: .utf8) } ?? "")
+            .replacingOccurrences(of: "\\", with: "")
+        XCTAssertFalse(text.contains("OLD"))
+        XCTAssertTrue(text.contains("/Containers/Data/Application/NEW/Library/Application%20Support/BackgroundBurnedExports/\(id)/inputs/a.mov"))
+        XCTAssertTrue(text.contains("/NEW/Library/Application%20Support/BackgroundBurnedExports/\(id)/inputs/b.mov"))
+        // Discriminating control: a non-file URL is left alone, and a manifest
+        // with nothing to rebase is reported as unchanged.
+        XCTAssertTrue(text.contains("https://example.com/\(id)"))
+        XCTAssertNil(BackgroundBurnedExportJobStore.manifestDataRebasingJobDirectory(
+            Data(#"{"a":"https://example.com/x"}"#.utf8), jobID: jobID, directory: directory
+        ))
+    }
+
+    func testUnreadableActiveJobIsRemovedSoItCannotBlockLaterExports() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let store = BackgroundBurnedExportJobStore(rootURL: rootURL)
+        let brokenID = UUID()
+        let brokenDirectory = rootURL.appendingPathComponent(brokenID.uuidString.lowercased(), isDirectory: true)
+        try FileManager.default.createDirectory(at: brokenDirectory, withIntermediateDirectories: true)
+        try Data(#"{"snapshot":{"jobID":"\#(brokenID.uuidString)"}}"#.utf8)
+            .write(to: brokenDirectory.appendingPathComponent("job.json"))
+        do {
+            _ = try await store.createStagingDirectory(jobID: UUID())
+            XCTFail("An unreadable active job still occupies the single slot.")
+        } catch {
+            XCTAssertEqual(error as? BackgroundBurnedExportJobStoreError, .activeJobAlreadyExists)
+        }
+
+        let active = try await store.loadActiveJob()
+
+        XCTAssertNil(active)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: brokenDirectory.path))
+        _ = try await store.createStagingDirectory(jobID: UUID())
+    }
+
     private func makeSnapshot(
         jobID: UUID = UUID(),
         totalFrameCount: Int = 8,

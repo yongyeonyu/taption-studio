@@ -75,22 +75,24 @@ def analyze(repo_root: Path) -> dict[str, Any]:
     primary_body = function_body(source, "static func whisperMenuModelBaseURL")
     legacy_body = function_body(source, "static func legacyWhisperMenuModelBaseURL")
 
+    # 00.03.12 moved model state out of Documents (a public interface) into
+    # Application Support; Documents is now only the legacy migration source.
     document_index = primary_body.find(".documentDirectory")
     app_support_index = primary_body.find(".applicationSupportDirectory")
-    primary_uses_documents_first = (
-        token_present(primary_body, ".documentsThenApplicationSupportThenTemporary")
+    primary_uses_app_support = (
+        token_present(primary_body, ".applicationSupportThenTemporary")
         or (
-            document_index >= 0
-            and (app_support_index < 0 or document_index < app_support_index)
+            app_support_index >= 0
+            and (document_index < 0 or app_support_index < document_index)
         )
     )
     primary_has_user_visible_path = (
         token_present(primary_body, '"WhisperModels"')
         and token_present(primary_body, '"Menu"')
     )
-    legacy_has_app_support_fallback = (
-        token_present(legacy_body, ".applicationSupportThenTemporary")
-        or token_present(legacy_body, ".applicationSupportDirectory")
+    legacy_reads_documents = (
+        token_present(legacy_body, ".documentsThenApplicationSupportThenTemporary")
+        or token_present(legacy_body, ".documentDirectory")
     )
     install_metadata_present = token_present(source, "taption-model-install.json")
     install_info_byte_count_present = (
@@ -133,9 +135,9 @@ def analyze(repo_root: Path) -> dict[str, Any]:
         "info_plist_loaded": bool(plist),
         "file_sharing_enabled": plist.get("UIFileSharingEnabled") is True,
         "opening_documents_in_place_enabled": plist.get("LSSupportsOpeningDocumentsInPlace") is True,
-        "primary_storage_uses_documents_first": primary_uses_documents_first,
+        "primary_storage_uses_application_support_first": primary_uses_app_support,
         "primary_storage_has_whispermodels_menu_path": primary_has_user_visible_path,
-        "legacy_application_support_migration_path_present": legacy_has_app_support_fallback,
+        "legacy_documents_migration_path_present": legacy_reads_documents,
         "install_metadata_written_for_hydrate": install_metadata_present,
         "install_info_byte_count_present": install_info_byte_count_present,
         "install_info_checksum_algorithm_present": install_info_checksum_algorithm_present,
@@ -160,7 +162,7 @@ def analyze(repo_root: Path) -> dict[str, Any]:
             "catalog_source": str(WHISPER_CATALOG_PATH),
             "runtime_source": str(WHISPER_RUNTIME_PATH),
             "ui_sources": [str(WHISPER_PAD_UI_PATH), str(WHISPER_SHARED_UI_PATH), str(WHISPER_SHARED_STT_UI_PATH)],
-            "storage_root": "Documents/WhisperModels/Menu",
+            "storage_root": "Application Support/WhisperModels/Menu",
             "file_sharing_enabled": plist.get("UIFileSharingEnabled"),
             "opening_documents_in_place_enabled": plist.get("LSSupportsOpeningDocumentsInPlace"),
             "primary_document_directory_index": document_index,
@@ -169,9 +171,8 @@ def analyze(repo_root: Path) -> dict[str, Any]:
         "gates": gates,
         "findings": findings,
         "notes": [
-            "Documents/WhisperModels/Menu is inside the app sandbox and is user-visible through iOS file sharing.",
-            "No external Files permission prompt is required for app-owned Documents storage.",
-            "Application Support remains only as a legacy migration source.",
+            "Application Support/WhisperModels/Menu is the primary store; it is rebuildable model state, excluded from backup and not exposed through Files.",
+            "Documents/WhisperModels/Menu remains only as a legacy migration source.",
         ],
     }
 

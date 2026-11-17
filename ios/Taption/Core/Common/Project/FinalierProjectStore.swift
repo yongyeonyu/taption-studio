@@ -154,6 +154,9 @@ nonisolated enum FinalierProjectStore {
     nonisolated(unsafe) static var adoptWorkingSetOverride: (@Sendable (_ source: URL, _ destination: URL) -> Bool?)?
     /// Test seam: observes the thread the working-set adoption copy runs on.
     nonisolated(unsafe) static var adoptWorkingSetThreadObserver: (@Sendable (_ destination: URL, _ isMainThread: Bool) -> Void)?
+    /// Test seam: called with the canonical package URL just before `publish`
+    /// takes the project lock (a held caller models a preempted save thread).
+    nonisolated(unsafe) static var publishWillSerializeObserver: (@Sendable (_ packageURL: URL) -> Void)?
 #endif
 
     // MARK: Coordination
@@ -213,6 +216,7 @@ nonisolated enum FinalierProjectStore {
         let projectID = FinalierProjectPaths.projectID(for: packageURL)
 #if DEBUG
         publishThreadObserver?(Thread.isMainThread)
+        publishWillSerializeObserver?(packageURL)
 #endif
         return try FinalierProjectRegistry.shared.serialize(projectID) {
             try coordinated(writing: packageURL) {
@@ -223,6 +227,40 @@ nonisolated enum FinalierProjectStore {
                     environment: environment,
                     isCancelled: isCancelled
                 )
+            }
+        }
+    }
+
+    // MARK: Ordered publish
+
+    private static let publishQueuesLock = NSLock()
+    nonisolated(unsafe) private static var publishQueues: [String: DispatchQueue] = [:]
+
+    private static func publishQueue(for destinationURL: URL) -> DispatchQueue {
+        let key = FinalierProjectPaths.canonicalPackageURL(destinationURL).path
+        publishQueuesLock.lock()
+        defer { publishQueuesLock.unlock() }
+        if let existing = publishQueues[key] { return existing }
+        let queue = DispatchQueue(label: "finalier.publish", qos: .userInitiated)
+        publishQueues[key] = queue
+        return queue
+    }
+
+    /// `publish` for a main-actor save: off the main actor AND in capture order.
+    /// The save enters its package's serial queue synchronously, before the
+    /// caller suspends, so overlapping saves of one package (an instant autosave
+    /// still in flight when Save, Home or a project switch saves again) commit
+    /// in the order their snapshots were captured and the newest snapshot is
+    /// always the head. A detached task per save gave no order: the project lock
+    /// is not FIFO, so a preempted older save could commit last, over the newer
+    /// one, after both had cleared the recovery copy.
+    static func publishInCaptureOrder(
+        snapshot: TaptionFinalierSaveSnapshot
+    ) async throws -> FinalierSaveOutcome {
+        let queue = publishQueue(for: snapshot.destinationURL)
+        return try await withCheckedThrowingContinuation { continuation in
+            queue.async {
+                continuation.resume(with: Result { try publish(snapshot: snapshot) })
             }
         }
     }
@@ -570,6 +608,9 @@ nonisolated enum FinalierProjectStore {
         fileManager: FileManager
     ) throws {
         let target = FinalierProjectPaths.workingDirectory(forProjectID: projectID, packageURL: package.url)
+        // A rebuild or swap killed earlier left its copies beside the target;
+        // this open (under the project lock) is the next owner of those names.
+        FinalierProjectPaths.removeWorkingSetDebris(beside: target, fileManager: fileManager)
         let staging = target.deletingLastPathComponent()
             .appendingPathComponent(".\(target.lastPathComponent).new-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)

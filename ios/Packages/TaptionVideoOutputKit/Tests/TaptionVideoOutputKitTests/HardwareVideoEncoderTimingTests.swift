@@ -38,4 +38,16 @@ final class HardwareVideoEncoderTimingTests: XCTestCase {
         try encoder.completeFrames()
         #endif
     }
+    /// A failed `VTCompressionSessionCreate` leaves no session; releasing the
+    /// half-built encoder must not crash `deinit` (the app maps the throw to
+    /// the localized "hardware encoder unavailable" result).
+    func testFailedSessionCreationThrowsInsteadOfCrashingInDeinit() {
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey as String: [:]] as CFDictionary
+        XCTAssertThrowsError(try HardwareVideoEncoder(
+            codec: 0x7A7A7A7A, width: 320, height: 180,
+            averageBitRate: 1_000_000, frameRate: 30,
+            profileLevel: kVTProfileLevel_HEVC_Main_AutoLevel as String,
+            colorSpace: .bt709, sourceImageBufferAttributes: attributes
+        ))
+    }
 }

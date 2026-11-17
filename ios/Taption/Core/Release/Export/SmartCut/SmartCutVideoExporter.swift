@@ -182,18 +182,19 @@ nonisolated enum SmartCutVideoExporter {
         var feeds: [SmartCutTrackFeed] = [SmartCutTrackFeed(input: videoInput, producer: videoFeed)]
 
         if let audioFormat = sources.audioFormat {
-            let audioInput = AVAssetWriterInput(
-                mediaType: .audio,
-                outputSettings: [
-                    AVFormatIDKey: kAudioFormatLinearPCM,
-                    AVSampleRateKey: audioFormat.sampleRate,
-                    AVNumberOfChannelsKey: audioFormat.channelCount,
-                    AVLinearPCMBitDepthKey: 32,
-                    AVLinearPCMIsFloatKey: true,
-                    AVLinearPCMIsNonInterleaved: false,
-                    AVLinearPCMIsBigEndianKey: false
-                ]
-            )
+            var audioSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: audioFormat.sampleRate,
+                AVNumberOfChannelsKey: audioFormat.channelCount,
+                AVLinearPCMBitDepthKey: 32,
+                AVLinearPCMIsFloatKey: true,
+                AVLinearPCMIsNonInterleaved: false,
+                AVLinearPCMIsBigEndianKey: false
+            ]
+            if let layout = audioFormat.channelLayout {
+                audioSettings[AVChannelLayoutKey] = layout
+            }
+            let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
             audioInput.expectsMediaDataInRealTime = false
             // The audio track is re-encoded to PCM here, so its language is not
             // carried by the samples and must be stated explicitly.
@@ -393,6 +394,50 @@ nonisolated struct SmartCutVideoSource: @unchecked Sendable {
 nonisolated struct SmartCutAudioFormat: Sendable, Equatable {
     let sampleRate: Double
     let channelCount: Int
+    /// `AudioChannelLayout` bytes. Present only above two channels, where
+    /// AVAssetWriterInput refuses LPCM without `AVChannelLayoutKey`; mono and
+    /// stereo keep their existing layout-less settings.
+    var channelLayout: Data? = nil
+
+    /// The source's own layout when it is valid for `channelCount`; otherwise
+    /// the standard layout for that count. Nil only for one or two channels.
+    static func channelLayoutData(
+        description: CMAudioFormatDescription,
+        channelCount: Int
+    ) -> Data? {
+        guard channelCount > 2 else { return nil }
+        var size = 0
+        if let pointer = CMAudioFormatDescriptionGetChannelLayout(description, sizeOut: &size),
+           size >= MemoryLayout<AudioChannelLayout>.size - MemoryLayout<AudioChannelDescription>.size {
+            let layout = pointer.pointee
+            let tag = layout.mChannelLayoutTag
+            let count: Int
+            switch tag {
+            case kAudioChannelLayoutTag_UseChannelDescriptions:
+                count = Int(layout.mNumberChannelDescriptions)
+            case kAudioChannelLayoutTag_UseChannelBitmap:
+                count = layout.mChannelBitmap.rawValue.nonzeroBitCount
+            default:
+                count = Int(tag & 0xFFFF)
+            }
+            if count == channelCount, tag != kAudioChannelLayoutTag_Unknown {
+                return Data(bytes: pointer, count: size)
+            }
+        }
+        let standard: AudioChannelLayoutTag
+        switch channelCount {
+        case 3: standard = kAudioChannelLayoutTag_MPEG_3_0_A
+        case 4: standard = kAudioChannelLayoutTag_Quadraphonic
+        case 5: standard = kAudioChannelLayoutTag_MPEG_5_0_A
+        case 6: standard = kAudioChannelLayoutTag_MPEG_5_1_A
+        case 7: standard = kAudioChannelLayoutTag_MPEG_6_1_A
+        case 8: standard = kAudioChannelLayoutTag_MPEG_7_1_A
+        default: standard = kAudioChannelLayoutTag_DiscreteInOrder | AudioChannelLayoutTag(channelCount)
+        }
+        var layout = AudioChannelLayout()
+        layout.mChannelLayoutTag = standard
+        return withUnsafeBytes(of: &layout) { Data($0.prefix(MemoryLayout<AudioChannelLayout>.size)) }
+    }
 }
 
 nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
@@ -453,7 +498,11 @@ nonisolated struct SmartCutSourceCatalog: @unchecked Sendable {
             }
             let candidate = SmartCutAudioFormat(
                 sampleRate: basic.mSampleRate,
-                channelCount: Int(basic.mChannelsPerFrame)
+                channelCount: Int(basic.mChannelsPerFrame),
+                channelLayout: SmartCutAudioFormat.channelLayoutData(
+                    description: description,
+                    channelCount: Int(basic.mChannelsPerFrame)
+                )
             )
             guard audioFormat == nil || audioFormat == candidate else {
                 throw SmartCutVideoExportError.incompatibleSources("audio_format")
@@ -1417,16 +1466,20 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
             mReserved: 0
         )
         var description: CMAudioFormatDescription?
-        CMAudioFormatDescriptionCreate(
-            allocator: kCFAllocatorDefault,
-            asbd: &basic,
-            layoutSize: 0,
-            layout: nil,
-            magicCookieSize: 0,
-            magicCookie: nil,
-            extensions: nil,
-            formatDescriptionOut: &description
-        )
+        let layoutData = format.channelLayout
+        let layoutSize = layoutData?.count ?? 0
+        (layoutData ?? Data()).withUnsafeBytes { raw in
+            CMAudioFormatDescriptionCreate(
+                allocator: kCFAllocatorDefault,
+                asbd: &basic,
+                layoutSize: layoutSize,
+                layout: layoutSize > 0 ? raw.baseAddress?.assumingMemoryBound(to: AudioChannelLayout.self) : nil,
+                magicCookieSize: 0,
+                magicCookie: nil,
+                extensions: nil,
+                formatDescriptionOut: &description
+            )
+        }
         formatDescription = description
 
         for (index, segment) in segments.enumerated() {
@@ -1500,7 +1553,7 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
             duration: CMTime(value: piece.sourceStartSample + piece.sampleCount
                 + Int64(sampleRate) / 10 - readerStart, timescale: sampleRate)
         )
-        let trackOutput = AVAssetReaderTrackOutput(track: track, outputSettings: [
+        var readerSettings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVLinearPCMIsFloatKey: true,
             AVLinearPCMBitDepthKey: 32,
@@ -1508,7 +1561,11 @@ nonisolated final class SmartCutAudioFeed: SmartCutSampleProducer {
             AVLinearPCMIsBigEndianKey: false,
             AVSampleRateKey: format.sampleRate,
             AVNumberOfChannelsKey: format.channelCount
-        ])
+        ]
+        if let layout = format.channelLayout {
+            readerSettings[AVChannelLayoutKey] = layout
+        }
+        let trackOutput = AVAssetReaderTrackOutput(track: track, outputSettings: readerSettings)
         trackOutput.alwaysCopiesSampleData = false
         guard placeholder.canAdd(trackOutput) else {
             throw SmartCutVideoExportError.readerFailed("audio input rejected")

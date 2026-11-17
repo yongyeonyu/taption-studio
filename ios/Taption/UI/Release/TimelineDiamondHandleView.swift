@@ -80,6 +80,18 @@ struct SubtitleBoundaryArrowHandleView: View {
     /// A rejected sample keeps this value and is not forwarded, so a mid-drag
     /// coordinate-space change can never move the boundary.
     @State private var lastAcceptedTargetFrame: Int?
+    /// Reset on lift AND on system cancellation; only the lift runs `.onEnded`
+    /// (`TimelineHandleGestureInterruptionPolicy`).
+    @GestureState private var isDragGestureLive = false
+
+    /// A cancelled drag left the touch offset and long-press route set, so the
+    /// next drag skipped `onBeginDrag` (no boundary session begin, stale frame
+    /// smoother) and a stale non-idle route blocked the next routing begin.
+    private var holdsInterruptibleDragState: Bool {
+        dragTouchOffsetX != nil
+            || longPressRouting.route != .idle
+            || didBeginKeyboardPreservingTouch
+    }
 
     var body: some View {
         // Edit mode must use the exact normal-mode hit geometry. Keyboard
@@ -126,6 +138,17 @@ struct SubtitleBoundaryArrowHandleView: View {
             isHovered = hovering
         }
         .highPriorityGesture(dragGesture)
+        .onChange(of: isDragGestureLive) { wasLive, isLive in
+            DispatchQueue.main.async {
+                guard TimelineHandleGestureInterruptionPolicy.isInterruption(
+                    wasLive: wasLive,
+                    isLive: isLive,
+                    holdsDragState: holdsInterruptibleDragState
+                ) else { return }
+                lastAcceptedTargetFrame = nil
+                resetInteractionState()
+            }
+        }
         .simultaneousGesture(keyboardPreservingTouchGesture)
         .simultaneousGesture(
             TapGesture(count: 2).onEnded {
@@ -179,6 +202,7 @@ struct SubtitleBoundaryArrowHandleView: View {
             minimumDistance: 0,
             coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)
         )
+            .updating($isDragGestureLive) { _, isLive, _ in isLive = true }
             .onChanged { value in
                 beginKeyboardPreservingTouchIfNeeded()
                 beginLongPressRoutingIfNeeded(startLocationX: value.startLocation.x)
@@ -595,6 +619,9 @@ struct DiamondHandleView: View {
     @State private var isHovered = false
     @State private var didBeginKeyboardPreservingTouch = false
     @State private var lastAcceptedTargetFrame: Int?
+    /// Reset on lift AND on system cancellation; only the lift runs `.onEnded`
+    /// (`TimelineHandleGestureInterruptionPolicy`).
+    @GestureState private var isDragGestureLive = false
 
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
@@ -626,6 +653,20 @@ struct DiamondHandleView: View {
                 isHovered = hovering
             }
             .highPriorityGesture(dragGesture)
+            .onChange(of: isDragGestureLive) { wasLive, isLive in
+                // A cancelled drag kept its touch offset, so the next drag
+                // skipped `onBeginDrag` and reused the stale offset.
+                DispatchQueue.main.async {
+                    guard TimelineHandleGestureInterruptionPolicy.isInterruption(
+                        wasLive: wasLive,
+                        isLive: isLive,
+                        holdsDragState: dragTouchOffsetX != nil
+                            || didBeginKeyboardPreservingTouch
+                    ) else { return }
+                    lastAcceptedTargetFrame = nil
+                    resetInteractionState()
+                }
+            }
             .simultaneousGesture(keyboardPreservingTouchGesture)
             .accessibilityLabel(edge == .start ? "Start diamond handle" : "End diamond handle")
             .accessibilityValue(diamondVisualState.accessibilityValue)
@@ -666,6 +707,7 @@ struct DiamondHandleView: View {
             minimumDistance: BoundaryHandleInteractionTuning.dragMinimumDistance,
             coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)
         )
+            .updating($isDragGestureLive) { _, isLive, _ in isLive = true }
             .onChanged { value in
                 beginKeyboardPreservingTouchIfNeeded()
                 let continuity = dragSampleContinuity(locationX: value.location.x)

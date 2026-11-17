@@ -847,6 +847,11 @@ struct PlayheadInteractiveSliceOverlay: View {
     @State private var temporallyResolvedSliceOffsetY: CGFloat = 0
     @State private var lastRawSliceOffsetY: CGFloat = 0
     @State private var sliceTemporalDetentTask: Task<Void, Never>?
+    /// Reset by SwiftUI on lift AND on system cancellation; only the lift runs
+    /// `.onEnded` (`TimelineHandleGestureInterruptionPolicy`).
+    @GestureState private var isHandleGestureLive = false
+    /// Reference box: the per-input-frame write must not invalidate this body.
+    @State private var scrubInterruptionScratch = PlayheadHandleScrubInterruptionScratch()
     /// Owner 668: the red grip changes SHAPE with the active trackpad mode
     /// (circle / wide ellipse while shuttling / square while precise-scrubbing).
     /// Read-only here — the shape is resolved once by `PlayheadKnobShapePolicy`
@@ -1020,6 +1025,22 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .position(x: xPosition, y: ovalHandleCenterY)
                 .allowsHitTesting(!isScrubbingActive)
                 .highPriorityGesture(playheadSliceGesture)
+                .onChange(of: isHandleGestureLive) { wasLive, isLive in
+                    // One main-queue hop: whichever order SwiftUI delivers the
+                    // reset and `.onEnded` in, a lift has cleared the intent by
+                    // the time this runs, so only a cancellation recovers.
+                    DispatchQueue.main.async {
+                        guard TimelineHandleGestureInterruptionPolicy.isInterruption(
+                            wasLive: wasLive,
+                            isLive: isLive,
+                            holdsDragState: dragIntent != .pending
+                        ) else { return }
+                        recoverInterruptedHandleDrag(reason: "gesture_cancelled")
+                    }
+                }
+                .onDisappear {
+                    recoverInterruptedHandleDrag(reason: "disappeared")
+                }
                 .simultaneousGesture(
                     LongPressGesture(minimumDuration: 0.55, maximumDistance: 10)
                         .onEnded { _ in
@@ -1211,6 +1232,7 @@ struct PlayheadInteractiveSliceOverlay: View {
 
     private var playheadSliceGesture: some Gesture {
         DragGesture(minimumDistance: TimelineTrackpadGesturePolicy.playheadHandleAxisTranslationThreshold, coordinateSpace: .local)
+            .updating($isHandleGestureLive) { _, isLive, _ in isLive = true }
             .onChanged { value in
                 if dragIntent == .pending {
                     switch TimelineTrackpadGesturePolicy.playheadHandleDragIntent(translation: value.translation) {
@@ -1256,10 +1278,11 @@ struct PlayheadInteractiveSliceOverlay: View {
                         isDragging: true
                     )
                 case .playheadDrag:
-                    onScrubPlayheadFrame(
-                        playheadFrame(forHorizontalTranslation: value.translation.width),
-                        false
+                    let scrubFrame = playheadFrame(
+                        forHorizontalTranslation: value.translation.width
                     )
+                    scrubInterruptionScratch.lastScrubFrame = scrubFrame
+                    onScrubPlayheadFrame(scrubFrame, false)
                 case .pending:
                     break
                 }
@@ -1509,6 +1532,46 @@ struct PlayheadInteractiveSliceOverlay: View {
         dragStartLocY = 0
         dragCurrentLocY = 0
         playheadDragStartLayout = nil
+        scrubInterruptionScratch.lastScrubFrame = nil
+    }
+
+    /// A cancelled handle drag never reaches `.onEnded`. Close it exactly as a
+    /// lift would, minus any slice commit: the open scrub is finished at the
+    /// frame every surface already shows (one final commit), the slice guide
+    /// and parent drag flags return to rest, and the next touch starts fresh.
+    private func recoverInterruptedHandleDrag(reason: String) {
+        let recovery = TimelineHandleGestureInterruptionPolicy.playheadHandleRecovery(
+            intent: dragIntent,
+            lastScrubFrame: scrubInterruptionScratch.lastScrubFrame
+        )
+        switch recovery {
+        case .none:
+            return
+        case let .finishScrub(frame):
+            if let frame {
+                onScrubPlayheadFrame(frame, true)
+            }
+            onPlayheadScrubActivityChanged(false)
+        case .discardSlice:
+            onSliceDragActivityChanged(false)
+            onSliceDragOffsetChanged(0)
+            updateSelectionBeanPhase(
+                travelPastMidpoint: nil,
+                rawOffsetY: 0,
+                isDragging: false
+            )
+            sliceTemporalDetentState.reset()
+            temporallyResolvedSliceOffsetY = 0
+            lastRawSliceOffsetY = 0
+        }
+        AutomationLogger.shared.log(
+            "playhead_handle_drag_interrupted",
+            fields: [
+                "reason": .string(reason),
+                "recovery": .string(String(describing: recovery))
+            ]
+        )
+        resetDragState()
     }
 
     /// Owner regression (07-25, "빨콩이 올라가지 않음"): no silent failures.
@@ -1528,6 +1591,13 @@ struct PlayheadInteractiveSliceOverlay: View {
             ]
         )
     }
+}
+
+/// Last scrub frame of the in-flight playhead-handle drag, kept outside view
+/// state so the per-input-frame write never invalidates the overlay body.
+@MainActor
+private final class PlayheadHandleScrubInterruptionScratch {
+    var lastScrubFrame: Int?
 }
 
 /// The playhead handle's touch shape with optional rectangular holes carved

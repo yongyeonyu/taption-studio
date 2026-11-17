@@ -112,7 +112,8 @@ actor WhisperKitRecognitionRuntime {
                 try await SpeechRuntimeDecoder.downloadModel(
                     variant: descriptor.runtimeVariant,
                     downloadBase: downloadBase,
-                    repository: descriptor.modelRepository
+                    repository: descriptor.modelRepository,
+                    revision: descriptor.revision
                 )
             }
         )

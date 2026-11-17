@@ -821,10 +821,17 @@ actor BackgroundBurnedExportJobStore {
             throw BackgroundBurnedExportJobStoreError.missingJob
         }
         do {
-            let job = try JSONDecoder().decode(
-                BackgroundBurnedExportJob.self,
-                from: Data(contentsOf: manifestURL)
-            )
+            let data = try Data(contentsOf: manifestURL)
+            var job = try JSONDecoder().decode(BackgroundBurnedExportJob.self, from: data)
+            // Clip source URLs were stored as absolute paths. An app update can
+            // move the data container, leaving every stored path pointing into
+            // the old container UUID; re-root them into this job's directory
+            // before the containment check rejects the whole job.
+            if !snapshotReferencesStayInsideJob(job.snapshot, directory: directory),
+               let rebased = Self.manifestDataRebasingJobDirectory(data, jobID: jobID, directory: directory),
+               let rebasedJob = try? JSONDecoder().decode(BackgroundBurnedExportJob.self, from: rebased) {
+                job = rebasedJob
+            }
             guard job.snapshot.jobID == jobID else {
                 throw BackgroundBurnedExportJobStoreError.invalidManifest
             }
@@ -844,6 +851,30 @@ actor BackgroundBurnedExportJobStore {
         }
     }
 
+    /// Rewrites every `file://…/<jobID>` prefix in the manifest text to this
+    /// job's current directory. Handles both escaped (`\/`) and plain slashes.
+    nonisolated static func manifestDataRebasingJobDirectory(
+        _ data: Data,
+        jobID: UUID,
+        directory: URL
+    ) -> Data? {
+        guard let text = String(data: data, encoding: .utf8) else { return nil }
+        let id = NSRegularExpression.escapedPattern(for: jobID.uuidString.lowercased())
+        guard let expression = try? NSRegularExpression(
+            pattern: "file:(?:\\\\?/)+[^\"]*?" + id,
+            options: [.caseInsensitive]
+        ) else { return nil }
+        var currentPrefix = directory.standardizedFileURL.absoluteString
+        while currentPrefix.hasSuffix("/") { currentPrefix.removeLast() }
+        let replacement = NSRegularExpression.escapedTemplate(for: currentPrefix)
+        let range = NSRange(text.startIndex..., in: text)
+        guard expression.firstMatch(in: text, range: range) != nil else { return nil }
+        let rewritten = expression.stringByReplacingMatches(
+            in: text, range: range, withTemplate: replacement
+        )
+        return Data(rewritten.utf8)
+    }
+
     func loadActiveJob() throws -> BackgroundBurnedExportJob? {
         let root = try requireRootURL()
         guard fileManager.fileExists(atPath: root.path) else { return nil }
@@ -855,7 +886,15 @@ actor BackgroundBurnedExportJobStore {
         guard let jobID = UUID(uuidString: directory.lastPathComponent) else {
             throw BackgroundBurnedExportJobStoreError.invalidManifest
         }
-        return try loadJob(jobID)
+        do {
+            return try loadJob(jobID)
+        } catch BackgroundBurnedExportJobStoreError.invalidManifest {
+            // A manifest that cannot be read or re-rooted can never resume, yet
+            // `activeJobDirectories` keeps counting it, so every later export
+            // would fail as "already running". Remove only that unusable job.
+            try removeJob(jobID)
+            return nil
+        }
     }
 
     func loadMostRecentCompletedResult() throws -> BackgroundBurnedExportJob? {

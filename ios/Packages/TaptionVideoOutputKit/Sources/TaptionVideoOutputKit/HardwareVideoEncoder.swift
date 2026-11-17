@@ -343,7 +343,11 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
     }
 
     deinit {
-        VTCompressionSessionInvalidate(session)
+        // A failed `VTCompressionSessionCreate` throws from `init` after every
+        // stored property is set, so `deinit` still runs with no session.
+        if let session {
+            VTCompressionSessionInvalidate(session)
+        }
     }
 
     public func encode(

@@ -911,6 +911,20 @@ public actor WhisperRecognitionMediaAudioExtractor {
                         reporter.advance(completed: Double(decodedFrameCount), total: maximumDuration * 16_000)
                     }
                 } else {
+                    // A writer that failed asynchronously (disk full) never
+                    // becomes ready again; without this the loop sleeps forever.
+                    guard writer.status == .writing else {
+                        let failure = extractionFailure(
+                            stage: .sampleAppend,
+                            route: route,
+                            startTime: startTime,
+                            maximumDuration: maximumDuration,
+                            attempt: attempt,
+                            reader: reader,
+                            writer: writer
+                        )
+                        throw WhisperRecognitionAudioExtractionError.exportFailed(failure)
+                    }
                     try await Task.sleep(nanoseconds: 1_000_000)
                 }
             }

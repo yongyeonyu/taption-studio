@@ -89,6 +89,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     private var backgroundExecutionAdmissionPending = false
     private var backgroundedDuringAdmission = false
     private var resumeAfterStop = false
+    private var isResuming = false
     private var photosSaveInFlightJobID: UUID?
     private var pendingNewExportStart: (jobID: UUID, start: @MainActor () -> Void)?
 
@@ -388,6 +389,14 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                 || current.phase == .failed else {
             return
         }
+        // The job stays `.paused` while the chunks below are hashed. A second
+        // resume (foreground return plus a tap, or a double tap) would copy
+        // the stale record over the run the first one started: the UI froze
+        // on the old generation and the finished output was never delivered.
+        guard !isResuming else { return }
+        isResuming = true
+        defer { isResuming = false }
+        let resumedGeneration = current.executionGeneration
         do {
             // The in-memory copy can miss a chunk the runtime committed just
             // before the stop; validating it alone would delete that chunk.
@@ -397,6 +406,16 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             current.phase = .failed
             current.lastError = error.localizedDescription
             job = current
+            return
+        }
+        // Pause, cancel or a stop may have landed during the awaits above.
+        guard !isStopping,
+              let latest = job,
+              latest.snapshot.jobID == jobID,
+              latest.executionGeneration == resumedGeneration,
+              latest.phase == .paused
+                || latest.phase == .recoveryRequired
+                || latest.phase == .failed else {
             return
         }
         current.stopReason = nil
@@ -436,6 +455,16 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     func applicationDidEnterBackground() async {
         guard hasActiveJob, !requestedBackgroundGPU else {
             return
+        }
+        // Only a job that is actually running is stopped for backgrounding. A
+        // user pause, failure, recovery or confirmation state must keep its
+        // own reason: rewriting it would auto-resume on return and could save
+        // an uncertain delivery to Photos a second time.
+        switch job?.phase {
+        case .paused, .recoveryRequired, .needsUserAction, .failed:
+            return
+        default:
+            break
         }
         if backgroundExecutionAdmissionPending {
             backgroundedDuringAdmission = true

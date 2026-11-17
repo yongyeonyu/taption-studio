@@ -205,9 +205,24 @@ public actor SpeechRuntimeDecoder {
     public static func downloadModel(
         variant: String,
         downloadBase: URL,
-        repository: String
+        repository: String,
+        revision: String? = nil
     ) async throws -> URL {
-        try await WhisperKit.download(
+        if let revision {
+            // `WhisperKit.download` always follows `main`. A pinned revision
+            // resolves the variant folder and snapshots it at that commit.
+            let hub = HubApiWrapper(downloadBase: downloadBase, useBackgroundSession: false)
+            let repo = HubApiWrapper.Repo(id: repository)
+            let glob = "*\(variant)/*"
+            let files = try await hub.getFilenames(from: repo, revision: revision, matching: [glob])
+            let folders = Set(files.compactMap { $0.components(separatedBy: "/").first })
+            guard folders.count == 1, let folder = folders.first else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            let root = try await hub.snapshot(from: repo, revision: revision, matching: [glob])
+            return root.appending(path: folder)
+        }
+        return try await WhisperKit.download(
             variant: variant,
             downloadBase: downloadBase,
             useBackgroundSession: false,

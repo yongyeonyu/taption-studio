@@ -27,6 +27,8 @@ public struct SpeechRuntimeModelDescriptor: Equatable, Codable, Sendable {
     public let checksumAlgorithm: String?
     public let expectedByteCount: Int?
     public let isRuntimeDownloadSupported: Bool
+    /// Upstream git revision the download is pinned to. `nil` follows `main`.
+    public let revision: String?
 
     public init(
         id: SpeechRuntimeModelID,
@@ -40,7 +42,8 @@ public struct SpeechRuntimeModelDescriptor: Equatable, Codable, Sendable {
         checksum: String?,
         checksumAlgorithm: String?,
         expectedByteCount: Int?,
-        isRuntimeDownloadSupported: Bool
+        isRuntimeDownloadSupported: Bool,
+        revision: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -54,6 +57,7 @@ public struct SpeechRuntimeModelDescriptor: Equatable, Codable, Sendable {
         self.checksumAlgorithm = checksumAlgorithm
         self.expectedByteCount = expectedByteCount
         self.isRuntimeDownloadSupported = isRuntimeDownloadSupported
+        self.revision = revision
     }
 }
 
@@ -87,7 +91,12 @@ public enum SpeechRuntimeModelCatalog {
             checksum: nil,
             checksumAlgorithm: nil,
             expectedByteCount: nil,
-            isRuntimeDownloadSupported: true
+            isRuntimeDownloadSupported: true,
+            // argmaxinc/whisperkit-coreml 2026-08-19. This revision's
+            // openai_whisper-small reproduces sha256-directory-v1
+            // 63f6b65d0a9d6076b94057f57a8bead59139b59411dc9df60d9a9a5080ff96eb
+            // (486,487,465 bytes), the digest of the device install.
+            revision: "0f63a7800b00dd0226abd051b906c246e1907482"
         ),
         SpeechRuntimeModelDescriptor(
             id: .mediumMultilingual,

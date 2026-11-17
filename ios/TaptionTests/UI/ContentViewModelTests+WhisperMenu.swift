@@ -1813,6 +1813,24 @@ extension ContentViewModelTests {
         #expect(fieldsByEvent["whisper_menu_model_download_rollback_completed"]?.last?["reason"] == .string("download_failed"))
     }
 
+    @Test func whisperMenuLargeDeleteCandidatesNeverIncludeTheInstalledTurboModel() throws {
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
+        let largeURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .largeMultilingual, fileManager: fileManager)
+        let turboURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .largeV3TurboSTT2, fileManager: fileManager)
+        try fileManager.createDirectory(at: largeURL, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: turboURL, withIntermediateDirectories: true)
+
+        let candidates = ContentViewModel.whisperMenuModelDeleteCandidateURLs(
+            for: .largeMultilingual, recordedURL: nil, fileManager: fileManager
+        ).map { $0.standardizedFileURL.path }
+
+        #expect(candidates.contains(largeURL.standardizedFileURL.path))
+        #expect(!candidates.contains(turboURL.standardizedFileURL.path))
+    }
+
     @Test func whisperMenuDeleteRemovesSelectedModelDirectoryOnly() async throws {
         let fileManager = WhisperMenuTestFileManager()
         defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }

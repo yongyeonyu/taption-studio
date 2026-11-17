@@ -273,27 +273,45 @@ nonisolated final class VoiceInputWebRTCVADStream {
 
     func consume(samples: [Int16]) throws -> [VoiceInputVADSegment] {
         guard !samples.isEmpty else { return [] }
-        pendingSamples.append(contentsOf: samples)
-
         var segments: [VoiceInputVADSegment] = []
-        while pendingSamples.count >= frameSampleCount {
-            let frame = Array(pendingSamples.prefix(frameSampleCount))
-            pendingSamples.removeFirst(frameSampleCount)
+        var offset = 0
 
-            let frameStart = processedDuration
-            let frameEnd = Double(processedSamples + frameSampleCount) / Double(sampleRate)
-            processedSamples += frameSampleCount
-
-            if let segment = try processFrame(
-                frame,
-                bufferStartTime: frameStart,
-                bufferEndTime: frameEnd
-            ) {
-                segments.append(segment)
-            }
+        // Complete a frame left over from the previous call first.
+        if !pendingSamples.isEmpty {
+            let needed = frameSampleCount - pendingSamples.count
+            let take = min(needed, samples.count)
+            pendingSamples.append(contentsOf: samples[0..<take])
+            offset = take
+            guard pendingSamples.count >= frameSampleCount else { return segments }
+            let frame = pendingSamples
+            pendingSamples.removeAll(keepingCapacity: true)
+            if let segment = try processNextFrame(frame) { segments.append(segment) }
         }
 
+        // Walk whole frames by index: a long input must not shift its
+        // remainder once per frame (quadratic) or hold a second full copy.
+        var framesSinceCancelCheck = 0
+        while samples.count - offset >= frameSampleCount {
+            framesSinceCancelCheck += 1
+            // A cancelled run drops the rest: keeping it would leave more than
+            // one frame pending and break the completion step above.
+            if framesSinceCancelCheck % 256 == 0, Task.isCancelled { return segments }
+            let frame = Array(samples[offset..<(offset + frameSampleCount)])
+            offset += frameSampleCount
+            if let segment = try processNextFrame(frame) { segments.append(segment) }
+        }
+
+        if offset < samples.count {
+            pendingSamples.append(contentsOf: samples[offset...])
+        }
         return segments
+    }
+
+    private func processNextFrame(_ frame: [Int16]) throws -> VoiceInputVADSegment? {
+        let frameStart = processedDuration
+        let frameEnd = Double(processedSamples + frameSampleCount) / Double(sampleRate)
+        processedSamples += frameSampleCount
+        return try processFrame(frame, bufferStartTime: frameStart, bufferEndTime: frameEnd)
     }
 
     func finalize(at sessionEndTime: TimeInterval) throws -> [VoiceInputVADSegment] {

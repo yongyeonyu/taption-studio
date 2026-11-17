@@ -112,6 +112,83 @@ extension ContentViewModel {
         presentFinalierOpenNotices(resolved.diagnostics, url: url)
     }
 
+    /// Result of `loadFinalierProjectOffMain`, delivered on the main actor.
+    nonisolated enum FinalierBackgroundOpenOutcome: Equatable, Sendable {
+        case opened(URL)
+        /// `statusMessage` already names the failure.
+        case failed
+        /// A newer open replaced this one before it finished; nothing changed.
+        case superseded
+    }
+
+    /// `loadFinalierProject` for the user-facing Files / Open In / folder-import
+    /// and conflict-copy entries, matching the project browser's open: the
+    /// package is read, validated and decoded off the main actor. Its coordinated
+    /// read can wait for an iCloud download, and the working-set rebuild,
+    /// document decode and timeline cache grow with the project. Only the
+    /// prepared plan is applied on return, and only when no newer open replaced
+    /// this one. `prepare` (off the main actor) may produce the package first;
+    /// its error goes to `prepareFailed`. `finished` always runs, so callers
+    /// release a security scope there.
+    func loadFinalierProjectOffMain(
+        from url: URL,
+        source: String,
+        prepare: (@Sendable (URL) throws -> URL)? = nil,
+        prepareFailed: @escaping @MainActor @Sendable (Error) -> Void = { _ in },
+        finished: @escaping @MainActor @Sendable (FinalierBackgroundOpenOutcome) -> Void = { _ in }
+    ) {
+        let requestID = projectOpenLoadSession.beginRequest()
+        let resolver = validatedFrameSidecarOpenResolver
+        logAutomation(
+            "project_open_background_load_started",
+            fields: [
+                "filename": .string(AutomationLogger.pathTail(url)),
+                "source": .string(source),
+                "status": .string("started")
+            ]
+        )
+        let openTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let startedAt = DiagnosticsClock.now()
+            let located = Result { try prepare?(url) ?? url }
+            let resolution = (try? located.get()).map { resolver($0) }
+            let loaderDurationMS = Int(
+                DiagnosticsClock.milliseconds(from: startedAt, to: DiagnosticsClock.now()).rounded()
+            )
+            await MainActor.run { [weak self] in
+                guard let self, self.projectOpenLoadSession.finishRequest(requestID) else {
+                    finished(.superseded)
+                    return
+                }
+                let openedURL: URL
+                switch located {
+                case .failure(let error):
+                    prepareFailed(error)
+                    finished(.failed)
+                    return
+                case .success(let value):
+                    openedURL = value
+                }
+                self.logAutomation(
+                    "project_open_background_load_finished",
+                    fields: [
+                        "filename": .string(AutomationLogger.pathTail(openedURL)),
+                        "loader_duration_ms": .int(loaderDurationMS),
+                        "source": .string(source),
+                        "status": .string("loaded")
+                    ]
+                )
+                guard let resolution,
+                      let resolved = self.recordFinalierOpenResolution(resolution, url: openedURL) else {
+                    finished(.failed)
+                    return
+                }
+                self.applyResolvedFinalierOpen(resolved, url: openedURL)
+                finished(.opened(openedURL))
+            }
+        }
+        projectOpenLoadSession.install(openTask, for: requestID)
+    }
+
     /// Imports a third-party Final Cut Pro FCPXML as a NEW unsaved FINALiER
     /// session. The selected file is never treated as a writable project; the
     /// first Save creates a `.finalier` package. (Native FCPXML open was removed:

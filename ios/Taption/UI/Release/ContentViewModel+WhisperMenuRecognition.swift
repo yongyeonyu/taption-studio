@@ -1800,12 +1800,17 @@ extension ContentViewModel {
         requestID: UUID
     ) async throws -> WhisperRecognitionModelRecord {
         try checkWhisperRecognitionRequest(requestID)
+        // The directory digest reads the whole model (Medium is 1.5 GB), so it
+        // runs off the main actor: this path runs on every recognition start.
         if let modelURL = whisperMenuModelURLsByID[modelID],
-           let installInfo = Self.verifiedWhisperMenuModelInstallInfo(
-            for: modelID,
-            modelURL: modelURL,
-            fileManager: .default
-           ) {
+           let installInfo = await Task.detached(priority: .utility, operation: {
+               Self.verifiedWhisperMenuModelInstallInfo(
+                   for: modelID,
+                   modelURL: modelURL,
+                   fileManager: .default
+               )
+           }).value {
+            try checkWhisperRecognitionRequest(requestID)
             restoreWhisperMenuModelState(
                 modelID: modelID,
                 modelURL: modelURL,

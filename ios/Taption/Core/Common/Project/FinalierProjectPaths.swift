@@ -171,8 +171,31 @@ nonisolated enum FinalierProjectPaths {
         packageURL: URL,
         fileManager: FileManager = .default
     ) {
-        try? fileManager.removeItem(at: workingDirectory(forProjectID: projectID, packageURL: packageURL))
+        let working = workingDirectory(forProjectID: projectID, packageURL: packageURL)
+        try? fileManager.removeItem(at: working)
+        removeWorkingSetDebris(beside: working, fileManager: fileManager)
         try? fileManager.removeItem(at: derivedDirectory(forProjectID: projectID))
+    }
+
+    /// Removes the staging (`.new-`, `.adopt-`) and parked (`.old-`) copies that
+    /// a killed working-set rebuild, Save As adoption or swap left beside
+    /// `workingDirectory`. Nothing reads them, they live in Application Support
+    /// (never purged) and each can hold the whole working set (enhanced audio,
+    /// avatar packs).
+    static func removeWorkingSetDebris(
+        beside workingDirectory: URL,
+        fileManager: FileManager = .default
+    ) {
+        let parent = workingDirectory.deletingLastPathComponent()
+        let stem = ".\(workingDirectory.lastPathComponent)."
+        guard let names = try? fileManager.contentsOfDirectory(atPath: parent.path) else { return }
+        for name in names where name.hasPrefix(stem) {
+            let marker = name.dropFirst(stem.count)
+            guard marker.hasPrefix("new-") || marker.hasPrefix("old-") || marker.hasPrefix("adopt-") else {
+                continue
+            }
+            try? fileManager.removeItem(at: parent.appendingPathComponent(name, isDirectory: true))
+        }
     }
 
     /// Creates the working directory (excluded from backup) when missing.

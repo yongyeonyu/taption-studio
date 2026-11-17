@@ -63,15 +63,15 @@ def write_fixture_repo(
                 static let whisperMenuModelInstallInfoFilename = "taption-model-install.json"
 
                 static func whisperMenuModelBaseURL(fileManager: FileManager) -> URL {
-                    let baseURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
-                        ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                    let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                        ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
                     return baseURL
                         .appendingPathComponent("WhisperModels", isDirectory: true)
                         .appendingPathComponent("Menu", isDirectory: true)
                 }
 
                 static func legacyWhisperMenuModelBaseURL(fileManager: FileManager) -> URL {
-                    let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                    let baseURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
                     return baseURL!
                         .appendingPathComponent("WhisperModels", isDirectory: true)
                         .appendingPathComponent("Menu", isDirectory: true)
@@ -163,7 +163,7 @@ class WhisperModelStorageSurfaceAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertFalse(payload["gates"]["file_sharing_enabled"])
 
-    def test_primary_storage_must_prefer_documents(self) -> None:
+    def test_primary_storage_must_prefer_application_support(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             write_fixture_repo(
@@ -174,8 +174,8 @@ class WhisperModelStorageSurfaceAuditTests(unittest.TestCase):
                         static let whisperMenuModelInstallInfoFilename = "taption-model-install.json"
 
                         static func whisperMenuModelBaseURL(fileManager: FileManager) -> URL {
-                            let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                                ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+                            let baseURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+                                ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                             return baseURL!
                                 .appendingPathComponent("WhisperModels", isDirectory: true)
                                 .appendingPathComponent("Menu", isDirectory: true)
@@ -203,7 +203,7 @@ class WhisperModelStorageSurfaceAuditTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 5)
         payload = json.loads(completed.stdout)
-        self.assertFalse(payload["gates"]["primary_storage_uses_documents_first"])
+        self.assertFalse(payload["gates"]["primary_storage_uses_application_support_first"])
 
     def test_install_info_metadata_must_remain_visible(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

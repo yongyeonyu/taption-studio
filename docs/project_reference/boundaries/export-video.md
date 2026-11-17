@@ -147,6 +147,13 @@ Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. 
   content, continuous audio/priming, MP4/MOV/WebM reassembly and output
   delivery. Physical iPad/iPhone background and screen-lock behavior remains a
   separate gate; unsupported GPU/OS paths pause at a safe boundary.
+- Resume is single-flight: a second resume while chunks are validated is
+  ignored, and the record is re-checked after validation. Stored clip source
+  URLs are absolute; `loadJob` re-roots a `file://…/<jobID>` prefix that points
+  into a previous data container, and `loadActiveJob` removes an active job
+  whose manifest cannot be read so it cannot occupy the single export slot.
+  Entering the background only stops a job that is rendering; paused, failed,
+  recovery and delivery-confirmation states keep their own state.
 
 ## Smart-cut (lossless) cut-video export boundary (`LLC929F253`)
 
@@ -200,6 +207,11 @@ Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. 
   `SmartCutVideoExportDiagnostics.omittedSourceTracks` as `mediaType/codec`.
   Same measurement: six `mebx` tracks in, none out. The diagnostics are the
   contract; surfacing them as user copy is a separate, not-yet-approved change.
+- Original sample rate, channel count and, above two channels, the source
+  channel layout (`AVChannelLayoutKey`; the source format description's layout
+  when it matches the channel count, otherwise the standard layout for that
+  count) are written to the PCM output. Sources whose audio tracks disagree on
+  sample rate, channel count or layout are rejected as `audio_format`.
 - Spatial audio (`apac`) is not measured yet. Only the first audio track is
   decoded to PCM and the channel count is preserved, so a 4-channel spatial
   source would keep its channels and lose its spatial signalling. No `apac`

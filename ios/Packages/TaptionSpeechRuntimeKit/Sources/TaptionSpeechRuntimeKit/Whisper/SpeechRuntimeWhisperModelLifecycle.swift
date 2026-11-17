@@ -98,7 +98,8 @@ public actor SpeechRuntimeWhisperModelLifecycle {
         return try await SpeechRuntimeDecoder.downloadModel(
             variant: descriptor.runtimeVariant,
             downloadBase: downloadDirectory,
-            repository: descriptor.modelRepository
+            repository: descriptor.modelRepository,
+            revision: descriptor.revision
         )
     }
 

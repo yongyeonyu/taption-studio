@@ -452,3 +452,50 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         }
     }
 }
+
+/// SwiftUI resets a gesture's `@GestureState` both when the finger lifts and
+/// when the system cancels the touch (Control Center, app switch, incoming
+/// call, a competing gesture), but it runs `.onEnded` only for the lift. A
+/// reset that still finds the view holding drag state is therefore the one
+/// reliable interruption signal for the plain-SwiftUI timeline handles.
+///
+/// Without it the handle kept its in-flight state: the next touch continued
+/// the cancelled drag (stale start point, start layout or touch offset) and its
+/// release committed against the cancelled one — a tap could move or delete a
+/// ruler marker or cut boundary, the playhead handle jumped back toward where
+/// the interrupted scrub began, and a boundary drag skipped its session begin.
+nonisolated enum TimelineHandleGestureInterruptionPolicy {
+    /// `wasLive -> !isLive` is delivered after `.onEnded` on a normal lift,
+    /// which has already cleared the drag state, so only a cancellation can
+    /// reach this with `holdsDragState == true`.
+    static func isInterruption(
+        wasLive: Bool,
+        isLive: Bool,
+        holdsDragState: Bool
+    ) -> Bool {
+        wasLive && !isLive && holdsDragState
+    }
+
+    enum PlayheadHandleRecovery: Equatable {
+        case none
+        /// The scrub ends where its last input frame already presented every
+        /// surface, so the model commits that exact frame once.
+        case finishScrub(frame: Int?)
+        /// A cancelled slice never commits a split or delete.
+        case discardSlice
+    }
+
+    static func playheadHandleRecovery(
+        intent: PlayheadHandleDragIntentDecision,
+        lastScrubFrame: Int?
+    ) -> PlayheadHandleRecovery {
+        switch intent {
+        case .pending:
+            return .none
+        case .playheadDrag:
+            return .finishScrub(frame: lastScrubFrame)
+        case .slice:
+            return .discardSlice
+        }
+    }
+}

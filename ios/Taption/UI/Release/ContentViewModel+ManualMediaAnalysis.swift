@@ -510,6 +510,28 @@ extension ContentViewModel {
             waveformSpeechRegionSession.replaceContinuedAnalysisLease(nil)
         }
 
+        /// The expired legacy assertion ended the coordinator session, so a run
+        /// that resumes on foreground would otherwise be unprotected when the
+        /// app backgrounds again. Take a fresh lease once the scene is active.
+        func renewVideoCutContinuedAnalysisAfterForegroundReturn() {
+            guard cutBoundaryDetectionTask != nil else { return }
+            let requestID = cutBoundaryDetectionRequestID
+            Task { @MainActor [weak self] in
+                try? await AppForegroundState.shared.waitUntilActive {
+                    if self == nil || Task.isCancelled { throw CancellationError() }
+                }
+                guard let self,
+                      self.cutBoundaryDetectionTask != nil,
+                      self.cutBoundaryDetectionRequestID == requestID else { return }
+                self.beginVideoCutContinuedAnalysis()
+                self.updateVideoCutContinuedAnalysis(progress: self.clipAnalysisProgress ?? 0)
+                self.logAutomation(
+                    "clip_analysis_background_lease_renewed",
+                    fields: ["status": .string("renewed")]
+                )
+            }
+        }
+
         func handleContinuedAnalysisExpiration() {
             clearCombinedAutoCaptionMenuRunSummary(reason: "continued_processing_expired")
             if whisperUserRecognitionTask != nil {
@@ -521,6 +543,7 @@ extension ContentViewModel {
             ) {
             case .pauseUntilForeground:
                 AppForegroundState.shared.pauseAnalysisUntilActive()
+                renewVideoCutContinuedAnalysisAfterForegroundReturn()
                 logAutomation(
                     "clip_analysis_paused_after_expiration",
                     fields: [

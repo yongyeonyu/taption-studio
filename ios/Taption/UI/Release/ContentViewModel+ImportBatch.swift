@@ -48,6 +48,15 @@ nonisolated enum ProjectFolderImportResolver {
 extension ContentViewModel {
     func handleImportedFiles(_ urls: [URL]) {
         let importBatch = importedFileBatch(from: urls)
+        // A selection of only `.finalier` packages opens off the main actor. A
+        // mixed selection keeps the synchronous open so the later entries still
+        // replace it in selection order.
+        if importBatch.finalierURLs.count == importBatch.projectCount,
+           !importBatch.hasMediaOrTextImports,
+           let first = importBatch.finalierURLs.first {
+            applyImportedFinalierProjectOffMain(first)
+            return
+        }
         applyImportedFinalierProjects(importBatch.finalierURLs)
         applyImportedFCPXMLProjects(importBatch.fcpxmlURLs)
         applyImportedLumaFusionProjects(importBatch.lumaProjectURLs)
@@ -68,6 +77,19 @@ extension ContentViewModel {
         defer { if didAccess { first.stopAccessingSecurityScopedResource() } }
         if !loadFinalierProject(from: first) {
             projectImportErrorMessage = statusMessage
+        }
+    }
+
+    /// `applyImportedFinalierProjects` for a projects-only selection: the first
+    /// package opens off the main actor with its security scope held until the
+    /// open finished or was replaced.
+    func applyImportedFinalierProjectOffMain(_ projectURL: URL) {
+        let didAccess = projectURL.startAccessingSecurityScopedResource()
+        loadFinalierProjectOffMain(from: projectURL, source: "finalier_file_import") { [weak self] outcome in
+            if didAccess { projectURL.stopAccessingSecurityScopedResource() }
+            if outcome == .failed, let self {
+                self.projectImportErrorMessage = self.statusMessage
+            }
         }
     }
 

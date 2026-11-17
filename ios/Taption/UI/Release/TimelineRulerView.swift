@@ -53,6 +53,10 @@ struct TimelineRulerView: View {
     @StateObject private var renderCache = TimelineRulerRenderDataCache()
     @State private var activeCutBoundaryDrag: TimelineRulerCutBoundaryDragState?
     @State private var activeMarkerGesture: TimelineRulerMarkerGestureState?
+    /// Reset on lift AND on system cancellation; only the lift runs `.onEnded`
+    /// (`TimelineHandleGestureInterruptionPolicy`).
+    @GestureState private var isMarkerGestureLive = false
+    @GestureState private var isCutBoundaryGestureLive = false
 
     private static let longPressDuration: TimeInterval = 0.45
     private static let longPressMovementTolerance: CGFloat = 8
@@ -242,6 +246,18 @@ struct TimelineRulerView: View {
                     .fill(Color.clear)
                     .contentShape(Rectangle())
                     .simultaneousGesture(markerInteractionGesture())
+                    .onChange(of: isMarkerGestureLive) { wasLive, isLive in
+                        // One main-queue hop: a lift has already consumed the
+                        // gesture state by then, so only a cancellation clears.
+                        DispatchQueue.main.async {
+                            guard TimelineHandleGestureInterruptionPolicy.isInterruption(
+                                wasLive: wasLive,
+                                isLive: isLive,
+                                holdsDragState: activeMarkerGesture != nil
+                            ) else { return }
+                            cancelInterruptedMarkerGesture()
+                        }
+                    }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(
                         appUILocalization.text("Timeline ruler markers")
@@ -285,6 +301,21 @@ struct TimelineRulerView: View {
                                 rulerWidth: width
                             )
                         )
+                        .onChange(of: isCutBoundaryGestureLive) { wasLive, isLive in
+                            DispatchQueue.main.async {
+                                guard TimelineHandleGestureInterruptionPolicy.isInterruption(
+                                    wasLive: wasLive,
+                                    isLive: isLive,
+                                    holdsDragState: activeCutBoundaryDrag != nil
+                                ) else { return }
+                                activeCutBoundaryDrag = nil
+                            }
+                        }
+                        .onDisappear {
+                            // Editing turned off mid-drag: never let the next
+                            // enabled touch release against this drag.
+                            activeCutBoundaryDrag = nil
+                        }
                         .modifier(
                             TimelineRulerCutBoundaryGestureAccessibility(
                                 handles: cutBoundaryHandles
@@ -300,16 +331,27 @@ struct TimelineRulerView: View {
             .coordinateSpace(name: TimelineBoundaryDragCoordinateSpace.name)
         }
         .onDisappear {
-            guard let markerID = activeMarkerGesture?.marker?.id else { return }
+            cancelInterruptedMarkerGesture()
+        }
+    }
+
+    /// A cancelled marker touch never reaches `.onEnded`. Without clearing it,
+    /// the next ruler tap reused the stale marker and start point: its release
+    /// moved that marker to the tap, or (after the long-press time had passed
+    /// since the stale start) deleted it.
+    private func cancelInterruptedMarkerGesture() {
+        guard let gesture = activeMarkerGesture else { return }
+        if let markerID = gesture.marker?.id {
             markerPreviewRenderClock?.publishMarkerPreview(
                 .cancelled(markerID: markerID)
             )
-            activeMarkerGesture = nil
         }
+        activeMarkerGesture = nil
     }
 
     private func markerInteractionGesture() -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
+            .updating($isMarkerGestureLive) { _, isLive, _ in isLive = true }
             .onChanged { value in
                 if activeMarkerGesture == nil {
                     let marker = nearestMarker(toRulerX: value.startLocation.x)
@@ -456,6 +498,7 @@ struct TimelineRulerView: View {
         rulerWidth: CGFloat
     ) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
+            .updating($isCutBoundaryGestureLive) { _, isLive, _ in isLive = true }
             .onChanged { value in
                 guard cutBoundaryEditingEnabled else { return }
                 if activeCutBoundaryDrag == nil {

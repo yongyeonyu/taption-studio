@@ -40,7 +40,10 @@ closes a physical gate.
   iPad is repaired and the candidate is checked on it. Those follow-ups are in
   00.03.64 (370) (`ios/Reports/REL0364FUP/result.md`); the default Whisper
   model checksum pin is held (no authoritative manifest hash, download not
-  pinned to an upstream revision). Korean App Store
+  pinned to an upstream revision). 00.03.65 (371) carries the REVPERF117
+  review fixes (`ios/Reports/REVPERF117/result.md`) and pins the Small download
+  to a verified revision; the checksum itself lands in the next build with the
+  small-model test fixtures. Korean App Store
   description and keywords: draft for the owner first, then enter and save.
   iPhone source stays in `main`; project data stays lossless across both
   devices.

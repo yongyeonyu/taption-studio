@@ -242,6 +242,60 @@ struct SmartCutVideoExporterTests {
         #expect(try Data(contentsOf: sourceURL) == original)
     }
 
+    @Test func exportPreservesSixChannelAudioAndItsLayout() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SmartCut51-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("surround.mov")
+        try await Self.writeFixture(to: sourceURL, audioSampleRate: 48_000, audioChannels: 6)
+        let asset = AVURLAsset(url: sourceURL)
+        let outputURL = directory.appendingPathComponent("out.mov")
+        let diagnostics = try await SmartCutVideoExporter.export(request: .init(
+            segments: [.init(asset: asset, sourceStart: Self.syncTime(10), sourceEnd: Self.syncTime(40),
+                             outputStart: .zero, outputEnd: Self.syncTime(30))],
+            cues: [], subtitleLanguageCode: "und", outputURL: outputURL), reportProgress: { _ in })
+        #expect(diagnostics.hasAudio)
+
+        let output = AVURLAsset(url: outputURL)
+        let track = try #require(try await output.loadTracks(withMediaType: .audio).first)
+        let description = try #require(try await track.load(.formatDescriptions).first)
+        let basic = try #require(CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee)
+        #expect(basic.mChannelsPerFrame == 6)
+        var layoutSize = 0
+        let layout = try #require(CMAudioFormatDescriptionGetChannelLayout(description, sizeOut: &layoutSize))
+        #expect(layout.pointee.mChannelLayoutTag == kAudioChannelLayoutTag_MPEG_5_1_A)
+
+        // The six interleaved channels carry the source samples, not a downmix.
+        func decode(_ asset: AVAsset, from startSample: Int) async throws -> [Float32] {
+            let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+            let reader = try AVAssetReader(asset: asset)
+            defer { reader.cancelReading() }
+            let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 6,
+                AVChannelLayoutKey: Self.layoutData(tag: kAudioChannelLayoutTag_MPEG_5_1_A),
+                AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+                AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false
+            ])
+            reader.add(out)
+            #expect(reader.startReading())
+            var values: [Float32] = []
+            while let buffer = out.copyNextSampleBuffer() {
+                guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+                var data = Data(count: CMBlockBufferGetDataLength(block))
+                _ = data.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+                values.append(contentsOf: data.withUnsafeBytes { Array($0.bindMemory(to: Float32.self)) })
+            }
+            return Array(values.dropFirst(startSample * 6))
+        }
+        let sourceStart = Self.sample(frame: 10, rate: 48_000)
+        let expected = Array(try await decode(asset, from: sourceStart).prefix(48_000 * 6))
+        let actual = Array(try await decode(output, from: 0).prefix(48_000 * 6))
+        #expect(actual.count == expected.count && actual.count > 0)
+        #expect(zip(actual, expected).allSatisfy { $0 == $1 })
+        // Discriminating control: channel 1 differs from channel 0 by design.
+        #expect(actual[0] != actual[1])
+    }
+
     @Test func exportKeepsBFrameOrderAndLosslessAudioAcrossReorderedCuts() async throws {
         for sampleRate: Int32 in [48_000, 44_100] {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("SmartCutSync-\(UUID())")
@@ -463,7 +517,8 @@ struct SmartCutVideoExporterTests {
         to url: URL,
         audioSampleRate: Int32? = nil,
         reordered: Bool = false,
-        fractionalFrameRate: Bool = false
+        fractionalFrameRate: Bool = false,
+        audioChannels: Int = 1
     ) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let useFractionalRate = audioSampleRate != nil || fractionalFrameRate
@@ -490,12 +545,14 @@ struct SmartCutVideoExporterTests {
         )
         writer.add(input)
         let audioInput = audioSampleRate.map { rate in
-            AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            var settings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate,
-                AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32,
+                AVNumberOfChannelsKey: audioChannels, AVLinearPCMBitDepthKey: 32,
                 AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
                 AVLinearPCMIsBigEndianKey: false
-            ])
+            ]
+            if audioChannels > 2 { settings[AVChannelLayoutKey] = Self.layoutData(tag: kAudioChannelLayoutTag_MPEG_5_1_A) }
+            return AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
         }
         if let audioInput { writer.add(audioInput) }
         #expect(writer.startWriting())
@@ -512,8 +569,10 @@ struct SmartCutVideoExporterTests {
                audioInput.isReadyForMoreMediaData,
                index >= frameCount || !input.isReadyForMoreMediaData || audioFrame < index {
                 let start = sample(frame: audioFrame, rate: rate), end = sample(frame: audioFrame + 1, rate: rate)
-                let values = (start..<end).map { Float32(($0 % 16381) - 8190) / 65536 }
-                #expect(audioInput.append(try pcmBuffer(values: values, start: start, rate: rate)))
+                let values = (start..<end).flatMap { i in
+                    (0..<audioChannels).map { ch in Float32((i % 16381) - 8190 + ch * 100) / 65536 }
+                }
+                #expect(audioInput.append(try pcmBuffer(values: values, start: start, rate: rate, channels: audioChannels)))
                 audioFrame += 1
                 if audioFrame == frameCount { audioInput.markAsFinished() }
                 stalledSince = nil
@@ -550,14 +609,26 @@ struct SmartCutVideoExporterTests {
         #expect(writer.status == .completed)
     }
 
-    private static func pcmBuffer(values: [Float32], start: Int, rate: Int32) throws -> CMSampleBuffer {
+    private static func layoutData(tag: AudioChannelLayoutTag) -> Data {
+        var layout = AudioChannelLayout()
+        layout.mChannelLayoutTag = tag
+        return withUnsafeBytes(of: &layout) { Data($0.prefix(MemoryLayout<AudioChannelLayout>.size)) }
+    }
+
+    private static func pcmBuffer(values: [Float32], start: Int, rate: Int32, channels: Int = 1) throws -> CMSampleBuffer {
         var asbd = AudioStreamBasicDescription(mSampleRate: Double(rate), mFormatID: kAudioFormatLinearPCM,
-            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, mBytesPerPacket: 4,
-            mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0)
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, mBytesPerPacket: UInt32(4 * channels),
+            mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * channels), mChannelsPerFrame: UInt32(channels),
+            mBitsPerChannel: 32, mReserved: 0)
         var format: CMAudioFormatDescription?
-        #expect(CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd,
-            layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil,
-            formatDescriptionOut: &format) == noErr)
+        let layout = channels > 2 ? layoutData(tag: kAudioChannelLayoutTag_MPEG_5_1_A) : Data()
+        layout.withUnsafeBytes { raw in
+            #expect(CMAudioFormatDescriptionCreate(allocator: kCFAllocatorDefault, asbd: &asbd,
+                layoutSize: layout.count,
+                layout: layout.isEmpty ? nil : raw.baseAddress?.assumingMemoryBound(to: AudioChannelLayout.self),
+                magicCookieSize: 0, magicCookie: nil, extensions: nil,
+                formatDescriptionOut: &format) == noErr)
+        }
         var block: CMBlockBuffer?
         let bytes = values.count * 4
         #expect(CMBlockBufferCreateWithMemoryBlock(allocator: kCFAllocatorDefault, memoryBlock: nil,
@@ -570,7 +641,7 @@ struct SmartCutVideoExporterTests {
         }
         var result: CMSampleBuffer?
         #expect(CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: kCFAllocatorDefault,
-            dataBuffer: readyBlock, formatDescription: try #require(format), sampleCount: values.count,
+            dataBuffer: readyBlock, formatDescription: try #require(format), sampleCount: values.count / channels,
             presentationTimeStamp: CMTime(value: Int64(start), timescale: rate),
             packetDescriptions: nil, sampleBufferOut: &result) == noErr)
         return try #require(result)

@@ -56,6 +56,73 @@ final class BackgroundBurnedExportCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.isProjectLocked("project:/fixture/locked.aiss"))
     }
 
+    func testBackgroundingKeepsAUserPauseAndDoesNotAutoResumeOnReturn() async throws {
+        let rootURL = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let store = BackgroundBurnedExportJobStore(rootURL: rootURL)
+        let coordinator = BackgroundBurnedExportCoordinator(store: store) { job, store, _ in
+            var paused = job
+            paused.phase = .paused
+            paused.stopReason = .userPaused
+            try await store.save(paused)
+            return paused
+        }
+        let snapshot = makeSnapshot(projectIdentifier: "project:/fixture/user-pause.aiss")
+        try await coordinator.start(snapshot: snapshot)
+        for _ in 0..<100 where coordinator.job?.phase != .paused {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(coordinator.job?.stopReason, .userPaused)
+
+        await coordinator.applicationDidEnterBackground()
+        await coordinator.applicationWillEnterForeground()
+
+        XCTAssertEqual(coordinator.job?.phase, .paused)
+        XCTAssertEqual(coordinator.job?.stopReason, .userPaused)
+        await coordinator.cancel(jobID: snapshot.jobID)
+    }
+
+    func testConcurrentResumesStartOneRunThatKeepsOwningTheJob() async throws {
+        let rootURL = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let store = BackgroundBurnedExportJobStore(rootURL: rootURL)
+        let calls = CallCounter()
+        let coordinator = BackgroundBurnedExportCoordinator(store: store) { job, store, report in
+            let call = await calls.next()
+            var paused = job
+            paused.phase = .paused
+            paused.stopReason = .userPaused
+            if call > 1 {
+                try await Task.sleep(nanoseconds: 150_000_000)
+                var update = job
+                update.phaseProgress = 0.5
+                await report(update)
+            }
+            try await store.save(paused)
+            return paused
+        }
+        let snapshot = makeSnapshot(projectIdentifier: "project:/fixture/double-resume.aiss")
+        try await coordinator.start(snapshot: snapshot)
+        for _ in 0..<100 where coordinator.job?.phase != .paused {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(coordinator.job?.phase, .paused)
+
+        async let first: Void = coordinator.resume(jobID: snapshot.jobID)
+        async let second: Void = coordinator.resume(jobID: snapshot.jobID)
+        _ = await (first, second)
+        for _ in 0..<200 where coordinator.job?.phase != .paused {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        // A stale second resume used to leave the old generation in place, so
+        // the run was never recognised and the job stayed rendering forever.
+        XCTAssertEqual(coordinator.job?.phase, .paused)
+        let count = await calls.value
+        XCTAssertEqual(count, 2)
+        await coordinator.cancel(jobID: snapshot.jobID)
+    }
+
     func testPhotosDeliverySuccessPersistsAssetIdentifier() async throws {
         let rootURL = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: rootURL) }
@@ -319,3 +386,9 @@ final class BackgroundBurnedExportCoordinatorTests: XCTestCase {
         case saveFailed
     }
 }
+
+private actor CallCounter {
+    private(set) var value = 0
+    func next() -> Int { value += 1; return value }
+}
+

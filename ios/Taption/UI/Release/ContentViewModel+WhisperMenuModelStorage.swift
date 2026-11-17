@@ -246,7 +246,7 @@ extension ContentViewModel {
         }
     }
 
-    static func verifiedWhisperMenuModelInstallInfo(
+    nonisolated static func verifiedWhisperMenuModelInstallInfo(
         for modelID: WhisperRecognitionModelID,
         modelURL: URL,
         fileManager: FileManager
@@ -666,7 +666,11 @@ extension ContentViewModel {
         case .mediumMultilingual:
             rawTokens.append("medium")
         case .largeMultilingual:
-            rawTokens.append("large")
+            // No bare "large": it is a substring of the Turbo variant folder
+            // (`openai_whisper-large-v3-…_turbo_…`), so deleting Large would
+            // also delete the installed STT2 Turbo model. The exact variant,
+            // raw ID and display name above identify Large.
+            break
         case .largeV3TurboSTT2:
             rawTokens.append("turbo")
             rawTokens.append("stt2")

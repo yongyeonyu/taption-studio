@@ -230,12 +230,12 @@ extension ContentViewModel {
                 )
             )
             // The snapshot is immutable, so blob hashing, copies and fsync run
-            // off the main actor. The baseline is captured HERE (the state the
-            // snapshot holds); edits made while publishing stay dirty.
+            // off the main actor, in capture order per package (an overlapping
+            // autosave never commits over a newer save). The baseline is captured
+            // HERE (the state the snapshot holds); edits made while publishing
+            // stay dirty.
             var baseline = captureSaveBaseline()
-            let outcome = try await Task.detached(priority: .userInitiated) {
-                try FinalierProjectStore.publish(snapshot: saveSnapshot)
-            }.value
+            let outcome = try await FinalierProjectStore.publishInCaptureOrder(snapshot: saveSnapshot)
             // The generation is durable either way; only this session's state
             // is left alone when the project was deleted or swapped meanwhile.
             guard deletionGeneration == projectDeletionGeneration else { return false }
