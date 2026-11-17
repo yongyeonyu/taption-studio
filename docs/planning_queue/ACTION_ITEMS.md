@@ -42,8 +42,9 @@ closes a physical gate.
   model checksum pin is held (no authoritative manifest hash, download not
   pinned to an upstream revision). 00.03.65 (371) carries the REVPERF117
   review fixes (`ios/Reports/REVPERF117/result.md`) and pins the Small download
-  to a verified revision; the checksum itself lands in the next build with the
-  small-model test fixtures. Korean App Store
+  to a verified revision; 00.03.66 (372) pins the Small checksum and byte count
+  and moves the storage fixture to Turbo (`ios/Reports/WSPSUM1117/result.md`).
+  Korean App Store
   description and keywords: draft for the owner first, then enter and save.
   iPhone source stays in `main`; project data stays lossless across both
   devices.
