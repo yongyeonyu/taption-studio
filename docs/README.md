@@ -10,6 +10,7 @@ owner document needed for the task.
 |---|---|
 | [`../AGENTS.md`](../AGENTS.md) | Always-on invariants, Git/build safety and skill routing |
 | [`planning_queue/ACTION_ITEMS.md`](planning_queue/ACTION_ITEMS.md) | Durable unfinished work and the current release plan |
+| [`planning_queue/test.md`](planning_queue/test.md) | Owner-facing remaining-work list and every physical-device test, by device |
 | [`project_reference/CODEMAP.md`](project_reference/CODEMAP.md) | Source-owner and focused-test routing |
 | [`project_reference/COMPATIBLE_DEVICES.md`](project_reference/COMPATIBLE_DEVICES.md) | Public device and resource contract |
 | [`project_reference/FEATURE_BOUNDARIES.md`](project_reference/FEATURE_BOUNDARIES.md) | Feature-ownership rules and the index of [`boundaries/`](project_reference/boundaries/) (per-area feature state and composition ownership) |

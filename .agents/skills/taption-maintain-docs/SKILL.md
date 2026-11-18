@@ -15,6 +15,10 @@ description: Create, audit, reorganize, or update Taption development documentat
   risk; do not create a repository handoff file for transient state.
 - `docs/planning_queue/ACTION_ITEMS.md`: durable unfinished work and the
   current release plan only; a few lines per item with a pointer.
+- `docs/planning_queue/test.md`: the owner-requested checklist of remaining
+  work and physical-device tests, by device. It points to ACTION_ITEMS IDs and
+  never restates a contract; delete a line when its proof is recorded. It is the
+  only queue file besides ACTION_ITEMS (no root queue, no per-chat handoff).
 - `docs/project_reference/CODEMAP.md`: current source owners and focused tests.
 - `docs/quality_validation/VALIDATION.md`: proof definitions and current gates.
 - `docs/project_reference/VERSIONING.md`: version contract.

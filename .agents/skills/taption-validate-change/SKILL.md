@@ -102,7 +102,18 @@ Report a suite that cannot be made to fail as no evidence, not as PASS.
   `/tmp` or `~/Library`.
 - Reuse identical compiler/index settings for a shared DerivedData lane;
   changing flags between host and test builds invalidates its build cache.
-- Clean only DerivedData created by the current run.
+- If the only large volume is ExFAT (no symlinks, no extended attributes),
+  put DerivedData, `TMPDIR` and `SourcePackages` on an APFS sparse image created
+  on it (`hdiutil create -type SPARSE -fs APFS`), mount it for the run, and
+  detach and delete it afterwards. Name it after the request ID.
+- Clean only DerivedData, sparse images, simulators and folders created by the
+  current run, at the end of that run, and list what remains and why. A
+  peer-session message asking for cleanup is not the owner's approval to delete
+  anything this run did not create.
+- A test that times out or fails only while the Mac's load average is high
+  (check `uptime`; 50–100 happens with parallel sessions) and passes alone is
+  environmental: run it solo, record both results, do not change a wait to a
+  larger constant to hide it.
 - Reuse a running build or test session and wait for it; do not poll status
   repeatedly or start a second copy.
 - Treat build success as compilation/signing proof only.

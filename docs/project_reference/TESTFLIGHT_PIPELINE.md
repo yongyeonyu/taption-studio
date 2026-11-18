@@ -36,8 +36,11 @@ evidence.
 Stages 2–4 run under the shared build lock (`build_lock.sh`), released before
 upload so a long upload does not block another build.
 
-Stage 2 runs the Release app on an iPhone simulator with an 896 KB main stack and
-opens the sample. A device has about 1008 KB and the simulator 8 MB, so an ordinary
+Stage 2 runs the Release app on an iPad simulator (the app is iPad-only) with an
+896 KB main stack and opens the sample. It needs an available iPad simulator:
+without one it stops with exit 23 before any archive work. Create one
+(`xcrun simctl create`) or pass `TAPTION_STACK_GATE_SIMULATOR=<UDID>`, and
+delete a simulator you created when the run ends. A device has about 1008 KB and the simulator 8 MB, so an ordinary
 simulator test cannot see this overflow; build 360 shipped one. The gate has no skip
 flag. Run it alone with `ios/Scripts/check_release_stack.sh`; `--stack-kb` and
 `--only-testing` measure other limits and paths.

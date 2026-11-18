@@ -1,0 +1,149 @@
+# test.md — remaining work and physical-device test list
+
+Owner-requested working list (2026-11-18). It collects what is left to do and
+every item that only a physical device can close. It points to
+[`ACTION_ITEMS.md`](ACTION_ITEMS.md) (outcomes and design decisions),
+[`VALIDATION.md`](../quality_validation/VALIDATION.md) (what counts as proof) and
+[`taption-device-handoff`](../../.agents/skills/taption-device-handoff/SKILL.md)
+(procedure, shared-device queue, data preservation). It never restates those
+contracts.
+
+Rules for this file:
+
+- A box closes only with installed-candidate evidence from the current session
+  (device log, recording, xcresult). Source, build, install and version readback
+  close nothing here.
+- Every line names the same candidate revision as its evidence. Evidence goes to
+  `ios/Reports/<ID>/`; remove a line when its proof is recorded in
+  `ios/Reports/<ID>/result.md` and the matching `ACTION_ITEMS.md` item.
+- Candidate state at the time of writing: TestFlight 00.03.66 (372) is VALID.
+  `e23ee35d9` (BUG-008 fixes) is on `main` but **not** in 372; it ships with the
+  next cut and needs the Release stack gate (`check_release_stack.sh`).
+- The iPad is under repair. Nothing under "iPad" below can start until it is
+  back; first-paid-release review submission waits for it (`RB-002`).
+
+## 1. Work that is not a device test
+
+| # | Work | Owner / pointer | Needs |
+|---|---|---|---|
+| W1 | Cut the next candidate including `e23ee35d9` | `taption-release-version`, `RB-002` | Owner request; source freeze |
+| W2 | Owner read of Korean public copy, incl. `help_tutorial_core.json` | `RB-004` | Owner |
+| W3 | Enter Korean App Store description/keywords/subtitle (save only, no submission) | `ios/Reports/REL1116ALL/appstore_ko_draft.md` (subtitle 자막 만들고 편집하기) | Owner logs in to Chrome, says 완료 |
+| W4 | Serve `https://bokkiyaw.com/finalier/` and `/privacy/`; `support@bokkiyaw.com` receives mail; App Store Connect name reads FINALiER | `PV-004`, drafts `ios/Reports/HLPTUT1106/web/` | Owner / hosting |
+| W5 | App Store image/video refresh | `ASOGEN1115` | Paused until December 2026; check generation credits first |
+| W6 | Decide when to measure timeline performance | — | Mac load average must be low; 50–100 makes timings meaningless |
+| W7 | Start deferred performance items (unmeasured; measure before changing): autosave backup manifest read on main, large-blob re-hash in finalier-kit `prepareBlobs`, batch queue checkpoint rewrite (n²), smart-cut GOP memory, `detectLanguage` order | `BUG-008` | Owner priority; measurement first |
+| W8 | Unmeasured launch/lifecycle suspicions: E5RT purge branch, batch worker model leak, `Task` properties vs `ContentViewModel.deinit`, `localPlayheadFrame` main-queue write | `BUG-006` | Measure before any change |
+| W9 | Run tests that could not run: `testModelStorageDeleteUnusedForcedFixture` (needs `TAPTION_UI_TEST_BENCH_VIDEO`), `BetaDeviceTestRunner` model-storage assertions | `BUG-008` | Bench video on a device/simulator |
+| W10 | Fix the documentation drift: `TESTFLIGHT_PIPELINE.md` and three scripts default DerivedData/logs to `/tmp` or `ios/build/` while the rule says external volume | `ACTION_ITEMS.md` "Documentation drift" | Script change; owner approval |
+| W11 | Optional: prune `FinalierProjectStore.publishQueues` | `BUG-008` | Negligible; only if touched anyway |
+| W12 | Feature freeze: no new feature starts before the release blockers close | `ACTION_ITEMS.md` "Feature" | — |
+
+## 2. Physical-device tests
+
+Prepare once per session: install the candidate, read back version/build, take
+the device lock/queue (`taption-device-handoff`), keep a screen recording and the
+newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
+
+### 2A. iPad (first paid release is iPad-only)
+
+**Release gate order: PV-006 → PV-001 → RB-003 → PV-003 → PV-004.**
+
+- [ ] **PV-006 retained page and waveform cache.** Settled playback, rapid
+  two-way touch and trackpad drag, pinch release, memory-pressure contraction on
+  long media: no blank lane, stale raster, frame drift or resolution downgrade.
+  Join `waveform_surface_state` with `materialization_window_resolve` by
+  `retained_page_generation`; keep cold, memory-hit and disk-hit
+  `waveform_loaded` rows with `cache_work_main_thread=false`. Also: nil Metal
+  drawable replays once, a byte-limit-dropped buffer is re-prepared,
+  backgrounding mid boundary drag or selection move cancels the preview.
+  *(closes `RB-001`)*
+- [ ] **PV-001 frame-exact editing pass.** Touch and trackpad drag, reversal,
+  playback, pinch, subtitle move/trim, clip trim/split/move/delete, dissolve
+  add/resize/remove, normal ↔ edit transitions, software and hardware keyboard,
+  save/reopen with exact frames, clip order and subtitle timing; one commit on
+  release.
+- [ ] **BUG-008 playhead handle scrub.** Scrub the playhead handle while the view
+  rebuilds (rotate, popup open/close, selection change): scrub must not end early;
+  repeat with the cancel scenarios. Also the ruler marker after an interrupted
+  drag stays selectable (`TimelineHandleGestureInterruptionPolicy`).
+- [ ] **RB-003 `.finalier` durability.** Last valid generation survives
+  interruption, low storage, a crash during publish and an iCloud conflict;
+  a protected external bookmark relinks after the volume returns. Evidence
+  `ios/Reports/PKG015F504/`. Include the new capture-order publish queue
+  (`REVPERF117`): rapid edits then force-quit, reopen shows the last edit.
+- [ ] **PV-003 export and handoff.** Reopen, then validate video, subtitle and
+  FCPXML: first/middle/last caption text and timing, linked media, clip order,
+  in/out. Include a background burned export: start, background the app, return;
+  unsaved result offered for save or delete when a new export starts
+  (`BackgroundBurnedExportJobStore`, unreadable manifest must not delete the job).
+- [ ] **Small model, pinned (00.03.65–66).** In-app Whisper Small download at the
+  pinned revision `0f63a780…`: size 486,487,465 bytes, checksum
+  `63f6b65d…96eb`, free-space check with 256 MB headroom; then delete and
+  re-download; a drifted local copy is not reused. Log the install readback.
+- [ ] **PV-002 VAD-to-final-boundary timing.** Auto Caption on real speech; keep
+  log and subtitle artifact; single pipeline, no second pass after publish;
+  `boundary_dl`/`actual_neural_inference=true` with model version and SHA; one
+  invalid-model run records `midpoint_50_50`.
+- [ ] **PV-005 sealed cut analysis v1.1.** 4K iPad media: accuracy, elapsed
+  time, thermal, memory, cancellation, progressive-split order, false positives;
+  loaded runtime tag and decoded/candidate/verified/rejected counts; a higher
+  level never loses a lower level's detections.
+- [ ] **PV-009 side-by-side cut-analysis units.** Full 30-minute run
+  (`P1_p9_wide4`) for wall time, cut identity, heat, peak memory. Memory
+  thresholds stay provisional until this figure exists. Commands:
+  `ios/Reports/CUTGAP1112/result.md`.
+- [ ] **PV-008 edits during a cut analysis.** Cancel after an edit; trim and
+  reorder during the run; redo after the undos; a timeline that already had
+  hidden clips. Then decide the two open behaviors listed in `ACTION_ITEMS.md`.
+- [ ] **PV-007 Clip Reorder.** Slow/fast swipes from selected and unselected
+  thumbnails and subtitle columns, 0.5 s lift and red border, seek tracking,
+  reversal, first/last bounds, edge auto-scroll, no blank thumbnails, 213-clip
+  responsiveness; playback widget hidden for the whole mode; Reset states.
+- [ ] **PV-010 hidden-clip restore (`FEAT-027`).** Restore chip with VoiceOver
+  and Switch Control; one body pass with ~1,000 captions and one hidden clip;
+  round trip with BOKKI Editor (hide → save → reopen → undo).
+- [ ] **BUG-007 keyboard after Hide.** Run
+  `testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce` on the owner's
+  iPad with the pencil; confirm whether editing really ends.
+- [ ] **BUG-003 video-info diagnostics.** Compare visible rows with the single
+  `video_info_metadata_reconciled` event; dismiss during a read.
+- [ ] **BUG-004 unified Learning popup.** Geometry, rotation, scroll to last
+  row, footer clearance, keyboard/safe area vs Settings.
+- [ ] **BUG-002 similar-speaker A/B.** Built-in vs FluidAudio on the same
+  two-similar-voice media with labeled sidecar; each log proves the engine.
+- [ ] **FEAT-002H Help tutorial (iPad).** First start and every chapter in light
+  theme, VoiceOver, nine shortcut steps with a physical keyboard, step-2 gesture
+  rerun.
+- [ ] **FEAT-001 theme/chrome.** Owner visual review on the device.
+- [ ] **Smart cut audio (00.03.65).** Export a smart-cut video with a source
+  that has more than 2 audio channels; audio present, same duration.
+- [ ] **FEAT-009 / 012 / 014 / 017 / 022 proofs.** External SSD and Photos
+  relink; Mail/share of diagnostics; preset messages under VoiceOver; offline
+  review package; avatar-pack import/reopen/export/memory/accessibility.
+- [ ] **COL003F295.** Frame correspondence of the owner's 21 LRF/MP4 pairs;
+  final-video return from LumaFusion/Final Cut.
+
+### 2B. iPhone (not in the first paid release; do before iPhone ships)
+
+- [ ] **FEAT-002 iPhone editor.** First pencil tap keeps the keyboard, key
+  column, top bar, tool dock, bottom sheets, landscape, VoiceOver, popups.
+- [ ] **BUG-004** on one iPhone and one iPad side by side.
+- [ ] **PV-003** burned-subtitle lane on iPhone hardware.
+- [ ] **PV-005** on iPhone media; 6 GB or smaller iPhone memory for `PV-009`.
+- [ ] Re-point the four iPhone-era audit scripts and price to US$19.99 when
+  iPhone ships (`RB-002`).
+
+### 2C. Distribution (after 2A is green on one candidate)
+
+- [ ] **PV-004** archive/TestFlight processing, metadata, screenshots (candidate
+  with the bundled sample only), review notes, price US$14.99, privacy
+  declarations. TestFlight internal group visibility is still unchecked.
+- [ ] Review submission: only on the owner's explicit word.
+
+## 3. Evidence checklist per run
+
+Exact SHA and dirty state · device ID/model/OS · version and build readback ·
+selector and xcresult counts (match every requested selector) · log path ·
+recording path · observed behavior, with automation and owner-finger evidence
+kept apart. Report each surface separately.

@@ -9,7 +9,8 @@ retains completed history and the longer earlier wording of every item
 (`git log -- docs/planning_queue/ACTION_ITEMS.md`).
 
 "Source done" below means the code and focused tests are in `main`; it never
-closes a physical gate.
+closes a physical gate. [`test.md`](test.md) lists the remaining work and each
+physical-device test by device; this file keeps the outcomes and decisions.
 
 ## Release blocker
 
@@ -237,8 +238,9 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 
 ### BUG-008 — Open findings from the 00.03.65/66 code review
 
-Review of `4e810452e..71bf06696` (2026-11-18); the fixes are in the working
-tree (`ios/Reports/BUGFIX1118/result.md`) and ship with the next cut.
+Review of `4e810452e..71bf06696` (2026-11-18); the fixes are in `e23ee35d9`
+(`ios/Reports/BUGFIX1118/result.md`), not in 00.03.66 (372); they ship with the
+next cut and need the Release stack gate.
 
 - Fixed, focused tests pass: unreadable manifest is `unavailable`, not
   `invalidManifest` (`loadActiveJob` only removes decode/schema/containment
