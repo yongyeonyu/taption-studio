@@ -340,7 +340,24 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   phase times are not additive. This transient meter is never persisted into a
   project. Model preparation wait and checksum time remain separate app handoff
   measurements. Passive prewarm skips hashing; recognition retains the existing
-  whole-artifact hash step before decoding.
+  whole-artifact hash step before decoding, run off the main actor
+  (`verifiedWhisperMenuModelInstallInfo` is `nonisolated`).
+- Pinned model artifacts (`sha256-directory-v1`, `SpeechRuntimeModelCatalog`).
+  Medium and Small carry a checksum and byte count; a pinned model whose
+  directory digest or size differs is not restored, and a download that does not
+  match fails with `artifactIntegrityMismatch`. Small also pins `revision`
+  (`0f63a78…`): `SpeechRuntimeDecoder.downloadModel(revision:)` resolves the
+  variant folder and snapshots it at that commit instead of following `main`.
+  The digest is identical across every upstream revision checked, so changing the
+  revision needs a new digest proof, not just a new hash. A pinned model needs
+  the free-space preflight (size plus 256 MB headroom). Large deletion matches
+  exact variant, raw ID or display name only (a bare `large` token would also
+  delete the Turbo folder). The download path and `verifiedWhisperMenuModelInstallInfo` apply the same
+  manifest rule as restore (`whisperMenuModelMatchesPinnedManifest`).
+- `VoiceInputWebRTCVADStream.consume(samples:)` walks whole frames by index and
+  checks cancellation every 256 frames; a cancelled call drops the rest of its
+  input and leaves at most one partial frame pending, so a later call can
+  complete it. Do not reintroduce a per-frame `removeFirst` (quadratic).
 - `Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift` is the
   app-model composition adapter for the existing progressive packaging, STT2
   and timing policies. It delegates model download/integrity/delete, audio

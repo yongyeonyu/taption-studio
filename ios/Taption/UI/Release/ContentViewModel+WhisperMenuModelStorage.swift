@@ -259,6 +259,13 @@ extension ContentViewModel {
         else {
             return nil
         }
+        guard whisperMenuModelMatchesPinnedManifest(
+            modelID: modelID,
+            modelURL: modelURL,
+            checksum: actualChecksum
+        ) else {
+            return nil
+        }
         let savedInstallInfo = readWhisperMenuModelInstallInfo(modelURL: modelURL)
         let installInfo = whisperMenuModelInstallInfo(
             for: modelID,
@@ -271,6 +278,25 @@ extension ContentViewModel {
             writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: fileManager)
         }
         return installInfo
+    }
+
+    /// True for a model without a pinned manifest, and for a pinned model whose
+    /// directory digest and byte count equal it. `restoredWhisperMenuModels`
+    /// applies the same rule inline.
+    nonisolated static func whisperMenuModelMatchesPinnedManifest(
+        modelID: WhisperRecognitionModelID,
+        modelURL: URL,
+        checksum: String
+    ) -> Bool {
+        guard let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID),
+              descriptor.hasPinnedArtifactManifest else {
+            return true
+        }
+        let byteCount = (try? WhisperRecognitionModelChecksum.byteCount(
+            for: modelURL,
+            excludingRelativePaths: [whisperMenuModelInstallInfoFilename]
+        )) ?? -1
+        return descriptor.pinnedArtifactMatches(checksum: checksum, byteCount: byteCount)
     }
 
     nonisolated static func restoredWhisperMenuModels(fileManager: FileManager) -> WhisperMenuRestoredModels {

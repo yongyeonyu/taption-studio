@@ -399,6 +399,13 @@ nonisolated struct SmartCutAudioFormat: Sendable, Equatable {
     /// stereo keep their existing layout-less settings.
     var channelLayout: Data? = nil
 
+    /// Sources are compatible by sample rate and channel count. The layout
+    /// bytes are not compared: the first source's layout is the writer's, so a
+    /// same-count source with a different layout tag is not refused.
+    static func == (lhs: SmartCutAudioFormat, rhs: SmartCutAudioFormat) -> Bool {
+        lhs.sampleRate == rhs.sampleRate && lhs.channelCount == rhs.channelCount
+    }
+
     /// The source's own layout when it is valid for `channelCount`; otherwise
     /// the standard layout for that count. Nil only for one or two channels.
     static func channelLayoutData(

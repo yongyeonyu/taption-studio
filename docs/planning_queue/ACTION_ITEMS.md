@@ -235,6 +235,31 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   device and confirm whether editing really ends
   (`SubtitleEditingTerminalExitTrigger`).
 
+### BUG-008 — Open findings from the 00.03.65/66 code review
+
+Review of `4e810452e..71bf06696` (2026-11-18); the fixes are in the working
+tree (`ios/Reports/BUGFIX1118/result.md`) and ship with the next cut.
+
+- Fixed, focused tests pass: unreadable manifest is `unavailable`, not
+  `invalidManifest` (`loadActiveJob` only removes decode/schema/containment
+  failures; an unreadable manifest was never an active-job candidate, so the
+  risk was a read failing between the two reads); a drifted pinned model is not
+  reused by the download path or `verifiedWhisperMenuModelInstallInfo`; the
+  ruler marker recovers on `.onDisappear`; smart-cut audio formats compare by
+  rate and channel count only.
+- Open, device: the playhead handle's `.onDisappear` ends a scrub early if the
+  view is rebuilt mid-scrub; judge it with the cancel scenarios
+  (`taption-device-handoff`).
+- Open, negligible: `FinalierProjectStore.publishQueues` keeps one queue per
+  package path for the process lifetime.
+- Deferred performance work, estimated from code and unmeasured: autosave
+  backup manifest read on the main actor, large-blob re-hash in finalier-kit
+  `prepareBlobs`, batch queue checkpoint rewrite (n²), smart-cut GOP memory,
+  `detectLanguage` order.
+- Not run: UI test `testModelStorageDeleteUnusedForcedFixture` (needs
+  `TAPTION_UI_TEST_BENCH_VIDEO`), the `BetaDeviceTestRunner` model-storage
+  assertions, an in-app Small download at the pinned revision.
+
 ## Performance
 
 Physical performance gates are under Physical verification (`PV-006`).

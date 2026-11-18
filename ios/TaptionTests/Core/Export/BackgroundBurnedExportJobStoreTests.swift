@@ -744,6 +744,30 @@ final class BackgroundBurnedExportJobStoreTests: XCTestCase {
         _ = try await store.createStagingDirectory(jobID: UUID())
     }
 
+    func testUnreadableManifestIsNotRemovedAsInvalid() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let store = BackgroundBurnedExportJobStore(rootURL: rootURL)
+        let jobID = UUID()
+        let directory = rootURL.appendingPathComponent(jobID.uuidString.lowercased(), isDirectory: true)
+        // `job.json` exists but cannot be read as a file (a directory stands in
+        // for locked or unavailable storage): the job must stay on disk.
+        try FileManager.default.createDirectory(
+            at: directory.appendingPathComponent("job.json", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+
+        do {
+            _ = try await store.loadJob(jobID)
+            XCTFail("A manifest that cannot be read must not load as a job.")
+        } catch {
+            XCTAssertEqual(error as? BackgroundBurnedExportJobStoreError, .unavailable)
+        }
+        let active = try await store.loadActiveJob()
+        XCTAssertNil(active)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path))
+    }
+
     private func makeSnapshot(
         jobID: UUID = UUID(),
         totalFrameCount: Int = 8,

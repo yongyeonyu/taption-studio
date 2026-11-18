@@ -68,6 +68,15 @@ struct SmartCutVideoExporterTests {
         }
     }
 
+    @Test func audioFormatsAreCompatibleByRateAndChannelCountNotLayoutBytes() {
+        let a = SmartCutAudioFormat(sampleRate: 48_000, channelCount: 6, channelLayout: Data([1, 2, 3]))
+        let b = SmartCutAudioFormat(sampleRate: 48_000, channelCount: 6, channelLayout: Data([9, 9, 9]))
+        #expect(a == b)
+        // Discriminating controls: rate and channel count still decide.
+        #expect(a != SmartCutAudioFormat(sampleRate: 44_100, channelCount: 6, channelLayout: Data([1, 2, 3])))
+        #expect(a != SmartCutAudioFormat(sampleRate: 48_000, channelCount: 8, channelLayout: Data([1, 2, 3])))
+    }
+
     @Test func timelineBuilderMapsHardCutsAndRejectsGaps() throws {
         func clip(
             _ id: String,

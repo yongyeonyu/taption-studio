@@ -612,11 +612,24 @@ extension ContentViewModel {
         fileManager: FileManager = .default
     ) {
         guard canRunWhisperMenuModelOperation else { return }
+        // A complete local directory is reused only when it also matches the
+        // pinned manifest (restore applies the same rule); a drifted pinned
+        // model falls through to a fresh download.
+        var cachedCopy: (url: URL, checksum: String)?
         if let modelURL = installedWhisperMenuModelURL(for: modelID, fileManager: fileManager) {
             let installChecksum = (try? WhisperRecognitionModelChecksum.digest(
                 for: modelURL,
                 excludingRelativePaths: [Self.whisperMenuModelInstallInfoFilename]
             )) ?? whisperRecognitionMenuState.modelInstallInfosByID[modelID]?.checksum ?? ""
+            if Self.whisperMenuModelMatchesPinnedManifest(
+                modelID: modelID,
+                modelURL: modelURL,
+                checksum: installChecksum
+            ) {
+                cachedCopy = (modelURL, installChecksum)
+            }
+        }
+        if let (modelURL, installChecksum) = cachedCopy {
             let installInfo = Self.whisperMenuModelInstallInfo(
                 for: modelID,
                 modelURL: modelURL,

@@ -365,6 +365,20 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   admits only the current `ProjectOpenLoadSession` result. State derived from a
   generation (waveform, caches) is tagged with generation ID and discarded when
   a newer head is published by another writer.
+- Ordering and main-actor rules (`REVPERF117`). A main-actor save publishes
+  through `FinalierProjectStore.publishInCaptureOrder`, which enters the
+  package's serial queue before the caller suspends, so overlapping saves of
+  one package (autosave still in flight when Save, Home or a project switch
+  saves) commit in capture order; the project lock alone is not FIFO. Files /
+  Open In, folder import, conflict-copy open and the project browser open the
+  package through `ContentViewModel.loadFinalierProjectOffMain`: read,
+  validate and decode run off the main actor, only the prepared plan is applied
+  and only if no newer open replaced it (`FinalierBackgroundOpenOutcome`);
+  security scopes are released in its `finished` callback. A mixed selection
+  (packages plus media or text) keeps the synchronous open so later entries
+  still replace earlier ones in selection order. Open and delete remove the
+  `.new-`/`.old-`/`.adopt-` working-set copies a killed rebuild left
+  (`FinalierProjectPaths.removeWorkingSetDebris`).
 - Layout (`<name>.finalier/`, `<name>` is display only; identity is `projectID`):
   `package.json` (write-once: `format`, `formatVersion`, `minReaderVersion`,
   `projectID`, `createdAt`); `Generations/<seq>-<uuid>/` (immutable);

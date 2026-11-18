@@ -258,6 +258,11 @@ struct TimelineRulerView: View {
                             cancelInterruptedMarkerGesture()
                         }
                     }
+                    .onDisappear {
+                        // The marker strip left the tree mid-drag: never let a
+                        // later touch release against this drag.
+                        cancelInterruptedMarkerGesture()
+                    }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(
                         appUILocalization.text("Timeline ruler markers")

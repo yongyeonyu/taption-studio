@@ -504,3 +504,20 @@ Hiding a clip never removes it. The clip keeps its stored frames and carries
   `ContentViewModelTests+PlaybackCompositionLength.swift`,
   `HiddenClipMarkerRestoreUITests` (device). Open gates: `ACTION_ITEMS.md`
   `PV-010`.
+
+## Timeline handle drag interruption boundary (`REVPERF117`)
+
+- SwiftUI resets a gesture's `@GestureState` on lift and on system
+  cancellation (Control Center, app switch, call, a competing gesture) but runs
+  `.onEnded` only for the lift. The playhead handle, ruler marker, cut boundary
+  and subtitle arrow/diamond handles therefore watch their `@GestureState`
+  reset: a reset that still finds the view holding drag state is an
+  interruption (`TimelineHandleGestureInterruptionPolicy`).
+- Recovery closes the drag like a lift minus any commit of a split, delete or
+  move: an open playhead scrub ends once at its last presented frame, a
+  cancelled slice never commits, the parent drag flags return to rest, and the
+  next touch starts fresh. Recovery also runs when the playhead, arrow/diamond, ruler marker or
+  cut boundary view disappears mid-drag.
+- Proof: the policy tests next to `TimelineHandleGestureInterruptionPolicy`.
+  The four cancel scenarios and the `@GestureState` reset assumption are open
+  device gates (`ACTION_ITEMS.md`); simulator evidence does not close them.

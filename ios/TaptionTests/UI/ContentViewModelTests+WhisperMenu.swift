@@ -485,6 +485,40 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func whisperMenuVerifiedInstallInfoAndDownloadCacheRejectDriftedPinnedDirectory() throws {
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
+        let smallURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        let largeURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .largeMultilingual,
+            fileManager: fileManager
+        )
+        try createCompleteWhisperMenuModelFixture(at: smallURL, fileManager: fileManager)
+        try createCompleteWhisperMenuModelFixture(at: largeURL, fileManager: fileManager)
+        let smallChecksum = try WhisperRecognitionModelChecksum.digest(
+            for: smallURL,
+            excludingRelativePaths: [ContentViewModel.whisperMenuModelInstallInfoFilename]
+        )
+
+        // Pinned (Small): a complete directory that is not the pinned artifact.
+        #expect(ContentViewModel.verifiedWhisperMenuModelInstallInfo(
+            for: .smallMultilingual, modelURL: smallURL, fileManager: fileManager
+        ) == nil)
+        #expect(!ContentViewModel.whisperMenuModelMatchesPinnedManifest(
+            modelID: .smallMultilingual, modelURL: smallURL, checksum: smallChecksum
+        ))
+        // Discriminating control: an unpinned model is accepted as before.
+        #expect(ContentViewModel.verifiedWhisperMenuModelInstallInfo(
+            for: .largeMultilingual, modelURL: largeURL, fileManager: fileManager
+        ) != nil)
+        #expect(ContentViewModel.whisperMenuModelMatchesPinnedManifest(
+            modelID: .largeMultilingual, modelURL: largeURL, checksum: "unused"
+        ))
+    }
+
     @Test func whisperMenuInstallChecksumRefreshReusesCurrentInstallInfoOnly() throws {
         let modelURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("WhisperInstallChecksumRefresh", isDirectory: true)

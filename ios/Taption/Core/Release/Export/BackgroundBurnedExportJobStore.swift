@@ -820,8 +820,16 @@ actor BackgroundBurnedExportJobStore {
         guard fileManager.fileExists(atPath: manifestURL.path) else {
             throw BackgroundBurnedExportJobStoreError.missingJob
         }
+        // A manifest that cannot be READ (locked or unavailable storage) says
+        // nothing about its content: it must stay on disk, so it is not
+        // `invalidManifest`, which `loadActiveJob` treats as unusable.
+        let data: Data
         do {
-            let data = try Data(contentsOf: manifestURL)
+            data = try Data(contentsOf: manifestURL)
+        } catch {
+            throw BackgroundBurnedExportJobStoreError.unavailable
+        }
+        do {
             var job = try JSONDecoder().decode(BackgroundBurnedExportJob.self, from: data)
             // Clip source URLs were stored as absolute paths. An app update can
             // move the data container, leaving every stored path pointing into
