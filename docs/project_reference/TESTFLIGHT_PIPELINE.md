@@ -126,7 +126,10 @@ Two things make a headless run fail for reasons that look like build errors:
   DERIVED_DATA_PATH="<work volume>/archive-dd" ios/Scripts/build_testflight.sh --authorized
   ```
 
-  `archive_testflight.sh` honours that variable.
+  `archive_testflight.sh` requires that variable, and `check_release_stack.sh`
+  requires `TAPTION_STACK_GATE_DERIVED_DATA`: both stop when it is unset or not
+  under `/Volumes` (`lib/work_volume.sh`; `TAPTION_ALLOW_INTERNAL_BUILD=1`
+  bypasses it for a one-off). Set both before `build_testflight.sh`.
 - **An out-of-date CoreSimulator is a warning here, not a blocker.** A
   `generic/platform=iOS` archive does not need the simulator; the log prints
   `SimServiceContext ... returned nil` and continues.

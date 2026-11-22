@@ -440,9 +440,4 @@ needs representative device evidence before any merge decision.
 
 ## Documentation drift
 
-- `docs/project_reference/TESTFLIGHT_PIPELINE.md` tells a sandboxed run to put
-  DerivedData under `ios/build/`, and `ios/Scripts/build_xcode27_device.sh`,
-  `check_release_stack.sh` and `build_testflight.sh` default DerivedData and
-  logs to `/tmp`, while the build rule sends build output to the external work
-  volume (`.agents/skills/taption-validate-change/SKILL.md` "Build safely").
-  Callers must set the override variables until the script defaults change.
+- None open.

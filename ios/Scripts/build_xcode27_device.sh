@@ -4,7 +4,9 @@ set -euo pipefail
 SCRIPT_DIR="${0:A:h}"
 IOS_DIR="${SCRIPT_DIR:h}"
 DEVICE_ID="${1:-${TAPTION_DEVICE_ID:-}}"
-DERIVED_DATA_PATH="${TAPTION_DERIVED_DATA_PATH:-/tmp/sg-dd}"
+DERIVED_DATA_PATH="${TAPTION_DERIVED_DATA_PATH:-}"
+source "$SCRIPT_DIR/lib/work_volume.sh"
+taption_require_external_dir TAPTION_DERIVED_DATA_PATH "$DERIVED_DATA_PATH" || exit 1
 XCODE_DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 # IPHNUX1107: an unoptimized (-Onone) Debug app overflows the 1 MB device main
 # stack on opening the editor (SwiftUI values sized at run time). The device

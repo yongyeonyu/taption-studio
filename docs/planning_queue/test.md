@@ -35,7 +35,6 @@ Rules for this file:
 | W7 | Start deferred performance items (unmeasured; measure before changing): autosave backup manifest read on main, large-blob re-hash in finalier-kit `prepareBlobs`, batch queue checkpoint rewrite (n²), smart-cut GOP memory, `detectLanguage` order | `BUG-008` | Owner priority; measurement first |
 | W8 | Unmeasured launch/lifecycle suspicions: E5RT purge branch, batch worker model leak, `Task` properties vs `ContentViewModel.deinit`, `localPlayheadFrame` main-queue write | `BUG-006` | Measure before any change |
 | W9 | Run tests that could not run: `testModelStorageDeleteUnusedForcedFixture` (needs `TAPTION_UI_TEST_BENCH_VIDEO`), `BetaDeviceTestRunner` model-storage assertions | `BUG-008` | Bench video on a device/simulator |
-| W10 | Fix the documentation drift: `TESTFLIGHT_PIPELINE.md` and three scripts default DerivedData/logs to `/tmp` or `ios/build/` while the rule says external volume | `ACTION_ITEMS.md` "Documentation drift" | Script change; owner approval |
 | W11 | Optional: prune `FinalierProjectStore.publishQueues` | `BUG-008` | Negligible; only if touched anyway |
 | W12 | Feature freeze: no new feature starts before the release blockers close | `ACTION_ITEMS.md` "Feature" | — |
 

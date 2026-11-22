@@ -94,10 +94,13 @@ Report a suite that cannot be made to fail as no evidence, not as PASS.
   and its free space) and point everything at it:
   - `TMPDIR=<volume>/tmp`;
   - `-derivedDataPath <volume>/<lane>-dd` for a direct `xcodebuild`;
-  - `TAPTION_DERIVED_DATA_PATH` for `build_xcode27_device.sh` (default `/tmp/sg-dd`);
+  - `TAPTION_DERIVED_DATA_PATH` for `build_xcode27_device.sh`;
   - `DERIVED_DATA_PATH` for `archive_testflight.sh`/`build_testflight.sh`;
   - `TAPTION_STACK_GATE_DERIVED_DATA` for `check_release_stack.sh`;
   - test media and device-transfer staging under `<volume>/media`.
+  `build_xcode27_device.sh`, `check_release_stack.sh` and `archive_testflight.sh`
+  refuse an unset or non-`/Volumes` DerivedData path (`lib/work_volume.sh`);
+  `TAPTION_ALLOW_INTERNAL_BUILD=1` is a deliberate one-off bypass.
   If the volume is missing, stop and report it instead of falling back to
   `/tmp` or `~/Library`.
 - Reuse identical compiler/index settings for a shared DerivedData lane;
