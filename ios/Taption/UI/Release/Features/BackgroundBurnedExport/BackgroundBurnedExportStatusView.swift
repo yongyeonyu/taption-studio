@@ -7,6 +7,7 @@ struct BackgroundBurnedExportStatusView: View {
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
+    @State private var isDeleteResultConfirmationPresented = false
 
     var body: some View {
         Group {
@@ -243,7 +244,25 @@ struct BackgroundBurnedExportStatusView: View {
                     id: "cancel", isProminent: false
                 ) { Task { await coordinator.cancel(jobID: job.snapshot.jobID) } }
             }
-        case .delivering, .cancelled, .completed:
+        case .completed:
+            actionRow {
+                footerButton(
+                    AppUIStrings.backgroundBurnedExportDeleteResultTitle,
+                    id: "delete_result", isProminent: false
+                ) { isDeleteResultConfirmationPresented = true }
+            }
+            .confirmationDialog(
+                text(AppUIStrings.backgroundBurnedExportDeleteResultTitle),
+                isPresented: $isDeleteResultConfirmationPresented,
+                titleVisibility: .visible
+            ) {
+                Button(text(AppUIStrings.backgroundBurnedExportDeleteResultTitle), role: .destructive) {
+                    Task { await coordinator.deleteCompletedResult(jobID: job.snapshot.jobID) }
+                }
+                .accessibilityIdentifier("button.background_export.delete_result.confirm")
+                Button(text(AppUIStrings.commonCancelTitle), role: .cancel) {}
+            }
+        case .delivering, .cancelled:
             EmptyView()
         }
     }

@@ -210,6 +210,33 @@ struct BackgroundBurnedExportPauseAndUnsavedResultTests {
     }
 
     @Test
+    func deletingACompletedResultClearsTheStatusChipAndItsFile() async throws {
+        let fixture = try await Self.makeUnsavedCompletedResult(name: "chip-delete")
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let jobID = try #require(fixture.coordinator.job?.snapshot.jobID)
+        fixture.coordinator.isDetailPresented = true
+
+        await fixture.coordinator.deleteCompletedResult(jobID: jobID)
+
+        #expect(fixture.coordinator.job == nil)
+        #expect(fixture.coordinator.resultURL == nil)
+        #expect(fixture.coordinator.isDetailPresented == false)
+        #expect(FileManager.default.fileExists(atPath: fixture.outputURL.path) == false)
+    }
+
+    @Test
+    func deletingAnotherJobIDLeavesTheCompletedResult() async throws {
+        let fixture = try await Self.makeUnsavedCompletedResult(name: "chip-delete-other")
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+
+        await fixture.coordinator.deleteCompletedResult(jobID: UUID())
+
+        #expect(fixture.coordinator.job != nil)
+        #expect(fixture.coordinator.resultURL != nil)
+        #expect(FileManager.default.fileExists(atPath: fixture.outputURL.path))
+    }
+
+    @Test
     func cancelKeepsTheUnsavedResultAndStartsNothing() async throws {
         let fixture = try await Self.makeUnsavedCompletedResult(name: "unsaved-cancel")
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }

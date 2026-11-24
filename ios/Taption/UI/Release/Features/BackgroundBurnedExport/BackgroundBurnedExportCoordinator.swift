@@ -217,6 +217,27 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         pending.start()
     }
 
+    /// Removes a finished export's output and clears its status chip. Only a
+    /// completed job qualifies; running work is stopped through `cancel`.
+    /// A failed store removal keeps the job and its detail sheet open.
+    func deleteCompletedResult(jobID: UUID) async {
+        guard let current = job,
+              current.snapshot.jobID == jobID,
+              current.phase == .completed,
+              !isStopping else { return }
+        do {
+            try await store.removeJob(jobID)
+        } catch {
+            isDetailPresented = true
+            return
+        }
+        if job?.snapshot.jobID == jobID {
+            job = nil
+            resultURL = nil
+        }
+        isDetailPresented = false
+    }
+
     func registerBackgroundTaskAtLaunch() {
         #if os(iOS)
         guard #available(iOS 26.0, *), !didAttemptContinuedTaskRegistration else { return }

@@ -274,24 +274,34 @@ struct BatchCaptionQueuePanelView: View {
                     .batchCaptionQueueTextStyle(.metadata, palette: palette)
                     .lineLimit(1)
                     .accessibilityIdentifier("text.batch_caption_queue.count")
+                collapsedCancelButton
                 collapseButton
             }
         } else {
             HStack(spacing: TaptionPopupMetrics.actionSpacing) {
-                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+                // One row: the 44 pt collapsed bar centers the title where the
+                // expanded header (panel padding + title row) places it.
+                HStack(alignment: .firstTextBaseline, spacing: TaptionPopupMetrics.actionSpacing) {
                     Text(appUILocalization.text(BatchCaptionQueueStrings.title))
                         .batchCaptionQueueTextStyle(.title, palette: palette)
                         .lineLimit(1)
-                    Text(appUILocalization.text(BatchCaptionQueueStrings.collapsedTitleTemplate,
-                        replacements: ["{count}": String(coordinator.job.items.count)]))
+                    Text(queueCountText)
                         .batchCaptionQueueTextStyle(.metadata, palette: palette)
                         .lineLimit(1)
                         .accessibilityIdentifier("text.batch_caption_queue.count")
                 }
                 Spacer(minLength: 0)
                 collapsedProgress
+                collapsedCancelButton
                 collapseButton
             }
+        }
+    }
+
+    /// Same action as the expanded "Cancel": ends the work and dismisses the panel.
+    private var collapsedCancelButton: some View {
+        actionButton(AppUIStrings.commonCancelTitle, symbol: "stop.fill", id: "stop.collapsed", destructive: true) {
+            coordinator.stop()
         }
     }
 
