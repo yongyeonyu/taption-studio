@@ -90,8 +90,13 @@ Report a suite that cannot be made to fail as no evidence, not as PASS.
   `taption_build_lock_release`. The lock records its owner pid and reclaims a
   dead owner's lock; never remove another live session's lock by hand.
 - Keep build output off the internal disk. Confirm the external work volume is
-  mounted (`/Volumes/TaptionWork` at the time of writing; check `ls /Volumes`
-  and its free space) and point everything at it:
+  mounted. Use the volume the owner or the request names; `/Volumes/TaptionScratch`
+  is the last one named (example only, so verify it with `ls /Volumes` and
+  `df -h`). `lib/work_volume.sh` checks only the `/Volumes` prefix, not the
+  volume's identity. If more than one mounted volume could fit (other
+  `Taption*` or `BOKKI*` images belong to other projects or sessions), ask the
+  owner instead of picking by free space, and never use another project's or
+  session's work image. Point everything at it:
   - `TMPDIR=<volume>/tmp`;
   - `-derivedDataPath <volume>/<lane>-dd` for a direct `xcodebuild`;
   - `TAPTION_DERIVED_DATA_PATH` for `build_xcode27_device.sh`;
