@@ -367,6 +367,52 @@ gates here.
   contrast, a stated Dynamic Type range, Reduce Motion, and accessibility
   elements for Canvas/Metal surfaces.
 
+### Not started — external AI (BYOA)
+
+- **FEAT-028 External AI connection (Bring Your Own AI)**: cut analysis and
+  Whisper stay local; an external AI only polishes text. The app provides the
+  connection, the user owns the credential and the cost; no key or SDK is
+  embedded, original media never leaves the device, and each project/session
+  opts in. Source directive:
+  `pickle-bridge/done/20261125-0207-external-ai-design.md` (`AIX1125A01`).
+  Policy gate: `docs/product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`
+  (external AI is not a shipped feature; product and App Review approval come
+  first). Owner decisions 2026-11-25: starts after the Release blockers close;
+  the direct API-key path comes before the relay/MCP path; Claude first, Pickle
+  for batch work, ChatGPT/Gemini/Muse listed but disabled. Every phase returns
+  proposals the user accepts; AI never edits the timeline by itself
+  (`FEAT-006`).
+  - **Phase 0 — design and gate**: design and code comparison are written in
+    `docs/product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md`. Still open: one
+    provider identity across `AIProviderID` and `SubtitleTranslationProviderID`,
+    a capability list that covers the features, credential and transport
+    owners in `FEATURE_BOUNDARIES.md`, and the policy and App Review approval.
+    No app code.
+  - **Phase 1 — connection**: a connection section in the existing AI
+    settings tab, provider IDs in the registry, user-entered Claude API key
+    stored on the device, per-project opt-in and a connection check. Relay/MCP path (Claude Code, Pickle) follows
+    inside this phase only after the direct path is proven.
+  - **Phase 2 — batch subtitle polish**: after local Whisper finishes, send the
+    whole subtitle text and apply chunked results in order; error, line-break
+    and misrecognition fixes plus the punctuation rule (drop periods, restore
+    `!`, `?`, `~` from context). Needs a new polish schema and app-side
+    chunking; the v1 envelope is translation-only and capped at 500 cues.
+  - **Phase 3 — review**: external review of Apple on-device translation
+    (`FEAT-015`), AI-built project glossary (CSV path exists), speaker-label
+    context correction (`BUG-002`), bracketed sound descriptions.
+  - **Phase 4 — publishing and styling**: YouTube chapters, title and
+    description, thumbnail copy; SRT-only auto emphasis (bold, italic,
+    underline, `<font color>`); jamo-level typing effect as cumulative SRT
+    entries on selected lines. Emphasis first resolves the collision with
+    speaker colour, which already uses `<font color>`.
+  - **Phase 5 — storyboard**: scene/subtitle reorder proposals as
+    non-destructive project variants cut only at scene boundaries, suggest and
+    whole-storyboard modes (`FEAT-018`), Shorts extraction, transcript Q&A over
+    the existing subtitle search.
+  - **Phase 6 — real time and learning**: Mac daemon with direct LLM calls for
+    the real-time pipeline; a learning loop that stores timing, speaker rate
+    and line-break findings for the next recognition.
+
 ### Not started — caption motion
 
 - **FEAT-008 Word Motion v1**: word timestamps, active-word highlight,
