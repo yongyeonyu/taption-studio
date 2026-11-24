@@ -2,8 +2,9 @@
 
 Design for `FEAT-028`. Nothing here is shipped or implemented. The gate is
 [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md):
-external AI stays out of the release app until an explicit product and App
-Review approval replaces that policy. Phases and open gates live in
+the owner approved the user-owned-key direction on 2026-11-25, and each
+implementation batch still has to meet that policy's release requirements.
+Phases and open gates live in
 `docs/planning_queue/ACTION_ITEMS.md` (`FEAT-028`); this document owns the
 design decisions and the code comparison only.
 
@@ -117,13 +118,12 @@ Read, not built or run.
    boundary states that no secret store is introduced. A Keychain owner, an
    API client and their boundary entry are all new, and the boundary text must
    change in the same batch.
-7. **Policy conflict.** The policy allows only a manual SRT round trip in beta
-   and blocks API-key fields and a one-tap provider action until privacy,
-   cost, cancellation, failure, audit log and rollback are designed. A
-   user-owned key is allowed in principle under "Provider Mode Requirements",
-   but the policy text and its machine-read header
-   (`provider_credentials_in_release=false`) must be replaced by approval
-   before Phase 1 code, not after.
+7. **Policy conflict (resolved 2026-11-25).** The policy allowed only a manual
+   SRT round trip in beta and blocked API-key fields. The owner replaced it
+   with the user-owned-key policy; `audit_external_ai_subtitle_review_policy.py`
+   checks the new flags. The audit still forbids a provider host anywhere in
+   app source, so Phase 1 must allow exactly the transport file in that audit
+   in the same batch.
 8. **`<font color>` already means speaker.** `SRTSpeakerColorCodec` reads a
    whole-line `<font color>` as a speaker colour and strips font tags on
    import. Colour emphasis collides with speaker colour, and no code keeps
@@ -148,14 +148,118 @@ Read, not built or run.
   subtitle text leaving the device.
 - Korean authored copy for every new string.
 
+## Architecture (ADR, `AIX1125P00`)
+
+**Status:** accepted by the owner 2026-11-25 for Phase 0. No app code exists.
+**Deciders:** owner.
+
+### Context
+
+The app has no credential store and no provider transport, two provider
+enums, a translation-only interchange envelope and a policy that allowed only
+a manual SRT round trip. The first paid release is a one-time purchase, so
+recurring provider cost cannot sit with the app. `PERF-001` already tracks the
+link surface, and a new package needs its own allowlist and proof
+(`boundaries/architecture.md`).
+
+### Options considered
+
+| | A. Direct HTTPS with a user key | B. Provider SDK in the app | C. Relay server first |
+|---|---|---|---|
+| Complexity | Medium: one transport file per provider | Low to write, high to keep | High: backend, auth, retention |
+| Cost owner | User's provider account | User's provider account | Server cost falls on the app |
+| Review surface | Text out, user key in Keychain | Third-party SDK and its privacy manifest | A backend that handles user text |
+| Link surface | `URLSession` only | Grows (`PERF-001`) | `URLSession` only |
+| Works offline of our infrastructure | Yes | Yes | No |
+
+**Decision: A.** B is blocked by the policy and adds link surface for nothing
+the app needs beyond one request shape. C needs a backend whose owner, hosting
+and retention are undefined, and it moves cost to the app, which the purchase
+model cannot carry. C stays the second path inside Phase 1 for agents that
+cannot be called directly (Claude Code, Pickle).
+
+### Owner decisions (2026-11-25)
+
+- The API key syncs through iCloud Keychain so one entry serves the user's
+  iPad and iPhone.
+- Consent is per project, stored on the device, plus a one-line summary
+  confirmation before every send.
+- Before a send the app shows amount only (cue count, character count) and
+  that the user's own account is billed. No price table lives in the app.
+- The policy is replaced now, ahead of Phase 1.
+
+### Components
+
+All owners are new. None lives in `ContentViewModel`. UI-free owners go under
+`ios/Taption/Core/Release/ExternalAI/`, the feature UI under
+`ios/Taption/UI/Release/Features/ExternalAI/`. No new package in Phases 1 to
+5; extraction is reconsidered when the Mac daemon (Phase 6) needs the same
+types.
+
+| Owner | Owns | Does not own |
+|---|---|---|
+| `ExternalAICredentialStore` | One Keychain generic-password item per provider, synchronizable, readable only while unlocked; save, read, delete, presence check | Any copy in `UserDefaults`, the project package, logs or diagnostics |
+| `ExternalAITransport` (protocol) and one implementation per provider | The HTTPS request over an ephemeral `URLSession` (no cache, no cookies), streaming, cancellation, mapping provider errors to a small typed set | Prompts, chunking, document state. It is the only file allowed to name a provider host |
+| `ExternalAITaskEnvelope` | Versioned request/result per task kind: schema, request and generation IDs, source revision, stable cue IDs, shared context. Unknown fields are rejected, as in translation v1 | Transport, credentials. Translation v1 stays as it is |
+| `ExternalAIChunkPlanner` | Deterministic split of cues into bounded chunks with context overlap | Network, state |
+| `ExternalAIProposalValidator` | Per-task checks: source revision still current, only known cue IDs, a text-only task changes no timing, speaker or order; then `SubtitleLintEngine` | Applying anything |
+| `ExternalAIConsentStore` | Per-project consent keyed by project ID in app storage on the device | The `.finalier` package: consent never travels with a copied or shared project |
+| `ExternalAIRunCoordinator` | The run state machine and progress; hands an accepted proposal to the existing subtitle command as one undo step | Subtitle arrays, autosave, timeline |
+| AI settings connection section | Key entry, connection check, provider rows from the registry | A second provider list |
+
+### Flow
+
+```text
+subtitle snapshot (revision N)
+  -> consent check (project) -> summary confirmation (this send)
+  -> chunk planner -> envelope per chunk
+  -> transport (user key from Keychain) -> streamed result per chunk
+  -> validator (revision N still current? ids? lint) -> proposal
+  -> user review -> accept -> subtitle command, one undo
+```
+
+Run states: `idle`, `consentRequired`, `confirming`, `running(progress)`,
+`proposalReady`, `applied`, `failed(reason)`, `cancelled`.
+
+### Rules
+
+- **Identity.** `AIProviderID` is the one provider identity and gains a case
+  per provider. `SubtitleTranslationProviderID` stays as the persisted
+  provenance vocabulary because its raw values are on disk in track sidecars;
+  values are added, never renamed. One mapping function next to the registry
+  joins the two, and a test fails when a provider has no mapping.
+- **Capabilities.** A capability is added in the phase that ships it, not
+  ahead of time. Polish registers under the existing `proofreading`.
+- **Failure and interruption.** The subtitle track is untouched until the user
+  accepts. Completed chunks stay as a partial proposal after a failure or
+  cancel. A run needs the foreground; on background expiration it cancels and
+  keeps completed chunks. An edit that changes the source revision makes the
+  proposal stale and it cannot be applied.
+- **Diagnostics.** Counts, hashes, durations and status only. Subtitle text
+  and the key never reach a log, an analytics event or a crash report.
+- **Removal.** Deleting the key or revoking consent returns the app to the
+  prior workflow with no task, cache or UI state left behind
+  (`FEATURE_BOUNDARIES.md` "Integration gate").
+- **Tests.** Every owner is tested through an injected protocol (transport,
+  credential store, consent store) without the network or the editor.
+
+### Consequences
+
+- Easier: every later phase is a new task kind on the same owners.
+- Harder: the key now leaves the device through iCloud Keychain, so the
+  privacy copy, review notes and Help must say so; a synchronizable item
+  cannot be device-only. Verify sync behaviour on two devices in Phase 1.
+- To revisit: a package when the Mac daemon arrives; a deterministic jamo
+  engine if the typing effect is applied widely.
+
 ## Plan
 
 `FEAT-028` in `ACTION_ITEMS.md` holds the phases (0 design and gate, 1
 connection, 2 batch polish, 3 review, 4 publishing and styling, 5 storyboard,
 6 real time and learning). The comparison changes three things in that plan:
 
-- Phase 0 must also settle items 2, 3, 6 and 7 above: one provider identity,
-  a capability list that covers the features, the credential and transport
-  owners, and the policy replacement.
+- Phase 0 settled items 2, 3, 6 and 7 above in "Architecture": one provider
+  identity, capabilities added per phase, the credential and transport owners,
+  and the policy replacement. App Review approval stays open.
 - Phase 2 needs a new polish schema and chunking, not the v1 envelope as is.
 - Phase 4 emphasis depends on resolving the speaker-colour collision first.

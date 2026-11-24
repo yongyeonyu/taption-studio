@@ -68,7 +68,28 @@ install/delete actions while unsupported remote execution stays fail-closed:
 This boundary composes the existing translation-track and subtitle-proofreading
 owners. Local Qwen inference and explicit user-driven stable-ID JSON exchange
 are admitted; credentials, embedded web sessions, automatic remote requests and
-media transfer remain prohibited.
+media transfer remain prohibited inside this boundary. A user-owned provider
+key and its requests belong to the planned External AI owners below, never to
+AI Settings.
+
+## External AI connection boundary (`FEAT-028`, planned, no source yet)
+
+Owners, rules and the decision record are in
+[`EXTERNAL_AI_CONNECTION_DESIGN.md`](../../product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md)
+"Architecture"; the gate is `EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`. Until
+Phase 1 lands nothing under `Core/Release/ExternalAI/` or
+`UI/Release/Features/ExternalAI/` exists.
+
+- Credential, transport, envelope, chunk planning, validation, consent and the
+  run state machine are separate UI-free owners; none is `ContentViewModel`
+  state. Only the transport owner may name a provider host.
+- `AIProviderID` is the one provider identity. `SubtitleTranslationProviderID`
+  is persisted provenance only and maps from it in one place.
+- A run reads an immutable subtitle snapshot with its source revision and
+  returns a proposal. The subtitle owner applies an accepted proposal as one
+  undo step; a stale revision cannot be applied.
+- Consent is device state keyed by project ID and is not part of the
+  `.finalier` package. The key lives only in the Keychain.
 
 ## Word-only correction learning boundary (`COR004F310`)
 

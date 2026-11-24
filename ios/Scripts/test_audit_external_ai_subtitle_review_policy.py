@@ -61,10 +61,12 @@ class ExternalAISubtitleReviewPolicyAuditTests(unittest.TestCase):
             # External AI Subtitle Review Policy
 
             <!-- taption-external-ai-policy
-            manual_srt_beta_only=true
+            manual_srt_beta_only=false
+            user_owned_provider_key_only=true
             default_source_media_upload=false
             subtitle_text_requires_explicit_action=true
             provider_credentials_in_release=false
+            provider_sdk_in_release=false
             -->
 
             The prose can be reworded without changing the machine policy.
@@ -136,6 +138,39 @@ class ExternalAISubtitleReviewPolicyAuditTests(unittest.TestCase):
             self.write_fixture_repo(
                 root,
                 policy_text="Subtitle review may use a future service.",
+            )
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["gates"]["manual_srt_policy_documented"])
+
+    def test_app_owned_credentials_policy_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(
+                root,
+                policy_text=self.default_policy_text().replace(
+                    "provider_credentials_in_release=false",
+                    "provider_credentials_in_release=true",
+                ),
+            )
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["gates"]["manual_srt_policy_documented"])
+
+    def test_superseded_manual_srt_only_policy_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(
+                root,
+                policy_text=self.default_policy_text().replace(
+                    "manual_srt_beta_only=false", "manual_srt_beta_only=true"
+                ),
             )
 
             completed = run_audit_for_repo(root, "--require-pass")

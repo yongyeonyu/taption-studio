@@ -14,7 +14,7 @@ Feature sections live by area; open only the one that matches the work.
 | [`boundaries/architecture.md`](boundaries/architecture.md) | Component registry, dependency graph and the thermal workload ladder. |
 | [`boundaries/editor-timeline.md`](boundaries/editor-timeline.md) | Clip edit, touch widget, transitions, hidden clips (stored/drawn timeline), undo/redo, signed time editing and silence segments. |
 | [`boundaries/editor-ui.md`](boundaries/editor-ui.md) | Help, keyboard, project browser, popups, proofreading, find/replace, theme and the iPhone portrait state. |
-| [`boundaries/speech-analysis.md`](boundaries/speech-analysis.md) | VAD, STT, learning, translation tracks, audio enhancement, cut analysis, shared speech runtimes and Auto Caption ownership. |
+| [`boundaries/speech-analysis.md`](boundaries/speech-analysis.md) | VAD, STT, learning, translation tracks, the planned external AI connection, audio enhancement, cut analysis, shared speech runtimes and Auto Caption ownership. |
 | [`boundaries/export-video.md`](boundaries/export-video.md) | Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. |
 | [`boundaries/project-storage.md`](boundaries/project-storage.md) | FINALiER package, project settings, Files-visible storage, temp/cache routing, queue traces and problem reports. |
 | [`boundaries/batch-queue.md`](boundaries/batch-queue.md) | `QUE930F258` queue ownership. |

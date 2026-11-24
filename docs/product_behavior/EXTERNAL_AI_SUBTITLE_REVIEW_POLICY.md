@@ -1,69 +1,76 @@
 # External AI Subtitle Review Policy
 
 <!-- taption-external-ai-policy
-manual_srt_beta_only=true
+manual_srt_beta_only=false
+user_owned_provider_key_only=true
 default_source_media_upload=false
 subtitle_text_requires_explicit_action=true
 provider_credentials_in_release=false
+provider_sdk_in_release=false
 -->
 
 ## Purpose
 
-- Keep the shipping app local-first and predictable while leaving a narrow
-  path for AI-assisted subtitle review.
-- Prevent source media upload, provider SDK drift, hidden API-key surfaces, and
-  unclear privacy behavior from entering the app before explicit product and App
-  Review approval.
-- Treat this as a policy gate, not an implementation spec for a provider.
+- Keep the shipping app local-first and predictable while allowing a narrow,
+  user-controlled path for AI-assisted subtitle work.
+- Prevent source media upload, provider SDK drift, app-owned keys and unclear
+  privacy behavior from entering the app.
+- This is a policy gate. The design is
+  [`EXTERNAL_AI_CONNECTION_DESIGN.md`](EXTERNAL_AI_CONNECTION_DESIGN.md).
 
 ## Current Decision
 
-- External AI subtitle review is not a shipping feature. This policy stands
-  until an explicit product and App Review approval replaces it.
-- The only acceptable first experiment is a beta-only manual SRT round trip:
-  export subtitles, let the owner review/edit externally, then import the edited
-  SRT back into FINALiER.
-- FINALiER must not send source media to any external AI provider by default.
-- Subtitle text may leave the device only after explicit user action and clear
-  disclosure.
-- No provider key, proxy key, or provider SDK belongs in the release app. An
-  implementation batch that adds one must cover privacy, cost, rollback, UI,
-  and App Store review notes in the same batch.
+- Owner decision 2026-11-25: Bring Your Own AI is the approved direction. The
+  app may call a provider with a key the user enters and owns. This replaces
+  the earlier manual-SRT-only decision.
+- No external AI feature is in the release app yet. One ships only in a batch
+  that meets "Release requirements" below, and App Review approval of that
+  batch is still required.
+- FINALiER never sends source media to an external AI provider.
+- Subtitle text leaves the device only after per-project consent and a summary
+  confirmation of each send.
+- The app bundle carries no provider key, proxy key, server token or provider
+  SDK (`provider_credentials_in_release=false`,
+  `provider_sdk_in_release=false`). The only credential is the user's own key.
 
-## Allowed Beta-Only Round Trip
+## Allowed
 
-1. User exports SRT from FINALiER.
-2. User manually chooses an external tool outside FINALiER.
-3. User imports the reviewed SRT back into FINALiER.
-4. FINALiER validates timing, overlap correction, speaker/color metadata policy,
-   and undo/history behavior exactly like a normal SRT import.
+- A provider request over HTTPS made by the app with the user's key, carrying
+  subtitle text and the identifiers needed to bind the response.
+- The user's key in the Keychain, synchronized through iCloud Keychain (owner
+  decision 2026-11-25). The key is never written to preferences, a project
+  package, an export, a log or a diagnostic.
+- The manual round trip: export subtitles, edit them in an outside tool, import
+  the result as an ordinary SRT.
 
-This flow does not require FINALiER to own external provider credentials,
-networking, or source media transfer.
-
-## Blocked Without Approval
+## Blocked
 
 - Sending video, audio, waveform, frame thumbnails, project files, or source
   media URLs to an external AI service.
 - Shipping OpenAI/Gemini/Claude or similar provider SDKs in the app target.
-- Adding API-key, proxy-key, server-token, or hidden credential fields to the app
-  bundle.
-- Presenting a one-tap provider review button before privacy, cost, provider-key,
-  cancellation, failure, audit log, and rollback behavior are designed.
-- Logging raw subtitle text from provider review. Use hashes/counts/status fields
-  for diagnostics unless an explicit debug-only owner proof says otherwise.
+- Any key, proxy key or server token built into the app bundle or fetched from
+  an app-owned server.
+- A relay or backend that handles user subtitle text before its owner, hosting,
+  authentication and data retention are reviewed and approved by the owner.
+- Sending without the project's consent, or without the per-send summary.
+- A result that changes the subtitle track before the user accepts it.
+- Logging raw subtitle text from a provider run. Use hashes/counts/status
+  fields for diagnostics unless an explicit debug-only owner proof says
+  otherwise.
 
-## Provider Mode Requirements
+## Release requirements
 
-- Explicit user opt-in before subtitle text leaves the device.
-- Clear disclosure that only subtitle text is sent, unless an owner-approved
-  mode says otherwise.
-- Source media must not leave device in the default mode.
-- Provider credentials must be user-owned or server-owned by an explicitly
-  reviewed backend; no hard-coded app secrets.
-- Cancellation, retry, partial-result handling, and rollback must preserve the
-  existing editable subtitle track.
-- The imported/reviewed result must remain an ordinary editable subtitle list,
-  with undo support and overlap/timing validation.
-- App Store privacy answers, review notes, Help copy, and support documentation
-  must be updated in the same implementation batch.
+An implementation batch that adds a provider path ships only when the same
+batch has all of:
+
+- consent, summary confirmation, cancellation, retry, partial-result handling
+  and rollback that preserve the existing editable subtitle track;
+- the result as an ordinary editable subtitle list or proposal with undo and
+  overlap/timing validation;
+- disclosure that only subtitle text is sent, that the user's provider account
+  is billed, and that the key syncs through iCloud Keychain;
+- App Store privacy answers, the privacy manifest, review notes, Help copy and
+  support documentation updated;
+- authored Korean copy for every new string;
+- `audit_external_ai_subtitle_review_policy.py` updated to allow exactly the
+  transport owner to name a provider host, and passing.

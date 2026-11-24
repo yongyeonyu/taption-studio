@@ -376,18 +376,19 @@ gates here.
   opts in. Source directive:
   `pickle-bridge/done/20261125-0207-external-ai-design.md` (`AIX1125A01`).
   Policy gate: `docs/product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`
-  (external AI is not a shipped feature; product and App Review approval come
-  first). Owner decisions 2026-11-25: starts after the Release blockers close;
+  (replaced 2026-11-25: a user-owned key is approved, nothing ships until a
+  batch meets its release requirements and App Review approves it). Owner decisions 2026-11-25: starts after the Release blockers close;
   the direct API-key path comes before the relay/MCP path; Claude first, Pickle
   for batch work, ChatGPT/Gemini/Muse listed but disabled. Every phase returns
   proposals the user accepts; AI never edits the timeline by itself
   (`FEAT-006`).
-  - **Phase 0 — design and gate**: design and code comparison are written in
-    `docs/product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md`. Still open: one
-    provider identity across `AIProviderID` and `SubtitleTranslationProviderID`,
-    a capability list that covers the features, credential and transport
-    owners in `FEATURE_BOUNDARIES.md`, and the policy and App Review approval.
-    No app code.
+  - **Phase 0 — design and gate**: done except App Review approval, which
+    belongs to the batch that ships a provider path. Design, code comparison
+    and the architecture record (owners, identity, consent, key storage) are
+    in `docs/product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md`; planned owners
+    are registered in `boundaries/speech-analysis.md`. Owner decisions
+    2026-11-25: key in iCloud Keychain, per-project consent plus a per-send
+    summary, amount shown instead of price.
   - **Phase 1 — connection**: a connection section in the existing AI
     settings tab, provider IDs in the registry, user-entered Claude API key
     stored on the device, per-project opt-in and a connection check. Relay/MCP path (Claude Code, Pickle) follows
