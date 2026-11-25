@@ -254,10 +254,24 @@ next cut and need the Release stack gate.
   (`taption-device-handoff`).
 - Open, negligible: `FinalierProjectStore.publishQueues` keeps one queue per
   package path for the process lifetime.
-- Deferred performance work, estimated from code and unmeasured: autosave
-  backup manifest read on the main actor, large-blob re-hash in finalier-kit
-  `prepareBlobs`, batch queue checkpoint rewrite (n²), smart-cut GOP memory,
-  `detectLanguage` order.
+- Deferred performance work, measured on Mac/simulator 2026-11-25
+  (`ios/Reports/PRF1125B08/result.md`; estimates, not device evidence):
+  autosave backup identity read 0.3–1 ms (negligible); unchanged-blob re-hash
+  +250 ms per save at 350 MB, off the main actor, now fixed in source
+  (`BLB1125H02`: the app's publish reuses a `.file` blob hash while the
+  source's device/inode/size/mtime/ctime stamp is unchanged; package tests
+  pass, the core test fails without the fix; no device timing);
+  queue checkpoint ~290–450 ms
+  per save at 50 items (base cost, not n²); smart-cut peak +500–680 MB on the
+  simulator, not tied to re-encoded frames; the iPhone 11 Pro attempt
+  (2026-11-25) produced no number: fixture writing stalled at 0 KB for ~7 h,
+  likely because the test host was not foreground for the hardware encoder,
+  and was stopped; still needs a device measurement;
+  full-clip preparation takes ~3.3 s on a 10-minute clip, but reordering
+  `detectLanguage` gains nothing on the menu/queue path: the prepared audio
+  feeds VAD, the detection range needs VAD speech ranges, and recognition
+  needs the prepared audio anyway (2026-11-25 source read). Fixes wait for the
+  owner's choice.
 - Not run: UI test `testModelStorageDeleteUnusedForcedFixture` (needs
   `TAPTION_UI_TEST_BENCH_VIDEO`), the `BetaDeviceTestRunner` model-storage
   assertions, an in-app Small download at the pinned revision.

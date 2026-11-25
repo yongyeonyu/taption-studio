@@ -206,7 +206,9 @@ nonisolated enum FinalierProjectStore {
     ) throws -> FinalierSaveOutcome {
         // The generation's `savedAt` is the snapshot's capture time.
         let snapshotTime = snapshot.now
-        let environment = suppliedEnvironment ?? FinalierPackageEnvironment(now: { snapshotTime })
+        // BUG-008: unchanged working-file blobs are not re-hashed on every save.
+        let environment = suppliedEnvironment
+            ?? FinalierPackageEnvironment(now: { snapshotTime }, fileHashMemo: .shared)
         let packageURL = FinalierProjectPaths.canonicalPackageURL(snapshot.destinationURL)
         guard FinalierProjectPaths.isPackageURL(packageURL) else {
             throw FinalierProjectStoreError.unsupportedProjectLocation(packageURL.path)
