@@ -46,4 +46,12 @@ public struct TaptionFileChangeStamp: Equatable, Hashable, Sendable {
     public var token: String {
         "\(device)|\(inode)|\(byteCount)|\(modifiedSeconds).\(modifiedNanoseconds)|\(changedSeconds).\(changedNanoseconds)"
     }
+
+    /// Same file, size and modification time; only the status-change time
+    /// moved (an attribute, permission or data-protection update).
+    func differsOnlyInChangeTime(from other: Self) -> Bool {
+        device == other.device && inode == other.inode && byteCount == other.byteCount
+            && modifiedSeconds == other.modifiedSeconds && modifiedNanoseconds == other.modifiedNanoseconds
+            && (changedSeconds != other.changedSeconds || changedNanoseconds != other.changedNanoseconds)
+    }
 }

@@ -262,7 +262,18 @@ next cut and need the Release stack gate.
   source's device/inode/size/mtime/ctime stamp is unchanged; package tests
   pass, the core test fails without the fix; no device timing);
   queue checkpoint ~290–450 ms
-  per save at 50 items (base cost, not n²); smart-cut peak +500–680 MB on the
+  per save at 50 items (base cost, not n²; on iPad Pro 12.9 (6th gen),
+  checkpoint capture right after a project publish threw `sourceChanged` on
+  `generation.json`, which could fail a queue item; cause found (`CAP1126S01`):
+  renaming a folder makes iOS add
+  `com.apple.dataprotection.policy.exception-applied-by` to its files and bump
+  their ctime once 3–66 ms later, and publish commits by such a rename;
+  fixed (owner chose A, 2026-11-26): `TaptionFileIntegrity.proof`
+  and `TaptionFileProofMemo` re-read a ctime-only move up to twice (50/100 ms);
+  iPad capture right after publish 0/300 failures (3/300 before the
+  final-check race fix); the device-only failure of
+  `BatchCaptionQueueStoreTests/missingRequiredManifestReportsExactPath()`
+  predates the fix (baseline run without it fails the same way)); smart-cut peak +500–680 MB on the
   simulator, not tied to re-encoded frames; the iPhone 11 Pro attempt
   (2026-11-25) produced no number: fixture writing stalled at 0 KB for ~7 h,
   likely because the test host was not foreground for the hardware encoder,
