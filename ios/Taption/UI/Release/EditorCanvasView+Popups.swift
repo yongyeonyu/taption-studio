@@ -1319,53 +1319,43 @@ extension EditorCanvasView {
         }
     }
 
-    /// Consent has already been granted by Settings. Mail availability is
-    /// checked before the external-only package is created.
-    func shareBugReportPackage(anchor _: CGRect) {
-        guard BugReportMailPresenter.canSendMail() else {
-            diagnosticsLogExportErrorMessage = AppUIStrings.bugReportMailUnavailableMessage
-            isDiagnosticsLogExportErrorPresented = true
-            AutomationLogger.shared.log(
-                "bug_report_mail_result",
-                fields: ["status": .string(BugReportMailPresentationEvent.mailUnavailable.rawValue)]
-            )
+    /// Consent has already been granted by Settings. The sanitized report text
+    /// is built now (it may include events newer than the review) and sent to
+    /// PostHog; nothing is written to disk (BGXPOS1126).
+    func sendBugReportToPostHog() {
+        let reportText: String
+        do {
+            reportText = try onPrepareBugReportReviewText()
+        } catch {
+            presentBugReportSendFailure(status: "prepare_failed")
             return
         }
+        let environment = BugReportEnvironment.current(packageFilename: "posthog")
         Task { @MainActor in
             do {
-                let packageURL = try await onPrepareBugReportLogPackage()
+                bugReportSentID = try await BugReportPostHogSender().send(
+                    reportText: reportText,
+                    environment: environment
+                )
                 AutomationLogger.shared.log(
-                    "bug_report_mail_result",
-                    fields: ["status": .string("prepared")]
+                    "bug_report_send_result",
+                    fields: ["status": .string("sent")]
                 )
-                let headerText = BugReportHeaderBuilder.headerText(
-                    BugReportEnvironment.current(packageFilename: packageURL.lastPathComponent),
-                    subject: appUILocalization.text(AppUIStrings.bugReportShareSubject),
-                    guidance: appUILocalization.text(AppUIStrings.bugReportScreenRecordingGuidance)
-                )
-                BugReportMailPresenter.present(
-                    subject: appUILocalization.text(AppUIStrings.bugReportShareSubject),
-                    body: headerText,
-                    packageURL: packageURL
-                ) { event in
-                    AutomationLogger.shared.log(
-                        "bug_report_mail_result",
-                        fields: ["status": .string(event.rawValue)]
-                    )
-                    if event == .presentationFailed || event == .mailUnavailable || event == .failed {
-                        diagnosticsLogExportErrorMessage = AppUIStrings.bugReportPreparationFailedMessage
-                        isDiagnosticsLogExportErrorPresented = true
-                    }
-                }
             } catch {
-                diagnosticsLogExportErrorMessage = AppUIStrings.bugReportPreparationFailedMessage
-                isDiagnosticsLogExportErrorPresented = true
-                AutomationLogger.shared.log(
-                    "bug_report_mail_result",
-                    fields: ["status": .string("failed")]
-                )
+                presentBugReportSendFailure(status: "send_failed")
             }
         }
+    }
+
+    private func presentBugReportSendFailure(status: String) {
+        diagnosticsLogExportErrorMessage = appUILocalization.text(
+            AppUIStrings.bugReportSendFailedMessage
+        )
+        isDiagnosticsLogExportErrorPresented = true
+        AutomationLogger.shared.log(
+            "bug_report_send_result",
+            fields: ["status": .string(status)]
+        )
     }
 
     // Keep the aggregate popup value out of the interaction reader's generic
@@ -1603,8 +1593,8 @@ extension EditorCanvasView {
                     onPrepareDiagnosticsLogPackage: {
                         prepareDiagnosticsLogPackageForSharing()
                     },
-                    onShareBugReport: { anchor in
-                        shareBugReportPackage(anchor: anchor)
+                    onSendBugReport: {
+                        sendBugReportToPostHog()
                     },
                     onExportBugReportFile: {
                         exportBugReportFile()

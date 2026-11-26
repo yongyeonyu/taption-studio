@@ -283,6 +283,38 @@ struct BackgroundBurnedExportPauseAndUnsavedResultTests {
         #expect(startCount == 0)
     }
 
+    // MARK: A finished export does not hold the top-bar chip (BGXPOS1126)
+
+    @Test
+    func keptResultChipLeavesAfterItsDetailSheetClosesAndStaysOfferedAtTheNextExport() async throws {
+        let fixture = try await Self.makeUnsavedCompletedResult(name: "chip-acknowledge")
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        #expect(fixture.coordinator.showsStatusChip)
+
+        fixture.coordinator.isDetailPresented = true
+        #expect(fixture.coordinator.showsStatusChip)
+        fixture.coordinator.isDetailPresented = false
+
+        #expect(fixture.coordinator.showsStatusChip == false)
+        #expect(fixture.coordinator.unsavedCompletedResult != nil)
+        #expect(FileManager.default.fileExists(atPath: fixture.outputURL.path))
+        #expect(fixture.coordinator.deferNewExportForUnsavedResult {})
+    }
+
+    @Test
+    func resultSavedToPhotosShowsNoChip() async throws {
+        let fixture = try await Self.makeUnsavedCompletedResult(name: "chip-photos")
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        #expect(fixture.coordinator.deferNewExportForUnsavedResult {})
+
+        await fixture.coordinator.resolveUnsavedResult(.saveToPhotos)
+
+        #expect(fixture.coordinator.job?.phase == .completed)
+        #expect(fixture.coordinator.job?.photosAssetIdentifier != nil)
+        #expect(fixture.coordinator.resultURL != nil)
+        #expect(fixture.coordinator.showsStatusChip == false)
+    }
+
     // MARK: Fixtures
 
     private struct UnsavedResultFixture {

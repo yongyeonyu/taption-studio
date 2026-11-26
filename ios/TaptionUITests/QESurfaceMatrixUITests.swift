@@ -76,7 +76,6 @@ final class QESurfaceMatrixUITests: XCTestCase {
             ##"button.settings.my_theme.\(theme.id.uuidString)"##,
             ##"button.settings.my_theme.new"##,
             ##"button.settings.report_problem"##,
-            ##"button.settings.send_logs"##,
             ##"button.settings.subtitle_save_format.locked"##,
             ##"button.settings.temporary_storage.clear"##,
             ##"button.settings.temporary_storage.refresh"##,

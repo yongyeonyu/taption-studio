@@ -23,8 +23,7 @@ struct BackgroundBurnedExportStatusView: View {
                     )
                 }
                 .buttonStyle(.plain)
-            } else if let job = coordinator.job,
-                      !job.phase.isTerminal || coordinator.resultURL != nil || coordinator.isStopping {
+            } else if let job = coordinator.job, coordinator.showsStatusChip {
                 Button {
                     coordinator.isDetailPresented = true
                 } label: {

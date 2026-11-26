@@ -42,6 +42,7 @@ struct DiagnosticsLogSharePresentationModifier: ViewModifier {
     @Binding var shareItem: DiagnosticsLogPackageShareItem?
     @Binding var successMessage: String?
     @Binding var isSuccessPresented: Bool
+    @Binding var sentReportID: String?
     @Binding var errorMessage: String?
     @Binding var isErrorPresented: Bool
 
@@ -74,6 +75,22 @@ struct DiagnosticsLogSharePresentationModifier: ViewModifier {
                 )
             }
             .alert(
+                appUILocalization.text(AppUIStrings.bugReportSentTitle),
+                isPresented: Binding(
+                    get: { sentReportID != nil },
+                    set: { if !$0 { sentReportID = nil } }
+                )
+            ) {
+                Button(appUILocalization.text(AppUIStrings.subtitleImportRepairOKTitle), role: .cancel) {
+                    sentReportID = nil
+                }
+            } message: {
+                Text(appUILocalization.text(
+                    AppUIStrings.bugReportSentMessageTemplate,
+                    replacements: ["{reportID}": sentReportID ?? ""]
+                ))
+            }
+            .alert(
                 appUILocalization.text(AppUIStrings.diagnosticsLogPackageFailedTitle),
                 isPresented: $isErrorPresented
             ) {
@@ -92,6 +109,7 @@ extension View {
         shareItem: Binding<DiagnosticsLogPackageShareItem?>,
         successMessage: Binding<String?>,
         isSuccessPresented: Binding<Bool>,
+        sentReportID: Binding<String?> = .constant(nil),
         errorMessage: Binding<String?>,
         isErrorPresented: Binding<Bool>
     ) -> some View {
@@ -100,6 +118,7 @@ extension View {
                 shareItem: shareItem,
                 successMessage: successMessage,
                 isSuccessPresented: isSuccessPresented,
+                sentReportID: sentReportID,
                 errorMessage: errorMessage,
                 isErrorPresented: isErrorPresented
             )

@@ -254,23 +254,25 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   It reads existing diagnostics but never weakens or rewrites internal device
   evidence logs, and fails closed on malformed or unsupported records.
 - `EditorSettingsPopupView` owns only ephemeral unchecked consent state. Opening
-  or cancelling the popup creates no package, consent is never persisted, and
-  the Mail action cannot run until the checkbox is selected.
-- `BugReportMailPresenter` owns `MFMailComposeViewController` presentation,
-  Bcc addressing, attachment MIME/readback, result classification and cleanup.
-  Apple Mail owns sender-account selection and the final Send/Cancel action;
-  Taption does not claim delivery and cannot force an iCloud sender.
+  or cancelling the popup creates no report, consent is never persisted, and
+  neither Send nor Share File can run until the checkbox is selected. The iCloud
+  log upload button is hidden (`BGXPOS1126`); its callback stays wired.
+- `BugReportPostHogSender` owns delivery (`BGXPOS1126`): one
+  `bug_report_submitted` event to the PostHog project's public capture endpoint,
+  a fresh random distinct ID per report, no person profile, report text bounded
+  to the header plus the newest lines. The returned report ID is shown to the
+  user for deletion requests. The email (MessageUI) route was removed.
 - `BugReportSupportSnapshot` owns the count-and-hash project facts, model versions and
   device resource state the report adds (`SUPDGN1104`). The review button shows the
-  builder's exact text from memory and writes no file. The share-sheet route exists
-  for a device with no Mail account; `DiagnosticsLogSharePresentationModifier` removes
-  that file when the sheet closes. There is no server, so upload cancellation and
-  server retention do not apply until one exists.
-- The root `ContentView`/`EditorCanvasView` callbacks only request a freshly
-  sanitized package after consent. Focused proof starts with external-package
-  redaction/window/size tests and consent, Mail-unavailable, Bcc, MIME and
-  cleanup presentation tests, followed by separate physical iPhone/iPad Mail
-  composer evidence.
+  builder's exact text from memory and writes no file. The share-sheet route hands
+  over the gzip package; `DiagnosticsLogSharePresentationModifier` removes that
+  file when the sheet closes. Reports sent with Send are retained by PostHog under
+  the project's retention; deletion is by report ID on request.
+- The root `ContentView`/`EditorCanvasView` callbacks only build a freshly
+  sanitized report after consent. Focused proof: external-package
+  redaction/window/size tests, consent, the PostHog request-shape, rejection and
+  bounding tests in `BugReportShareTests`, followed by a physical send whose event
+  is read back in PostHog.
 
 ## Offline review package boundary (`REVPKG1104`, FEAT-017)
 

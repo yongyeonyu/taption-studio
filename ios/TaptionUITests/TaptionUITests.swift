@@ -10202,29 +10202,11 @@ final class TaptionUITests: XCTestCase {
         let systemTab = app.buttons["button.settings.category.system"].firstMatch
         XCTAssertTrue(systemTab.waitForExistence(timeout: 5), "Missing System settings tab")
         systemTab.tap()
-        let sendLogsButton = app.buttons["button.settings.send_logs"].firstMatch
-        XCTAssertTrue(sendLogsButton.waitForExistence(timeout: 5), "Missing Send Logs button")
-        sendLogsButton.tap()
-        let logReadyAlert = app.alerts["Log Queued"].firstMatch
-        let logFailedAlert = app.alerts["Log Export Failed"].firstMatch
-        let logExportDeadline = Date().addingTimeInterval(60)
-        while Date() < logExportDeadline, !logReadyAlert.exists, !logFailedAlert.exists {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-        }
-        if logReadyAlert.exists {
-            attachDeviceScreenshot(name: "kpd070-s1-storage-audit-log-ready")
-            logReadyAlert.buttons["OK"].tap()
-        } else {
-            XCTAssertTrue(logFailedAlert.exists, "Diagnostics log package did not produce a terminal result")
-            XCTAssertTrue(
-                logFailedAlert.staticTexts.matching(
-                    NSPredicate(format: "label CONTAINS %@", "iCloud Drive is unavailable")
-                ).firstMatch.exists,
-                "Diagnostics export failed for an unexpected reason"
-            )
-            attachDeviceScreenshot(name: "kpd070-s1-storage-audit-icloud-unavailable")
-            logFailedAlert.buttons["OK"].tap()
-        }
+        // The iCloud log upload is hidden from Settings (owner decision, BGXPOS1126).
+        XCTAssertFalse(
+            app.buttons["button.settings.send_logs"].firstMatch.waitForExistence(timeout: 2),
+            "Upload must stay hidden"
+        )
 
         let summary = XCTAttachment(
             string: [

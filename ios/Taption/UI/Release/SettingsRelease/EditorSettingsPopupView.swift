@@ -93,8 +93,9 @@ struct EditorSettingsPopupView: View {
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
     let onPrepareDiagnosticsLogPackage: () -> Void
-    /// Opens Mail only after this view's non-persisted consent gate succeeds.
-    var onShareBugReport: (CGRect) -> Void = { _ in }
+    /// Sends the report to PostHog only after this view's non-persisted
+    /// consent gate succeeds (BGXPOS1126).
+    var onSendBugReport: () -> Void = {}
     var onExportBugReportFile: () -> Void = {}
     var onReviewBugReport: () -> String? = { nil }
     var subtitleLearningCaptions: [SubtitleSegment] = []
@@ -126,7 +127,6 @@ struct EditorSettingsPopupView: View {
     // The persisted owner remains `TrackpadPreciseScrubRatePolicy`; this is
     // only the slider's immediate SwiftUI presentation value.
     @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.factoryDefaultRate
-    @State var bugReportShareAnchor: CGRect = .zero
     @State var bugReportConsentSession = BugReportConsentSession()
     @State var bugReportReviewText: String?
     @State var customThemeDraft: EditorThemeCustomPalette?

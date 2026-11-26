@@ -4,13 +4,13 @@ import Testing
 import UIKit
 @testable import Taption
 
-/// Consent-gated external support report. No package exists before consent and
-/// MessageUI remains the only transmission surface.
+/// Consent-gated external support report. Nothing is built before consent; Send
+/// posts the sanitized text to PostHog and Share File hands over a gzip file.
 @MainActor
 struct BugReportShareTests {
     private func makePopup(
         showsDiagnosticsLogExport: Bool = true,
-        onShareBugReport: @escaping (CGRect) -> Void = { _ in }
+        onSendBugReport: @escaping () -> Void = {}
     ) -> EditorSettingsPopupView {
         EditorSettingsPopupView(
             settings: EditorInterfaceSettings(),
@@ -27,7 +27,7 @@ struct BugReportShareTests {
             onRefreshTemporaryWorkspaceUsage: {},
             onClearTemporaryWorkspace: {},
             onPrepareDiagnosticsLogPackage: {},
-            onShareBugReport: onShareBugReport,
+            onSendBugReport: onSendBugReport,
             onDismiss: {}
         )
     }
@@ -44,12 +44,11 @@ struct BugReportShareTests {
         #expect(controller.view != nil)
     }
 
-    @Test func reportRowInvokesTheShareCallbackWithItsAnchor() {
-        var received: CGRect?
-        let popup = makePopup(onShareBugReport: { received = $0 })
-        let anchor = CGRect(x: 120, y: 240, width: 96, height: 32)
-        popup.onShareBugReport(anchor)
-        #expect(received == anchor)
+    @Test func reportSendCallbackReachesTheOwner() {
+        var sent = 0
+        let popup = makePopup(onSendBugReport: { sent += 1 })
+        popup.onSendBugReport()
+        #expect(sent == 1)
     }
 
     @Test func consentStartsUncheckedCancelsCleanlyAndIsConsumedOnce() {
@@ -100,9 +99,8 @@ struct BugReportShareTests {
         )
         popup.onPrepareDiagnosticsLogPackage()
         #expect(uploaded)
-        // The share action defaults to a no-op, so existing call sites keep the
-        // old behavior exactly.
-        popup.onShareBugReport(.zero)
+        // The send action defaults to a no-op for call sites that omit it.
+        popup.onSendBugReport()
     }
 
     // MARK: - Report header
@@ -315,40 +313,96 @@ struct BugReportShareTests {
         #expect(DiagnosticsLogPackageShareItem(fileURL: url, removesFileAfterSharing: true).removesFileAfterSharing)
     }
 
-    @Test func theMailFlowAddsNoNetworkCodeAndUsesExternalPackageOnly() throws {
-        let iosRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let popups = try String(
-            contentsOf: iosRoot.appendingPathComponent("Taption/UI/Release/EditorCanvasView+Popups.swift"),
-            encoding: .utf8
-        )
-        #expect(popups.contains("func shareBugReportPackage(anchor _: CGRect)"))
-        #expect(popups.contains("onPrepareBugReportLogPackage()"))
-        #expect(popups.contains("BugReportMailPresenter.canSendMail()"))
-        #expect(popups.contains("BugReportMailPresenter.present"))
-        // The iCloud upload path stays exactly as it was, alongside the new one.
-        #expect(popups.contains("prepareDiagnosticsLogPackageForSharing()"))
+    // MARK: - PostHog delivery (BGXPOS1126)
 
-        let presenter = try String(
-            contentsOf: iosRoot.appendingPathComponent("Taption/UI/Release/BugReportShareSheetPresenter.swift"),
-            encoding: .utf8
-        )
-        for networkSymbol in ["URLSession", "URLRequest", "CKContainer", "setUbiquitous"] {
-            #expect(!presenter.contains(networkSymbol), "Mail presenter must stay offline: \(networkSymbol)")
+    private static let environment = BugReportEnvironment(
+        appVersion: "00.03.67",
+        appBuild: "373",
+        systemName: "iPadOS",
+        systemVersion: "26.1",
+        deviceModel: "iPad",
+        localeIdentifier: "ko_KR",
+        freeDiskBytes: 42,
+        generatedAt: Date(timeIntervalSince1970: 1_780_000_000),
+        packageFilename: "posthog"
+    )
+
+    private final class RequestBox: @unchecked Sendable {
+        var requests: [URLRequest] = []
+    }
+
+    private static func sender(status: Int, box: RequestBox) -> BugReportPostHogSender {
+        BugReportPostHogSender { request in
+            box.requests.append(request)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil
+            )!
+            return (Data("{\"status\":\"Ok\"}".utf8), response)
         }
-        #expect(presenter.contains("import MessageUI"))
-        #expect(presenter.contains("setBccRecipients([TaptionExternalBugReportPolicy.supportBccAddress])"))
-        #expect(presenter.contains("addAttachmentData"))
-        #expect(presenter.contains("TaptionExternalBugReportPackageBuilder.removePackage"))
+    }
 
-        let contentView = try String(
-            contentsOf: iosRoot.appendingPathComponent("Taption/ContentView.swift"),
-            encoding: .utf8
+    @Test func sendPostsOneAnonymousEventWithTheReviewedText() async throws {
+        let box = RequestBox()
+        let reportID = UUID()
+        let returned = try await Self.sender(status: 200, box: box).send(
+            reportText: "schema=taption.external-support.v2\nthermal_state=nominal",
+            environment: Self.environment,
+            reportID: reportID
         )
-        #expect(contentView.contains("onPrepareBugReportLogPackage: {"))
-        #expect(contentView.contains("try TaptionExternalBugReportPackageBuilder.makePackage("))
-        #expect(contentView.contains("try await model.exportDiagnosticsLogPackageToICloud().destinationURL"))
+
+        #expect(returned == reportID.uuidString)
+        let request = try #require(box.requests.first)
+        #expect(box.requests.count == 1)
+        #expect(request.url == URL(string: "https://us.i.posthog.com/i/v0/e/"))
+        #expect(request.httpMethod == "POST")
+        #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        let httpBody = try #require(request.httpBody)
+        let body = try #require(
+            JSONSerialization.jsonObject(with: httpBody) as? [String: Any]
+        )
+        #expect(body["event"] as? String == "bug_report_submitted")
+        #expect((body["api_key"] as? String)?.hasPrefix("phc_") == true)
+        #expect(body["distinct_id"] as? String == reportID.uuidString)
+        let properties = try #require(body["properties"] as? [String: Any])
+        #expect(properties["$process_person_profile"] as? Bool == false)
+        #expect(properties["report_text"] as? String
+            == "schema=taption.external-support.v2\nthermal_state=nominal")
+        #expect(properties["report_truncated"] as? Bool == false)
+        #expect(properties["app_build"] as? String == "373")
+        #expect(properties["locale"] as? String == "ko_KR")
+    }
+
+    @Test func eachReportGetsItsOwnDistinctID() async throws {
+        let box = RequestBox()
+        let sender = Self.sender(status: 200, box: box)
+        let first = try await sender.send(reportText: "a", environment: Self.environment)
+        let second = try await sender.send(reportText: "a", environment: Self.environment)
+        #expect(first != second)
+    }
+
+    @Test func rejectedSendThrowsSoTheUserSeesFailure() async throws {
+        let box = RequestBox()
+        await #expect(throws: BugReportPostHogSender.SendError.rejected(statusCode: 400)) {
+            try await Self.sender(status: 400, box: box).send(
+                reportText: "x", environment: Self.environment
+            )
+        }
+    }
+
+    @Test func oversizedReportKeepsTheHeaderAndNewestLinesWithinTheLimit() {
+        let header = "# FINALiER External Support Report\nschema=taption.external-support.v2\n"
+        let filler = (0..<20_000).map { "{\"event\":\"old_\($0)\",\"pad\":\"\(String(repeating: "x", count: 40))\"}" }
+        let text = header + "## recent_app_events\n" + filler.joined(separator: "\n") + "\nnewest_line"
+
+        let (bounded, truncated) = BugReportPostHogSender.boundedReportText(text)
+
+        #expect(truncated)
+        #expect(bounded.utf8.count <= BugReportPostHogPolicy.maximumReportTextByteCount)
+        #expect(bounded.hasPrefix(header))
+        #expect(bounded.hasSuffix("newest_line"))
+        #expect(!bounded.contains("\"old_0\""))
+        let short = BugReportPostHogSender.boundedReportText("short")
+        #expect(short.0 == "short")
+        #expect(short.1 == false)
     }
 }

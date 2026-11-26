@@ -753,6 +753,7 @@ struct EditorCanvasView: View {
     @State var diagnosticsLogPackageShareItem: DiagnosticsLogPackageShareItem?
     @State var diagnosticsLogExportSuccessMessage: String?
     @State var isDiagnosticsLogExportSuccessPresented = false
+    @State var bugReportSentID: String?
     @State var diagnosticsLogExportErrorMessage: String?
     @State var isDiagnosticsLogExportErrorPresented = false
     @StateObject var textInputNavigationController = EditorTextInputNavigationController()
@@ -1817,6 +1818,7 @@ struct EditorCanvasView: View {
             shareItem: $diagnosticsLogPackageShareItem,
             successMessage: $diagnosticsLogExportSuccessMessage,
             isSuccessPresented: $isDiagnosticsLogExportSuccessPresented,
+            sentReportID: $bugReportSentID,
             errorMessage: $diagnosticsLogExportErrorMessage,
             isErrorPresented: $isDiagnosticsLogExportErrorPresented
         )

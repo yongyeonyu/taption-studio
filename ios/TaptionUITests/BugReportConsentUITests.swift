@@ -34,9 +34,10 @@ final class BugReportConsentUITests: XCTestCase {
         let consent = element("toggle.settings.report_problem.consent", in: app)
         XCTAssertTrue(consent.waitForExistence(timeout: 5), "Consent popup did not open")
         let shareFile = element("button.settings.report_problem.share_file", in: app)
-        let openMail = element("button.settings.report_problem.open_mail", in: app)
+        let send = element("button.settings.report_problem.send", in: app)
         XCTAssertFalse(shareFile.isEnabled, "Share File must wait for consent")
-        XCTAssertFalse(openMail.isEnabled, "Open Mail must wait for consent")
+        XCTAssertFalse(send.isEnabled, "Send must wait for consent")
+        XCTAssertFalse(element("button.settings.send_logs", in: app).exists, "Upload stays hidden")
         attach("consent", app)
 
         element("button.settings.report_problem.review", in: app).tap()
@@ -49,7 +50,7 @@ final class BugReportConsentUITests: XCTestCase {
 
         consent.tap()
         XCTAssertTrue(shareFile.isEnabled, "Consent enables Share File")
-        XCTAssertTrue(openMail.isEnabled, "Consent enables Open Mail")
+        XCTAssertTrue(send.isEnabled, "Consent enables Send")
         shareFile.tap()
 
         // The sheet alone proves this: Settings keeps its own Close button behind it.

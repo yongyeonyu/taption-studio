@@ -1609,65 +1609,34 @@ extension EditorSettingsPopupView {
     }
 
 
-    /// Email reports begin at the non-persisted consent gate; the separate
-    /// iCloud upload action retains its existing local log-export callback.
+    /// Reports begin at the non-persisted consent gate and go to PostHog. The
+    /// iCloud log upload stays wired but hidden (owner decision, BGXPOS1126).
     var bugReportRow: some View {
         Group {
             if showsDiagnosticsLogExport {
                 menuSettingRow(
                     title: uiText(AppUIStrings.settingsBugReportTitle),
-                    detail: uiText(AppUIStrings.settingsDiagnosticsLogExportDetail)
-                        + " " + uiText(AppUIStrings.settingsBugReportDetail)
+                    detail: uiText(AppUIStrings.settingsBugReportDetail)
                         + " " + uiText(AppUIStrings.bugReportScreenRecordingGuidance)
                 ) {
-                    HStack(spacing: TaptionPopupMetrics.rowSpacing) {
-                        Button(
-                            uiText(AppUIStrings.settingsDiagnosticsLogExportActionTitle),
-                            action: onPrepareDiagnosticsLogPackage
-                        )
-                        .font(.system(
-                            size: TaptionTypographyMetrics.buttonFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
-                        .frame(height: TaptionSettingsDropdownMetrics.standardVisibleHeight)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .taptionSoftControlChrome(
-                            border: editorInterfaceSettings.palette.border
-                        )
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("button.settings.send_logs")
-
-                        Text(uiText(AppUIStrings.settingsBugReportActionSeparator))
-                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                            .accessibilityHidden(true)
-
-                        Button(uiText(AppUIStrings.settingsBugReportActionTitle)) {
-                            var session = bugReportConsentSession
-                            session.open()
-                            bugReportConsentSession = session
-                        }
-                        .font(.system(
-                            size: TaptionTypographyMetrics.buttonFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
-                        .frame(height: TaptionSettingsDropdownMetrics.standardVisibleHeight)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .taptionSoftControlChrome(
-                            border: editorInterfaceSettings.palette.border
-                        )
-                        .buttonStyle(.plain)
-                        // iPad anchors the activity popover to this exact rect.
-                        .onGeometryChange(for: CGRect.self) { proxy in
-                            proxy.frame(in: .global)
-                        } action: { frame in
-                            bugReportShareAnchor = frame
-                        }
-                        .accessibilityIdentifier("button.settings.report_problem")
+                    Button(uiText(AppUIStrings.settingsBugReportActionTitle)) {
+                        var session = bugReportConsentSession
+                        session.open()
+                        bugReportConsentSession = session
                     }
+                    .font(.system(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
+                    .frame(height: TaptionSettingsDropdownMetrics.standardVisibleHeight)
+                    .background(editorInterfaceSettings.palette.subtleControlFill)
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.border
+                    )
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.settings.report_problem")
                 }
             }
         }
@@ -1771,8 +1740,8 @@ extension EditorSettingsPopupView {
                     .disabled(!bugReportConsentSession.isGranted)
                     .opacity(bugReportConsentSession.isGranted ? 1 : 0.45)
                     SettingsPopupFooterActionButton(
-                        title: uiText(AppUIStrings.bugReportOpenMailTitle),
-                        accessibilityID: "button.settings.report_problem.open_mail",
+                        title: uiText(AppUIStrings.bugReportSendTitle),
+                        accessibilityID: "button.settings.report_problem.send",
                         isProminent: true,
                         action: submitBugReportConsent
                     )
@@ -1818,10 +1787,9 @@ extension EditorSettingsPopupView {
     func submitBugReportConsent() {
         var session = bugReportConsentSession
         guard session.consumeSubmission() else { return }
-        let anchor = bugReportShareAnchor
         bugReportConsentSession = session
         bugReportReviewText = nil
-        onShareBugReport(anchor)
+        onSendBugReport()
     }
 
     var waveformFloorRow: some View {

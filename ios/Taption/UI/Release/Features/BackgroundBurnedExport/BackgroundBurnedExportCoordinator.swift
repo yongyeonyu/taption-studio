@@ -67,7 +67,15 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     @Published private(set) var preparingProjectIdentifier: String?
     @Published private(set) var preparingProjectDisplayName: String?
     @Published private(set) var resultURL: URL?
-    @Published var isDetailPresented = false
+    @Published var isDetailPresented = false {
+        didSet {
+            // Closing the detail sheet of a finished export acknowledges it,
+            // so its chip leaves the top bar (BGXPOS1126).
+            guard oldValue, !isDetailPresented,
+                  let job, job.phase == .completed else { return }
+            acknowledgedCompletedJobID = job.snapshot.jobID
+        }
+    }
     /// Owner decision: a new export first asks what to do with a finished
     /// result that is not in Photos, instead of leaving it behind.
     @Published var isUnsavedResultPromptPresented = false
@@ -92,6 +100,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     private var isResuming = false
     private var photosSaveInFlightJobID: UUID?
     private var pendingNewExportStart: (jobID: UUID, start: @MainActor () -> Void)?
+    private var acknowledgedCompletedJobID: UUID?
 
     init(
         store: BackgroundBurnedExportJobStore = .shared,
@@ -121,6 +130,20 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             return job.snapshot.projectIdentifier
         }
         return isPreparingSnapshot ? preparingProjectIdentifier : nil
+    }
+
+    /// Owner decision (BGXPOS1126): a finished export does not hold the top
+    /// bar. Its "Completed 100%" chip shows only while the video is neither in
+    /// Photos nor acknowledged by closing its detail sheet. A result kept in
+    /// the app is still offered for save or delete when the next export starts.
+    var showsStatusChip: Bool {
+        if isPreparingSnapshot { return true }
+        guard let job else { return false }
+        if !job.phase.isTerminal || isStopping { return true }
+        guard resultURL != nil else { return false }
+        guard job.phase == .completed else { return true }
+        return job.photosAssetIdentifier == nil
+            && acknowledgedCompletedJobID != job.snapshot.jobID
     }
 
     func isProjectLocked(_ identifier: String?) -> Bool {
