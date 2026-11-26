@@ -52,6 +52,7 @@
 - 실제 iPad(Debug 빌드, 후보 아님)에서 확인한 것:
   - 문제 신고 보내기와 PostHog 이벤트 수신.
   - 폴더 이름 변경 직후 검사 300회 중 실패 0회.
+- 실제 iPad에 Debug 00.03.68 (374)(`965babcfc`)를 설치하고 버전을 읽어 확인했으며, 실행됩니다 (`ios/Reports/JAM1125A01/device374/summary.md`). 타자 효과 조작은 아직 확인하지 않았습니다.
 - Release 스택 게이트와 업로드 결과는 파이프라인 증거(`ios/Reports/TestFlight/`)에 기록합니다.
 
 ## Candidate-specific unproved gates

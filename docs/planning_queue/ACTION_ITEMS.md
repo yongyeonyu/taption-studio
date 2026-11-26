@@ -457,8 +457,8 @@ gates here.
     context correction (`BUG-002`), bracketed sound descriptions.
   - **Phase 4 — publishing and styling**: YouTube chapters, title and
     description, thumbnail copy; SRT-only auto emphasis (bold, italic,
-    underline, `<font color>`); jamo-level typing effect as cumulative SRT
-    entries on selected lines. Emphasis first resolves the collision with
+    underline, `<font color>`). The jamo typing effect is built in the app
+    (`JAM1125A01`); an AI task would only propose the lines. Emphasis first resolves the collision with
     speaker colour, which already uses `<font color>`.
   - **Phase 5 — storyboard**: scene/subtitle reorder proposals as
     non-destructive project variants cut only at scene boundaries, suggest and

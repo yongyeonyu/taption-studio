@@ -69,7 +69,8 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   recording and the log. No `timeline_deferred_playhead_write_reordered`
   closes BUG-006 item 4; events with a blank lane need a fix
   (`ios/Reports/PLHPRB1126/result.md`).
-- [ ] **JAM1125A01 jamo typing effect.** Double-tap a Korean line → 타자 효과
+- [ ] **JAM1125A01 jamo typing effect** (Debug 00.03.68 (374) installed on
+  the iPad 2026-11-26). Double-tap a Korean line → 타자 효과
   넣기; play it: ㅍ→표→푷→표혀→표현… appears in sync, other lines unchanged.
   Undo/redo, save/reopen keeps it; 타자 속도 → 아주 빠르게 types faster, the
   check mark follows, Undo restores it; export SRT (cumulative) and burned video

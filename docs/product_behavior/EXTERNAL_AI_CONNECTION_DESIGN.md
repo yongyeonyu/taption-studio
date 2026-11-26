@@ -56,7 +56,7 @@ Source: owner and Pickle discussion of 2026-11-25, bridge directive
 | Punctuation rule | Remove periods; restore `!`, `?`, `~` and similar marks Whisper drops or gets wrong |
 | Translation review | Apple on-device translation translates, the external AI reviews (`FEAT-015`) |
 | Bracketed descriptions | SDH-style cues such as (laughter), (applause), (light footsteps) |
-| Jamo typing effect | Cumulative SRT entries that grow one keystroke at a time. Korean splits by jamo and includes the input-method transition states, not syllables. v1: the AI writes the cumulative SRT, picks the lines and sets the rhythm. A deterministic jamo engine is deferred because the effect is applied to selected lines only |
+| Jamo typing effect | Cumulative SRT entries that grow one keystroke at a time. Korean splits by jamo and includes the input-method transition states, not syllables. Built in the app (`JAM1125A01`): a deterministic jamo engine, per-line selection in the editor, a project speed, and cumulative SRT and video export. An AI task could only propose which lines get it; behavior in [`boundaries/export-video.md`](../project_reference/boundaries/export-video.md) “Jamo typing effect boundary” |
 | Auto emphasis | SRT only: bold, italic, underline and `<font color>`. No size or typeface change |
 | YouTube chapters | AI proposes title and time range; the app shows them and exports the `00:00 Title` block |
 | Title and description | From the transcript; one publishing-metadata bundle with chapters |
@@ -249,8 +249,7 @@ Run states: `idle`, `consentRequired`, `confirming`, `running(progress)`,
 - Harder: the key now leaves the device through iCloud Keychain, so the
   privacy copy, review notes and Help must say so; a synchronizable item
   cannot be device-only. Verify sync behaviour on two devices in Phase 1.
-- To revisit: a package when the Mac daemon arrives; a deterministic jamo
-  engine if the typing effect is applied widely.
+- To revisit: a package when the Mac daemon arrives.
 
 ## Plan
 
