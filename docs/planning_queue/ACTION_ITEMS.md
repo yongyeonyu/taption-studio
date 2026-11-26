@@ -219,11 +219,21 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 
 - Measured, no change warranted: `TaptionApp.init` 15–51 ms; the
   `betaDeviceTest*` probes have no shipping writer (`ios/Reports/BUG006/result.md`).
-- Unmeasured: the E5RT purge branch when a purge is deferred; a leaked batch
-  worker model (`BatchCaptionQueueProcessingAdapter`); `Task` properties not
-  named in `ContentViewModel.deinit`; the unordered main-queue write of
-  `localPlayheadFrame` in `TimelineViewportCanvas` (a naive guard risks the
-  frozen-initial-window bug).
+- Measured 2026-11-26 (`ios/Reports/BUG6ME1126/result.md`, simulator and
+  source):
+  - Deferred E5RT purge: ~0.4 s on the main thread in `TaptionApp.init`
+    (248 files / 750 MB, Mac disk), once after Clear cache. Fixed in source
+    (owner chose to move it): launch renames the cache aside and deletes it
+    off the main thread, falling back to the in-place purge; simulator 40/40.
+    iPad launch timing not measured.
+  - Batch worker model: no leak (one per app by design, shared decoder;
+    release test passes).
+  - The 16 `Task` properties not cancelled in `deinit` are all weak, bounded
+    or aliased; no change.
+- Open: the unordered main-queue write of `localPlayheadFrame` in
+  `TimelineViewportCanvas` is a plausible stale materialization window after a
+  stop+seek in one turn. Measuring it needs a timeline-core diagnostic (owner
+  approval) and a device run; a naive guard risks the frozen-initial-window bug.
 - Accepted: a run in flight outlives the editor model
   (`ContentViewModelReleasedModelRunTests`, `withKnownIssue`).
 
@@ -262,10 +272,20 @@ next cut and need the Release stack gate.
   source's device/inode/size/mtime/ctime stamp is unchanged; package tests
   pass, the core test fails without the fix; no device timing);
   queue checkpoint ~290–450 ms
-  per save at 50 items (base cost, not n²; on iPad Pro 12.9 (6th gen),
-  checkpoint capture right after a project publish threw `sourceChanged` on
-  `generation.json`, which could fail a queue item; cause found (`CAP1126S01`):
-  renaming a folder makes iOS add
+  per save at 50 items (base cost, not n²; `QCP1125S03` breakdown: ~7 ms per
+  item of path containment and proof-stamp checks in the group publication,
+  many small calls rather than one hot spot, measured at load 77–220; a
+  containment-resolution change gave no measurable gain and was reverted;
+  on iPad Pro 12.9 (6th gen, Debug `-O`, 2026-11-26) a no-change save of a
+  50-item queue takes ~690 ms, ~14 ms per item, almost all in the group
+  publication's per-item containment/proof checks; off the main actor; fixed
+  in source (`QUESAV1126`, owner chose B): a checkpoint verified in this
+  session is reused while every verified file's change stamp is unchanged;
+  simulator 50-item save 15–18 ms (fresh verification 176–212 ms), 73/73
+  queue tests pass; iPad timing pending; on that iPad, checkpoint capture right after a
+  project publish threw `sourceChanged` on `generation.json` (run 1 failed on
+  it; run 2 needed 2 retries in 50 captures), which could fail a queue item;
+  cause found (`CAP1126S01`): renaming a folder makes iOS add
   `com.apple.dataprotection.policy.exception-applied-by` to its files and bump
   their ctime once 3–66 ms later, and publish commits by such a rename;
   fixed (owner chose A, 2026-11-26): `TaptionFileIntegrity.proof`
@@ -273,7 +293,10 @@ next cut and need the Release stack gate.
   iPad capture right after publish 0/300 failures (3/300 before the
   final-check race fix); the device-only failure of
   `BatchCaptionQueueStoreTests/missingRequiredManifestReportsExactPath()`
-  predates the fix (baseline run without it fails the same way)); smart-cut peak +500–680 MB on the
+  predates the fix (baseline run without it fails the same way); cause found and fixed in
+  source (`MRMANI1126`: a missing file's `/private/var` spelling failed the
+  containment key check before its path diagnostic; simulator 32/32, iPad
+  rerun pending)); smart-cut peak +500–680 MB on the
   simulator, not tied to re-encoded frames; the iPhone 11 Pro attempt
   (2026-11-25) produced no number: fixture writing stalled at 0 KB for ~7 h,
   likely because the test host was not foreground for the hardware encoder,
@@ -283,9 +306,10 @@ next cut and need the Release stack gate.
   feeds VAD, the detection range needs VAD speech ranges, and recognition
   needs the prepared audio anyway (2026-11-25 source read). Fixes wait for the
   owner's choice.
-- Not run: UI test `testModelStorageDeleteUnusedForcedFixture` (needs
-  `TAPTION_UI_TEST_BENCH_VIDEO`), the `BetaDeviceTestRunner` model-storage
-  assertions, an in-app Small download at the pinned revision.
+- UI test `testModelStorageDeleteUnusedForcedFixture` passed on the
+  simulator with the 8 s repository fixture (`MDLSTR1126`, 2026-11-26).
+- Not run: the `BetaDeviceTestRunner` model-storage assertions (iPad Test
+  Console), an in-app Small download at the pinned revision.
 
 ## Performance
 
@@ -334,9 +358,11 @@ gates here.
   proof, byte-level copy progress; the open-time relink sheet accepts an
   audio-only file unvalidated; relinking a managed record rewrites it as
   external.
-- **FEAT-012 Support diagnostics export** (`SUPDGN1104`): physical Mail and
-  share proof. Upload, retention and deletion wait for a server that does not
-  exist.
+- **FEAT-012 Support diagnostics export** (`SUPDGN1104`, `BGXPOS1126`): the
+  report now sends to PostHog (owner, 2026-11-26); email route removed, iCloud
+  Upload hidden, Share File kept. Open: physical Send read back in PostHog,
+  share proof, App Store privacy label and privacy page (`test.md` W13).
+  Deletion is by the report ID shown after sending.
 - **FEAT-014 Style Presets and Brand Kit** (`ios/Reports/STYPRS1104/result.md`):
   listen to the preset messages in the VoiceOver pass; Word Motion defaults
   wait for `FEAT-008`; no in-app kit name editor.

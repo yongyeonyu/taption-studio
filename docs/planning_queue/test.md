@@ -32,11 +32,12 @@ Rules for this file:
 | W4 | Serve `https://bokkiyaw.com/finalier/` and `/privacy/`; `support@bokkiyaw.com` receives mail; App Store Connect name reads FINALiER | `PV-004`, drafts `ios/Reports/HLPTUT1106/web/` | Owner / hosting |
 | W5 | App Store image/video refresh | `ASOGEN1115` | Paused until December 2026; check generation credits first |
 | W6 | Decide when to measure timeline performance | — | Mac load average must be low; 50–100 makes timings meaningless |
-| W7 | Deferred performance items, measured on Mac/simulator (`PRF1125B08`): autosave identity negligible; blob re-hash +250 ms/save at 350 MB (fixed, `BLB1125H02`; device timing not measured); queue checkpoint ~0.3–0.45 s/save (device capture-after-publish `sourceChanged`: cause found in `CAP1126S01` (iOS data-protection xattr after folder rename bumps ctime), ctime-only retry fixed it: iPad 0/300; device-only `missingRequiredManifestReportsExactPath()` failure is pre-existing); smart-cut peak +0.5–0.7 GB on simulator (iPhone 11 Pro run stalled in fixture writing, no number; device measurement still needed); `detectLanguage` reorder gains nothing (prepared audio feeds VAD and recognition first) | `BUG-008` | Owner picks which to fix |
-| W8 | Unmeasured launch/lifecycle suspicions: E5RT purge branch, batch worker model leak, `Task` properties vs `ContentViewModel.deinit`, `localPlayheadFrame` main-queue write | `BUG-006` | Measure before any change |
-| W9 | Run tests that could not run: `testModelStorageDeleteUnusedForcedFixture` (needs `TAPTION_UI_TEST_BENCH_VIDEO`), `BetaDeviceTestRunner` model-storage assertions | `BUG-008` | Bench video on a device/simulator |
+| W7 | Deferred performance items, measured on Mac/simulator (`PRF1125B08`): autosave identity negligible; blob re-hash +250 ms/save at 350 MB (fixed, `BLB1125H02`; device timing not measured); queue checkpoint ~0.3–0.45 s/save (`QCP1125S03`: ~7 ms/item of path and proof checks in group publish; iPad measured ~690 ms/save at 50 items, ~14 ms/item; fixed in source `QUESAV1126` (owner chose B; simulator 15–18 ms/save), iPad rerun pending; device capture-after-publish `sourceChanged`: cause found in `CAP1126S01` (iOS data-protection xattr after folder rename bumps ctime), ctime-only retry fixed it: iPad 0/300; device-only `missingRequiredManifestReportsExactPath()` failure is pre-existing; fixed in source `MRMANI1126`, iPad rerun pending); smart-cut peak +0.5–0.7 GB on simulator (iPhone 11 Pro run stalled in fixture writing, no number; device measurement still needed); `detectLanguage` reorder gains nothing (prepared audio feeds VAD and recognition first) | `BUG-008` | Owner picks which to fix |
+| W8 | Launch/lifecycle suspicions measured (`BUG6ME1126`): worker model and `deinit` tasks need no change; deferred E5RT purge (~0.4 s on the main thread once) now runs off the main thread, fixed in source, iPad timing pending; `localPlayheadFrame` deferred write needs a timeline diagnostic + device run | `BUG-006` | Owner picks |
+| W9 | Run tests that could not run: `testModelStorageDeleteUnusedForcedFixture` passed on the simulator with the 8 s repository fixture (`MDLSTR1126`); still open: `BetaDeviceTestRunner` model-storage assertions (Test Console, touches real model folders) | `BUG-008` | iPad, `taption-device-handoff` |
 | W11 | Optional: prune `FinalierProjectStore.publishQueues` | `BUG-008` | Negligible; only if touched anyway |
 | W12 | Feature freeze: no new feature starts before the release blockers close | `ACTION_ITEMS.md` "Feature" | — |
+| W13 | Problem report now sends to PostHog (`BGXPOS1126`): change the App Store privacy label to "diagnostics collected, not linked" (crash, performance, other diagnostic data), align the public privacy page with Help slide 8, decide PostHog "Anonymize IPs" and the screen-recording guidance wording | `ios/Reports/BGXPOS1126/result.md`, `PV-004` | Owner |
 
 ## 2. Physical-device tests
 
@@ -76,6 +77,14 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   in/out. Include a background burned export: start, background the app, return;
   unsaved result offered for save or delete when a new export starts
   (`BackgroundBurnedExportJobStore`, unreadable manifest must not delete the job).
+  The "Completed 100%" chip leaves the top bar once the video is in Photos or its
+  detail sheet is closed (`BGXPOS1126`).
+- [ ] **BGXPOS1126 problem report Send.** Settings → Report → consent → Send on
+  the iPad; the `bug_report_submitted` event with the shown report ID is read
+  back in PostHog; Upload is absent; airplane mode shows the failure alert.
+  On a Debug build (not a candidate), 2026-11-26: Send, the PostHog readback
+  and Upload absent are observed. Still open: the failure alert and the
+  candidate rerun.
 - [ ] **Small model, pinned (00.03.65–66).** In-app Whisper Small download at the
   pinned revision `0f63a780…`: size 486,487,465 bytes, checksum
   `63f6b65d…96eb`, free-space check with 256 MB headroom; then delete and
