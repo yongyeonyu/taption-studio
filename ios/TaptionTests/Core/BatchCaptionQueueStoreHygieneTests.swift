@@ -26,11 +26,12 @@ struct BatchCaptionQueueStoreHygieneTests {
         try await store.save(job)
         try await store.save(job)
         let warmed = await store.publicationProofReuseCount
+        let warmedCheckpoints = await store.publicationCheckpointReuseCount
         try await store.save(job)
-        let fileCount = try #require(item.projectProofs).count + 1
-        // Every checkpoint file of the unchanged item is reused, none rehashed.
-        let reused = await store.publicationProofReuseCount - warmed
-        #expect(reused == fileCount)
+        // QUESAV1126: the verified, unchanged checkpoint is reused by its file
+        // stamps alone; no proof is read or rehashed.
+        #expect(await store.publicationCheckpointReuseCount - warmedCheckpoints == 1)
+        #expect(await store.publicationProofReuseCount - warmed == 0)
 
         // A rewritten checkpoint file is hashed again and rejected.
         let revisions = external.appendingPathComponent("children/\(item.id.uuidString)/revisions/legacy")
@@ -42,6 +43,40 @@ struct BatchCaptionQueueStoreHygieneTests {
         tampered[tampered.startIndex] = tampered[tampered.startIndex] == 0x31 ? 0x32 : 0x31
         try tampered.write(to: published)
         await #expect(throws: BatchCaptionQueueError.outputCollision) { try await store.save(job) }
+    }
+
+    @Test func reusedCheckpointThatWasDeletedIsVerifiedAndCopiedAgain() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = BatchCaptionQueueStore(rootURL: root.appendingPathComponent("local"))
+        var job = BatchCaptionQueueJob()
+        var item = BatchCaptionQueueItem(source: .photos("first"), displayName: "First.mov")
+        let project = try await store.projectURL(jobID: job.id, itemID: item.id)
+        try FinalierTestSupport.publishProject(at: project, text: "stage one")
+        item.hasProjectSnapshot = true
+        item.phase = .completed
+        item.projectProofs = try await store.captureProjectProofs(jobID: job.id, itemID: item.id)
+        job.items = [item]
+        let external = root.appendingPathComponent("external")
+        job.collectionFolder = .init(url: external)
+        try await store.save(job)
+        try await store.save(job)
+        try await store.save(job)
+        let reused = await store.publicationCheckpointReuseCount
+        #expect(reused == 1)
+
+        // Removing the published checkpoint (e.g. in the Files app) misses the
+        // reuse; the save verifies again and restores the copy.
+        let children = external.appendingPathComponent("children/\(item.id.uuidString)")
+        try FileManager.default.removeItem(at: children)
+        try await store.save(job)
+        #expect(await store.publicationCheckpointReuseCount == reused)
+        let document = try JSONDecoder().decode(BatchCaptionCollectionStore.Document.self,
+            from: Data(contentsOf: external.appendingPathComponent("collection.json")))
+        let path = try #require(document.manifest.children.first?.projectRelativePath)
+        let generation = external.appendingPathComponent(path)
+            .appendingPathComponent(TaptionFinalierPackageLayout.generationsDirectoryName)
+        #expect(!(try FileManager.default.contentsOfDirectory(atPath: generation.path)).isEmpty)
     }
 
     @Test func coldRestoreCollectsOnlyStaleCutInputs() async throws {

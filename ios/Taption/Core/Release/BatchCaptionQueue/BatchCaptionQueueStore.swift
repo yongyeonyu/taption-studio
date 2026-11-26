@@ -6,9 +6,14 @@ actor BatchCaptionQueueStore {
     private let fileManager: FileManager
     /// Checkpoint proofs of the most recently published queue, keyed by file
     /// change stamp, so a save does not rehash unchanged items. Reset per job.
-    private var publicationProofs: (jobID: UUID, memo: TaptionFileProofMemo)?
+    /// `verified` names the checkpoints this session already verified, so an
+    /// unchanged item is reused by its file stamps alone (QUESAV1126).
+    private var publicationProofs: (jobID: UUID, memo: TaptionFileProofMemo,
+                                    verified: BatchCaptionCollectionStore.VerifiedCheckpoints)?
     /// Checkpoint file proofs reused instead of rehashed for the current job.
     var publicationProofReuseCount: Int { publicationProofs?.memo.hitCount ?? 0 }
+    /// Checkpoints reused by unchanged file stamps instead of re-verified.
+    var publicationCheckpointReuseCount: Int { publicationProofs?.verified.skipCount ?? 0 }
 
     nonisolated private static func defaultRootURL(fileManager: FileManager) -> URL {
         fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -313,10 +318,12 @@ actor BatchCaptionQueueStore {
             encoder.outputFormatting = [.sortedKeys]
             stage = "publish_group"
             if publishingCollection {
-                var memo = publicationProofs?.jobID == job.id ? publicationProofs!.memo : TaptionFileProofMemo()
-                defer { publicationProofs = (jobID: job.id, memo: memo) }
+                let previous = publicationProofs?.jobID == job.id ? publicationProofs : nil
+                var memo = previous?.memo ?? TaptionFileProofMemo()
+                var verified = previous?.verified ?? BatchCaptionCollectionStore.VerifiedCheckpoints()
+                defer { publicationProofs = (jobID: job.id, memo: memo, verified: verified) }
                 if let refreshed = try BatchCaptionCollectionStore.publish(job, queueRoot: rootURL, trace: trace,
-                    reportProgress: verbose, proofMemo: &memo) {
+                    reportProgress: verbose, proofMemo: &memo, verified: &verified) {
                     // Persist the re-created bookmark so the next cold restore resolves it.
                     job.collectionFolder = refreshed
                 }

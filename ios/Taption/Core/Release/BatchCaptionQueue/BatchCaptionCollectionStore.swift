@@ -307,11 +307,50 @@ nonisolated enum BatchCaptionCollectionStore {
         return try publish(job, queueRoot: queueRoot, trace: trace, reportProgress: reportProgress, proofMemo: &proofMemo)
     }
 
+    @discardableResult
+    static func publish(_ job: BatchCaptionQueueJob, queueRoot: URL, trace: ProjectOperationTrace? = nil, reportProgress: Bool = true,
+                        proofMemo: inout TaptionFileProofMemo) throws -> BatchCaptionQueueAccessReference? {
+        var verified = VerifiedCheckpoints()
+        return try publish(job, queueRoot: queueRoot, trace: trace, reportProgress: reportProgress,
+                           proofMemo: &proofMemo, verified: &verified)
+    }
+
+    /// Checkpoints this session verified in a group folder, with the change
+    /// stamp of every file the verification read. A later save reuses one
+    /// only while its identity, folder and every stamp are unchanged, so an
+    /// unchanged item costs a few `stat`s instead of path containment and
+    /// proof checks (QUESAV1126, owner choice B). Any rewrite, replacement or
+    /// removal of one of those files misses and takes the full verification.
+    struct VerifiedCheckpoints: Sendable {
+        fileprivate struct Entry: Sendable {
+            let identity: String
+            let folderPath: String
+            let relative: String
+            let checkpoint: URL
+            let stamps: [URL: TaptionFileChangeStamp]
+        }
+        fileprivate var entries: [UUID: Entry] = [:]
+        private(set) var skipCount = 0
+
+        init() {}
+
+        fileprivate mutating func reuse(_ item: BatchCaptionQueueItem, identity: String, folder: URL) -> Entry? {
+            guard let entry = entries[item.id], entry.identity == identity, entry.folderPath == folder.path,
+                  entry.stamps.allSatisfy({ (try? TaptionFileChangeStamp.read(at: $0.key)) == $0.value }) else {
+                entries.removeValue(forKey: item.id)
+                return nil
+            }
+            skipCount += 1
+            return entry
+        }
+    }
+
     /// `proofMemo` lets repeated saves skip rehashing checkpoint files whose
     /// change stamp is unchanged; any rewrite or replacement is hashed again.
     @discardableResult
     static func publish(_ job: BatchCaptionQueueJob, queueRoot: URL, trace: ProjectOperationTrace? = nil, reportProgress: Bool = true,
-                        proofMemo: inout TaptionFileProofMemo) throws -> BatchCaptionQueueAccessReference? {
+                        proofMemo: inout TaptionFileProofMemo,
+                        verified: inout VerifiedCheckpoints) throws -> BatchCaptionQueueAccessReference? {
         guard let reference = job.collectionFolder else { return nil }
         var job = job
         let trace = (trace ?? ProjectOperationTrace("group_create")).adding(["job_id": .string(job.id.uuidString)])
@@ -355,27 +394,45 @@ nonisolated enum BatchCaptionCollectionStore {
             stage = "publish_group_children"
             for item in job.allItems {
                 itemID = item.id
-                let relative = try publishedCheckpointDirectory(item, in: folder, memo: &proofMemo)
-                let source = internalDirectory(job: job, item: item, queueRoot: queueRoot)
-                let checkpoint = try contained(relative, in: folder)
+                // Only a snapshot item names a checkpoint; others publish no path.
+                var relative: String?
                 if item.hasProjectSnapshot {
-                    if !checkpointIsComplete(item, in: checkpoint, memo: &proofMemo) {
-                        guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: source, memo: &proofMemo) else {
-                            throw BatchCaptionQueueError.invalidSnapshot
+                    let identity = checkpointDirectory(item)
+                    if let reused = verified.reuse(item, identity: identity, folder: folder) {
+                        relative = reused.relative
+                    } else {
+                        let published = try publishedCheckpointDirectory(item, in: folder, memo: &proofMemo)
+                        relative = published.relative
+                        let checkpoint = published.url
+                        let before = checkpointStamps(item, in: checkpoint)
+                        if checkpointIsComplete(item, in: checkpoint, memo: &proofMemo) {
+                            // Remember it only if no file moved while it was verified.
+                            if let before, checkpointStamps(item, in: checkpoint) == before {
+                                verified.entries[item.id] = .init(identity: identity, folderPath: folder.path,
+                                    relative: published.relative, checkpoint: checkpoint, stamps: before)
+                            }
+                        } else {
+                            let source = internalDirectory(job: job, item: item, queueRoot: queueRoot)
+                            guard BatchCaptionQueueProjectProofs.validates(item.projectProofs, in: source, memo: &proofMemo) else {
+                                throw BatchCaptionQueueError.invalidSnapshot
+                            }
+                            try copyCheckpoint(from: source, to: checkpoint, item: item)
                         }
-                        try copyCheckpoint(from: source, to: checkpoint, item: item)
                     }
                 }
                 let editingRelative = editingProjectPath(item)
-                let editing = try contained(editingRelative, in: folder)
-                let previousEditing = internalEditingDirectory(jobID: job.id, item: item, queueRoot: queueRoot)
-                    .appendingPathComponent("project.finalier")
-                if item.hasIndividualProject, !fm.fileExists(atPath: editing.path), fm.fileExists(atPath: previousEditing.path) {
-                    let editedProofs = try BatchCaptionQueueProjectProofs.capture(at: previousEditing, fileManager: fm)
-                    try copyNativeProject(from: previousEditing, to: editing.deletingLastPathComponent(), proofs: editedProofs)
+                var hasEditedProject = false
+                if item.hasIndividualProject {
+                    let editing = try contained(editingRelative, in: folder)
+                    let previousEditing = internalEditingDirectory(jobID: job.id, item: item, queueRoot: queueRoot)
+                        .appendingPathComponent("project.finalier")
+                    if !fm.fileExists(atPath: editing.path), fm.fileExists(atPath: previousEditing.path) {
+                        let editedProofs = try BatchCaptionQueueProjectProofs.capture(at: previousEditing, fileManager: fm)
+                        try copyNativeProject(from: previousEditing, to: editing.deletingLastPathComponent(), proofs: editedProofs)
+                    }
+                    hasEditedProject = fm.fileExists(atPath: editing.path)
                 }
-                let projectPath = item.hasIndividualProject && fm.fileExists(atPath: editing.path) ? editingRelative
-                    : (item.hasProjectSnapshot ? relative + "/project.finalier" : nil)
+                let projectPath = hasEditedProject ? editingRelative : relative.map { $0 + "/project.finalier" }
                 children.append(TaptionCollectionChild(id: item.id, title: item.displayName,
                     projectRelativePath: projectPath, editGeneration: item.editGeneration ?? 0,
                     analysisGeneration: item.analysisGeneration ?? 0, settingsFingerprint: item.settingsFingerprint))
@@ -540,15 +597,39 @@ nonisolated enum BatchCaptionCollectionStore {
         return "children/\(item.id.uuidString)/revisions/\(item.artifactRevisionID?.uuidString ?? "legacy")/\(identity.isEmpty ? "pending" : identity)"
     }
 
+    /// The checkpoint's relative path and its resolved URL, each resolved once.
     private static func publishedCheckpointDirectory(_ item: BatchCaptionQueueItem, in folder: URL,
-                                                     memo: inout TaptionFileProofMemo) throws -> String {
+                                                     memo: inout TaptionFileProofMemo) throws -> (relative: String, url: URL) {
         let current = checkpointDirectory(item)
-        if FileManager.default.fileExists(atPath: try contained(current, in: folder).path) { return current }
+        let currentURL = try contained(current, in: folder)
+        if FileManager.default.fileExists(atPath: currentURL.path) { return (current, currentURL) }
         let legacy = legacyCheckpointDirectory(item)
+        let legacyURL = try contained(legacy, in: folder)
         // An unchanged, fully verified legacy bundle already owns its bytes.
         // Reuse it instead of duplicating large retained MOVs on upgrade. A new
         // sidecar generation fails this proof check and takes the new identity.
-        return checkpointIsComplete(item, in: try contained(legacy, in: folder), memo: &memo) ? legacy : current
+        return checkpointIsComplete(item, in: legacyURL, memo: &memo) ? (legacy, legacyURL) : (current, currentURL)
+    }
+
+    /// Change stamps of every file `checkpointIsComplete` reads, at the same
+    /// resolved locations; nil when any of them is missing or escapes.
+    private static func checkpointStamps(_ item: BatchCaptionQueueItem, in directory: URL) -> [URL: TaptionFileChangeStamp]? {
+        guard let proofs = item.projectProofs, !proofs.isEmpty else { return nil }
+        let resolved = directory.resolvingSymlinksInPath().standardizedFileURL
+        var urls: [URL] = []
+        for relative in proofs.keys {
+            guard let url = try? TaptionContainedPath.resolve(relative, in: resolved, syntax: .fileSystem) else { return nil }
+            urls.append(url)
+        }
+        for (name, proof) in [("captions.srt", item.srtProof), ("captions.mov", item.movieProof)] where proof != nil {
+            urls.append(directory.appendingPathComponent(name))
+        }
+        var stamps: [URL: TaptionFileChangeStamp] = [:]
+        for url in urls {
+            guard let stamp = try? TaptionFileChangeStamp.read(at: url) else { return nil }
+            stamps[url] = stamp
+        }
+        return stamps
     }
 
     private static func restoredCheckpointDirectory(_ item: BatchCaptionQueueItem, in folder: URL) throws -> URL {
