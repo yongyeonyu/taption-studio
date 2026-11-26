@@ -1109,6 +1109,9 @@ struct TimelineViewportCanvas<Content: View>: View {
     @State private var isPlayheadScrubbing = false
     @State private var localPlayheadFrame: Double = 0
     @State private var contentWindowRefreshAnchorFrame: Int?
+    /// Diagnostic only (PLHPRB1126): flags a deferred refresh that lands after
+    /// a newer committed-frame write. A reference, so it never invalidates.
+    @State private var deferredPlayheadWriteProbe = TimelineDeferredPlayheadWriteProbe()
     @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
     // Slice-1 spine (owner-approved facade integration): the single engine
     // render clock drives the retained playhead layer when
@@ -1944,6 +1947,7 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onChange(of: videoState.currentFrame) { _, _ in
                 localPlayheadFrame = Double(videoState.currentFrame)
+                deferredPlayheadWriteProbe.noteCommittedWrite()
                 if TimelinePlaybackContentWindowRefreshPolicy
                     .shouldAdoptCommittedFrameAsAnchor(
                         isInteractionActive:
@@ -2006,6 +2010,7 @@ struct TimelineViewportCanvas<Content: View>: View {
             .onAppear {
                 localPlayheadFrame = Double(videoState.currentFrame)
                 contentWindowRefreshAnchorFrame = videoState.currentFrame
+                deferredPlayheadWriteProbe.noteCommittedWrite()
                 configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
                 syncLegacyPlaybackRenderClock(
                     videoState: videoState,
@@ -2113,7 +2118,21 @@ struct TimelineViewportCanvas<Content: View>: View {
                         // subtitle/text window frozen while the retained
                         // transform moved it completely offscreen.
                         let refreshFrame = timeInfo.currentFrame
+                        let probe = deferredPlayheadWriteProbe
+                        let scheduledToken = probe.token
                         DispatchQueue.main.async {
+                            if probe.isReordered(scheduledToken: scheduledToken, deferredFrame: refreshFrame,
+                                                 currentLocalFrame: localPlayheadFrame) {
+                                AutomationLogger.shared.log(
+                                    "timeline_deferred_playhead_write_reordered",
+                                    fields: [
+                                        "deferred_frame": .int(refreshFrame),
+                                        "committed_local_frame": .double(localPlayheadFrame),
+                                        "anchor_frame": .int(contentWindowRefreshAnchorFrame ?? -1),
+                                        "reordered_count": .int(probe.reorderedWriteCount)
+                                    ]
+                                )
+                            }
                             localPlayheadFrame = Double(refreshFrame)
                             contentWindowRefreshAnchorFrame = refreshFrame
                         }

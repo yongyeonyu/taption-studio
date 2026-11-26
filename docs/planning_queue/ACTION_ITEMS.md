@@ -232,8 +232,11 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
     or aliased; no change.
 - Open: the unordered main-queue write of `localPlayheadFrame` in
   `TimelineViewportCanvas` is a plausible stale materialization window after a
-  stop+seek in one turn. Measuring it needs a timeline-core diagnostic (owner
-  approval) and a device run; a naive guard risks the frozen-initial-window bug.
+  stop+seek in one turn. Diagnostic added (owner approved, `PLHPRB1126`):
+  `timeline_deferred_playhead_write_reordered` logs a deferred refresh that
+  lands after a newer committed write, writes unchanged; simulator 444/444
+  timeline tests. Device stop+seek run pending; a naive guard risks the
+  frozen-initial-window bug.
 - Accepted: a run in flight outlives the editor model
   (`ContentViewModelReleasedModelRunTests`, `withKnownIssue`).
 

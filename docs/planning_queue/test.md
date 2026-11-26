@@ -33,7 +33,7 @@ Rules for this file:
 | W5 | App Store image/video refresh | `ASOGEN1115` | Paused until December 2026; check generation credits first |
 | W6 | Decide when to measure timeline performance | — | Mac load average must be low; 50–100 makes timings meaningless |
 | W7 | Deferred performance items, measured on Mac/simulator (`PRF1125B08`): autosave identity negligible; blob re-hash +250 ms/save at 350 MB (fixed, `BLB1125H02`; device timing not measured); queue checkpoint ~0.3–0.45 s/save (`QCP1125S03`: ~7 ms/item of path and proof checks in group publish; iPad measured ~690 ms/save at 50 items, ~14 ms/item; fixed in source `QUESAV1126` (owner chose B; simulator 15–18 ms/save), iPad rerun pending; device capture-after-publish `sourceChanged`: cause found in `CAP1126S01` (iOS data-protection xattr after folder rename bumps ctime), ctime-only retry fixed it: iPad 0/300; device-only `missingRequiredManifestReportsExactPath()` failure is pre-existing; fixed in source `MRMANI1126`, iPad rerun pending); smart-cut peak +0.5–0.7 GB on simulator (iPhone 11 Pro run stalled in fixture writing, no number; device measurement still needed); `detectLanguage` reorder gains nothing (prepared audio feeds VAD and recognition first) | `BUG-008` | Owner picks which to fix |
-| W8 | Launch/lifecycle suspicions measured (`BUG6ME1126`): worker model and `deinit` tasks need no change; deferred E5RT purge (~0.4 s on the main thread once) now runs off the main thread, fixed in source, iPad timing pending; `localPlayheadFrame` deferred write needs a timeline diagnostic + device run | `BUG-006` | Owner picks |
+| W8 | Launch/lifecycle suspicions measured (`BUG6ME1126`): worker model and `deinit` tasks need no change; deferred E5RT purge (~0.4 s on the main thread once) now runs off the main thread, fixed in source, iPad timing pending; `localPlayheadFrame` deferred write: diagnostic added (`PLHPRB1126`), device stop+seek run pending | `BUG-006` | Owner picks |
 | W9 | Run tests that could not run: `testModelStorageDeleteUnusedForcedFixture` passed on the simulator with the 8 s repository fixture (`MDLSTR1126`); still open: `BetaDeviceTestRunner` model-storage assertions (Test Console, touches real model folders) | `BUG-008` | iPad, `taption-device-handoff` |
 | W11 | Optional: prune `FinalierProjectStore.publishQueues` | `BUG-008` | Negligible; only if touched anyway |
 | W12 | Feature freeze: no new feature starts before the release blockers close | `ACTION_ITEMS.md` "Feature" | — |
@@ -63,6 +63,11 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   add/resize/remove, normal ↔ edit transitions, software and hardware keyboard,
   save/reopen with exact frames, clip order and subtitle timing; one commit on
   release.
+- [ ] **PLHPRB1126 deferred playhead write.** Play, then seek far by tapping
+  the ruler or a clip (20×), and pause then jump by keyboard (20×); keep the
+  recording and the log. No `timeline_deferred_playhead_write_reordered`
+  closes BUG-006 item 4; events with a blank lane need a fix
+  (`ios/Reports/PLHPRB1126/result.md`).
 - [ ] **BUG-008 playhead handle scrub.** Scrub the playhead handle while the view
   rebuilds (rotate, popup open/close, selection change): scrub must not end early;
   repeat with the cancel scenarios. Also the ruler marker after an interrupted
