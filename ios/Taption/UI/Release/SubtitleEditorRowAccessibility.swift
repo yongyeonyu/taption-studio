@@ -389,10 +389,7 @@ enum SubtitleEditorRowAccessibility {
         if hasMarker {
             actions.append(.deleteMarker)
         }
-        actions.append(hasTypingEffect ? .removeTypingEffect : .addTypingEffect)
-        if hasTypingEffect {
-            actions.append(.chooseTypingEffectSpeed)
-        }
+        actions.append(.openTypingEffectSettings)
         actions.append(.delete)
         return actions
     }
@@ -412,8 +409,8 @@ enum SubtitleEditorRowAccessibility {
             return localization.text(AppUIStrings.segmentContextMenuAddTypingEffectTitle)
         case .removeTypingEffect:
             return localization.text(AppUIStrings.segmentContextMenuRemoveTypingEffectTitle)
-        case .chooseTypingEffectSpeed:
-            return localization.text(AppUIStrings.segmentContextMenuTypingEffectSpeedTitle)
+        case .openTypingEffectSettings:
+            return localization.text(AppUIStrings.segmentContextMenuTypingEffectTitle)
         case .setTypingEffectSpeed(let preset):
             return typingEffectSpeedName(preset, localization)
         case .delete:
@@ -421,13 +418,25 @@ enum SubtitleEditorRowAccessibility {
         }
     }
 
+    /// JAM1125A01 (owner 2026-11-27): the typing-effect commands also live in
+    /// the speaker popup, which a tap on the row's speaker badge opens. The
+    /// row's double-tap menu is hard to reach because the caption text lane
+    /// covers the row. Same gate and order as that menu.
+    static func speakerPopupTypingEffectActions(
+        allowsContentEditing: Bool,
+        isGap: Bool
+    ) -> [SubtitleEditorRowContextAction] {
+        guard allowsContentEditing, !isGap else { return [] }
+        return [.openTypingEffectSettings]
+    }
+
     enum ContextActionRoute: Equatable {
-        case openTypingEffectSpeedMenu
+        case openTypingEffectSettings
         case dispatch
     }
 
     static func contextActionRoute(_ action: SubtitleEditorRowContextAction) -> ContextActionRoute {
-        action == .chooseTypingEffectSpeed ? .openTypingEffectSpeedMenu : .dispatch
+        action == .openTypingEffectSettings ? .openTypingEffectSettings : .dispatch
     }
 
     static func typingEffectSpeedName(
@@ -467,14 +476,8 @@ struct SubtitleEditorRowContextActionsModifier: ViewModifier {
             if actions.contains(.deleteMarker) {
                 actionButton(.deleteMarker)
             }
-            if actions.contains(.addTypingEffect) {
-                actionButton(.addTypingEffect)
-            }
-            if actions.contains(.removeTypingEffect) {
-                actionButton(.removeTypingEffect)
-            }
-            if actions.contains(.chooseTypingEffectSpeed) {
-                actionButton(.chooseTypingEffectSpeed)
+            if actions.contains(.openTypingEffectSettings) {
+                actionButton(.openTypingEffectSettings)
             }
             if actions.contains(.delete) {
                 actionButton(.delete)
@@ -551,8 +554,8 @@ extension SubtitleEditorRowView {
     /// to the editor dispatcher.
     func performRowContextAction(_ action: SubtitleEditorRowContextAction) {
         switch SubtitleEditorRowAccessibility.contextActionRoute(action) {
-        case .openTypingEffectSpeedMenu:
-            isTypingEffectSpeedDialogPresented = true
+        case .openTypingEffectSettings:
+            isTypingEffectSettingsPresented = true
         case .dispatch:
             onContextAction(segment, action)
         }

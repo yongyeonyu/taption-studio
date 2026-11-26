@@ -4912,8 +4912,8 @@
 "Add typing effect" = "타자 효과 넣기";
 "segmentContextMenuRemoveTypingEffectTitle" = "타자 효과 빼기";
 "Remove typing effect" = "타자 효과 빼기";
-"segmentContextMenuTypingEffectSpeedTitle" = "타자 속도";
-"Typing speed" = "타자 속도";
+"segmentContextMenuTypingEffectTitle" = "타자 효과";
+"Typing effect" = "타자 효과";
 "typingEffectSpeedSlowTitle" = "느리게";
 "Slow" = "느리게";
 "typingEffectSpeedNormalTitle" = "보통";

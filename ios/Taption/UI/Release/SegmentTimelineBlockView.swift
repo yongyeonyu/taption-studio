@@ -101,6 +101,7 @@ struct SegmentTimelineBlockView: View, Equatable {
     @State var didPrimeTouchSelection = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.subtitleTypingEffect) private var subtitleTypingEffect
     private let textCommitDebounceNanoseconds: UInt64 = 180_000_000
 
     init(
@@ -486,6 +487,21 @@ struct SegmentTimelineBlockView: View, Equatable {
                             }
                         )
                         .allowsHitTesting(true)
+                    }
+                }
+                // JAM1125A01: typewriter icon on a segment with the typing
+                // effect; above the tap recognizer so its tap opens the
+                // settings instead of selecting the segment.
+                .overlay(alignment: .topLeading) {
+                    if !suppressesCanonicalPixels,
+                       SubtitleTypingEffectTimelineBadgeMetrics.showsBadge(
+                           hasTypingEffect: subtitleTypingEffect.contains(segment.id),
+                           blockWidth: blockDisplayWidth
+                       ) {
+                        SubtitleTypingEffectTimelineBadge(
+                            segmentID: segment.id,
+                            isInteractive: !isInteractionLocked && !isTextEditing
+                        )
                     }
                 }
                 .offset(x: bodyMoveVisualOffsetX)

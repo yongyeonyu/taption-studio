@@ -40,6 +40,52 @@ struct SubtitleTypingEffectSettingsTests {
         #expect(SubtitleTypingEffectSpeedPreset.matching(1.2) == nil)
     }
 
+    @Test func splitAndMergeKeepTheEffectUntilTheUserTurnsItOff() {
+        let settings = SubtitleTypingEffectSettings.empty.setting(lineID, enabled: true)
+        let original = line("표현을", start: 1, end: 3)
+        // Split: the left half keeps the id, the right half is new.
+        let left = SubtitleSegment(id: lineID, index: 1, start: 1, end: 2, text: "표현")
+        let right = SubtitleSegment(index: 2, start: 2, end: 3, text: "을")
+        let split = settings.inheriting(from: [original], into: [left, right])
+        #expect(split.contains(lineID) && split.contains(right.id))
+        // Merge that keeps the other line's id: the merged line keeps it.
+        let other = SubtitleSegment(id: otherID, index: 2, start: 3, end: 4, text: "그대로")
+        let merged = SubtitleSegment(id: otherID, index: 1, start: 1, end: 4, text: "표현을 그대로")
+        #expect(settings.inheriting(from: [original, other], into: [merged]).contains(otherID))
+        // A text or timing edit keeps the same id and adds nothing.
+        let edited = line("표현은", start: 1.5, end: 3)
+        #expect(settings.inheriting(from: [original], into: [edited]) == settings)
+        // A line without the effect passes nothing on.
+        let plain = SubtitleSegment(index: 3, start: 1, end: 2, text: "x")
+        #expect(SubtitleTypingEffectSettings.empty.inheriting(from: [plain], into: [plain]) == .empty)
+        // A neighbour that only touches the typed line's edge inherits nothing.
+        let neighbour = SubtitleSegment(index: 4, start: 3, end: 4, text: "y")
+        #expect(!settings.inheriting(from: [original], into: [original, neighbour]).contains(neighbour.id))
+    }
+
+    @Test func typingEffectLinesUseTheGreenRoleUnlessAWarningColorApplies() {
+        #expect(
+            SubtitleEditorRowColorPolicy.subtitleTextRole(
+                isTimingOverlapping: false, hasUnsavedTextChange: false, hasTypingEffect: true
+            ) == .typingEffect
+        )
+        #expect(
+            SubtitleEditorRowColorPolicy.subtitleTextRole(
+                isTimingOverlapping: true, hasUnsavedTextChange: false, hasTypingEffect: true
+            ) == .overlap
+        )
+        #expect(
+            SubtitleEditorRowColorPolicy.subtitleTextRole(
+                isTimingOverlapping: false, hasUnsavedTextChange: true, hasTypingEffect: true
+            ) == .unsavedText
+        )
+        #expect(
+            SubtitleEditorRowColorPolicy.subtitleTextRole(
+                isTimingOverlapping: false, hasUnsavedTextChange: false
+            ) == .base
+        )
+    }
+
     @Test func pruningDropsDeletedLines() {
         let settings = SubtitleTypingEffectSettings(lineIDs: [lineID, otherID], speed: 1)
         #expect(settings.pruned(to: [line()]).lineIDs == [lineID])

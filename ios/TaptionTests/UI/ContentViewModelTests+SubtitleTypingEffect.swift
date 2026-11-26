@@ -74,6 +74,26 @@ extension ContentViewModelTests {
         #expect(model.subtitleEditHistory.undoCount == count)
     }
 
+    @Test func splittingATypingLineKeepsTheEffectOnBothHalves() {
+        let (model, firstID, _) = typingEffectModel()
+        model.setSubtitleTypingEffect(true, for: firstID)
+        let fps = model.canvasVideoState.normalizedFPS
+        let start = Int((model.subtitles[0].start * fps).rounded())
+        let end = Int((model.subtitles[0].end * fps).rounded())
+        model.splitSubtitleSegment(
+            segmentID: firstID,
+            splitFrame: (start + end) / 2,
+            leftText: "표현",
+            rightText: "을"
+        )
+
+        let typedLines = model.subtitles.filter { !$0.isGap && $0.start < 2 }
+        #expect(typedLines.count == 2)
+        #expect(typedLines.allSatisfy { model.isSubtitleTypingEffectEnabled(for: $0.id) })
+        // The other line is untouched.
+        #expect(!model.isSubtitleTypingEffectEnabled(for: model.subtitles.last!.id))
+    }
+
     @Test func userSRTExportIsCumulativeButTheProjectSRTKeepsOneCuePerLine() {
         let (model, firstID, _) = typingEffectModel()
         model.setSubtitleTypingEffect(true, for: firstID)

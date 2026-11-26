@@ -17,6 +17,21 @@ extension ContentViewModel {
         commitSubtitleTypingEffect(subtitleTypingEffect.withSpeed(speed))
     }
 
+    /// Keeps the effect on the new lines a split or merge creates. Not an Undo
+    /// step of its own: undoing the edit brings back the original line, and
+    /// an id that no longer exists is dropped at save.
+    func inheritSubtitleTypingEffect(
+        from before: some Collection<SubtitleSegment>,
+        into after: some Collection<SubtitleSegment>
+    ) {
+        guard !subtitleTypingEffect.isEmpty else { return }
+        let next = subtitleTypingEffect.inheriting(from: before, into: after)
+        if next != subtitleTypingEffect {
+            subtitleTypingEffect = next
+            refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
+        }
+    }
+
     func refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: Bool = true) {
         hasUnsavedSubtitleTypingEffectChanges =
             subtitleTypingEffect.pruned(to: subtitles) != savedSubtitleTypingEffect.pruned(to: subtitles)

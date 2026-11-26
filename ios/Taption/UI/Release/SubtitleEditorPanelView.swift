@@ -190,6 +190,7 @@ struct SubtitleEditorPanelView: View {
         SubtitleProofreadingScanCoordinator.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.subtitleBulkTextEdit) private var subtitleBulkTextEdit
+    @Environment(\.subtitleTypingEffect) private var subtitleTypingEffect
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -1240,7 +1241,8 @@ struct SubtitleEditorPanelView: View {
             isTimingOverlapping: isOverlapping,
             hasUnsavedTextChange: hasUnsavedTextChange,
             hasRecognizedVoiceInputText:
-                VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment)
+                VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment),
+            hasTypingEffect: subtitleTypingEffect.contains(segment.id)
         )
         let timeRole = SubtitleEditorRowColorPolicy.timeTagRole(
             isTimingOverlapping: isOverlapping,
@@ -1385,6 +1387,8 @@ struct SubtitleEditorPanelView: View {
                 editorInterfaceSettings.palette
                     .recognizedVoiceInputTextAccent
             )
+        case .typingEffect:
+            return UIColor(editorInterfaceSettings.palette.typingEffectTextAccent)
         }
     }
 

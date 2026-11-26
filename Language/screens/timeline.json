@@ -1707,10 +1707,10 @@
       "zho": "N/A"
     },
     {
-      "variable": "segmentContextMenuTypingEffectSpeedTitle",
-      "source": "Typing speed",
-      "eng": "Typing speed",
-      "kor": "타자 속도",
+      "variable": "segmentContextMenuTypingEffectTitle",
+      "source": "Typing effect",
+      "eng": "Typing effect",
+      "kor": "타자 효과",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

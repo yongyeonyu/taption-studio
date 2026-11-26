@@ -1147,8 +1147,8 @@ extension EditorCanvasView {
             onSetSubtitleTypingEffect(segment.id, false)
         case .setTypingEffectSpeed(let preset):
             onSetSubtitleTypingEffectSpeed(preset.speed)
-        case .chooseTypingEffectSpeed:
-            // Opens the row's speed menu; the row never dispatches it.
+        case .openTypingEffectSettings:
+            // Opens the row's settings popup; the row never dispatches it.
             break
         }
     }

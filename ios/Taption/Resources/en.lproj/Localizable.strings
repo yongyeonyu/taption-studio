@@ -4912,8 +4912,8 @@
 "Add typing effect" = "Add typing effect";
 "segmentContextMenuRemoveTypingEffectTitle" = "Remove typing effect";
 "Remove typing effect" = "Remove typing effect";
-"segmentContextMenuTypingEffectSpeedTitle" = "Typing speed";
-"Typing speed" = "Typing speed";
+"segmentContextMenuTypingEffectTitle" = "Typing effect";
+"Typing effect" = "Typing effect";
 "typingEffectSpeedSlowTitle" = "Slow";
 "Slow" = "Slow";
 "typingEffectSpeedNormalTitle" = "Normal";

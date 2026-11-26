@@ -37,7 +37,7 @@ Rules for this file:
 | W9 | Run tests that could not run: `testModelStorageDeleteUnusedForcedFixture` passed on the simulator with the 8 s repository fixture (`MDLSTR1126`); still open: `BetaDeviceTestRunner` model-storage assertions (Test Console, touches real model folders) | `BUG-008` | iPad, `taption-device-handoff` |
 | W11 | Optional: prune `FinalierProjectStore.publishQueues` | `BUG-008` | Negligible; only if touched anyway |
 | W12 | Feature freeze: no new feature starts before the release blockers close | `ACTION_ITEMS.md` "Feature" | — |
-| W14 | Jamo typing effect (`JAM1125A01`, owner-approved exception to W12): engine, per-line apply/remove with Undo, preview, cumulative SRT and video export done in source; simulator 85/85 plus 920/922 pinned (2 failures unrelated: hardware-encoder source text; settings key contract fixed by moving storage to its own blob). Speed menu (4 presets, one per project) added. Open: Help topic copy, close-restore payload | `ios/Reports/JAM1125A01/result.md` | Owner: Help wording; then iPad box below |
+| W14 | Jamo typing effect (`JAM1125A01`, owner-approved exception to W12): engine, per-line apply/remove with Undo, preview, cumulative SRT and video export done in source; simulator 85/85 plus 920/922 pinned (2 failures unrelated: hardware-encoder source text; settings key contract fixed by moving storage to its own blob). Speed menu (4 presets, one per project) added. 375: speaker-popup and timeline-icon entry, green editor text, preview stays normal, split/merge keep it (106/106, 833/833). Open: Help topic copy, close-restore payload | `ios/Reports/JAM1125A01/result.md` | Owner: Help wording; then iPad box below |
 | W13 | Problem report now sends to PostHog (`BGXPOS1126`): change the App Store privacy label to "diagnostics collected, not linked" (crash, performance, other diagnostic data), align the public privacy page with Help slide 8, decide PostHog "Anonymize IPs" and the screen-recording guidance wording | `ios/Reports/BGXPOS1126/result.md`, `PV-004` | Owner |
 
 ## 2. Physical-device tests
@@ -69,13 +69,13 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   recording and the log. No `timeline_deferred_playhead_write_reordered`
   closes BUG-006 item 4; events with a blank lane need a fix
   (`ios/Reports/PLHPRB1126/result.md`).
-- [ ] **JAM1125A01 jamo typing effect** (Debug 00.03.68 (374) installed on
-  the iPad 2026-11-26). Double-tap a Korean line → 타자 효과
-  넣기; play it: ㅍ→표→푷→표혀→표현… appears in sync, other lines unchanged.
-  Undo/redo, save/reopen keeps it; 타자 속도 → 아주 빠르게 types faster, the
-  check mark follows, Undo restores it; export SRT (cumulative) and burned video
-  (same states as the preview); the project's own SRT stays one cue per line
-  (`ios/Reports/JAM1125A01/result.md`).
+- [ ] **JAM1125A01 jamo typing effect** (Debug 00.03.69 (375) on the iPad).
+  Tap the speaker mark of a Korean line → 타자 효과 → 타자 효과 넣기: the text
+  turns green and the timeline block shows the typewriter icon; tap the icon →
+  the same menu. Preview/playback show the line normally. 아주 빠르게 → the
+  check mark follows, Undo restores it. Split the line: both halves stay green.
+  Save/reopen keeps it; export SRT (ㅍ→표→푷… cumulative) and burned video; the
+  project's own SRT stays one cue per line (`ios/Reports/JAM1125A01/result.md`).
 - [ ] **BUG-008 playhead handle scrub.** Scrub the playhead handle while the view
   rebuilds (rotate, popup open/close, selection change): scrub must not end early;
   repeat with the cancel scenarios. Also the ruler marker after an interrupted

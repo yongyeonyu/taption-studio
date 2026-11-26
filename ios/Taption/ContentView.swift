@@ -1910,6 +1910,24 @@ struct ContentView: View {
                         lineCount: payload.lineCount
                     )
                 }
+                // JAM1125A01: typing-effect commands from a timeline segment's
+                // typewriter icon.
+                .onReceive(
+                    NotificationCenter.default.publisher(
+                        for: SubtitleTypingEffectCommandNotification.name
+                    )
+                ) { notification in
+                    guard !batchCaptionQueue.isForegroundDocumentLocked,
+                          let payload = SubtitleTypingEffectCommandNotification.payload(
+                              from: notification.userInfo
+                          ) else { return }
+                    switch payload.command {
+                    case .setEnabled(let enabled):
+                        model.setSubtitleTypingEffect(enabled, for: payload.segmentID)
+                    case .setSpeed(let speed):
+                        model.setSubtitleTypingEffectSpeed(speed)
+                    }
+                }
                 .onDisappear {
                     cancelNLEClipReorderModeIfNeeded()
                     subtitleTranslationCoordinator.cancel()
@@ -2081,7 +2099,7 @@ struct ContentView: View {
         )
         #endif
         decoratedMainNavigationStack
-            // JAM1125A01: typing-effect selection for the player overlays.
+            // JAM1125A01: typing-effect selection for the editor rows and timeline.
             .environment(\.subtitleTypingEffect, model.subtitleTypingEffect)
             .taptionPopupMenu(title: appUILocalization.text(BatchCaptionQueueStrings.captionChoiceTitle),
                 systemImage: "captions.bubble",

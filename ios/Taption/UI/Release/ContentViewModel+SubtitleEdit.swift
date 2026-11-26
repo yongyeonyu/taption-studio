@@ -447,6 +447,7 @@ extension ContentViewModel {
         if subtitleEditHistoryFocusTarget != nil {
             subtitleEditHistoryFocusTarget = nil
         }
+        inheritSubtitleTypingEffect(from: before, into: subtitles)
         refreshSubtitleUnsavedChanges()
     }
 
@@ -494,6 +495,9 @@ extension ContentViewModel {
         }
         if subtitleEditHistoryFocusTarget != nil {
             subtitleEditHistoryFocusTarget = nil
+        }
+        if beforeRange.upperBound <= before.count, afterRange.upperBound <= subtitles.count {
+            inheritSubtitleTypingEffect(from: before[beforeRange], into: subtitles[afterRange])
         }
         refreshSubtitleUnsavedChanges(
             before: before,
@@ -546,6 +550,7 @@ extension ContentViewModel {
         if subtitleEditHistoryFocusTarget != nil {
             subtitleEditHistoryFocusTarget = nil
         }
+        inheritSubtitleTypingEffect(from: before[beforeRange], into: inserted)
         let nextChanges = savedSubtitleBaseline.changes(
             from: before,
             updating: unsavedSubtitleChanges,

@@ -904,6 +904,14 @@ struct EditorChromePalette: Equatable {
         infoAccentColor
     }
 
+    /// JAM1125A01: caption text of a line with the jamo typing effect.
+    var typingEffectTextAccent: Color {
+        stateColor(
+            EditorThemeColorID.stateSuccess,
+            onLightSurface: isWhiteModeEnabled
+        )
+    }
+
     /// Theme-following info hue for chrome badges (zoom readout etc.).
     var infoAccentColor: Color {
         roleColor(

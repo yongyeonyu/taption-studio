@@ -58,6 +58,34 @@ nonisolated struct SubtitleTypingEffectSettings: Codable, Equatable, Sendable {
         return SubtitleTypingEffectSettings(lineIDs: lineIDs.filter(live.contains), speed: speed)
     }
 
+    /// Split and merge create lines with new ids. Each new line that overlaps
+    /// a line that had the effect keeps it, so the effect stays until the user
+    /// turns it off (owner 2026-11-27). `before` and `after` may be the
+    /// edited ranges only.
+    func inheriting(
+        from before: some Collection<SubtitleSegment>,
+        into after: some Collection<SubtitleSegment>
+    ) -> SubtitleTypingEffectSettings {
+        guard !isEmpty else { return self }
+        let typed = before.filter { !$0.isGap && contains($0.id) }
+        guard !typed.isEmpty else { return self }
+        let beforeIDs = Set(before.map(\.id))
+        let afterIDs = Set(after.map(\.id))
+        var ids = Set(lineIDs)
+        for line in after where !line.isGap && !ids.contains(line.id) {
+            // A new line (a split half), or a line that absorbed a typed line
+            // whose id is gone (a merge that kept the other id).
+            let isNew = !beforeIDs.contains(line.id)
+            if typed.contains(where: {
+                $0.start < line.end && line.start < $0.end && (isNew || !afterIDs.contains($0.id))
+            }) {
+                ids.insert(line.id)
+            }
+        }
+        guard ids.count != lineIDs.count else { return self }
+        return SubtitleTypingEffectSettings(lineIDs: ids, speed: speed)
+    }
+
     var rhythm: JamoTypingRhythm {
         JamoTypingRhythm(speed: speed)
     }

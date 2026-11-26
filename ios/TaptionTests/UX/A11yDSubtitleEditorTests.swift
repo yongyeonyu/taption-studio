@@ -161,31 +161,61 @@ struct A11yDSubtitleEditorTests {
                 hasMarker: marker
             )
         }
-        #expect(actions() == [.splitAtPlayhead, .addMarker, .addTypingEffect, .delete])
-        #expect(actions(marker: true) == [.splitAtPlayhead, .addMarker, .deleteMarker, .addTypingEffect, .delete])
-        // JAM1125A01: a line with the effect offers to remove it and to
-        // choose the typing speed instead.
+        #expect(actions() == [.splitAtPlayhead, .addMarker, .openTypingEffectSettings, .delete])
+        #expect(actions(marker: true) == [.splitAtPlayhead, .addMarker, .deleteMarker, .openTypingEffectSettings, .delete])
+        // JAM1125A01: one entry opens the typing-effect settings, with or
+        // without the effect; the settings popup lists the commands.
         #expect(
             SubtitleEditorRowAccessibility.contextActions(
                 allowsContentEditing: true, isGap: false, isEditingText: false,
                 hasMarker: false, hasTypingEffect: true
-            ) == [.splitAtPlayhead, .addMarker, .removeTypingEffect, .chooseTypingEffectSpeed, .delete]
+            ) == [.splitAtPlayhead, .addMarker, .openTypingEffectSettings, .delete]
+        )
+        #expect(SubtitleTypingEffectSettingsMenuPolicy.actions(isEnabled: false) == [.addTypingEffect])
+        #expect(
+            SubtitleTypingEffectSettingsMenuPolicy.actions(isEnabled: true)
+                == [.removeTypingEffect, .setTypingEffectSpeed(.slow), .setTypingEffectSpeed(.normal),
+                    .setTypingEffectSpeed(.fast), .setTypingEffectSpeed(.veryFast)]
+        )
+        #expect(
+            SubtitleEditorRowAccessibility.contextActionName(.openTypingEffectSettings, english) == "Typing effect"
         )
         #expect(
             SubtitleEditorRowAccessibility.contextActionName(.addTypingEffect, english) == "Add typing effect"
         )
         #expect(
-            SubtitleEditorRowAccessibility.contextActionName(.chooseTypingEffectSpeed, english) == "Typing speed"
-        )
-        #expect(
             SubtitleEditorRowAccessibility.contextActionName(.setTypingEffectSpeed(.veryFast), english) == "Very fast"
         )
-        // Choosing the speed opens the row's menu; picking one is dispatched.
+        // The speaker popup offers the same entry under the row menu's gate.
         #expect(
-            SubtitleEditorRowAccessibility.contextActionRoute(.chooseTypingEffectSpeed) == .openTypingEffectSpeedMenu
+            SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(allowsContentEditing: true, isGap: false)
+                == [.openTypingEffectSettings]
+        )
+        #expect(SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(allowsContentEditing: false, isGap: false).isEmpty)
+        #expect(SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(allowsContentEditing: true, isGap: true).isEmpty)
+        // Opening the settings stays in the row; every command is dispatched.
+        #expect(
+            SubtitleEditorRowAccessibility.contextActionRoute(.openTypingEffectSettings) == .openTypingEffectSettings
         )
         #expect(SubtitleEditorRowAccessibility.contextActionRoute(.setTypingEffectSpeed(.fast)) == .dispatch)
+        #expect(SubtitleEditorRowAccessibility.contextActionRoute(.addTypingEffect) == .dispatch)
         #expect(SubtitleEditorRowAccessibility.contextActionRoute(.delete) == .dispatch)
+        // A timeline segment's icon sends its commands to ContentView.
+        let segmentID = UUID()
+        for (action, command) in [
+            (SubtitleEditorRowContextAction.addTypingEffect, SubtitleTypingEffectCommandNotification.Command.setEnabled(true)),
+            (.removeTypingEffect, .setEnabled(false)),
+            (.setTypingEffectSpeed(.fast), .setSpeed(1.5))
+        ] {
+            let info = SubtitleTypingEffectCommandNotification.userInfo(segmentID: segmentID, action: action)
+            #expect(
+                SubtitleTypingEffectCommandNotification.payload(from: info)
+                    == .init(segmentID: segmentID, command: command)
+            )
+        }
+        #expect(SubtitleTypingEffectTimelineBadgeMetrics.showsBadge(hasTypingEffect: true, blockWidth: 80))
+        #expect(!SubtitleTypingEffectTimelineBadgeMetrics.showsBadge(hasTypingEffect: false, blockWidth: 80))
+        #expect(!SubtitleTypingEffectTimelineBadgeMetrics.showsBadge(hasTypingEffect: true, blockWidth: 20))
         #expect(actions(editing: false).isEmpty)
         #expect(actions(gap: true).isEmpty)
         #expect(actions(typing: true).isEmpty)
@@ -279,11 +309,11 @@ struct A11yDSubtitleEditorTests {
         // Same handler the double-tap confirmation menu calls, so Undo stays
         // a single step and no second code path exists.
         // JAM1125A01: through the row's one entry point, which opens the
-        // speed menu and dispatches every other action to `onContextAction`.
+        // typing settings and dispatches every other action to `onContextAction`.
         #expect(accessibility.contains("perform: { performRowContextAction($0) }"))
         #expect(accessibility.contains("onContextAction(segment, action)"))
-        #expect(rowView.contains("performRowContextAction(.chooseTypingEffectSpeed)"))
-        #expect(rowView.contains("performRowContextAction(.setTypingEffectSpeed(preset))"))
+        #expect(rowView.contains("performRowContextAction(.openTypingEffectSettings)"))
+        #expect(rowView.contains("onAction: { performRowContextAction($0) }"))
         for call in [
             "onContextAction(segment, .splitAtPlayhead)",
             "onContextAction(segment, .addMarker)",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "6053b1f7c677c411ff0ca9aa",
+  "signature": "544a26243f2bf8471a55527c",
   "languageFields": [
     "eng",
     "kor",
@@ -41498,10 +41498,10 @@
       "screen": "timeline"
     },
     {
-      "variable": "segmentContextMenuTypingEffectSpeedTitle",
-      "source": "Typing speed",
-      "eng": "Typing speed",
-      "kor": "타자 속도",
+      "variable": "segmentContextMenuTypingEffectTitle",
+      "source": "Typing effect",
+      "eng": "Typing effect",
+      "kor": "타자 효과",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

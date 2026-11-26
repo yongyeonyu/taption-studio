@@ -63,9 +63,9 @@ enum SubtitleEditorRowContextAction: Equatable, Sendable {
     /// JAM1125A01: the jamo typing effect for this line.
     case addTypingEffect
     case removeTypingEffect
-    /// Opens the typing-speed menu. The row handles it; it never reaches
-    /// the editor dispatcher.
-    case chooseTypingEffectSpeed
+    /// Opens the typing-effect settings popup. The row handles it; it never
+    /// reaches the editor dispatcher.
+    case openTypingEffectSettings
     case setTypingEffectSpeed(SubtitleTypingEffectSpeedPreset)
     case delete
 }
@@ -142,7 +142,7 @@ struct SubtitleEditorRowView: View, Equatable {
     @State var isMarkerDeleteDialogPresented = false
     @State var isWarningPopoverPresented = false
     @State var isContextActionDialogPresented = false
-    @State var isTypingEffectSpeedDialogPresented = false
+    @State var isTypingEffectSettingsPresented = false
 
     /// Owner (07-29) 2: `.highlightedRow` takes the whole caption's frame, so
     /// the popup is centered on the caption the user is reading. The legacy
@@ -475,19 +475,10 @@ struct SubtitleEditorRowView: View, Equatable {
                     onContextAction(segment, .deleteMarker)
                 }
             }
-            let typingEffectAction: SubtitleEditorRowContextAction =
-                subtitleTypingEffect.contains(segment.id) ? .removeTypingEffect : .addTypingEffect
             Button(
-                SubtitleEditorRowAccessibility.contextActionName(typingEffectAction, appUILocalization)
+                SubtitleEditorRowAccessibility.contextActionName(.openTypingEffectSettings, appUILocalization)
             ) {
-                onContextAction(segment, typingEffectAction)
-            }
-            if typingEffectAction == .removeTypingEffect {
-                Button(
-                    SubtitleEditorRowAccessibility.contextActionName(.chooseTypingEffectSpeed, appUILocalization)
-                ) {
-                    performRowContextAction(.chooseTypingEffectSpeed)
-                }
+                performRowContextAction(.openTypingEffectSettings)
             }
             Button(
                 appUILocalization.text(AppUIStrings.segmentContextMenuDeleteTitle),
@@ -497,29 +488,18 @@ struct SubtitleEditorRowView: View, Equatable {
             }
             Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), role: .cancel) {}
         }
-        // JAM1125A01: the project's typing speed. The current preset carries
-        // a check mark and the selected trait.
+        // JAM1125A01: the typing-effect settings, shared with the speaker
+        // popup and the timeline segment's typewriter icon.
         .taptionConfirmationMenu(
-            appUILocalization.text(AppUIStrings.segmentContextMenuTypingEffectSpeedTitle),
-            isPresented: $isTypingEffectSpeedDialogPresented,
-            identifier: "typing_effect_speed_menu"
+            appUILocalization.text(AppUIStrings.segmentContextMenuTypingEffectTitle),
+            isPresented: $isTypingEffectSettingsPresented,
+            identifier: "typing_effect_settings_menu"
         ) {
-            let current = SubtitleTypingEffectSpeedPreset.matching(subtitleTypingEffect.speed)
-            ForEach(SubtitleTypingEffectSpeedPreset.allCases, id: \.self) { preset in
-                let title = SubtitleEditorRowAccessibility.typingEffectSpeedName(preset, appUILocalization)
-                Button {
-                    performRowContextAction(.setTypingEffectSpeed(preset))
-                } label: {
-                    if preset == current {
-                        Label(title, systemImage: "checkmark")
-                    } else {
-                        Text(title)
-                    }
-                }
-                .accessibilityAddTraits(preset == current ? .isSelected : [])
-                .accessibilityIdentifier("button.typing_effect_speed.\(preset.rawValue)")
-            }
-            Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), role: .cancel) {}
+            SubtitleTypingEffectSettingsMenuContent(
+                isEnabled: subtitleTypingEffect.contains(segment.id),
+                speed: subtitleTypingEffect.speed,
+                onAction: { performRowContextAction($0) }
+            )
         }
         .taptionConfirmationMenu(
             appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),

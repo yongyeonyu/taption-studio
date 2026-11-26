@@ -74,7 +74,7 @@ extension AppUIStrings {
     // JAM1125A01: jamo typing effect on one line.
     static let segmentContextMenuAddTypingEffectTitle = "Add typing effect"
     static let segmentContextMenuRemoveTypingEffectTitle = "Remove typing effect"
-    static let segmentContextMenuTypingEffectSpeedTitle = "Typing speed"
+    static let segmentContextMenuTypingEffectTitle = "Typing effect"
     static let typingEffectSpeedSlowTitle = "Slow"
     static let typingEffectSpeedNormalTitle = "Normal"
     static let typingEffectSpeedFastTitle = "Fast"

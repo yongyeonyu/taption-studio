@@ -5,6 +5,8 @@ enum SubtitleEditorRowTextRole: String, Equatable, Sendable {
     case unsavedTiming
     case unsavedText
     case recognizedVoiceInputText
+    /// JAM1125A01: a line with the jamo typing effect (green in the editor).
+    case typingEffect
 }
 
 enum SubtitleEditorRowSelectionChromeRole: String, Equatable, Sendable {
@@ -41,7 +43,8 @@ enum SubtitleEditorRowColorPolicy {
     static func subtitleTextRole(
         isTimingOverlapping: Bool,
         hasUnsavedTextChange: Bool,
-        hasRecognizedVoiceInputText: Bool = false
+        hasRecognizedVoiceInputText: Bool = false,
+        hasTypingEffect: Bool = false
     ) -> SubtitleEditorRowTextRole {
         if isTimingOverlapping {
             return .overlap
@@ -51,6 +54,11 @@ enum SubtitleEditorRowColorPolicy {
         }
         if hasUnsavedTextChange {
             return .unsavedText
+        }
+        // The overlap and unsaved colors carry more urgent meaning, so the
+        // typing-effect green shows only on an otherwise plain line.
+        if hasTypingEffect {
+            return .typingEffect
         }
         return .base
     }

@@ -1160,6 +1160,16 @@ extension SubtitleEditorRowView {
                             lineIndex: lineIndex
                         )
                     }
+                },
+                typingEffectActions: SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(
+                    allowsContentEditing: allowsContentEditing,
+                    isGap: segment.isGap
+                ),
+                onTypingEffectAction: { action in
+                    // Close the speaker popup first; the settings popup
+                    // opens after it, through the popup's dismissal hand-off.
+                    speakerPickerLineIndex = nil
+                    performRowContextAction(action)
                 }
             )
         }
@@ -1306,7 +1316,8 @@ extension SubtitleEditorRowView {
         let role = SubtitleEditorRowColorPolicy.subtitleTextRole(
             isTimingOverlapping: isTimingOverlapping,
             hasUnsavedTextChange: hasUnsavedTextChange,
-            hasRecognizedVoiceInputText: VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment)
+            hasRecognizedVoiceInputText: VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment),
+            hasTypingEffect: subtitleTypingEffect.contains(segment.id)
         )
         if SubtitleEditorEditModeRowEmphasisPolicy.usesMutedInk(editModeRowEmphasis, role: role) {
             return editorInterfaceSettings.palette.mutedText
@@ -1366,6 +1377,8 @@ extension SubtitleEditorRowView {
             return unsavedTextAccent
         case .recognizedVoiceInputText:
             return editorInterfaceSettings.palette.recognizedVoiceInputTextAccent
+        case .typingEffect:
+            return editorInterfaceSettings.palette.typingEffectTextAccent
         }
     }
 
@@ -1978,6 +1991,10 @@ struct SubtitleRowSpeakerPickerView: View {
     var subtitleStyleSettings: SubtitleStyleSettings?
     var isPremiumActive: Bool = false
     let onSelect: (String?) -> Void
+    /// JAM1125A01: the line's typing-effect commands, listed under the
+    /// speakers (`SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions`).
+    var typingEffectActions: [SubtitleEditorRowContextAction] = []
+    var onTypingEffectAction: (SubtitleEditorRowContextAction) -> Void = { _ in }
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -2064,6 +2081,15 @@ struct SubtitleRowSpeakerPickerView: View {
                     accessibilitySuffix: "current_raw"
                 ) {
                     onSelect(rawSpeaker)
+                }
+            }
+
+            if !typingEffectActions.isEmpty {
+                Divider()
+                    .overlay(editorInterfaceSettings.palette.decorativeDivider)
+                    .padding(.vertical, SubtitleEditorSpeakerPickerHitTargetMetrics.optionRowVerticalPadding)
+                ForEach(typingEffectActions, id: \.typingEffectSettingsIdentifier) { action in
+                    typingEffectRow(action)
                 }
             }
         }
@@ -2154,6 +2180,33 @@ struct SubtitleRowSpeakerPickerView: View {
         .accessibilityLabel(label)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .accessibilityIdentifier("button.subtitle_row.speaker_option.\(accessibilitySuffix)")
+    }
+
+    private func typingEffectRow(_ action: SubtitleEditorRowContextAction) -> some View {
+        let label = SubtitleEditorRowAccessibility.contextActionName(action, appUILocalization)
+        return Button {
+            onTypingEffectAction(action)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "keyboard")
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                    .frame(width: 26, height: 20)
+                    .accessibilityHidden(true)
+                Text(label)
+                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .regular))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, SubtitleEditorSpeakerPickerHitTargetMetrics.optionRowHorizontalPadding)
+            .padding(.vertical, SubtitleEditorSpeakerPickerHitTargetMetrics.optionRowVerticalPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("button.subtitle_row.speaker_popup.typing_effect_\(action.typingEffectSettingsIdentifier)")
     }
 }
 
