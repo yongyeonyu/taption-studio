@@ -254,6 +254,34 @@ struct BatchCaptionQueueStoreTests {
         }
     }
 
+    /// On a device the store root is spelled `/private/var/...` while an existing
+    /// folder resolves to `/var/...`; a missing file keeps its spelling. A root
+    /// reached through a symlink gives the same split on any file system.
+    @Test func missingRequiredManifestUnderAliasedRootReportsExactPath() async throws {
+        let fixture = try Fixture()
+        let alias = FileManager.default.temporaryDirectory
+            .appendingPathComponent("batch-caption-alias-\(UUID().uuidString)")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: fixture.root)
+        defer {
+            try? FileManager.default.removeItem(at: alias)
+            try? FileManager.default.removeItem(at: fixture.root)
+        }
+        let store = BatchCaptionQueueStore(rootURL: alias)
+        let job = UUID(), item = UUID()
+        let project = try await store.projectURL(jobID: job, itemID: item)
+        _ = try fixture.writeNativeProject(at: project)
+        let manifest = try fixture.ledgerURL(of: project)
+        try FileManager.default.removeItem(at: manifest)
+        do {
+            _ = try await store.captureProjectProofs(jobID: job, itemID: item)
+            Issue.record("A required manifest cannot be skipped.")
+        } catch {
+            let diagnostic = error as NSError
+            #expect(diagnostic.userInfo[NSFilePathErrorKey] as? String == manifest.path)
+            #expect(diagnostic.userInfo[NSUnderlyingErrorKey] != nil)
+        }
+    }
+
     @Test func requiredManifestSymlinkOutsideCheckpointIsRejected() async throws {
         let fixture = try Fixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

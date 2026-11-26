@@ -43,8 +43,10 @@ nonisolated enum BatchCaptionQueueProjectProofs {
             + TaptionFinalierCanonicalFile.allCases.map(\.fileName)
         for name in names {
             let url = head.appendingPathComponent(name)
-            proofs[try Self.relativeProjectPath(file: url, directory: directory)] =
-                try Self.captureProjectFileProof(at: url, directory: directory)
+            // Prove the file before naming its key: a missing file must report
+            // its own path, and its spelling may not resolve like its folder's.
+            let proof = try Self.captureProjectFileProof(at: url, directory: directory)
+            proofs[try Self.relativeProjectPath(file: url, directory: directory)] = proof
         }
         return proofs
     }
