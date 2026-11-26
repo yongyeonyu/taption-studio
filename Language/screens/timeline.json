@@ -1681,6 +1681,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "segmentContextMenuAddTypingEffectTitle",
+      "source": "Add typing effect",
+      "eng": "Add typing effect",
+      "kor": "타자 효과 넣기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "segmentContextMenuRemoveTypingEffectTitle",
+      "source": "Remove typing effect",
+      "eng": "Remove typing effect",
+      "kor": "타자 효과 빼기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "segmentContextMenuDeleteTitle",
       "source": "Delete subtitle",
       "eng": "Delete subtitle",

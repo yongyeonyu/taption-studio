@@ -4908,6 +4908,10 @@
 "Recognition Model" = "음성 인식 모델";
 "segmentBoundaryAdjustedMessage" = "세그먼트 경계를 조정했습니다.";
 "Segment boundary adjusted." = "세그먼트 경계를 조정했습니다.";
+"segmentContextMenuAddTypingEffectTitle" = "타자 효과 넣기";
+"Add typing effect" = "타자 효과 넣기";
+"segmentContextMenuRemoveTypingEffectTitle" = "타자 효과 빼기";
+"Remove typing effect" = "타자 효과 빼기";
 "segmentContextMenuDeleteTitle" = "자막 삭제";
 "Delete subtitle" = "자막 삭제";
 "segmentContextMenuSplitTitle" = "재생헤드에서 분할";

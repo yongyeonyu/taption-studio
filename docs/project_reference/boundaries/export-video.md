@@ -325,3 +325,33 @@ and rejects failed, cancelled or superseded recognition before export. Regenerat
 enables captioning for this invocation and retains edited cuts. Both flows use
 `SubtitleVideoCaptionChoiceMenu` and the shared popup card. No new project schema,
 persistent setting, renderer, or speech engine is introduced.
+
+## Jamo typing effect boundary (`JAM1125A01`)
+
+A presentation layer over selected caption lines. Caption text, timing and
+ids never change.
+
+- **Engine:** `Packages/TaptionSubtitlePolicy/.../JamoTypingEffect.swift` owns
+  the two-set (두벌식) key model, the input-method automaton, the rhythm and
+  the frame cue planner. It is UI-free and deterministic.
+- **Value:** `Core/Common/TypingEffect/SubtitleTypingEffectSettings.swift` owns
+  the per-project selection (line ids plus speed) and
+  `SubtitleTypingEffectPresentation` (the preview text at a frame, and the
+  export rows).
+- **Persistence:** its own generation blob `subtitle-typing-effect.json`
+  (`FinalierProjectPaths.subtitleTypingEffectRole`), written only when a line
+  has the effect. The `settings.json` key set is the format kit's contract
+  with the sibling app, so it is not used. A project without the blob has no
+  effect. Stale ids are pruned at save.
+- **Bridge:** `ContentViewModel+SubtitleTypingEffect.swift` handles the toggle
+  and its Undo. The `SubtitleEditHistory` before/after snapshots and the
+  dirty flag follow the canvas-settings pattern.
+- **Preview:** `VideoPlayerLocalizedSubtitleOverlay` reads the `subtitleTypingEffect`
+  environment that `ContentView` injects.
+- **Export:**
+  - Overlay, burned and smart-cut video export receive cumulative rows from
+    `subtitlesApplyingTypingEffectForExport`.
+  - The user's SRT export is cumulative. The project's own SRT, autosave and
+    backups keep one cue per caption.
+- **Editor:** the row's double-tap menu and the matching VoiceOver actions
+  (`addTypingEffect` / `removeTypingEffect`).

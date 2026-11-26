@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "5e357c521eb29c42cfee8ac2",
+  "signature": "a1cc8637f3d1e772629e194d",
   "languageFields": [
     "eng",
     "kor",
@@ -41460,6 +41460,34 @@
       "source": "Segment boundary adjusted.",
       "eng": "Segment boundary adjusted.",
       "kor": "세그먼트 경계를 조정했습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "timeline"
+    },
+    {
+      "variable": "segmentContextMenuAddTypingEffectTitle",
+      "source": "Add typing effect",
+      "eng": "Add typing effect",
+      "kor": "타자 효과 넣기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "timeline"
+    },
+    {
+      "variable": "segmentContextMenuRemoveTypingEffectTitle",
+      "source": "Remove typing effect",
+      "eng": "Remove typing effect",
+      "kor": "타자 효과 빼기",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

@@ -305,8 +305,8 @@ extension ContentViewModel {
             return
         }
 
-        let exportSubtitles = effectiveSubtitlePresentationSubtitles(
-            for: correctedSubtitlesForCurrentFPS()
+        let exportSubtitles = subtitlesApplyingTypingEffectForExport(
+            effectiveSubtitlePresentationSubtitles(for: correctedSubtitlesForCurrentFPS())
         )
         let normalizedSettings = styleSettings.normalized
         let normalizedFPS = FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
@@ -655,8 +655,8 @@ extension ContentViewModel {
             statusMessage = AppUIStrings.videoWithSubtitlesExportNoVideoMessage
             return
         }
-        let exportSubtitles = effectiveSubtitlePresentationSubtitles(
-            for: correctedSubtitlesForCurrentFPS()
+        let exportSubtitles = subtitlesApplyingTypingEffectForExport(
+            effectiveSubtitlePresentationSubtitles(for: correctedSubtitlesForCurrentFPS())
         )
         guard exportSubtitles.contains(where: {
             !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -747,8 +747,9 @@ extension ContentViewModel {
         }
         let fps = FrameClockSync.normalizeFPS(timelineFPS)
         let cues = SmartCutTimelineRequestBuilder.cues(
-            subtitles: effectiveSubtitlePresentationSubtitles(
-                for: correctedSubtitlesForCurrentFPS()
+            subtitles: subtitlesApplyingTypingEffectForExport(
+                effectiveSubtitlePresentationSubtitles(for: correctedSubtitlesForCurrentFPS()),
+                fps: fps
             ),
             fps: fps
         )

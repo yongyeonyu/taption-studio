@@ -243,6 +243,9 @@ final class ContentViewModel: ObservableObject {
     }
     @Published var nleTimelinePrimaryFPS: Double
     @Published var videoCanvasDisplaySettings: VideoCanvasDisplaySettings
+    /// JAM1125A01: lines that show the jamo typing effect. Value owner:
+    /// `SubtitleTypingEffectSettings`; this property only composes it.
+    @Published var subtitleTypingEffect = SubtitleTypingEffectSettings.empty
     @Published var subtitles: [SubtitleSegment] {
         didSet {
             trackpadSegmentBoundaryIndexCache = nil
@@ -1074,6 +1077,8 @@ final class ContentViewModel: ObservableObject {
     var hasUnsavedMarkerChanges = false
     var savedVideoCanvasDisplaySettings: VideoCanvasDisplaySettings
     var hasUnsavedVideoCanvasDisplaySettingsChanges = false
+    var savedSubtitleTypingEffect = SubtitleTypingEffectSettings.empty
+    var hasUnsavedSubtitleTypingEffectChanges = false
     var savedProjectUserSettings = TaptionProjectUserSettingsAsset.default
     var hasUnsavedProjectUserSettingsChanges = false
     var srtExportStatusBeforeRequest: String?
@@ -2764,7 +2769,7 @@ final class ContentViewModel: ObservableObject {
 
     var srtExportDocument: SRTExportDocument {
         SRTExportDocument(
-            content: srtExportContent(for: effectiveSRTSaveFormat),
+            content: srtExportContent(for: effectiveSRTSaveFormat, appliesTypingEffect: true),
             preferredFilename: srtExportFilename
         )
     }
@@ -2816,6 +2821,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedCutBoundaryChanges
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
+            || hasUnsavedSubtitleTypingEffectChanges
             || hasUnsavedProjectUserSettingsChanges
     }
 
@@ -2833,6 +2839,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedCutBoundaryChanges
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
+            || hasUnsavedSubtitleTypingEffectChanges
     }
 
     var subtitleVideoExportLoadedVideoWidth: Int? {

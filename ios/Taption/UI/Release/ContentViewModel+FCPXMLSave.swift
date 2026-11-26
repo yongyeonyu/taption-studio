@@ -204,6 +204,7 @@ extension ContentViewModel {
                 cutCandidates: timelineCutBoundaryCandidates,
                 speechRanges: waveformSpeechRanges,
                 videoCanvasDisplaySettings: videoCanvasDisplaySettings,
+                subtitleTypingEffect: subtitleTypingEffect.pruned(to: subtitles),
                 waveformVADSettings: editorInterfaceSettings.effectiveWaveformVADSettings,
                 waveformVADEnabled: editorInterfaceSettings.waveformVADEnabled,
                 waveformVADNoiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled,
@@ -355,6 +356,7 @@ extension ContentViewModel {
         let cutBoundaries: [AISSProjectCutBoundary]
         let markers: [TaptionProjectMarkerRecord]
         let canvas: VideoCanvasDisplaySettings
+        var typingEffect: SubtitleTypingEffectSettings = .empty
         let userSettings: TaptionProjectUserSettingsAsset
     }
 
@@ -373,6 +375,7 @@ extension ContentViewModel {
             cutBoundaries: currentProjectCutBoundariesForPersistence(),
             markers: currentProjectMarkersForPersistence(),
             canvas: videoCanvasDisplaySettings,
+            typingEffect: subtitleTypingEffect,
             userSettings: currentProjectUserSettingsAsset
         )
     }
@@ -393,6 +396,7 @@ extension ContentViewModel {
         savedCutBoundaries = capture.cutBoundaries
         savedMarkers = capture.markers
         savedVideoCanvasDisplaySettings = capture.canvas
+        savedSubtitleTypingEffect = capture.typingEffect
         savedProjectUserSettings = capture.userSettings
         if subtitles == capture.subtitles,
            subtitleStyleSettings.normalized == capture.styleBaseline,
@@ -409,6 +413,7 @@ extension ContentViewModel {
         refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
         refreshMarkerUnsavedChanges(scheduleAutosave: false)
         refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
+        refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
         refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
         refreshProjectUserSettingsUnsavedChanges(scheduleAutosave: false)
     }

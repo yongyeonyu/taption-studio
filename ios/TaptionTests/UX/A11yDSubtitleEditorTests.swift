@@ -161,8 +161,18 @@ struct A11yDSubtitleEditorTests {
                 hasMarker: marker
             )
         }
-        #expect(actions() == [.splitAtPlayhead, .addMarker, .delete])
-        #expect(actions(marker: true) == [.splitAtPlayhead, .addMarker, .deleteMarker, .delete])
+        #expect(actions() == [.splitAtPlayhead, .addMarker, .addTypingEffect, .delete])
+        #expect(actions(marker: true) == [.splitAtPlayhead, .addMarker, .deleteMarker, .addTypingEffect, .delete])
+        // JAM1125A01: a line with the effect offers to remove it instead.
+        #expect(
+            SubtitleEditorRowAccessibility.contextActions(
+                allowsContentEditing: true, isGap: false, isEditingText: false,
+                hasMarker: false, hasTypingEffect: true
+            ) == [.splitAtPlayhead, .addMarker, .removeTypingEffect, .delete]
+        )
+        #expect(
+            SubtitleEditorRowAccessibility.contextActionName(.addTypingEffect, english) == "Add typing effect"
+        )
         #expect(actions(editing: false).isEmpty)
         #expect(actions(gap: true).isEmpty)
         #expect(actions(typing: true).isEmpty)

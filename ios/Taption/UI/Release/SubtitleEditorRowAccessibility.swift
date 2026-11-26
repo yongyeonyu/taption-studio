@@ -381,13 +381,15 @@ enum SubtitleEditorRowAccessibility {
         allowsContentEditing: Bool,
         isGap: Bool,
         isEditingText: Bool,
-        hasMarker: Bool
+        hasMarker: Bool,
+        hasTypingEffect: Bool = false
     ) -> [SubtitleEditorRowContextAction] {
         guard allowsContentEditing, !isGap, !isEditingText else { return [] }
         var actions: [SubtitleEditorRowContextAction] = [.splitAtPlayhead, .addMarker]
         if hasMarker {
             actions.append(.deleteMarker)
         }
+        actions.append(hasTypingEffect ? .removeTypingEffect : .addTypingEffect)
         actions.append(.delete)
         return actions
     }
@@ -403,6 +405,10 @@ enum SubtitleEditorRowAccessibility {
             return localization.text(AppUIStrings.segmentContextMenuAddMarkerTitle)
         case .deleteMarker:
             return localization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle)
+        case .addTypingEffect:
+            return localization.text(AppUIStrings.segmentContextMenuAddTypingEffectTitle)
+        case .removeTypingEffect:
+            return localization.text(AppUIStrings.segmentContextMenuRemoveTypingEffectTitle)
         case .delete:
             return localization.text(AppUIStrings.segmentContextMenuDeleteTitle)
         }
@@ -428,6 +434,12 @@ struct SubtitleEditorRowContextActionsModifier: ViewModifier {
             }
             if actions.contains(.deleteMarker) {
                 actionButton(.deleteMarker)
+            }
+            if actions.contains(.addTypingEffect) {
+                actionButton(.addTypingEffect)
+            }
+            if actions.contains(.removeTypingEffect) {
+                actionButton(.removeTypingEffect)
             }
             if actions.contains(.delete) {
                 actionButton(.delete)
@@ -494,7 +506,8 @@ extension SubtitleEditorRowView {
             allowsContentEditing: allowsContentEditing,
             isGap: segment.isGap,
             isEditingText: isEditingText,
-            hasMarker: !markerFramesInSegment.isEmpty
+            hasMarker: !markerFramesInSegment.isEmpty,
+            hasTypingEffect: subtitleTypingEffect.contains(segment.id)
         )
     }
 

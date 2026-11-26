@@ -467,15 +467,23 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
     @State private var localizedActiveSubtitlePresentation:
         LocalizedActiveSubtitlePresentation?
     @State private var localizedProjectFrame: Int?
+    @Environment(\.subtitleTypingEffect) private var subtitleTypingEffect
 
     var body: some View {
-        let displayedActiveSubtitleText =
-            localizedActiveSubtitlePresentation?.text ?? activeSubtitleText
         let displayedActiveSubtitleSegment =
             localizedActiveSubtitlePresentation != nil
             ? localizedActiveSubtitlePresentation?.segment
             : activeSubtitleSegment
         let displayedProjectFrame = localizedProjectFrame ?? currentProjectFrame
+        // JAM1125A01: the typing state for this frame; the line itself is
+        // unchanged and every other line shows its text as before.
+        let displayedActiveSubtitleText = SubtitleTypingEffectPresentation.displayedText(
+            localizedActiveSubtitlePresentation?.text ?? activeSubtitleText,
+            of: displayedActiveSubtitleSegment,
+            atFrame: displayedProjectFrame,
+            fps: fps,
+            settings: subtitleTypingEffect
+        )
 
         Group {
             if !displayedActiveSubtitleText.isEmpty,

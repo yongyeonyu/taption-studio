@@ -44,6 +44,7 @@ extension ContentViewModel {
             || hasUnsavedCutBoundaryChanges
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
+            || hasUnsavedSubtitleTypingEffectChanges
             || hasUnsavedProjectUserSettingsChanges
     }
 

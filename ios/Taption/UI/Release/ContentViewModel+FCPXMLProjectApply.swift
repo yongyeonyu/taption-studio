@@ -201,6 +201,9 @@ extension ContentViewModel {
         // Marker state belongs to the opened project. A standalone FCPXML has
         // no Taption sidecar and must clear markers from the previous project.
         applyLoadedProjectMarkers(assetState?.markers ?? [])
+        // JAM1125A01: a project without the key (or a plain FCPXML) has no
+        // typing effect; never inherit the previous project's selection.
+        subtitleTypingEffect = assetState?.subtitleTypingEffect ?? .empty
         transcriptStore.replace(
             analysis: plan.persistsSourceProject ? plan.speechTimelineAnalysis : nil,
             provenances: assetState?.speechAnalysisProvenances ?? []

@@ -71,6 +71,9 @@ extension AppUIStrings {
     static let segmentContextMenuAddMarkerTitle = "Add marker"
     static let segmentContextMenuDeleteMarkerTitle = "Delete marker"
     static let segmentContextMenuDeleteTitle = "Delete subtitle"
+    // JAM1125A01: jamo typing effect on one line.
+    static let segmentContextMenuAddTypingEffectTitle = "Add typing effect"
+    static let segmentContextMenuRemoveTypingEffectTitle = "Remove typing effect"
 
     static let subtitleRowMarkerFlagTitle = "Marker"
     // Owner P5': playhead knob long-press action popup.

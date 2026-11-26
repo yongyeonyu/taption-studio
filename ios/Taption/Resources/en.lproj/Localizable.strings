@@ -4908,6 +4908,10 @@
 "Recognition Model" = "Recognition Model";
 "segmentBoundaryAdjustedMessage" = "Segment boundary adjusted.";
 "Segment boundary adjusted." = "Segment boundary adjusted.";
+"segmentContextMenuAddTypingEffectTitle" = "Add typing effect";
+"Add typing effect" = "Add typing effect";
+"segmentContextMenuRemoveTypingEffectTitle" = "Remove typing effect";
+"Remove typing effect" = "Remove typing effect";
 "segmentContextMenuDeleteTitle" = "Delete subtitle";
 "Delete subtitle" = "Delete subtitle";
 "segmentContextMenuSplitTitle" = "Split at playhead";

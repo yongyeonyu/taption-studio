@@ -195,6 +195,10 @@ extension ContentViewModel {
         if let videoCanvasDisplaySettings = restore.videoCanvasDisplaySettings {
             self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         }
+        if let typingEffect = restore.typingEffect {
+            subtitleTypingEffect = typingEffect
+            refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
+        }
         if usesSourceSubtitleStructure,
            let overlays = restore.sourceOverlays {
             // Undo operates at overlay-revision granularity: restore the
@@ -270,6 +274,10 @@ extension ContentViewModel {
         }
         if let videoCanvasDisplaySettings = restore.videoCanvasDisplaySettings {
             self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
+        }
+        if let typingEffect = restore.typingEffect {
+            subtitleTypingEffect = typingEffect
+            refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
         }
         if let nleSnapshot = restore.nleSnapshot {
             restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo", restoresPlayback: false)
@@ -655,6 +663,7 @@ extension ContentViewModel {
         savedCutBoundaries = currentProjectCutBoundariesForPersistence()
         savedMarkers = currentProjectMarkersForPersistence()
         savedVideoCanvasDisplaySettings = videoCanvasDisplaySettings
+        savedSubtitleTypingEffect = subtitleTypingEffect
         savedProjectUserSettings = currentProjectUserSettingsAsset
         // The baseline above was built from this exact state, so rescanning the
         // full subtitle document immediately can only produce `.empty`. On a
@@ -706,7 +715,8 @@ extension ContentViewModel {
               restore.markers == nil,
               restore.sourceOverlays == nil,
               restore.subtitleStyle == nil,
-              restore.videoCanvasDisplaySettings == nil else {
+              restore.videoCanvasDisplaySettings == nil,
+              restore.typingEffect == nil else {
             refreshSubtitleUnsavedChanges()
             return
         }
@@ -725,6 +735,7 @@ extension ContentViewModel {
         refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
         refreshMarkerUnsavedChanges(scheduleAutosave: false)
         refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
+        refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
         refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
         refreshProjectUserSettingsUnsavedChanges(scheduleAutosave: false)
         scheduleAutosaveBackupIfNeeded()

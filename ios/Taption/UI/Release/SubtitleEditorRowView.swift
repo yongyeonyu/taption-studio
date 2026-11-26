@@ -60,6 +60,9 @@ enum SubtitleEditorRowContextAction: Equatable, Sendable {
     case splitAtPlayhead
     case addMarker
     case deleteMarker
+    /// JAM1125A01: the jamo typing effect for this line.
+    case addTypingEffect
+    case removeTypingEffect
     case delete
 }
 
@@ -171,6 +174,7 @@ struct SubtitleEditorRowView: View, Equatable {
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.appUILocalization) var appUILocalization
+    @Environment(\.subtitleTypingEffect) var subtitleTypingEffect
     let textCommitDebounceNanoseconds: UInt64 = 180_000_000
 
     init(
@@ -465,6 +469,13 @@ struct SubtitleEditorRowView: View, Equatable {
                 ) {
                     onContextAction(segment, .deleteMarker)
                 }
+            }
+            let typingEffectAction: SubtitleEditorRowContextAction =
+                subtitleTypingEffect.contains(segment.id) ? .removeTypingEffect : .addTypingEffect
+            Button(
+                SubtitleEditorRowAccessibility.contextActionName(typingEffectAction, appUILocalization)
+            ) {
+                onContextAction(segment, typingEffectAction)
             }
             Button(
                 appUILocalization.text(AppUIStrings.segmentContextMenuDeleteTitle),

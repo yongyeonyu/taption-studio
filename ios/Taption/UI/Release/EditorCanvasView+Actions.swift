@@ -1141,6 +1141,10 @@ extension EditorCanvasView {
             deleteMarkersInSegment(segment)
         case .delete:
             onDeleteSubtitleRow(segment.id)
+        case .addTypingEffect:
+            onSetSubtitleTypingEffect(segment.id, true)
+        case .removeTypingEffect:
+            onSetSubtitleTypingEffect(segment.id, false)
         }
     }
 

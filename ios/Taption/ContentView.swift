@@ -2081,6 +2081,8 @@ struct ContentView: View {
         )
         #endif
         decoratedMainNavigationStack
+            // JAM1125A01: typing-effect selection for the player overlays.
+            .environment(\.subtitleTypingEffect, model.subtitleTypingEffect)
             .taptionPopupMenu(title: appUILocalization.text(BatchCaptionQueueStrings.captionChoiceTitle),
                 systemImage: "captions.bubble",
                 isPresented: Binding(get: { captionOutputChoice.isPresented }, set: { presented in
@@ -2937,6 +2939,10 @@ struct ContentView: View {
             onDeleteSubtitleRow: { segmentID in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.deleteSubtitleRow(for: segmentID)
+            },
+            onSetSubtitleTypingEffect: { segmentID, enabled in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.setSubtitleTypingEffect(enabled, for: segmentID)
             },
             onDeleteSilenceSegment: { silence in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }

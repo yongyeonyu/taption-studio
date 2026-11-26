@@ -135,6 +135,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
     let cutCandidates: TimelineCutBoundaryCandidateStore
     let speechRanges: [WaveformSpeechRange]
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
+    let subtitleTypingEffect: SubtitleTypingEffectSettings
     let waveformVADSettings: WaveformVADSensitivitySettings
     let waveformVADEnabled: Bool
     let waveformVADNoiseSuppressionEnabled: Bool
@@ -168,6 +169,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         speechRanges: [WaveformSpeechRange] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
+        subtitleTypingEffect: SubtitleTypingEffectSettings = .empty,
         waveformVADSettings: WaveformVADSensitivitySettings = .default,
         waveformVADEnabled: Bool = false,
         waveformVADNoiseSuppressionEnabled: Bool = false,
@@ -196,6 +198,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         self.cutCandidates = cutCandidates
         self.speechRanges = speechRanges
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
+        self.subtitleTypingEffect = subtitleTypingEffect
         self.waveformVADSettings = waveformVADSettings
         self.waveformVADEnabled = waveformVADEnabled
         self.waveformVADNoiseSuppressionEnabled = waveformVADNoiseSuppressionEnabled
@@ -472,7 +475,13 @@ nonisolated enum FinalierDocumentMapper {
     }
 
     /// The typed edit state `applyOpenedFCPXMLProject` consumes.
-    static func assetState(from decoded: FinalierDecodedDocument) -> TaptionFCPXMLProjectAssetState {
+    /// `subtitleTypingEffect` comes from its own generation blob
+    /// (`FinalierProjectPaths.subtitleTypingEffectRole`), because the
+    /// `settings.json` key set is the format kit's shared contract.
+    static func assetState(
+        from decoded: FinalierDecodedDocument,
+        subtitleTypingEffect: SubtitleTypingEffectSettings = .empty
+    ) -> TaptionFCPXMLProjectAssetState {
         let timeline = decoded.timeline
         let settings = decoded.settings
         return TaptionFCPXMLProjectAssetState(
@@ -490,7 +499,8 @@ nonisolated enum FinalierDocumentMapper {
             timelineFillerState: timeline.fillerState ?? .empty,
             referenceTracks: settings.referenceTracks,
             clipTransitions: timeline.clipTransitions ?? [],
-            clipTransitionDetails: timeline.clipTransitionDetails ?? []
+            clipTransitionDetails: timeline.clipTransitionDetails ?? [],
+            subtitleTypingEffect: subtitleTypingEffect
         )
     }
 }

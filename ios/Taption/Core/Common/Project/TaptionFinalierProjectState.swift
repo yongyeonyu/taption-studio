@@ -190,6 +190,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
     let referenceTracks: [ReferenceTrackState]
     let clipTransitions: [NLEClipTransition]
     let clipTransitionDetails: [NLEClipTransitionDetails]
+    let subtitleTypingEffect: SubtitleTypingEffectSettings
 
     init(
         editEnvironment: TaptionEditEnvironment,
@@ -206,7 +207,8 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
         timelineFillerState: TaptionTimelineFillerState = .empty,
         referenceTracks: [ReferenceTrackState],
         clipTransitions: [NLEClipTransition] = [],
-        clipTransitionDetails: [NLEClipTransitionDetails] = []
+        clipTransitionDetails: [NLEClipTransitionDetails] = [],
+        subtitleTypingEffect: SubtitleTypingEffectSettings = .empty
     ) {
         self.editEnvironment = editEnvironment
         self.subtitleStyle = subtitleStyle
@@ -225,5 +227,6 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
         self.referenceTracks = referenceTracks
         self.clipTransitions = clipTransitions
         self.clipTransitionDetails = clipTransitionDetails
+        self.subtitleTypingEffect = subtitleTypingEffect
     }
 }

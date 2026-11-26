@@ -150,7 +150,10 @@ extension ContentViewModel {
                 record.sourceRef.map { opened.mediaURLByID[$0.lowercased()]?.absoluteString ?? $0 }
             )
         }
-        let assetState = FinalierDocumentMapper.assetState(from: decoded)
+        let assetState = FinalierDocumentMapper.assetState(
+            from: decoded,
+            subtitleTypingEffect: opened.subtitleTypingEffect
+        )
         let clips = TimelineFrameSidecarIndexBuilder.clips(from: clipRecords)
         let subtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
             from: decoded.subtitles.records,

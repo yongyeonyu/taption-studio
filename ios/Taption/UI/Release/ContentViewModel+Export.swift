@@ -374,9 +374,13 @@ extension ContentViewModel {
 
         /// `usesStoredTimeline` is for the crash-recovery backup, which restores
         /// next to the stored clips; every file the user exports stays projected.
+        /// `appliesTypingEffect` is true only for the user's SRT export
+        /// (JAM1125A01). Saving the project's own SRT and backups keep one
+        /// cue per caption, so the effect never rewrites the captions.
         func srtExportContent(
             for saveFormat: SRTSpeakerColorMode,
-            usesStoredTimeline: Bool = false
+            usesStoredTimeline: Bool = false,
+            appliesTypingEffect: Bool = false
         ) -> String {
             let corrected = usesStoredTimeline
                 ? correctedStoredSubtitlesForCurrentFPS()
@@ -384,8 +388,9 @@ extension ContentViewModel {
             if saveFormat == .plain, let bilingual = preparedBilingualSRT(for: corrected) {
                 return bilingual
             }
+            let presented = subtitlesApplyingPreparedBilingualTrack(corrected)
             return SRTExport.contents(
-                for: subtitlesApplyingPreparedBilingualTrack(corrected),
+                for: appliesTypingEffect ? subtitlesApplyingTypingEffectForExport(presented) : presented,
                 speakerColorMode: saveFormat,
                 styleSettings: subtitleStyleSettings.normalized
             )

@@ -126,6 +126,9 @@ struct SubtitleEditHistoryRestore: Equatable {
     /// Canvas presentation state to restore for canvas setting edits. nil keeps
     /// legacy history entries unchanged.
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings?
+    /// Typing-effect line selection to restore (JAM1125A01). nil leaves it
+    /// alone, which is every older entry.
+    let typingEffect: SubtitleTypingEffectSettings?
 
     init(
         subtitles: [SubtitleSegment],
@@ -134,6 +137,7 @@ struct SubtitleEditHistoryRestore: Equatable {
         sourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
         subtitleStyle: SubtitleStyleSettings? = nil,
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
+        typingEffect: SubtitleTypingEffectSettings? = nil,
         subtitleReplacement: SubtitleEditHistoryReplacement? = nil,
         changesSubtitles: Bool = true,
         navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
@@ -147,6 +151,7 @@ struct SubtitleEditHistoryRestore: Equatable {
         self.sourceOverlays = sourceOverlays
         self.subtitleStyle = subtitleStyle
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
+        self.typingEffect = typingEffect
     }
 }
 
@@ -261,6 +266,9 @@ private struct SubtitleEditHistoryEntry: Equatable, Codable {
     var afterSubtitleStyle: SubtitleStyleSettings?
     var beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings?
     var afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings?
+    // Optional so older persisted histories decode as nil (JAM1125A01).
+    var beforeTypingEffect: SubtitleTypingEffectSettings?
+    var afterTypingEffect: SubtitleTypingEffectSettings?
     /// Optional for older project histories. Undo/Redo carry the same edit
     /// location across both stacks rather than capturing later navigation.
     var navigationAnchor: SubtitleEditHistoryNavigationAnchor?
@@ -322,6 +330,8 @@ struct SubtitleEditHistory: Equatable, Codable {
         afterSubtitleStyle: SubtitleStyleSettings? = nil,
         beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
+        beforeTypingEffect: SubtitleTypingEffectSettings? = nil,
+        afterTypingEffect: SubtitleTypingEffectSettings? = nil,
         navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
     ) {
         guard before != after
@@ -329,7 +339,8 @@ struct SubtitleEditHistory: Equatable, Codable {
                 || beforeMarkers != afterMarkers
                 || beforeSourceOverlays != afterSourceOverlays
                 || beforeSubtitleStyle != afterSubtitleStyle
-                || beforeVideoCanvasDisplaySettings != afterVideoCanvasDisplaySettings else { return }
+                || beforeVideoCanvasDisplaySettings != afterVideoCanvasDisplaySettings
+                || beforeTypingEffect != afterTypingEffect else { return }
         registerChange(
             delta: SubtitleEditHistoryDelta.make(before: before, after: after),
             beforeNLE: beforeNLE,
@@ -342,6 +353,8 @@ struct SubtitleEditHistory: Equatable, Codable {
             afterSubtitleStyle: afterSubtitleStyle,
             beforeVideoCanvasDisplaySettings: beforeVideoCanvasDisplaySettings,
             afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings,
+            beforeTypingEffect: beforeTypingEffect,
+            afterTypingEffect: afterTypingEffect,
             navigationAnchor: navigationAnchor
         )
     }
@@ -459,7 +472,8 @@ struct SubtitleEditHistory: Equatable, Codable {
               newest.beforeSourceOverlays == nil, newest.afterSourceOverlays == nil,
               newest.beforeSubtitleStyle == nil, newest.afterSubtitleStyle == nil,
               newest.beforeVideoCanvasDisplaySettings == nil,
-              newest.afterVideoCanvasDisplaySettings == nil else {
+              newest.afterVideoCanvasDisplaySettings == nil,
+              newest.beforeTypingEffect == nil, newest.afterTypingEffect == nil else {
             return false
         }
         undoEntries.removeLast()
@@ -512,6 +526,7 @@ struct SubtitleEditHistory: Equatable, Codable {
             sourceOverlays: entry.beforeSourceOverlays,
             subtitleStyle: entry.beforeSubtitleStyle,
             videoCanvasDisplaySettings: entry.beforeVideoCanvasDisplaySettings,
+            typingEffect: entry.beforeTypingEffect,
             subtitleReplacement: entry.delta.revertReplacement,
             changesSubtitles: entry.delta.changesSubtitles,
             navigationAnchor: entry.navigationAnchor
@@ -541,6 +556,7 @@ struct SubtitleEditHistory: Equatable, Codable {
             sourceOverlays: entry.afterSourceOverlays,
             subtitleStyle: entry.afterSubtitleStyle,
             videoCanvasDisplaySettings: entry.afterVideoCanvasDisplaySettings,
+            typingEffect: entry.afterTypingEffect,
             subtitleReplacement: entry.delta.applyReplacement,
             changesSubtitles: entry.delta.changesSubtitles,
             navigationAnchor: entry.navigationAnchor
@@ -568,6 +584,8 @@ struct SubtitleEditHistory: Equatable, Codable {
         afterSubtitleStyle: SubtitleStyleSettings? = nil,
         beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
+        beforeTypingEffect: SubtitleTypingEffectSettings? = nil,
+        afterTypingEffect: SubtitleTypingEffectSettings? = nil,
         navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
     ) {
         compositionEntrySegmentID = nil
@@ -589,6 +607,8 @@ struct SubtitleEditHistory: Equatable, Codable {
                 afterSubtitleStyle: afterSubtitleStyle,
                 beforeVideoCanvasDisplaySettings: beforeVideoCanvasDisplaySettings,
                 afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings,
+                beforeTypingEffect: beforeTypingEffect,
+                afterTypingEffect: afterTypingEffect,
                 navigationAnchor: navigationAnchor
             )
         )
