@@ -390,6 +390,9 @@ enum SubtitleEditorRowAccessibility {
             actions.append(.deleteMarker)
         }
         actions.append(hasTypingEffect ? .removeTypingEffect : .addTypingEffect)
+        if hasTypingEffect {
+            actions.append(.chooseTypingEffectSpeed)
+        }
         actions.append(.delete)
         return actions
     }
@@ -409,8 +412,37 @@ enum SubtitleEditorRowAccessibility {
             return localization.text(AppUIStrings.segmentContextMenuAddTypingEffectTitle)
         case .removeTypingEffect:
             return localization.text(AppUIStrings.segmentContextMenuRemoveTypingEffectTitle)
+        case .chooseTypingEffectSpeed:
+            return localization.text(AppUIStrings.segmentContextMenuTypingEffectSpeedTitle)
+        case .setTypingEffectSpeed(let preset):
+            return typingEffectSpeedName(preset, localization)
         case .delete:
             return localization.text(AppUIStrings.segmentContextMenuDeleteTitle)
+        }
+    }
+
+    enum ContextActionRoute: Equatable {
+        case openTypingEffectSpeedMenu
+        case dispatch
+    }
+
+    static func contextActionRoute(_ action: SubtitleEditorRowContextAction) -> ContextActionRoute {
+        action == .chooseTypingEffectSpeed ? .openTypingEffectSpeedMenu : .dispatch
+    }
+
+    static func typingEffectSpeedName(
+        _ preset: SubtitleTypingEffectSpeedPreset,
+        _ localization: AppUILocalization
+    ) -> String {
+        switch preset {
+        case .slow:
+            return localization.text(AppUIStrings.typingEffectSpeedSlowTitle)
+        case .normal:
+            return localization.text(AppUIStrings.typingEffectSpeedNormalTitle)
+        case .fast:
+            return localization.text(AppUIStrings.typingEffectSpeedFastTitle)
+        case .veryFast:
+            return localization.text(AppUIStrings.typingEffectSpeedVeryFastTitle)
         }
     }
 }
@@ -440,6 +472,9 @@ struct SubtitleEditorRowContextActionsModifier: ViewModifier {
             }
             if actions.contains(.removeTypingEffect) {
                 actionButton(.removeTypingEffect)
+            }
+            if actions.contains(.chooseTypingEffectSpeed) {
+                actionButton(.chooseTypingEffectSpeed)
             }
             if actions.contains(.delete) {
                 actionButton(.delete)
@@ -511,6 +546,18 @@ extension SubtitleEditorRowView {
         )
     }
 
+    /// The one entry point for the menu and the accessibility actions.
+    /// Choosing the speed opens the row's speed menu; every other action goes
+    /// to the editor dispatcher.
+    func performRowContextAction(_ action: SubtitleEditorRowContextAction) {
+        switch SubtitleEditorRowAccessibility.contextActionRoute(action) {
+        case .openTypingEffectSpeedMenu:
+            isTypingEffectSpeedDialogPresented = true
+        case .dispatch:
+            onContextAction(segment, action)
+        }
+    }
+
     /// Opens the earliest marker's memo, exactly as a tap on the flag does.
     func activateMarkerFlag() {
         guard let frame = SubtitleRowMarkerPresentationPolicy.primaryMarkerFrame(
@@ -549,7 +596,7 @@ extension SubtitleEditorRowView {
                 SubtitleEditorRowContextActionsModifier(
                     localization: appUILocalization,
                     actions: accessibilityContextActions,
-                    perform: { onContextAction(segment, $0) }
+                    perform: { performRowContextAction($0) }
                 )
             )
     }

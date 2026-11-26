@@ -4912,6 +4912,16 @@
 "Add typing effect" = "타자 효과 넣기";
 "segmentContextMenuRemoveTypingEffectTitle" = "타자 효과 빼기";
 "Remove typing effect" = "타자 효과 빼기";
+"segmentContextMenuTypingEffectSpeedTitle" = "타자 속도";
+"Typing speed" = "타자 속도";
+"typingEffectSpeedSlowTitle" = "느리게";
+"Slow" = "느리게";
+"typingEffectSpeedNormalTitle" = "보통";
+"Normal" = "보통";
+"typingEffectSpeedFastTitle" = "빠르게";
+"Fast" = "빠르게";
+"typingEffectSpeedVeryFastTitle" = "아주 빠르게";
+"Very fast" = "아주 빠르게";
 "segmentContextMenuDeleteTitle" = "자막 삭제";
 "Delete subtitle" = "자막 삭제";
 "segmentContextMenuSplitTitle" = "재생헤드에서 분할";

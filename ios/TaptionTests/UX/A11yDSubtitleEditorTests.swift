@@ -163,16 +163,29 @@ struct A11yDSubtitleEditorTests {
         }
         #expect(actions() == [.splitAtPlayhead, .addMarker, .addTypingEffect, .delete])
         #expect(actions(marker: true) == [.splitAtPlayhead, .addMarker, .deleteMarker, .addTypingEffect, .delete])
-        // JAM1125A01: a line with the effect offers to remove it instead.
+        // JAM1125A01: a line with the effect offers to remove it and to
+        // choose the typing speed instead.
         #expect(
             SubtitleEditorRowAccessibility.contextActions(
                 allowsContentEditing: true, isGap: false, isEditingText: false,
                 hasMarker: false, hasTypingEffect: true
-            ) == [.splitAtPlayhead, .addMarker, .removeTypingEffect, .delete]
+            ) == [.splitAtPlayhead, .addMarker, .removeTypingEffect, .chooseTypingEffectSpeed, .delete]
         )
         #expect(
             SubtitleEditorRowAccessibility.contextActionName(.addTypingEffect, english) == "Add typing effect"
         )
+        #expect(
+            SubtitleEditorRowAccessibility.contextActionName(.chooseTypingEffectSpeed, english) == "Typing speed"
+        )
+        #expect(
+            SubtitleEditorRowAccessibility.contextActionName(.setTypingEffectSpeed(.veryFast), english) == "Very fast"
+        )
+        // Choosing the speed opens the row's menu; picking one is dispatched.
+        #expect(
+            SubtitleEditorRowAccessibility.contextActionRoute(.chooseTypingEffectSpeed) == .openTypingEffectSpeedMenu
+        )
+        #expect(SubtitleEditorRowAccessibility.contextActionRoute(.setTypingEffectSpeed(.fast)) == .dispatch)
+        #expect(SubtitleEditorRowAccessibility.contextActionRoute(.delete) == .dispatch)
         #expect(actions(editing: false).isEmpty)
         #expect(actions(gap: true).isEmpty)
         #expect(actions(typing: true).isEmpty)
@@ -265,7 +278,12 @@ struct A11yDSubtitleEditorTests {
         }
         // Same handler the double-tap confirmation menu calls, so Undo stays
         // a single step and no second code path exists.
-        #expect(accessibility.contains("perform: { onContextAction(segment, $0) }"))
+        // JAM1125A01: through the row's one entry point, which opens the
+        // speed menu and dispatches every other action to `onContextAction`.
+        #expect(accessibility.contains("perform: { performRowContextAction($0) }"))
+        #expect(accessibility.contains("onContextAction(segment, action)"))
+        #expect(rowView.contains("performRowContextAction(.chooseTypingEffectSpeed)"))
+        #expect(rowView.contains("performRowContextAction(.setTypingEffectSpeed(preset))"))
         for call in [
             "onContextAction(segment, .splitAtPlayhead)",
             "onContextAction(segment, .addMarker)",

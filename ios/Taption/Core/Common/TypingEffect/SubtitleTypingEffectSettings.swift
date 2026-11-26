@@ -63,6 +63,29 @@ nonisolated struct SubtitleTypingEffectSettings: Codable, Equatable, Sendable {
     }
 }
 
+/// JAM1125A01: the speeds the editor offers. The speed is one value for the
+/// whole project, shared by every line with the effect.
+nonisolated enum SubtitleTypingEffectSpeedPreset: String, CaseIterable, Equatable, Sendable {
+    case slow
+    case normal
+    case fast
+    case veryFast
+
+    var speed: Double {
+        switch self {
+        case .slow: 0.75
+        case .normal: 1
+        case .fast: 1.5
+        case .veryFast: 2
+        }
+    }
+
+    /// The preset whose speed equals `speed`, or nil for any other speed.
+    static func matching(_ speed: Double) -> SubtitleTypingEffectSpeedPreset? {
+        allCases.first { abs($0.speed - speed) < 0.0001 }
+    }
+}
+
 /// Applies the typing effect to subtitle values. UI-free and deterministic,
 /// so preview, burn-in and SRT use the same states and frames.
 nonisolated enum SubtitleTypingEffectPresentation {

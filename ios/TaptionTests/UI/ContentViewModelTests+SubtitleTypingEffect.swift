@@ -43,6 +43,37 @@ extension ContentViewModelTests {
         #expect(model.subtitleEditHistory.undoCount == undoCount)
     }
 
+    @Test func typingSpeedTypesFasterIsOneUndoStepAndKeepsTheCaption() {
+        let (model, firstID, _) = typingEffectModel()
+        model.setSubtitleTypingEffect(true, for: firstID)
+        let fps = 30.0
+        func lastStateStart() -> Double {
+            let rows = model.subtitlesApplyingTypingEffectForExport(model.subtitles, fps: fps)
+            return rows.last(where: { $0.id == firstID })!.start
+        }
+        let normalFinish = lastStateStart()
+        let subtitlesBefore = model.subtitles
+        let undoCount = model.subtitleEditHistory.undoCount
+
+        model.setSubtitleTypingEffectSpeed(SubtitleTypingEffectSpeedPreset.veryFast.speed)
+
+        #expect(model.subtitleTypingEffect.speed == 2)
+        #expect(lastStateStart() < normalFinish)
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(model.subtitleEditHistory.undoCount == undoCount + 1)
+        #expect(model.hasUnsavedSubtitleTypingEffectChanges)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitleTypingEffect.speed == 1)
+        #expect(lastStateStart() == normalFinish)
+        #expect(model.isSubtitleTypingEffectEnabled(for: firstID))
+
+        // Choosing the speed that is already set registers nothing.
+        let count = model.subtitleEditHistory.undoCount
+        model.setSubtitleTypingEffectSpeed(SubtitleTypingEffectSpeedPreset.normal.speed)
+        #expect(model.subtitleEditHistory.undoCount == count)
+    }
+
     @Test func userSRTExportIsCumulativeButTheProjectSRTKeepsOneCuePerLine() {
         let (model, firstID, _) = typingEffectModel()
         model.setSubtitleTypingEffect(true, for: firstID)

@@ -274,6 +274,8 @@ struct EditorCanvasView: View {
     let onDeleteSubtitleRow: (UUID) -> Void
     /// JAM1125A01: turns the jamo typing effect on or off for one line.
     var onSetSubtitleTypingEffect: (UUID, Bool) -> Void = { _, _ in }
+    /// JAM1125A01: the project's typing speed, shared by every line.
+    var onSetSubtitleTypingEffectSpeed: (Double) -> Void = { _ in }
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegmentAtFrame: (SubtitleSegment, Int) -> Void

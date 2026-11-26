@@ -27,6 +27,19 @@ struct SubtitleTypingEffectSettingsTests {
         #expect(SubtitleTypingEffectSettings(lineIDs: [], speed: .nan).speed == 1)
     }
 
+    @Test func speedPresetsAreDistinctInRangeAndMatchBack() {
+        let speeds = SubtitleTypingEffectSpeedPreset.allCases.map(\.speed)
+        #expect(speeds == speeds.sorted())
+        #expect(Set(speeds).count == speeds.count)
+        for preset in SubtitleTypingEffectSpeedPreset.allCases {
+            #expect(SubtitleTypingEffectSettings.speedRange.contains(preset.speed))
+            let stored = SubtitleTypingEffectSettings.empty.withSpeed(preset.speed).speed
+            #expect(SubtitleTypingEffectSpeedPreset.matching(stored) == preset)
+        }
+        #expect(SubtitleTypingEffectSpeedPreset.matching(SubtitleTypingEffectSettings.empty.speed) == .normal)
+        #expect(SubtitleTypingEffectSpeedPreset.matching(1.2) == nil)
+    }
+
     @Test func pruningDropsDeletedLines() {
         let settings = SubtitleTypingEffectSettings(lineIDs: [lineID, otherID], speed: 1)
         #expect(settings.pruned(to: [line()]).lineIDs == [lineID])

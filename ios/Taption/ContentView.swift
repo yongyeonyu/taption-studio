@@ -2944,6 +2944,10 @@ struct ContentView: View {
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.setSubtitleTypingEffect(enabled, for: segmentID)
             },
+            onSetSubtitleTypingEffectSpeed: { speed in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                model.setSubtitleTypingEffectSpeed(speed)
+            },
             onDeleteSilenceSegment: { silence in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.deleteSilenceSegment(silence)

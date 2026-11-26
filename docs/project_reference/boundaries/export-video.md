@@ -354,4 +354,7 @@ ids never change.
   - The user's SRT export is cumulative. The project's own SRT, autosave and
     backups keep one cue per caption.
 - **Editor:** the row's double-tap menu and the matching VoiceOver actions
-  (`addTypingEffect` / `removeTypingEffect`).
+  (`addTypingEffect` / `removeTypingEffect`). On a line with the effect,
+  타자 속도 (`chooseTypingEffectSpeed`) opens a second menu with four presets
+  (`SubtitleTypingEffectSpeedPreset`: 0.75, 1, 1.5, 2). The speed is one value
+  per project, shared by every line, and a change is one Undo step.

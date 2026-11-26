@@ -4912,6 +4912,16 @@
 "Add typing effect" = "Add typing effect";
 "segmentContextMenuRemoveTypingEffectTitle" = "Remove typing effect";
 "Remove typing effect" = "Remove typing effect";
+"segmentContextMenuTypingEffectSpeedTitle" = "Typing speed";
+"Typing speed" = "Typing speed";
+"typingEffectSpeedSlowTitle" = "Slow";
+"Slow" = "Slow";
+"typingEffectSpeedNormalTitle" = "Normal";
+"Normal" = "Normal";
+"typingEffectSpeedFastTitle" = "Fast";
+"Fast" = "Fast";
+"typingEffectSpeedVeryFastTitle" = "Very fast";
+"Very fast" = "Very fast";
 "segmentContextMenuDeleteTitle" = "Delete subtitle";
 "Delete subtitle" = "Delete subtitle";
 "segmentContextMenuSplitTitle" = "Split at playhead";
