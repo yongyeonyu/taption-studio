@@ -685,6 +685,70 @@ enum TaptionManagedCacheWorkspace {
         return removed
     }
 
+    /// Must not prefix `e5rtPurgeMarkerFilename`, or the sweep deletes the marker.
+    nonisolated static let detachedE5RTFolderPrefix = ".e5rt-detached-"
+
+    enum DeferredE5RTDetachResult: Equatable, Sendable {
+        /// No purge was requested.
+        case notRequested
+        /// The cache moved aside (or was already gone) and the marker is gone;
+        /// `purgeDetachedE5RTFolders` deletes the moved folder off the main thread.
+        case detached
+        /// The cache could not move aside; the caller purges in place instead.
+        case fallbackRequired
+    }
+
+    /// Cold-launch half of a deferred E5RT purge that must stay on the main
+    /// thread: one rename before any Core ML model loads, so Core ML builds a
+    /// fresh cache and the slow delete never touches files a model uses.
+    nonisolated static func detachDeferredE5RTIfNeeded(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> DeferredE5RTDetachResult {
+        let marker = e5rtPurgeMarkerURL(fileManager: fileManager, cachesDirectoryURL: cachesDirectoryURL)
+        guard fileManager.fileExists(atPath: marker.path) else { return .notRequested }
+        let cache = e5rtCacheDirectory(fileManager: fileManager, cachesDirectoryURL: cachesDirectoryURL)
+        // The tree walk runs only when something holds active storage; at a
+        // cold launch nothing does, so the main thread pays one rename.
+        if TaptionManagedCacheTransactionCoordinator.hasActiveStorage,
+           TaptionManagedCacheTransactionCoordinator.blocksStorageMutation(cache)
+            || containsActiveStorage(in: cache, fileManager: fileManager) {
+            return .fallbackRequired
+        }
+        if fileManager.fileExists(atPath: cache.path) {
+            let detached = cache.deletingLastPathComponent()
+                .appendingPathComponent(detachedE5RTFolderPrefix + UUID().uuidString, isDirectory: true)
+            do { try fileManager.moveItem(at: cache, to: detached) } catch { return .fallbackRequired }
+        }
+        do { try fileManager.removeItem(at: marker) } catch { return .fallbackRequired }
+        return .detached
+    }
+
+    /// Deletes every moved-aside E5RT folder, including one a killed launch
+    /// left behind. Safe off the main thread: no Core ML model reads them.
+    @discardableResult
+    nonisolated static func purgeDetachedE5RTFolders(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> TaptionTemporaryWorkspaceUsage {
+        let parent = e5rtCacheDirectory(fileManager: fileManager, cachesDirectoryURL: cachesDirectoryURL)
+            .deletingLastPathComponent()
+        guard let names = try? fileManager.contentsOfDirectory(atPath: parent.path) else { return .empty }
+        var removed = TaptionTemporaryWorkspaceUsage.empty
+        for name in names where name.hasPrefix(detachedE5RTFolderPrefix) {
+            let folder = parent.appendingPathComponent(name, isDirectory: true)
+            let usage = directoryUsage(folder, fileManager: fileManager)
+            guard (try? fileManager.removeItem(at: folder)) != nil else { continue }
+            removed = TaptionTemporaryWorkspaceUsage(
+                byteCount: removed.byteCount + usage.byteCount,
+                fileCount: removed.fileCount + usage.fileCount,
+                allocatedByteCount: removed.allocatedByteCount + usage.allocatedByteCount,
+                reclaimableByteCount: removed.reclaimableByteCount + usage.reclaimableByteCount
+            )
+        }
+        return removed
+    }
+
     nonisolated static func encodedMediaCacheDirectory(
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil

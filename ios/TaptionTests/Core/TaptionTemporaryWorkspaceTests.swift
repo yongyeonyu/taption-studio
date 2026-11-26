@@ -575,6 +575,79 @@ struct TaptionTemporaryWorkspaceTests {
         ))
     }
 
+    private func detachedE5RTFolders(in caches: URL) -> [String] {
+        let parent = TaptionManagedCacheWorkspace.e5rtCacheDirectory(cachesDirectoryURL: caches)
+            .deletingLastPathComponent()
+        return ((try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? [])
+            .filter { $0.hasPrefix(TaptionManagedCacheWorkspace.detachedE5RTFolderPrefix) }
+    }
+
+    @Test func coldLaunchE5RTDetachMovesCacheAsideAndBackgroundPurgeDeletesIt() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(cachesDirectoryURL: caches)
+        let nested = e5rt.appendingPathComponent("bundle/model", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 13).write(to: nested.appendingPathComponent("a.bin"))
+        try Data(repeating: 2, count: 17).write(to: e5rt.appendingPathComponent("b.bin"))
+        try TaptionManagedCacheWorkspace.requestDeferredE5RTPurge(cachesDirectoryURL: caches)
+
+        let result = TaptionManagedCacheWorkspace.detachDeferredE5RTIfNeeded(cachesDirectoryURL: caches)
+
+        #expect(result == .detached)
+        #expect(!FileManager.default.fileExists(atPath: e5rt.path))
+        #expect(!TaptionManagedCacheWorkspace.isE5RTPurgeDeferred(cachesDirectoryURL: caches))
+        #expect(detachedE5RTFolders(in: caches).count == 1)
+
+        let removed = TaptionManagedCacheWorkspace.purgeDetachedE5RTFolders(cachesDirectoryURL: caches)
+
+        #expect(removed.byteCount == 30)
+        #expect(removed.fileCount == 2)
+        #expect(detachedE5RTFolders(in: caches).isEmpty)
+    }
+
+    @Test func coldLaunchE5RTDetachWithActiveFileFallsBackAndKeepsMarker() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(cachesDirectoryURL: caches)
+        let active = e5rt.appendingPathComponent("active.bin")
+        try FileManager.default.createDirectory(at: e5rt, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 13).write(to: active)
+        try TaptionManagedCacheWorkspace.requestDeferredE5RTPurge(cachesDirectoryURL: caches)
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(active)
+        defer { TaptionManagedCacheTransactionCoordinator.endActiveStorage(active) }
+
+        let result = TaptionManagedCacheWorkspace.detachDeferredE5RTIfNeeded(cachesDirectoryURL: caches)
+
+        #expect(result == .fallbackRequired)
+        #expect(FileManager.default.fileExists(atPath: active.path))
+        #expect(TaptionManagedCacheWorkspace.isE5RTPurgeDeferred(cachesDirectoryURL: caches))
+        #expect(detachedE5RTFolders(in: caches).isEmpty)
+    }
+
+    @Test func coldLaunchE5RTPurgeReclaimsAFolderAKilledLaunchLeftBehind() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(cachesDirectoryURL: caches)
+        let leftover = e5rt.deletingLastPathComponent()
+            .appendingPathComponent(TaptionManagedCacheWorkspace.detachedE5RTFolderPrefix + "killed", isDirectory: true)
+        try FileManager.default.createDirectory(at: leftover, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: e5rt, withIntermediateDirectories: true)
+        try Data(repeating: 3, count: 11).write(to: leftover.appendingPathComponent("c.bin"))
+        try Data(repeating: 4, count: 5).write(to: e5rt.appendingPathComponent("live.bin"))
+
+        #expect(TaptionManagedCacheWorkspace.detachDeferredE5RTIfNeeded(cachesDirectoryURL: caches) == .notRequested)
+        let removed = TaptionManagedCacheWorkspace.purgeDetachedE5RTFolders(cachesDirectoryURL: caches)
+
+        #expect(removed.fileCount == 1)
+        #expect(removed.byteCount == 11)
+        #expect(!FileManager.default.fileExists(atPath: leftover.path))
+        #expect(FileManager.default.fileExists(atPath: e5rt.appendingPathComponent("live.bin").path))
+    }
+
     @Test func coldLaunchE5RTPurgePreservesPartialRemovalAndReportsFailure() throws {
         let caches = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

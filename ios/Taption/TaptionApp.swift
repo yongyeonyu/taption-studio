@@ -52,7 +52,26 @@ struct TaptionApp: App {
         _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
         endStep("font_catalog_ms")
         let deferredE5RTPurgeRequested = TaptionManagedCacheWorkspace.isE5RTPurgeDeferred()
-        if deferredE5RTPurgeRequested {
+        // BUG6ME1126: the in-place purge took ~0.4 s on the main thread for a
+        // 750 MB cache. Move the cache aside here (one rename, before any Core
+        // ML load) and delete it off the main thread; purge in place only when
+        // the move is refused. Also reclaims a folder a killed launch left.
+        let e5rtDetach = TaptionManagedCacheWorkspace.detachDeferredE5RTIfNeeded()
+        Task.detached(priority: .utility) {
+            let removed = TaptionManagedCacheWorkspace.purgeDetachedE5RTFolders()
+            guard e5rtDetach == .detached || removed.fileCount > 0 else { return }
+            AutomationLogger.shared.log(
+                "e5rt_cache_cold_launch_purge_completed",
+                fields: [
+                    "removed_logical_byte_count": .int(Int(removed.byteCount)),
+                    "removed_allocated_byte_count": .int(Int(removed.allocatedByteCount)),
+                    "removed_file_count": .int(removed.fileCount),
+                    "route": .string("detached_background"),
+                    "status": .string("ok")
+                ]
+            )
+        }
+        if e5rtDetach == .fallbackRequired {
             do {
                 let removed = try TaptionManagedCacheWorkspace.purgeDeferredE5RTIfNeeded()
                 AutomationLogger.shared.log(
