@@ -1,0 +1,164 @@
+# ART1125A01: monospaced font trial for feature-phone text art (FEAT-030)
+
+Owner 2026-11-28: try Nanum Gothic Coding for the 26 multi-line arts in
+`Taption/Resources/FeaturePhoneArt.json`. This is a trial only: no app code
+changed and nothing is bundled.
+
+## Font
+
+- NanumGothicCoding-Regular.ttf from Google Fonts
+  (`google/fonts/ofl/nanumgothiccoding`), 2,315,924 bytes, SHA-256
+  `787effd7efed2abca88ade231faa8191f4e9fcf85b1805a13ee1dc3724b72089`.
+- SIL OFL 1.1, with Reserved Font Names (Nanum, NanumGothic…). It can be
+  bundled in the paid app unmodified, with the license. A subset or other
+  modification must not use those names.
+- Kept only in the session scratchpad, not in the repository.
+
+## Method
+
+`render.swift` (CoreText, 22 pt) checked each character for a glyph in the
+font and measured advances in cells (1 cell = the advance of "a", 11 pt). It
+then drew every art twice, once in Nanum Gothic Coding and once in Apple SD
+Gothic Neo for comparison: `nanum_gothic_coding_sheet.png`,
+`nanum_gothic_coding_measure.json`.
+
+## Result
+
+- Only 5 of 26 arts are fully covered by the font: 3 모나, 5 곰 얼굴,
+  7 ASCII 토끼, 8 ASCII 고양이, 14 춤추는 사람.
+- The other 21 need fallback glyphs that the font lacks:
+  - half-width katakana: ﾟ ･ ﾉ ｡;
+  - rounded box corners: ╭╮╯╰;
+  - ‿ ⁀, ヽ, ゜, Д, ᴥ, ═ ▄ ▇ ︻, ↻ ⇆ ❚, and the emoji.
+  Fallback glyphs come from other fonts with other widths, so they break
+  the cell grid.
+- Every glyph the font has is a whole number of cells (1 or 2).
+  CJK-ambiguous characters such as ω, ・, 。 and ∀ are 2 cells wide.
+- In the sheet:
+  - Arts built from box-drawing lines line up better than with the
+    proportional font: 2 고양이 길쭉, 19 기차, 20 생일 케이크,
+    21 피아노 고양이, 22 사랑 고백, 23 행진.
+  - Kaomoji-style faces spread out, because their Japanese symbols become
+    double width: 11, 12, 14, 15, 25, 26.
+
+## Conclusion so far
+
+Nanum Gothic Coding alone does not render all 26 arts as intended. The art
+data was not authored for one cell model. Options for the owner:
+
+1. Adopt Nanum Gothic Coding and re-author the arts to its cells and glyph
+   set: replace the missing characters and space by its 1- and 2-cell widths.
+2. Mark each art with the font it was drawn for: monospaced for box-line
+   arts, proportional for kaomoji-style arts.
+3. Trial another font (D2Coding, or a CJK monospace with wider coverage such
+   as Noto Sans Mono CJK KR, about 16 MB).
+
+## Second trial: D2Coding and Noto Sans Mono CJK KR (owner 2026-11-28)
+
+Same script and method (a fifth argument now sets the sheet caption).
+
+- D2Coding-Ver1.3.2-20180524.ttf (naver/d2codingfont release VER1.3.2),
+  4,185,844 bytes, SHA-256
+  `8b1b23e5de4dff652fb0b938528150d2f531edfda281d3944618b655711aba84`.
+  OFL 1.1. Output: `d2coding_sheet.png`, `d2coding_measure.json`.
+- NotoSansMonoCJKkr-Regular.otf (notofonts/noto-cjk `Sans/Mono`),
+  16,389,532 bytes, SHA-256
+  `d5afed9988a28ae96afb0f4791754d3c9f4f08d08477eb1a7d6e2d905679a472`.
+  OFL 1.1. Output: `noto_mono_cjk_kr_sheet.png`,
+  `noto_mono_cjk_kr_measure.json`.
+
+"Clean" means every glyph is in the font and is a whole number of cells.
+
+| Font | Arts fully covered | Clean arts | Distinct missing glyphs |
+|---|---|---|---|
+| Nanum Gothic Coding | 5 | 5 (3, 5, 7, 8, 14) | about 30 |
+| D2Coding | 4 | 4 (3, 7, 8, 18) | about 20 |
+| Noto Sans Mono CJK KR | 17 | 4 (5, 8, 14, 20) | 13 |
+
+- D2Coding has the rounded corners ╭╮╯╰, ‿, ═ ▄ ▇ and ↻ ⇆ ❚ that Nanum
+  lacks, but still lacks half-width katakana (ﾟ ･ ﾉ ｡), ・, ヽ, ゜, Д, ᴥ, ︻
+  and the emoji. Its cells are all whole (1 or 2).
+- Noto Sans Mono CJK KR covers the most, but it is monospaced only for
+  ASCII. Hangul is 1.84 cells (920 units, not 1000), ω 1.56, Д 1.42,
+  ° 0.74, · 1.12. So 13 of its 17 covered arts still drift, including every
+  art with Hangul text. It is also about 16 MB.
+
+No tested font renders all 26 arts on a fixed grid. Coverage and a strict
+grid trade against each other.
+
+## Re-authored for D2Coding (owner 2026-11-28: "D2Coding 맞춰 다듬기")
+
+`ios/Taption/Resources/FeaturePhoneArt.json` was rewritten line by line.
+Only the data changed: no app code reads this file yet, and the font is not
+bundled. Names, tags, categories and the count stay the same. The `notes`
+now say the arts are drawn for D2Coding cells, and a new `fontReference`
+names the font, version, license and cell model.
+
+Before and after, measured with `render.swift` on D2Coding:
+
+| | Before | After |
+|---|---|---|
+| Arts with every glyph in D2Coding | 4 | 26 |
+| Arts with a glyph off the 1/2-cell grid | 0 | 0 |
+| Distinct missing characters | 18 | 0 |
+
+Substitutions:
+
+| Was | Now |
+|---|---|
+| ｡ ﾟ ゜ ･ ・ | 。 ° · |
+| ﾉ | ノ |
+| ⁀ | ⌒ |
+| ᴥ | ㅅ |
+| ֊ | ‿ |
+| ヽ 丶 | ＼ |
+| ︻ | ▆ |
+| Ｏ (train) | O |
+| 🐰 | ♡ |
+| 💛 | ♥ |
+| ☕ | [_] (cup between the paws) |
+| † (piano) | dropped |
+
+☕ has its own D2Coding glyph, but its default presentation is emoji, so iOS
+could draw it from Apple Color Emoji.
+
+The Thai eyebrow marks in 15 눈썹 댄스 have no D2Coding form. The art now
+raises the eyebrows with ˆ: `(ˆωˆ)` / `( ˆω·)ノ` / `(·ω·)`.
+
+Spacing was then redone by cell count so that box sides and stacked parts
+line up:
+
+- tall cat, bear and dog sides;
+- the train cars and couplers;
+- the piano's right edge under ┐;
+- the love-letter bubble and its tail, with the cat under the tail;
+- the ears centered over each face (모나, 기코, 마법, 포옹, 뽀뽀);
+- the sparkle trail in 12.
+
+The sheet was checked by eye: `d2coding_reauthored_sheet.png` (left
+D2Coding, right Apple SD Gothic Neo) and `d2coding_reauthored_measure.json`.
+The original file is kept in this session's scratchpad.
+
+Test: `TaptionTests/Core/FeaturePhoneArtD2CodingTests.swift`.
+
+- `everyArtCharacterHasAD2CodingGlyph()` checks every character against
+  one allowlist of D2Coding-measured characters, and checks that no line
+  has trailing spaces.
+- `boxShapedArtsKeepTheirSidesOnOneColumn()` checks equal line widths for
+  the box arts, the piano edge column and the bubble width.
+
+Evidence: `run.sh run1`, simulator iPad Pro 13-inch (M5), iOS 27.0, Debug,
+build lock held. Both tests passed (2 tests, 1 suite). The simulator was
+created for this run and deleted afterwards.
+
+The old data would fail the first test: 23 of its characters are outside the
+allowlist (ﾟ ･ ﾉ ᴥ ⁀ 🐰 💛 …). This was checked by running the allowlist
+against the saved original file. The app was not rebuilt with the old file.
+
+## Remaining
+
+- Font bundling and the rest of FEAT-030 implementation.
+- iOS rendering of the arts in D2Coding (this sheet is macOS CoreText). Then FEAT-030 implementation: picker art tab,
+  per-line font switch, burned-in-only export, and the SRT warning.
+- Rendering on iOS was not run. This trial used macOS CoreText with the same
+  font file, so iOS fallback fonts may differ.

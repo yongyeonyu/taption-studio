@@ -404,7 +404,14 @@ gates here.
   FEAT-029 picker over `FeaturePhoneArt.json` (26 items); the line switches to a
   monospaced font with a license fit for a paid closed-source app; burned-in
   export only, with an SRT warning or marker; no whitespace sanitizing on art
-  lines. Not started; needs the owner's font choice.
+  lines.
+  - Font: owner chose D2Coding 1.3.2 (SIL OFL 1.1) on 2026-11-28, after a
+    trial of Nanum Gothic Coding, D2Coding and Noto Sans Mono CJK KR.
+  - The 26 arts are re-authored so every character has a D2Coding glyph and
+    sits on its 1- or 2-cell grid (`FeaturePhoneArtD2CodingTests`;
+    `ios/Reports/ART1125A01/result.md`).
+  - Not started: bundling the font, the picker art tab, the per-line font
+    switch, burned-in-only export and the SRT warning.
 
 ### Not started — domains and data
 
