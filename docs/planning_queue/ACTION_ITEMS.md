@@ -74,6 +74,13 @@ physical-device test by device; this file keeps the outcomes and decisions.
   model lifecycle, privacy/consent and accessibility surfaces, including the
   tutorial, welcome and chapter copy in `Language/screens/help_tutorial_core.json`
   (never owner-read), then a same-candidate zero-missing report.
+- Owner-read packet (2026-11-26): `ios/Reports/KORRD1126A/` (part 1 tutorial,
+  227 rows; part 2 all other screens, 3,074 rows).
+- Owner approved fixes for both parts: part 1 is committed (`130ba3e73`); part 2
+  is applied and committed on 2026-11-28. Part 2 covers 150 reviewed
+  rows, plus every export use of 출력 changed to 내보내기 and 일시 정지 spacing
+  made consistent. Korean is 0 missing. Remaining: seeing the copy on the
+  installed candidate.
 
 ## Physical verification
 

@@ -47,3 +47,45 @@ Evidence:
 
 `part1_tutorial.md` has been regenerated with the new copy. Not done: the
 on-device view on a candidate, part 2, and a commit.
+
+## Part 2 applied (2026-11-28)
+Four reviewers read all 3,083 non-tutorial rows and proposed 150 fixes
+(`part2_merged_raw.json`). Each proposal was checked: its "now" text equals the
+current kor value and every placeholder is kept. The decisions are in
+`part2_proposals.md`. The owner chose:
+
+- **Apply all 139 group 1 rows.** Group 1 covers meaning, translationese and
+  spacing, plus these term changes: 재생헤드→플레이헤드, 병합→합치기,
+  비디오→영상, 탭틱→햅틱, and 투명도→불투명도 for Opacity.
+- **앱 전체 통일 for Export.** The 9 group 2 rows are applied. `apply_export.py`
+  then changed 41 more export-meaning uses in 36 entries (button titles, status
+  and error messages, Help). The 17 entries still using 출력 all mean output in
+  English: Queue/Individual/Combined/SRT/Subtitle Output, output file, Output
+  Style, Input/output level.
+- **일시 정지 everywhere.** `kor_replace.py` changed the last 8 occurrences.
+- **Not applied:** row 116 (Enter→Return), because the rest of the app writes
+  Enter. Row 3 and the Video/Canvas labels wait for the owner.
+
+The apply scripts work on raw text, so each file keeps its own JSON
+formatting. The `Language/` diff touches only `kor` values: 178 lines, 0 other
+lines.
+
+Evidence:
+- `build_localization.py write`, then `check`: catalog and resources match.
+- `report`: kor 3328/3328 authored, 0 N/A.
+- `test_build_localization.py`: 10 tests OK.
+- `en.lproj` is unchanged.
+- In `ko.lproj`, 342 lines changed. Each string is emitted under both its key
+  and its English source key, so that is about 171 strings, and every changed
+  value comes from an approved edit.
+
+Not done: seeing the copy on the installed candidate, and a commit.
+- Owner decisions on the individual items:
+  - `derived_specialbuttoncatalog_182_d061089d` 경계 건너뛰기 → 경계 이동;
+  - `videoCanvasMenuTitle` 화면 → 캔버스;
+  - `openVideoMenuTitle` and `menu.video` keep 앨범.
+- `SubtitleStyleFooterButtonContractTests.koreanCatalogCarriesTheRepairedFooterLabels()`
+  pinned the old SRT/WebVTT 출력 titles. Its two expectations were updated to
+  the approved 내보내기 titles. The test's 7 assertions were checked directly
+  against the regenerated `ko.lproj` file, and all pass. The Xcode test has not
+  been run.

@@ -177,8 +177,8 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(strings.contains("\"subtitle_style.load_saved_default\" = \"내 기본값 불러오기\";"))
         #expect(strings.contains("\"subtitleStyleMyDefaultsTitle\" = \"내 기본값\";"))
         #expect(strings.contains("\"subtitleStyleSaveAsUserDefaultTitle\" = \"내 기본값으로 저장\";"))
-        #expect(strings.contains("\"subtitleStyleExportSRTTitle\" = \"SRT 자막 출력\";"))
-        #expect(strings.contains("\"subtitleStyleExportWebVTTTitle\" = \"WebVTT 자막 출력\";"))
+        #expect(strings.contains("\"subtitleStyleExportSRTTitle\" = \"SRT 자막 내보내기\";"))
+        #expect(strings.contains("\"subtitleStyleExportWebVTTTitle\" = \"WebVTT 자막 내보내기\";"))
         #expect(!strings.contains("subtitle_style.move_right"))
     }
 
