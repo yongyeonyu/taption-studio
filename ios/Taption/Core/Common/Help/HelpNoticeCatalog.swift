@@ -92,6 +92,11 @@ enum HelpNoticeCatalog {
             id: "fluid-inference",
             displayName: "FluidInference speaker-diarization model",
             fileNames: ["FluidInference-Speaker-Diarization-CC-BY-4.0.txt"]
+        ),
+        Definition(
+            id: "fontvibe-kaomoji",
+            displayName: "fontvibe-kaomoji",
+            fileNames: ["fontvibe-kaomoji-CC-BY-4.0.txt"]
         )
     ]
 

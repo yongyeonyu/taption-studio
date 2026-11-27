@@ -33,6 +33,11 @@ Speaker diarization
   FluidInference-Speaker-Diarization-CC-BY-4.0.txt
 - Those weights are downloaded only after the user chooses this engine.
 
+Kaomoji library
+- The subtitle kaomoji picker's KaomojiLibrary.json is a modified selection
+  of fontvibe-kaomoji, licensed under CC BY 4.0:
+  fontvibe-kaomoji-CC-BY-4.0.txt
+
 Bundled help example media
 - The Help example videos (finalier_sample_en/ko_16x9/9x16.mp4) open with
   AI-generated scenery made with Dreamina (shown with its "AI" content mark),

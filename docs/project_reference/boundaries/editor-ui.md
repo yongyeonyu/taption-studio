@@ -168,7 +168,7 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 ## Software keyboard subtitle toolbar
 
 - `UI/Release/EditorCanvasView+SoftwareKeyboardToolbar.swift` owns the five
-  keyboard editing controls, their visibility and placement above the actual
+  keyboard editing controls and the kaomoji button, their visibility and placement above the actual
   playback transport frame. On a portrait phone it uses the preview's interior
   so the subtitle editor and preview controls remain accessible. It adds no
   document state.
@@ -187,6 +187,18 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   focused subtitle ID. `SubtitleMultilineUITextView` retains native deletion,
   space insertion, composed-character cursor movement and bounded soft breaks.
   The existing keyboard-preserving button owns touch/focus retention.
+- Kaomoji picker (`KAO1125A01`, `FEAT-029`): a sixth, icon-only toolbar
+  button toggles `UI/Release/Features/KaomojiPicker/KaomojiPickerView.swift`
+  in the same never-key overlay window, placed beside the toolbar by
+  `Core/Engine/Policy/KaomojiPickerPanelPlacementPolicy.swift`. The data model
+  is `Core/Engine/Policy/KaomojiLibrary.swift` over the bundled
+  `KaomojiLibrary.json` (CC BY 4.0, `fontvibe-kaomoji` notice). Browsing is by
+  category and tag chips only: the picker has no text field, because another
+  field taking first responder ends the subtitle edit session. A pick calls
+  `EditorTextInputNavigationController.insertSoftwareKeyboardSnippet`, which
+  inserts plain text at the caret; no project schema or state is added.
+  Proof: `KaomojiLibraryTests`, `KaomojiSRTRoundTripTests`,
+  `KaomojiPickerPanelPlacementPolicyTests`, `SubtitleSoftwareKeyboardToolbarTests`.
 - `VideoPlayerPanelView.swift` owns the weak, view-lifetime control exclusion
   registry. The toolbar opts out of the window-level video pan/tap owner only
   within its live bounds; no persisted interaction region is introduced.

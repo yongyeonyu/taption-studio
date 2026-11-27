@@ -4,8 +4,15 @@ nonisolated enum SubtitleSoftwareKeyboardToolbarLayout {
     static let buttonSize: CGFloat = 44
     static let spacing: CGFloat = 6
     static let padding: CGFloat = 6
-    static let size = CGSize(width: buttonSize * 5 + spacing * 4 + padding * 2,
-                             height: buttonSize + padding * 2)
+    /// The five editing actions plus the kaomoji picker button (`KAO1125A01`).
+    static let buttonCount = SubtitleSoftwareKeyboardAction.allCases.count + 1
+    static let size = CGSize(
+        width: buttonSize * CGFloat(buttonCount) + spacing * CGFloat(buttonCount - 1) + padding * 2,
+        height: buttonSize + padding * 2
+    )
+
+    static let kaomojiAccessibilityID = "button.subtitle_keyboard.kaomoji"
+    static let kaomojiSystemImage = "face.smiling"
 
     static func isVisible(
         isEditing: Bool,
@@ -85,41 +92,33 @@ struct SubtitleSoftwareKeyboardToolbar: View {
     var onLift: (() -> Void)? = nil
     /// Present only while the toolbar rests away from home.
     var onResetPlacement: (() -> Void)? = nil
+    /// `KAO1125A01`: toggles the kaomoji picker; nil hides the button.
+    var onKaomoji: (() -> Void)? = nil
+    var isKaomojiOpen = false
 
     var body: some View {
         HStack(spacing: SubtitleSoftwareKeyboardToolbarLayout.spacing) {
             ForEach(SubtitleSoftwareKeyboardAction.allCases, id: \.self) { action in
-                SpecialTouchAreaKeyboardPreservingButton(
-                    enabled: enabled,
-                    preservesKeyboardOnTouch: true,
-                    endsPreservationOnTouchUp: true,
-                    firesActionOnTouchDown: false,
-                    editorInterfaceSettings: settings,
-                    accentColor: settings.palette.controlAccentA,
-                    iconColorOverride: nil,
-                    backgroundFill: settings.palette.controlIslandBackground,
+                toolbarButton(
                     accessibilityID: action.accessibilityID,
-                    accessibilityLabel: localization.text(key: action.localizationKey, source: ""),
+                    labelKey: action.localizationKey,
+                    hintKey: nil,
                     diagnosticsAction: "subtitle_keyboard_\(action.rawValue)",
-                    onPressBegan: onPressBegan,
-                    onPressEnded: onPressEnded,
-                    repositionLongPressAction: onLift,
+                    systemImage: action.systemImage,
+                    isActive: false,
                     action: { onAction(action) }
-                ) {
-                    Image(systemName: action.systemImage)
-                        .font(.system(size: 20, weight: .semibold))
-                }
-                .frame(width: SubtitleSoftwareKeyboardToolbarLayout.buttonSize,
-                       height: SubtitleSoftwareKeyboardToolbarLayout.buttonSize)
-                .accessibilityHint(onLift == nil ? "" : localization.text(
-                    key: "editor.keyboard.toolbar.move_hint", source: ""
-                ))
-                .accessibilityActions {
-                    if let onResetPlacement {
-                        Button(localization.text(key: "editor.keyboard.toolbar.reset_position", source: ""),
-                               action: onResetPlacement)
-                    }
-                }
+                )
+            }
+            if let onKaomoji {
+                toolbarButton(
+                    accessibilityID: SubtitleSoftwareKeyboardToolbarLayout.kaomojiAccessibilityID,
+                    labelKey: "editor.keyboard.kaomoji",
+                    hintKey: "editor.keyboard.kaomoji.hint",
+                    diagnosticsAction: "subtitle_keyboard_kaomoji",
+                    systemImage: SubtitleSoftwareKeyboardToolbarLayout.kaomojiSystemImage,
+                    isActive: isKaomojiOpen,
+                    action: onKaomoji
+                )
             }
         }
         .padding(SubtitleSoftwareKeyboardToolbarLayout.padding)
@@ -135,6 +134,55 @@ struct SubtitleSoftwareKeyboardToolbar: View {
         .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 10, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.subtitle_software_keyboard")
+    }
+
+    private func toolbarButton(
+        accessibilityID: String,
+        labelKey: String,
+        hintKey: String?,
+        diagnosticsAction: String,
+        systemImage: String,
+        isActive: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        SpecialTouchAreaKeyboardPreservingButton(
+            enabled: enabled,
+            preservesKeyboardOnTouch: true,
+            endsPreservationOnTouchUp: true,
+            firesActionOnTouchDown: false,
+            editorInterfaceSettings: settings,
+            accentColor: settings.palette.controlAccentA,
+            iconColorOverride: isActive ? settings.palette.controlAccentA : nil,
+            backgroundFill: settings.palette.controlIslandBackground,
+            accessibilityID: accessibilityID,
+            accessibilityLabel: localization.text(key: labelKey, source: ""),
+            diagnosticsAction: diagnosticsAction,
+            onPressBegan: onPressBegan,
+            onPressEnded: onPressEnded,
+            repositionLongPressAction: onLift,
+            action: action
+        ) {
+            Image(systemName: systemImage)
+                .font(.system(size: 20, weight: .semibold))
+        }
+        .frame(width: SubtitleSoftwareKeyboardToolbarLayout.buttonSize,
+               height: SubtitleSoftwareKeyboardToolbarLayout.buttonSize)
+        .accessibilityHint(accessibilityHint(hintKey: hintKey))
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+        .accessibilityActions {
+            if let onResetPlacement {
+                Button(localization.text(key: "editor.keyboard.toolbar.reset_position", source: ""),
+                       action: onResetPlacement)
+            }
+        }
+    }
+
+    private func accessibilityHint(hintKey: String?) -> String {
+        let hints = [
+            hintKey.map { localization.text(key: $0, source: "") },
+            onLift == nil ? nil : localization.text(key: "editor.keyboard.toolbar.move_hint", source: "")
+        ].compactMap { $0 }.filter { !$0.isEmpty }
+        return hints.joined(separator: " ")
     }
 }
 
@@ -173,6 +221,14 @@ extension EditorCanvasView {
                     HelpPracticeSignalLedger.shared.recordSoftwareKeyboardToolbarAction()
                     textInputNavigationController.performSoftwareKeyboardAction(
                         action, for: session.targetSegmentID
+                    )
+                },
+                kaomojiLibrary: KaomojiLibrary.bundled,
+                onInsertKaomoji: { text in
+                    guard !isDocumentEditingBlocked, !isPlaying,
+                          pendingSubtitleSplitDraft == nil else { return }
+                    textInputNavigationController.insertSoftwareKeyboardSnippet(
+                        text, for: session.targetSegmentID
                     )
                 }
             )

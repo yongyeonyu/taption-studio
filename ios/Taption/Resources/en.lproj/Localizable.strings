@@ -804,8 +804,8 @@
 "Drag the diamond handle between subtitles to shift only the shared boundary, and drag an adjustment handle over an adjacent subtitle to open the merge/overwrite popup." = "Drag the diamond handle between subtitles to shift only the shared boundary, and drag an adjustment handle over an adjacent subtitle to open the merge/overwrite popup.";
 "help-subtitle-editing-slide-5.description" = "The green bean starts at the playhead center. Drag the red knob down to catch at the 50% mark for a split, and hold there 0.5 seconds to arm delete; returning to the center also holds 0.5 seconds before the opposite direction can start. A two-finger downward swipe on the touch widget catches at the same 50% mark, and there one more deliberate push — not a hold — arms delete. Releasing at the center does nothing.";
 "The green bean starts at the playhead center. Drag the red knob down to catch at the 50% mark for a split, and hold there 0.5 seconds to arm delete; returning to the center also holds 0.5 seconds before the opposite direction can start. A two-finger downward swipe on the touch widget catches at the same 50% mark, and there one more deliberate push — not a hold — arms delete. Releasing at the center does nothing." = "The green bean starts at the playhead center. Drag the red knob down to catch at the 50% mark for a split, and hold there 0.5 seconds to arm delete; returning to the center also holds 0.5 seconds before the opposite direction can start. A two-finger downward swipe on the touch widget catches at the same 50% mark, and there one more deliberate push — not a hold — arms delete. Releasing at the center does nothing.";
-"help-subtitle-editing-slide-6.description" = "Long-press the move button at the center of the floating keyboard until it lights up white to reposition the keyboard anywhere you like.";
-"Long-press the move button at the center of the floating keyboard until it lights up white to reposition the keyboard anywhere you like." = "Long-press the move button at the center of the floating keyboard until it lights up white to reposition the keyboard anywhere you like.";
+"help-subtitle-editing-slide-6.description" = "Long-press the move button at the center of the floating keyboard until it lights up white to reposition the keyboard anywhere you like. While you type a subtitle, the smiley button on the keyboard toolbar opens the kaomoji picker: search by feeling or animal, or browse a category, and tap one to insert it at the cursor.";
+"Long-press the move button at the center of the floating keyboard until it lights up white to reposition the keyboard anywhere you like." = "Long-press the move button at the center of the floating keyboard until it lights up white to reposition the keyboard anywhere you like. While you type a subtitle, the smiley button on the keyboard toolbar opens the kaomoji picker: search by feeling or animal, or browse a category, and tap one to insert it at the cursor.";
 "help-subtitle-editing-slide-7.description" = "⌨️ Keyboard shortcuts: Space plays or pauses, and F2 starts editing the subtitle at the playhead. While editing text, Enter saves the current text and ends edit mode, Shift+Enter inserts a line break, and ESC only cancels an open popup or clip selection. You can also finish editing by tapping the pencil again or pressing the software keyboard Hide button. ESC+left/right performs the playback << / >> jump and accelerates when held. Left/right steps one frame (hold to accelerate), Shift+left/right opens overwrite actions for the previous or next subtitle, and Tab aligns a subtitle boundary within 3 seconds to the playhead. While editing text, up/down moves the cursor to the start/end of the current subtitle. Outside editing, it moves the playhead to the selected subtitle's first/last frame.";
 "⌨️ Keyboard shortcuts: Space plays or pauses, and F2 starts editing the subtitle at the playhead. While editing text, Enter saves the current text and ends edit mode, Shift+Enter inserts a line break, and ESC only cancels an open popup or clip selection. You can also finish editing by tapping the pencil again or pressing the software keyboard Hide button. ESC+left/right performs the playback << / >> jump and accelerates when held. Left/right steps one frame (hold to accelerate), Shift+left/right opens overwrite actions for the previous or next subtitle, and Tab aligns a subtitle boundary within 3 seconds to the playhead. While editing text, up/down moves the cursor to the start/end of the current subtitle. Outside editing, it moves the playhead to the selected subtitle's first/last frame." = "⌨️ Keyboard shortcuts: Space plays or pauses, and F2 starts editing the subtitle at the playhead. While editing text, Enter saves the current text and ends edit mode, Shift+Enter inserts a line break, and ESC only cancels an open popup or clip selection. You can also finish editing by tapping the pencil again or pressing the software keyboard Hide button. ESC+left/right performs the playback << / >> jump and accelerates when held. Left/right steps one frame (hold to accelerate), Shift+left/right opens overwrite actions for the previous or next subtitle, and Tab aligns a subtitle boundary within 3 seconds to the playhead. While editing text, up/down moves the cursor to the start/end of the current subtitle. Outside editing, it moves the playhead to the selected subtitle's first/last frame.";
 "help-subtitle-editing-slide-8.description" = "⌨️ Editing shortcuts: Delete removes a character at the caret or deletes the selected subtitle as one undo step. Press Shift alone to open slicing; use left/right and Enter in the split window. Shift+left/right opens overwrite actions for the previous/next subtitle from the current selection. Use arrows to focus a popup action, Enter to apply, and ESC to cancel. Control/Command+left/right adjusts the subtitle start and Option/Alt+left/right adjusts its end. Command+B splits a clip, Option+[ / ] trims the selected clip edge to the playhead, and Command+Option+left/right reorders it; these modified clip commands also work while subtitle text is being edited. Command+Z undoes; Shift+Command+Z or Command+Y redoes. M adds a marker and [ / ] jumps between markers.";
@@ -2337,6 +2337,44 @@
 "Real-touch (XCUITest) lane" = "Real-touch (XCUITest) lane";
 "literal_testconsoleview_677_ba0a94d2" = "Select tiles here to REQUEST a real-touch run, then the connected";
 "Select tiles here to REQUEST a real-touch run, then the connected " = "Select tiles here to REQUEST a real-touch run, then the connected";
+
+/* Screen: kaomoji */
+"subtitleKeyboardKaomojiTitle" = "Kaomoji";
+"editor.keyboard.kaomoji" = "Kaomoji";
+"subtitleKeyboardKaomojiHint" = "Opens the kaomoji picker. Pick one to insert it at the cursor.";
+"editor.keyboard.kaomoji.hint" = "Opens the kaomoji picker. Pick one to insert it at the cursor.";
+"kaomojiPickerTitle" = "Kaomoji";
+"kaomoji.picker.title" = "Kaomoji";
+"kaomojiPickerSearchPrompt" = "Search by feeling or animal";
+"kaomoji.picker.search" = "Search by feeling or animal";
+"kaomojiPickerNoResults" = "No kaomoji match this search.";
+"kaomoji.picker.no_results" = "No kaomoji match this search.";
+"kaomojiPickerClose" = "Close";
+"kaomoji.picker.close" = "Close";
+"kaomojiPickerItemHint" = "Inserts this kaomoji at the cursor.";
+"kaomoji.picker.item_hint" = "Inserts this kaomoji at the cursor.";
+"kaomojiPickerItemLabel" = "Kaomoji: {value1}";
+"kaomoji.picker.item_label" = "Kaomoji: {value1}";
+"kaomojiCategoryHappy" = "Happy";
+"kaomoji.category.happy" = "Happy";
+"kaomojiCategorySad" = "Sad";
+"kaomoji.category.sad" = "Sad";
+"kaomojiCategoryAngry" = "Angry";
+"kaomoji.category.angry" = "Angry";
+"kaomojiCategorySurprised" = "Surprised";
+"kaomoji.category.surprised" = "Surprised";
+"kaomojiCategoryLove" = "Love";
+"kaomoji.category.love" = "Love";
+"kaomojiCategoryGreeting" = "Greetings";
+"kaomoji.category.greeting" = "Greetings";
+"kaomojiCategoryAnimals" = "Animals";
+"kaomoji.category.animals" = "Animals";
+"kaomojiCategoryAction" = "Actions";
+"kaomoji.category.action" = "Actions";
+"kaomojiCategoryOther" = "Other";
+"kaomoji.category.other" = "Other";
+"kaomojiCategoryFusion" = "Fusion";
+"kaomoji.category.fusion" = "Fusion";
 
 /* Screen: pkg_b */
 "finalierMediaRelinkTitle" = "Missing Media";

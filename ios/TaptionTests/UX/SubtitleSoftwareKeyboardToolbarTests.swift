@@ -52,7 +52,8 @@ struct SubtitleSoftwareKeyboardToolbarTests {
                 #expect(frame.minX >= 0)
                 #expect(frame.maxX <= container.width)
                 #expect(frame.maxY < transport.minY - container.minY)
-                #expect(frame.width == 256 && frame.height == 56)
+                // Five editing actions plus the kaomoji picker button.
+                #expect(frame.width == 306 && frame.height == 56)
             }
         }
         #expect(SubtitleSoftwareKeyboardToolbarLayout.frame(
@@ -235,6 +236,53 @@ struct SubtitleSoftwareKeyboardToolbarTests {
         #expect(fixture.textView.text == "AB")
         fixture.controller.clear()
         #expect(!fixture.apply(.space))
+    }
+
+    /// `KAO1125A01`: a picked kaomoji goes in at the caret (or over the
+    /// selection) of the edited subtitle, publishes the text, and the text view
+    /// keeps first responder so typing continues.
+    @Test func kaomojiSnippetInsertsAtCaretReplacesSelectionAndKeepsFocus() throws {
+        let fixture = Fixture(text: "가👋나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: 0)
+        #expect(fixture.controller.insertSoftwareKeyboardSnippet("(´・ω・｀)", for: fixture.id))
+        #expect(fixture.textView.text == "가(´・ω・｀)👋나")
+        let caret = ("가(´・ω・｀)" as NSString).length
+        #expect(fixture.textView.selectedRange == NSRange(location: caret, length: 0))
+        #expect(fixture.controller.synchronizedTextState?.text == "가(´・ω・｀)👋나")
+        #expect(fixture.controller.synchronizedTextState?.selectedRange == fixture.textView.selectedRange)
+        #expect(fixture.textView.isFirstResponder)
+
+        fixture.textView.selectedRange = NSRange(location: 0, length: caret)
+        #expect(fixture.controller.insertSoftwareKeyboardSnippet("ヽ(°〇°)ﾉ", for: fixture.id))
+        #expect(fixture.textView.text == "ヽ(°〇°)ﾉ👋나")
+        #expect(fixture.delegate.changes >= 2)
+    }
+
+    @Test func kaomojiSnippetRejectsStaleTargetLockedTextUnfocusedInputAndEmptyText() throws {
+        let fixture = Fixture(text: "AB")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        #expect(!fixture.controller.insertSoftwareKeyboardSnippet("(^o^)", for: UUID()))
+        #expect(!fixture.controller.insertSoftwareKeyboardSnippet("", for: fixture.id))
+        fixture.textView.isEditable = false
+        #expect(!fixture.controller.insertSoftwareKeyboardSnippet("(^o^)", for: fixture.id))
+        fixture.textView.isEditable = true
+        fixture.textView.resignFirstResponder()
+        try #require(!fixture.textView.isFirstResponder)
+        #expect(!fixture.controller.insertSoftwareKeyboardSnippet("(^o^)", for: fixture.id))
+        #expect(fixture.textView.text == "AB")
+    }
+
+    @Test func kaomojiButtonHasAnIconAndLocalizedLabelAndHint() {
+        #expect(UIImage(systemName: SubtitleSoftwareKeyboardToolbarLayout.kaomojiSystemImage) != nil)
+        let english = AppUILocalization.english
+        let korean = AppUILocalization(language: .korean)
+        #expect(english.text(key: "editor.keyboard.kaomoji", source: "") == "Kaomoji")
+        #expect(korean.text(key: "editor.keyboard.kaomoji", source: "") == "카오모지")
+        #expect(!english.text(key: "editor.keyboard.kaomoji.hint", source: "").isEmpty)
+        #expect(korean.text(key: "editor.keyboard.kaomoji.hint", source: "").contains("커서"))
     }
 
     @Test func backspaceMergeDoesNotOverwriteNewTargetSynchronization() throws {

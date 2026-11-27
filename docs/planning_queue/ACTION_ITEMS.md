@@ -400,6 +400,21 @@ gates here.
   data meanings".
 - **FEAT-013 Extract legacy feature Stores**: staged, behavior-preserving waves
   out of `ContentViewModel` (owner decision); no wave has started. Timeline
+### Caption text art (bridge directives, owner released from the freeze 2026-11-28)
+
+- **FEAT-029 Kaomoji picker** (`KAO1125A01`, bridge
+  `pickle-bridge/inbox/2026-11-25-1017-kaomoji-picker.md`): browse
+  `KaomojiLibrary.json` v2 (452 single-line items, 10 categories) by category
+  and Korean tag, insert at the subtitle cursor; plain subtitle text that
+  survives SRT export/import; CC BY 4.0 attribution in the third-party notices.
+  Started 2026-11-28 (`ios/Reports/KAO1125A01/result.md`).
+- **FEAT-030 Feature-phone multi-line text art** (`ART1125A01`, bridge
+  `pickle-bridge/inbox/2026-11-25-1028-featurephone-art.md`): an art tab in the
+  FEAT-029 picker over `FeaturePhoneArt.json` (26 items); the line switches to a
+  monospaced font with a license fit for a paid closed-source app; burned-in
+  export only, with an SRT warning or marker; no whitespace sanitizing on art
+  lines. Not started; needs the owner's font choice.
+
   core stays under one writer and gets file splits only. Rules:
   `FEATURE_BOUNDARIES.md`.
 - **FEAT-015 Independent Translation tracks**: derived per language, never

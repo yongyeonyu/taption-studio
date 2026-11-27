@@ -33,6 +33,7 @@ final class SubtitleKeyboardToolbarOverlayWindow: UIWindow {
 /// every drag input moves it, and release saves the placement once.
 struct SubtitleKeyboardFloatingToolbar: View {
     @Environment(\.editorInterfaceSettings) private var settings
+    @Environment(\.appUILocalization) private var localization
     let home: CGRect
     let bounds: CGRect
     let placement: SubtitleKeyboardToolbarPlacement?
@@ -40,6 +41,9 @@ struct SubtitleKeyboardFloatingToolbar: View {
     let onPressBegan: () -> Void
     let onPressEnded: () -> Void
     let onAction: (SubtitleSoftwareKeyboardAction) -> Void
+    /// `KAO1125A01`: nil hides the kaomoji button (library missing).
+    var kaomojiLibrary: KaomojiLibrary? = nil
+    var onInsertKaomoji: (String) -> Void = { _ in }
     let onInteractiveFrame: (CGRect) -> Void
     let onPlacementChange: (SubtitleKeyboardToolbarPlacement?) -> Void
 
@@ -50,6 +54,7 @@ struct SubtitleKeyboardFloatingToolbar: View {
     }
 
     @State private var lift: Lift?
+    @State private var isKaomojiOpen = false
 
     private var restingFrame: CGRect {
         SubtitleKeyboardToolbarPlacementPolicy.frame(home: home, placement: placement, bounds: bounds)
@@ -57,6 +62,7 @@ struct SubtitleKeyboardFloatingToolbar: View {
 
     var body: some View {
         let live = lift?.frame ?? restingFrame
+        let panel = kaomojiPanelFrame(toolbar: live)
         ZStack(alignment: .topLeading) {
             if lift != nil, !SubtitleKeyboardToolbarPlacementPolicy.isDocked(live, home: home) {
                 RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius)
@@ -73,8 +79,13 @@ struct SubtitleKeyboardFloatingToolbar: View {
                 onPressBegan: onPressBegan,
                 onPressEnded: onPressEnded,
                 onAction: onAction,
-                onLift: { lift = Lift(start: restingFrame, anchor: nil, frame: restingFrame) },
-                onResetPlacement: placement == nil ? nil : { onPlacementChange(nil) }
+                onLift: {
+                    isKaomojiOpen = false
+                    lift = Lift(start: restingFrame, anchor: nil, frame: restingFrame)
+                },
+                onResetPlacement: placement == nil ? nil : { onPlacementChange(nil) },
+                onKaomoji: kaomojiLibrary == nil ? nil : { isKaomojiOpen.toggle() },
+                isKaomojiOpen: isKaomojiOpen
             )
             .frame(width: live.width, height: live.height)
             .simultaneousGesture(
@@ -83,10 +94,36 @@ struct SubtitleKeyboardFloatingToolbar: View {
                     .onEnded { _ in drop() }
             )
             .position(x: live.midX, y: live.midY)
+            if let panel, let kaomojiLibrary {
+                KaomojiPickerView(
+                    library: kaomojiLibrary,
+                    settings: settings,
+                    localization: localization,
+                    onPick: { text in
+                        // One insert per open: the picker closes so the next
+                        // keystroke goes on typing the subtitle.
+                        isKaomojiOpen = false
+                        onInsertKaomoji(text)
+                    },
+                    onClose: { isKaomojiOpen = false }
+                )
+                .frame(width: panel.width, height: panel.height)
+                .position(x: panel.midX, y: panel.midY)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
-        .onChange(of: live, initial: true) { _, frame in onInteractiveFrame(frame) }
+        .onChange(of: panel.map { live.union($0) } ?? live, initial: true) { _, frame in
+            onInteractiveFrame(frame)
+        }
+        .onChange(of: enabled) { _, isEnabled in
+            if !isEnabled { isKaomojiOpen = false }
+        }
+    }
+
+    private func kaomojiPanelFrame(toolbar: CGRect) -> CGRect? {
+        guard isKaomojiOpen, enabled, lift == nil, kaomojiLibrary != nil else { return nil }
+        return KaomojiPickerPanelPlacementPolicy.frame(toolbar: toolbar, bounds: bounds)
     }
 
     private func move(_ value: DragGesture.Value) {
@@ -123,6 +160,8 @@ struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
     let onPressBegan: () -> Void
     let onPressEnded: () -> Void
     let onAction: (SubtitleSoftwareKeyboardAction) -> Void
+    var kaomojiLibrary: KaomojiLibrary? = nil
+    var onInsertKaomoji: (String) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -182,6 +221,8 @@ struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
                     onPressBegan: host.onPressBegan,
                     onPressEnded: host.onPressEnded,
                     onAction: host.onAction,
+                    kaomojiLibrary: host.kaomojiLibrary,
+                    onInsertKaomoji: host.onInsertKaomoji,
                     onInteractiveFrame: { [weak window] frame in window?.interactiveFrame = frame },
                     onPlacementChange: { [weak self, weak mainWindow] newValue in
                         guard let self else { return }

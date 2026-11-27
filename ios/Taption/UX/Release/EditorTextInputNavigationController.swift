@@ -2486,6 +2486,30 @@ final class EditorTextInputNavigationController: ObservableObject {
         return applied
     }
 
+    /// `KAO1125A01`: insert a picked snippet (a kaomoji) at the caret of the
+    /// subtitle being edited, replacing any selection, as one typing edit.
+    /// Same guards as the toolbar actions; the text view keeps first responder.
+    @discardableResult
+    func insertSoftwareKeyboardSnippet(_ snippet: String, for segmentID: UUID) -> Bool {
+        guard !snippet.isEmpty,
+              activeSegmentID == segmentID,
+              let textView = activeTextView,
+              textView.isFirstResponder,
+              textView.isEditable,
+              !isExplicitKeyboardHideSuppressionActive else {
+            return false
+        }
+        textView.insertText(snippet)
+        if activeSegmentID == segmentID, activeTextView === textView {
+            synchronizeTextState(
+                segmentID: segmentID,
+                text: textView.text ?? "",
+                selectedRange: textView.selectedRange
+            )
+        }
+        return true
+    }
+
     @discardableResult
     func deleteBackward() -> Bool {
         guard let activeTextView else { return false }

@@ -77,6 +77,14 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   mode, resize the video, then return to main: the video fills the main player
   at once, with no edit-size picture or black margins, and the main split keeps
   its size (`ios/Reports/LAYJMP1127/result.md`).
+- [ ] **KAO1125A01 kaomoji picker** (next build after 376). While typing a
+  subtitle with the software keyboard, tap the smiley on the keyboard toolbar:
+  the picker opens beside the toolbar and the keyboard and caret stay. Pick a
+  category and a tag, tap a kaomoji: it goes in at the caret, the picker
+  closes, typing continues in the same subtitle; Undo removes it. Also with
+  the toolbar moved over the keyboard and near the top, in light and dark
+  theme, and with VoiceOver (tags read, not glyphs). Export SRT and reimport:
+  the kaomoji is unchanged (`ios/Reports/KAO1125A01/result.md`).
 - [ ] **JAM1125A01 jamo typing effect** (Debug 00.03.70 (376) on the iPad; the
   speaker popup now lists 타자 효과 outside edit mode too).
   Tap the speaker mark of a Korean line → 타자 효과 → 타자 효과 넣기: the text
