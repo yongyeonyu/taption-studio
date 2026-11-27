@@ -391,15 +391,6 @@ gates here.
   pairs (duration/FPS are checked, frames are not); support and test the
   final-video return from LumaFusion/Final Cut.
 
-### Not started — domains and data
-
-- **FEAT-005 Canonical Transcript domain**: immutable recognition evidence
-  (engine, model hash/version, word timing, confidence, speaker, VAD source)
-  kept apart from editable Subtitle; Subtitle, Script, Translation and Word
-  Motion derive from snapshots. Meanings: `PRODUCT_DEFINITION.md` "Canonical
-  data meanings".
-- **FEAT-013 Extract legacy feature Stores**: staged, behavior-preserving waves
-  out of `ContentViewModel` (owner decision); no wave has started. Timeline
 ### Caption text art (bridge directives, owner released from the freeze 2026-11-28)
 
 - **FEAT-029 Kaomoji picker** (`KAO1125A01`, bridge
@@ -415,6 +406,15 @@ gates here.
   export only, with an SRT warning or marker; no whitespace sanitizing on art
   lines. Not started; needs the owner's font choice.
 
+### Not started — domains and data
+
+- **FEAT-005 Canonical Transcript domain**: immutable recognition evidence
+  (engine, model hash/version, word timing, confidence, speaker, VAD source)
+  kept apart from editable Subtitle; Subtitle, Script, Translation and Word
+  Motion derive from snapshots. Meanings: `PRODUCT_DEFINITION.md` "Canonical
+  data meanings".
+- **FEAT-013 Extract legacy feature Stores**: staged, behavior-preserving waves
+  out of `ContentViewModel` (owner decision); no wave has started. Timeline
   core stays under one writer and gets file splits only. Rules:
   `FEATURE_BOUNDARIES.md`.
 - **FEAT-015 Independent Translation tracks**: derived per language, never
