@@ -7,22 +7,39 @@ struct LightweightVideoPlayerView: UIViewRepresentable {
     var displaySettings: VideoCanvasDisplaySettings = .default
     var renderTargetRect: CGRect? = nil
 
+    /// Identifies this host to the shared surface store (LAYJMP1127).
+    final class HostToken {}
+
+    func makeCoordinator() -> HostToken {
+        HostToken()
+    }
+
     func makeUIView(context: Context) -> LightweightPlayerLayerView {
         VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
-        let view = LightweightPlayerLayerViewStore.shared.acquire(for: player)
-        view.apply(displaySettings, renderTargetRect: renderTargetRect)
+        let store = LightweightPlayerLayerViewStore.shared
+        let view = store.acquire(for: player, host: context.coordinator)
+        store.update(
+            view,
+            from: context.coordinator,
+            player: player,
+            displaySettings: displaySettings,
+            renderTargetRect: renderTargetRect
+        )
         return view
     }
 
     func updateUIView(_ uiView: LightweightPlayerLayerView, context: Context) {
-        if uiView.playerLayer.player !== player {
-            uiView.playerLayer.player = player
-        }
-        uiView.apply(displaySettings, renderTargetRect: renderTargetRect)
+        LightweightPlayerLayerViewStore.shared.update(
+            uiView,
+            from: context.coordinator,
+            player: player,
+            displaySettings: displaySettings,
+            renderTargetRect: renderTargetRect
+        )
     }
 
-    static func dismantleUIView(_ uiView: LightweightPlayerLayerView, coordinator: ()) {
-        LightweightPlayerLayerViewStore.shared.release(uiView)
+    static func dismantleUIView(_ uiView: LightweightPlayerLayerView, coordinator: HostToken) {
+        LightweightPlayerLayerViewStore.shared.release(uiView, host: coordinator)
     }
 }
 
@@ -184,7 +201,40 @@ final class LightweightPlayerLayerViewStore: NSObject {
     private var canvasPreviewSequence = 0
     private var canvasPreviewDiagnostics = LightweightCanvasPreviewDiagnosticRing()
 
-    func acquire(for player: AVPlayer) -> LightweightPlayerLayerView {
+    /// Owner 2026-11-27 (LAYJMP1127, recording 08-20-19): after resizing the
+    /// video in edit mode and returning to the main screen, the video kept the
+    /// edit-mode size, pinned to the top-left of the main player with black
+    /// margins, until the next layout change.
+    ///
+    /// The surface is shared, and SwiftUI builds the incoming host before it
+    /// dismantles the outgoing one, so both hosts can update the same view. A
+    /// late update from the outgoing host wrote its own render target rect
+    /// over the incoming host's. The newest live host now owns the surface:
+    /// updates from older hosts are recorded but not applied, and when the
+    /// owner leaves first, the remaining host's last request is applied at
+    /// once.
+    private final class HostEntry {
+        weak var host: AnyObject?
+        var player: AVPlayer?
+        var displaySettings: VideoCanvasDisplaySettings?
+        var renderTargetRect: CGRect?
+
+        init(host: AnyObject) {
+            self.host = host
+        }
+    }
+
+    private var hostEntries: [HostEntry] = []
+
+    private var ownerEntry: HostEntry? {
+        hostEntries.last
+    }
+
+    func acquire(for player: AVPlayer, host: AnyObject? = nil) -> LightweightPlayerLayerView {
+        if let host {
+            hostEntries.removeAll { $0.host == nil || $0.host === host }
+            hostEntries.append(HostEntry(host: host))
+        }
         pendingDetach = false
         liveHostCount += 1
         mountedHostCount += 1
@@ -206,7 +256,72 @@ final class LightweightPlayerLayerViewStore: NSObject {
         return view
     }
 
-    func release(_ view: LightweightPlayerLayerView) {
+    /// Records a host's request and applies it only when that host owns the
+    /// surface.
+    func update(
+        _ view: LightweightPlayerLayerView,
+        from host: AnyObject,
+        player: AVPlayer,
+        displaySettings: VideoCanvasDisplaySettings,
+        renderTargetRect: CGRect?
+    ) {
+        hostEntries.removeAll { $0.host == nil }
+        guard let entry = hostEntries.first(where: { $0.host === host }) else {
+            // Not tracked (never acquired through a host): keep the old
+            // direct behavior.
+            Self.apply(
+                to: view,
+                player: player,
+                displaySettings: displaySettings,
+                renderTargetRect: renderTargetRect
+            )
+            return
+        }
+        entry.player = player
+        entry.displaySettings = displaySettings
+        entry.renderTargetRect = renderTargetRect
+        guard entry === ownerEntry else {
+            log(phase: "stale_host_update_ignored", reused: view === retainedView, view: view)
+            return
+        }
+        Self.apply(
+            to: view,
+            player: player,
+            displaySettings: displaySettings,
+            renderTargetRect: renderTargetRect
+        )
+    }
+
+    private static func apply(
+        to view: LightweightPlayerLayerView,
+        player: AVPlayer,
+        displaySettings: VideoCanvasDisplaySettings,
+        renderTargetRect: CGRect?
+    ) {
+        if view.playerLayer.player !== player {
+            view.playerLayer.player = player
+        }
+        view.apply(displaySettings, renderTargetRect: renderTargetRect)
+    }
+
+    func release(_ view: LightweightPlayerLayerView, host: AnyObject? = nil) {
+        if let host {
+            let wasOwner = ownerEntry?.host === host
+            hostEntries.removeAll { $0.host == nil || $0.host === host }
+            if wasOwner,
+               view === retainedView,
+               let owner = ownerEntry,
+               let player = owner.player,
+               let displaySettings = owner.displaySettings {
+                Self.apply(
+                    to: view,
+                    player: player,
+                    displaySettings: displaySettings,
+                    renderTargetRect: owner.renderTargetRect
+                )
+                log(phase: "owner_released_remaining_host_applied", reused: true, view: view)
+            }
+        }
         liveHostCount = max(0, liveHostCount - 1)
         log(phase: "released", reused: view === retainedView, view: view)
         guard liveHostCount == 0, view === retainedView else { return }

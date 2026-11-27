@@ -73,6 +73,10 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   no captions: the subtitle lane shows one gap with "+" just right of the
   playhead and the editor row "+" is bright; tap either → one caption from 0 to
   the end; Undo removes it (`ios/Reports/SOLGAP1127/result.md`).
+- [ ] **LAYJMP1127 video size after edit mode** (next build after 376). In edit
+  mode, resize the video, then return to main: the video fills the main player
+  at once, with no edit-size picture or black margins, and the main split keeps
+  its size (`ios/Reports/LAYJMP1127/result.md`).
 - [ ] **JAM1125A01 jamo typing effect** (Debug 00.03.70 (376) on the iPad; the
   speaker popup now lists 타자 효과 outside edit mode too).
   Tap the speaker mark of a Korean line → 타자 효과 → 타자 효과 넣기: the text

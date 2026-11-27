@@ -132,6 +132,57 @@ struct LightweightVideoPlayerViewTests {
         #expect(view.playerLayer.position == CGPoint(x: targetRect.midX, y: targetRect.midY))
     }
 
+    /// LAYJMP1127: returning from edit mode, the outgoing edit host may update
+    /// the shared surface after the main host mounted it. The main host's
+    /// render rect must win, so the video fills the main player at once.
+    @Test func lateUpdateFromOutgoingHostDoesNotOverrideIncomingHost() {
+        let store = LightweightPlayerLayerViewStore()
+        let player = AVPlayer()
+        let settings = VideoCanvasDisplaySettings.default
+        let editHost = NSObject()
+        let mainHost = NSObject()
+        let editRect = CGRect(x: 0, y: 0, width: 196, height: 347)
+        let mainRect = CGRect(x: 192, y: 0, width: 247, height: 438)
+
+        let view = store.acquire(for: player, host: editHost)
+        store.update(view, from: editHost, player: player, displaySettings: settings, renderTargetRect: editRect)
+        #expect(view.playerLayer.bounds.size == editRect.size)
+
+        let mainView = store.acquire(for: player, host: mainHost)
+        #expect(mainView === view)
+        store.update(view, from: mainHost, player: player, displaySettings: settings, renderTargetRect: mainRect)
+        store.update(view, from: editHost, player: player, displaySettings: settings, renderTargetRect: editRect)
+        store.release(view, host: editHost)
+
+        #expect(view.playerLayer.bounds == CGRect(origin: .zero, size: mainRect.size))
+        #expect(view.playerLayer.position == CGPoint(x: mainRect.midX, y: mainRect.midY))
+        store.release(view, host: mainHost)
+    }
+
+    /// If the newest host leaves first, the remaining host's last request is
+    /// applied right away instead of waiting for its next update.
+    @Test func releasingTheOwnerAppliesTheRemainingHostsLastRequest() {
+        let store = LightweightPlayerLayerViewStore()
+        let player = AVPlayer()
+        let settings = VideoCanvasDisplaySettings.default
+        let mainHost = NSObject()
+        let editHost = NSObject()
+        let mainRect = CGRect(x: 192, y: 0, width: 247, height: 438)
+        let editRect = CGRect(x: 0, y: 0, width: 196, height: 347)
+
+        let view = store.acquire(for: player, host: mainHost)
+        store.update(view, from: mainHost, player: player, displaySettings: settings, renderTargetRect: mainRect)
+        _ = store.acquire(for: player, host: editHost)
+        store.update(view, from: editHost, player: player, displaySettings: settings, renderTargetRect: editRect)
+        #expect(view.playerLayer.bounds.size == editRect.size)
+
+        store.release(view, host: editHost)
+
+        #expect(view.playerLayer.bounds == CGRect(origin: .zero, size: mainRect.size))
+        #expect(view.playerLayer.position == CGPoint(x: mainRect.midX, y: mainRect.midY))
+        store.release(view, host: mainHost)
+    }
+
     @Test func retainedStillPreviewMovesWithoutMutatingThePlayerUntilFinish() throws {
         let store = LightweightPlayerLayerViewStore()
         let player = AVPlayer()
