@@ -2387,12 +2387,20 @@ final class ContentViewModel: ObservableObject {
             }
         )
 
-        let timelineSubtitles = correctedSubtitles.isEmpty ? [] : rows
+        // SOLGAP1127: a loaded video with no captions keeps its whole-timeline
+        // gap on the timeline too. Dropping it here left the lane empty and made
+        // the editor's "+" a no-op (`convertSilenceSegmentToSubtitle` looks the
+        // gap up in these rows). With no media and no captions `rows` is
+        // already empty (early return above), so the home screen stays empty.
+        let timelineSubtitles = rows
         let displayedSubtitleFrameIndex = profiler.measure(\.displayedFrameIndexMilliseconds) {
             displayedFrameIndex
         }
+        // SOLGAP1127: the sole whole-timeline gap is a lane/editor row only.
+        // Playback selection and boundaries keep the empty index they had with
+        // no captions, so a playback tick never selects or crosses that gap.
         let timelineSubtitleFrameIndex = profiler.measure(\.timelineFrameIndexMilliseconds) {
-            timelineSubtitles.isEmpty
+            correctedSubtitles.isEmpty
                 ? FrameClockSegmentIndex(subtitles: [], frameRanges: [])
                 : projectedRows.frameIndex
         }

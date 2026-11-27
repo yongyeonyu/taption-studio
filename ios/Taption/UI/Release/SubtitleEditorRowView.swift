@@ -96,6 +96,9 @@ struct SubtitleEditorRowView: View, Equatable {
     /// Owner (07-29) 1-A: edit mode pins the time tag to the start time alone,
     /// independent of the interface settings.
     let usesEditModeRowPresentation: Bool
+    /// SOLGAP1127: this gap is the editor's only row, so its "+" is drawn
+    /// active without a selection (`SoleSilenceRowAddPolicy`).
+    let isSoleSilenceRow: Bool
     /// Owner (07-29) 1-B: this row currently holds the playhead subtitle in
     /// edit mode, so it paints the in-place untruncated text overlay.
     let showsHighlightFullTextOverlay: Bool
@@ -204,6 +207,7 @@ struct SubtitleEditorRowView: View, Equatable {
         allowsContentEditing: Bool,
         showsTimeTags: Bool = true,
         usesEditModeRowPresentation: Bool = false,
+        isSoleSilenceRow: Bool = false,
         showsHighlightFullTextOverlay: Bool = false,
         onSelectRow: @escaping (UUID) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
@@ -254,6 +258,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.allowsContentEditing = allowsContentEditing
         self.showsTimeTags = showsTimeTags
         self.usesEditModeRowPresentation = usesEditModeRowPresentation
+        self.isSoleSilenceRow = isSoleSilenceRow
         self.showsHighlightFullTextOverlay = showsHighlightFullTextOverlay
         self.onSelectRow = onSelectRow
         self.onEditText = onEditText
@@ -312,6 +317,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.allowsContentEditing == rhs.allowsContentEditing &&
             lhs.showsTimeTags == rhs.showsTimeTags &&
             lhs.usesEditModeRowPresentation == rhs.usesEditModeRowPresentation &&
+            lhs.isSoleSilenceRow == rhs.isSoleSilenceRow &&
             lhs.showsHighlightFullTextOverlay == rhs.showsHighlightFullTextOverlay &&
             lhs.activeEditingSubtitleEditorID == rhs.activeEditingSubtitleEditorID &&
             lhs.forceTextFocus == rhs.forceTextFocus &&

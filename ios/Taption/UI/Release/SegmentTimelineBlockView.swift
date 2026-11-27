@@ -76,6 +76,9 @@ struct SegmentTimelineBlockView: View, Equatable {
     /// tile keeps its pixels and stands down from tap/pan/body arbitration, so
     /// one finger can never drive two owners.
     let suppressesGapTouchForLaneOverlay: Bool
+    /// SOLGAP1127: this gap is the only row, so its "+" sits just after its
+    /// start instead of at its centre (`SoleSilenceRowAddPolicy`).
+    let isSoleSilenceRow: Bool
     let onBeginLongPressMerge: (CGFloat?) -> Void
     let onUpdateLongPressMerge: (CGFloat, Int?) -> Int?
     let onFinishLongPressMerge: (CGFloat, Int?) -> Void
@@ -149,6 +152,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         usesLiveMovePreview: Bool = false,
         allowsLongPressMerge: Bool = false,
         suppressesGapTouchForLaneOverlay: Bool = false,
+        isSoleSilenceRow: Bool = false,
         onBeginLongPressMerge: @escaping (CGFloat?) -> Void = { _ in },
         onUpdateLongPressMerge: @escaping (CGFloat, Int?) -> Int? = { _, _ in nil },
         onFinishLongPressMerge: @escaping (CGFloat, Int?) -> Void = { _, _ in },
@@ -203,6 +207,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         self.usesLiveMovePreview = usesLiveMovePreview
         self.allowsLongPressMerge = allowsLongPressMerge
         self.suppressesGapTouchForLaneOverlay = suppressesGapTouchForLaneOverlay
+        self.isSoleSilenceRow = isSoleSilenceRow
         self.onBeginLongPressMerge = onBeginLongPressMerge
         self.onUpdateLongPressMerge = onUpdateLongPressMerge
         self.onFinishLongPressMerge = onFinishLongPressMerge
@@ -253,7 +258,8 @@ struct SegmentTimelineBlockView: View, Equatable {
             lhs.allowsSurfacePan == rhs.allowsSurfacePan &&
             lhs.usesLiveMovePreview == rhs.usesLiveMovePreview &&
             lhs.allowsLongPressMerge == rhs.allowsLongPressMerge &&
-            lhs.suppressesGapTouchForLaneOverlay == rhs.suppressesGapTouchForLaneOverlay
+            lhs.suppressesGapTouchForLaneOverlay == rhs.suppressesGapTouchForLaneOverlay &&
+            lhs.isSoleSilenceRow == rhs.isSoleSilenceRow
     }
 
     var body: some View {
@@ -298,7 +304,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                                         )
                                 }
                             }
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .soleSilenceRowGlyphPlacement(isSoleSilenceRow)
                                 .allowsHitTesting(false)
                         } else {
                             Button {
@@ -326,7 +332,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                                             )
                                     }
                                 }
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .soleSilenceRowGlyphPlacement(isSoleSilenceRow)
                             }
                             .buttonStyle(.plain)
                             // This full-tile button adds from ANY gap pixel. It
@@ -879,4 +885,26 @@ struct SegmentTimelineBlockView: View, Equatable {
         activeEditingSegmentID != nil && !block.segment.isGap
     }
 
+}
+
+private extension View {
+    /// SOLGAP1127: centred "+" for every gap except the sole whole-timeline
+    /// gap, whose "+" sits `SoleSilenceRowAddPolicy.leadingGlyphCenterOffset`
+    /// after its start, matching the lane's hit target and the retained layer.
+    @ViewBuilder
+    func soleSilenceRowGlyphPlacement(_ isSoleSilenceRow: Bool) -> some View {
+        if isSoleSilenceRow {
+            let glyphWidth = TimelineSubtitleSegmentTouchSelectionPolicy
+                .gapAddHitTargetPreferredWidth
+            self
+                .frame(width: glyphWidth)
+                .padding(
+                    .leading,
+                    max(0, SoleSilenceRowAddPolicy.leadingGlyphCenterOffset - glyphWidth / 2)
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        } else {
+            self.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
 }

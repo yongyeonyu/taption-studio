@@ -211,7 +211,7 @@ struct SubtitleEditorSilenceAddEnablementTests {
             "Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift"
         )
         #expect(surfaceSource.contains("SubtitleEditorSilenceAddPresentation.resolve("))
-        #expect(surfaceSource.contains("isVisuallyActive: showsFocusChrome"))
+        #expect(surfaceSource.contains("isSelectedOrFocused: showsFocusChrome"))
         #expect(surfaceSource.contains("addPresentation.usesActivePalette"))
         #expect(surfaceSource.contains("SubtitleEditorSilenceAddIconStyle.uiSymbolWeight("))
         #expect(surfaceSource.contains("SubtitleEditorSilenceAddIconStyle.visualOpacity("))

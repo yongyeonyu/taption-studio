@@ -188,11 +188,16 @@ struct A11yDSubtitleEditorTests {
         )
         // The speaker popup offers the same entry under the row menu's gate.
         #expect(
-            SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(allowsContentEditing: true, isGap: false)
+            SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(isGap: false)
                 == [.openTypingEffectSettings]
         )
-        #expect(SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(allowsContentEditing: false, isGap: false).isEmpty)
-        #expect(SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(allowsContentEditing: true, isGap: true).isEmpty)
+        // The entry follows the speaker popup, which also opens outside edit
+        // mode: a read-only panel still offers it on a caption row (375 hid it).
+        #expect(
+            SubtitleEditorSpeakerBadgeInteractionPolicy.isAvailable(showsSpeakerIcon: true, isGap: false)
+                == !SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(isGap: false).isEmpty
+        )
+        #expect(SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(isGap: true).isEmpty)
         // Opening the settings stays in the row; every command is dispatched.
         #expect(
             SubtitleEditorRowAccessibility.contextActionRoute(.openTypingEffectSettings) == .openTypingEffectSettings

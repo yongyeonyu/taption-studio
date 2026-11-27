@@ -333,7 +333,7 @@ struct SubtitleEditorSilenceAddHitTargetTests {
         #expect(hitTest.contains("return self"))
         #expect(surfaceSource.contains("silence_add_tap_missed"))
         #expect(!surfaceSource.contains("\"exposed_live_row\""))
-        #expect(surfaceSource.contains("isVisuallyActive: showsFocusChrome"))
+        #expect(surfaceSource.contains("isSelectedOrFocused: showsFocusChrome"))
         #expect(
             surfaceSource.contains(
                 "SubtitleEditorSilenceAddControlSlot.paintedGlyphAndHitTarget("

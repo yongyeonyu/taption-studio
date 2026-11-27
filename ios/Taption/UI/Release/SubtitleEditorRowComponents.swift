@@ -1027,9 +1027,11 @@ extension SubtitleEditorRowView {
                         paintedGlyphIsOwnedByRetainedSurface:
                             SubtitleEditorScrubSurfacePromotionPolicy.isPromotedInProcess
                     ),
-                    isVisuallyActive:
-                        selectionChromeRole == .selected
-                        || selectionChromeRole == .overlapSelected,
+                    isVisuallyActive: SoleSilenceRowAddPolicy.drawsActiveAdd(
+                        isSelectedOrFocused: selectionChromeRole == .selected
+                            || selectionChromeRole == .overlapSelected,
+                        isSoleSilenceRow: isSoleSilenceRow
+                    ),
                     hitRegion: trailingClusterHitRegions[.silenceAdd] ?? .unexpanded,
                     accessibilityID: "button.silence_segment_add_row.\(displayIndex)",
                     action: { onAddSubtitleFromSilenceSegment(segment) }
@@ -1162,7 +1164,6 @@ extension SubtitleEditorRowView {
                     }
                 },
                 typingEffectActions: SubtitleEditorRowAccessibility.speakerPopupTypingEffectActions(
-                    allowsContentEditing: allowsContentEditing,
                     isGap: segment.isGap
                 ),
                 onTypingEffectAction: { action in

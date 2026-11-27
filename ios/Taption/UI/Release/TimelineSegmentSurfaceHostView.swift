@@ -3728,7 +3728,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                         usesDirectMovingStyle,
                     bodyContentOpacity: bodyContentOpacity,
                     configurationGeneration: configurationGeneration,
-                    textLayoutGeneration: textLayoutGeneration
+                    textLayoutGeneration: textLayoutGeneration,
+                    // SOLGAP1127: one row and it is a gap.
+                    isSoleSilenceRow: SoleSilenceRowAddPolicy.isSoleSilenceRow(
+                        isGap: flatGeometry.isGap(at: index),
+                        rowCount: visibilityOrderedSegments.count
+                    )
                 )
                 node.visibilityGeneration = visibilityGeneration
                 visibleTextCount += node.fixedTextNodeCount

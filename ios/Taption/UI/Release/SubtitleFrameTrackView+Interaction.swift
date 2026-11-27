@@ -109,6 +109,7 @@ extension SubtitleFrameTrackView {
         suppressesTextForFocusLOD: Bool,
         suppressesCanonicalPixels: Bool,
         suppressesGapTouchForLaneOverlay: Bool,
+        isSoleSilenceRow: Bool = false,
         layout: TimelineViewportLayout,
         totalFrames: Int,
         arrowSize: CGSize,
@@ -215,6 +216,7 @@ extension SubtitleFrameTrackView {
             allowsLongPressMerge:
                 allowsSubtitleSegmentMovement && !block.segment.isGap,
             suppressesGapTouchForLaneOverlay: suppressesGapTouchForLaneOverlay,
+            isSoleSilenceRow: isSoleSilenceRow,
             onBeginLongPressMerge: { dragScreenX in
                 gestureManager.beginSegmentLongPressMerge(
                     segmentID: segmentID,

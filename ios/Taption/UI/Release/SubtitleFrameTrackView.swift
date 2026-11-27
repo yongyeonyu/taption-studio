@@ -1532,7 +1532,16 @@ struct SubtitleFrameTrackView: View, Equatable {
                     let targetWidth = TimelineSubtitleSegmentTouchSelectionPolicy
                         .gapAddHitTargetWidth(blockWidth: blockLayout.width)
                     guard targetWidth > 0 else { return nil }
-                    let centerX = blockLayout.startX + blockLayout.width / 2
+                    // SOLGAP1127: the sole whole-timeline gap puts its "+"
+                    // just after its start, where the first frame shows it.
+                    let centerX = blockLayout.startX
+                        + SoleSilenceRowAddPolicy.glyphCenterOffset(
+                            blockWidth: blockLayout.width,
+                            isSoleSilenceRow: SoleSilenceRowAddPolicy.isSoleSilenceRow(
+                                isGap: true,
+                                rowCount: displaySubtitles.count
+                            )
+                        )
                     return TimelineSilenceAddTarget(
                         id: segment.id,
                         index: segment.index,
@@ -1878,6 +1887,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                             wholeSegmentMoveCanonicalHiddenSegmentIDs.contains(segmentID),
                         suppressesGapTouchForLaneOverlay:
                             laneOverlayOwnedGapIDs.contains(segmentID),
+                        isSoleSilenceRow: SoleSilenceRowAddPolicy.isSoleSilenceRow(
+                            isGap: blockLayout.block.segment.isGap,
+                            rowCount: displaySubtitles.count
+                        ),
                         layout: layout,
                         totalFrames: totalFrames,
                         arrowSize: arrowSize,

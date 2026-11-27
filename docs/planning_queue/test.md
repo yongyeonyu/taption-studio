@@ -69,13 +69,27 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   recording and the log. No `timeline_deferred_playhead_write_reordered`
   closes BUG-006 item 4; events with a blank lane need a fix
   (`ios/Reports/PLHPRB1126/result.md`).
-- [ ] **JAM1125A01 jamo typing effect** (Debug 00.03.69 (375) on the iPad).
+- [ ] **SOLGAP1127 whole-video "+"** (Debug 00.03.70 (376)). Load a video with
+  no captions: the subtitle lane shows one gap with "+" just right of the
+  playhead and the editor row "+" is bright; tap either → one caption from 0 to
+  the end; Undo removes it (`ios/Reports/SOLGAP1127/result.md`).
+- [ ] **JAM1125A01 jamo typing effect** (Debug 00.03.70 (376) on the iPad; the
+  speaker popup now lists 타자 효과 outside edit mode too).
   Tap the speaker mark of a Korean line → 타자 효과 → 타자 효과 넣기: the text
   turns green and the timeline block shows the typewriter icon; tap the icon →
   the same menu. Preview/playback show the line normally. 아주 빠르게 → the
   check mark follows, Undo restores it. Split the line: both halves stay green.
   Save/reopen keeps it; export SRT (ㅍ→표→푷… cumulative) and burned video; the
   project's own SRT stays one cue per line (`ios/Reports/JAM1125A01/result.md`).
+- [ ] **KBF1127A01 floating keyboard toolbar** (first candidate that contains it;
+  not cut yet). Edit a subtitle with the software keyboard: hold any of the five
+  buttons 1 s → border lights, no character is typed; drag it over the keyboard
+  and release → it stays there, the keyboard keys around it still type, and the
+  subtitle keeps its cursor. Drag it to each screen edge: it stays on screen.
+  Drop it near the original spot → it snaps back. Rotate, hide/show the keyboard
+  and relaunch: the position is kept. Playback disables it; VoiceOver reads the
+  move hint and offers the return-to-original action
+  (`ios/Reports/KBF1127A01/result.md`).
 - [ ] **BUG-008 playhead handle scrub.** Scrub the playhead handle while the view
   rebuilds (rotate, popup open/close, selection change): scrub must not end early;
   repeat with the cancel scenarios. Also the ruler marker after an interrupted

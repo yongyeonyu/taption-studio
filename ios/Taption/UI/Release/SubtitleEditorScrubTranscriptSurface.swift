@@ -186,6 +186,9 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     /// Muted ink for the disabled glyph, resolved by the panel from the palette.
     var gapActionDisabledColor: UIColor = .gray
     var isGap = false
+    /// SOLGAP1127: the transcript's only row is this gap, so its "+" is drawn
+    /// active without focus chrome (`SoleSilenceRowAddPolicy`).
+    var isSoleSilenceRow = false
     /// Set when `rowOverlayColor` is decided only by the row's display-index
     /// parity. A row insert/remove flips the parity of every later row; with
     /// both variants on the packet the host re-picks the fill instead of
@@ -516,7 +519,10 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                     in: SubtitleEditorSilenceAddControlSlot.columnFrame(
                         deleteControlFrame: deleteFrame
                     ),
-                    isVisuallyActive: showsFocusChrome
+                    isVisuallyActive: SoleSilenceRowAddPolicy.drawsActiveAdd(
+                        isSelectedOrFocused: showsFocusChrome,
+                        isSoleSilenceRow: presentation.isSoleSilenceRow
+                    )
                 )
             }
             drawDeleteControl(
@@ -1280,7 +1286,10 @@ private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
             actionState: presentation.gapActionIsEnabled
                 ? .enabled
                 : .rowReadOnly,
-            isVisuallyActive: focusControlsView.showsFocusChrome
+            isVisuallyActive: SoleSilenceRowAddPolicy.drawsActiveAdd(
+                isSelectedOrFocused: focusControlsView.showsFocusChrome,
+                isSoleSilenceRow: presentation.isSoleSilenceRow
+            )
         )
     }
 

@@ -188,6 +188,8 @@ extension TimelineSegmentSurfaceHostUIView {
         private var configurationGeneration = -1
         private var highlightConfigurationGeneration = -1
         private var isGap = false
+        /// SOLGAP1127: the last applied sole-gap placement of the "+".
+        private var appliedIsSoleSilenceRow = false
         private var hasText = false
         private var isHighlighted = false
         private var resolvedText = ""
@@ -1178,7 +1180,8 @@ extension TimelineSegmentSurfaceHostUIView {
             hidesCanonicalBodyOutline: Bool = false,
             bodyContentOpacity: Float,
             configurationGeneration: Int,
-            textLayoutGeneration: Int
+            textLayoutGeneration: Int,
+            isSoleSilenceRow: Bool = false
         ) {
             let scale = max(1, config.displayScale)
             let alignedRect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
@@ -1269,6 +1272,7 @@ extension TimelineSegmentSurfaceHostUIView {
             if let previousRect,
                previousRect == rect,
                appliedTextLayoutGeneration == textLayoutGeneration,
+               appliedIsSoleSilenceRow == isSoleSilenceRow,
                !arrowPresentationChanged,
                !diamondPresentationChanged,
                !seamPresentationChanged,
@@ -1281,6 +1285,7 @@ extension TimelineSegmentSurfaceHostUIView {
             }
             let resizes = previousRect?.size != rect.size
                 || appliedTextLayoutGeneration != textLayoutGeneration
+                || appliedIsSoleSilenceRow != isSoleSilenceRow
                 || arrowPresentationChanged
                 || diamondPresentationChanged
                 || seamPresentationChanged
@@ -1288,6 +1293,7 @@ extension TimelineSegmentSurfaceHostUIView {
                 || visualLODChanged
                 || liveMoveStyleChanged
             appliedTextLayoutGeneration = textLayoutGeneration
+            appliedIsSoleSilenceRow = isSoleSilenceRow
             appliedRect = rect
             appliedBoundaryArrowVisibility = boundaryArrowVisibility
             appliedShowsStartDiamond = showsStartDiamond
@@ -1427,8 +1433,8 @@ extension TimelineSegmentSurfaceHostUIView {
             )
 
             if isGap {
-                // Unchanged: the gap "+" is already the same centered
-                // affordance in the settled page and in this scene.
+                // The gap "+" is the same affordance in the settled page and
+                // in this scene.
                 let textInset: CGFloat = 8
                 let textHeight = min(
                     rect.height,
@@ -1436,14 +1442,36 @@ extension TimelineSegmentSurfaceHostUIView {
                 )
                 presentsTextLines = hasText
                 textLayer.isHidden = !hasText
+                // SOLGAP1127: the sole whole-timeline gap centres its "+" a
+                // fixed distance after its start (the lane's hit target uses
+                // the same `SoleSilenceRowAddPolicy` offset); every other gap
+                // keeps the full-width centred layer.
+                let fullTextWidth = max(0, rect.width - textInset * 2)
+                let textWidth: CGFloat
+                let textX: CGFloat
+                if isSoleSilenceRow {
+                    textWidth = min(
+                        fullTextWidth,
+                        TimelineSubtitleSegmentTouchSelectionPolicy
+                            .gapAddHitTargetPreferredWidth
+                    )
+                    let centerX = SoleSilenceRowAddPolicy.glyphCenterOffset(
+                        blockWidth: rect.width,
+                        isSoleSilenceRow: true
+                    )
+                    textX = max(textInset, centerX - textWidth / 2)
+                } else {
+                    textWidth = fullTextWidth
+                    textX = textInset
+                }
                 textLayer.position = CGPoint(
-                    x: textInset,
+                    x: textX,
                     y: max(0, (rect.height - textHeight) / 2)
                 )
                 textLayer.bounds = CGRect(
                     x: 0,
                     y: 0,
-                    width: max(0, rect.width - textInset * 2),
+                    width: textWidth,
                     height: textHeight
                 )
                 hideLineLayers(from: 1)

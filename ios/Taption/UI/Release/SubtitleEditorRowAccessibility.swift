@@ -421,12 +421,14 @@ enum SubtitleEditorRowAccessibility {
     /// JAM1125A01 (owner 2026-11-27): the typing-effect commands also live in
     /// the speaker popup, which a tap on the row's speaker badge opens. The
     /// row's double-tap menu is hard to reach because the caption text lane
-    /// covers the row. Same gate and order as that menu.
+    /// covers the row. The entry follows the speaker popup itself, which opens
+    /// outside edit mode too (`SubtitleEditorSpeakerBadgeInteractionPolicy`):
+    /// 375 hid it whenever the panel was read-only, so the normal-mode popup
+    /// showed speakers only (owner 2026-11-27, SOLGAP1127).
     static func speakerPopupTypingEffectActions(
-        allowsContentEditing: Bool,
         isGap: Bool
     ) -> [SubtitleEditorRowContextAction] {
-        guard allowsContentEditing, !isGap else { return [] }
+        guard !isGap else { return [] }
         return [.openTypingEffectSettings]
     }
 

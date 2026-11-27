@@ -1344,6 +1344,10 @@ struct SubtitleEditorPanelView: View {
             )
         )
         presentation.isGap = segment.isGap
+        presentation.isSoleSilenceRow = SoleSilenceRowAddPolicy.isSoleSilenceRow(
+            isGap: segment.isGap,
+            rowCount: subtitles.count
+        )
         presentation.allowsDeleteControl = allowsEditing
         if segment.isGap || isOverlapping {
             // Parity-independent fill: both parities keep the same color.
@@ -1463,6 +1467,10 @@ struct SubtitleEditorPanelView: View {
                 allowsContentEditing: allowsEditing,
                 showsTimeTags: !hidesTimeTags,
                 usesEditModeRowPresentation: usesEditModeRowPresentation,
+                isSoleSilenceRow: SoleSilenceRowAddPolicy.isSoleSilenceRow(
+                    isGap: segment.isGap,
+                    rowCount: subtitles.count
+                ),
                 showsHighlightFullTextOverlay:
                     segment.id == highlightFullTextOverlaySubtitleID,
                 onSelectRow: onSelectSubtitle,
