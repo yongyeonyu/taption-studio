@@ -214,7 +214,7 @@ struct HelpContentTests {
         #expect(text.contains("% 버튼"))
         #expect(!text.contains("세모"))
         #expect(!text.contains("네모"))
-        #expect(text.contains("루프") || text.contains("이전") || text.contains("다음"))
+        #expect(text.contains("반복") || text.contains("이전") || text.contains("다음"))
     }
 
     @Test func touchWidgetHelpNamesSlowFastAndBoundarySearchShortcuts() async throws {

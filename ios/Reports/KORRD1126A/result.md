@@ -89,3 +89,21 @@ Not done: seeing the copy on the installed candidate, and a commit.
   the approved 내보내기 titles. The test's 7 assertions were checked directly
   against the regenerated `ko.lproj` file, and all pass. The Xcode test has not
   been run.
+
+## Follow-up: two tests pinned old copy (2026-11-28)
+After `cc22ca62e`, the main session saw two Korean copy tests fail. Both
+pinned Korean text that part 2 changed:
+- the tile message: 필수 타일 1이 → 필수 타일(1)이;
+- the Help loop button: 루프 → 반복.
+
+Both expectations now use the approved copy. They ran together with the
+footer label test on a dedicated, temporary iPad Pro 13" (M5) simulator
+(`KORRD1126A-iPad`, iOS 27.0, Debug), which was deleted after the run. Log:
+`tests.log`. `tests.xcresult` shows all 3 requested selectors present, and all
+3 passed:
+- `AppUILocalizationTests/directAvatarImportValidationFailureUsesLocalizedDetailedReason()`
+- `HelpContentTests/helpTimelineNavigationMentionsCanvasZoomAndTouch()`
+- `SubtitleStyleFooterButtonContractTests/koreanCatalogCarriesTheRepairedFooterLabels()`
+
+`helpPrivacyPolicyContainsCanonicalOwnerAndRetentionFields()` ("mail composer
+closes") was already failing before `cc22ca62e`, so it was not changed here.

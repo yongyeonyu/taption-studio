@@ -160,7 +160,7 @@ struct AppUILocalizationTests {
                     tile: 1
                 ),
                 localization: korean
-            ) == "필수 타일 1이 비어 있습니다."
+            ) == "필수 타일(1)이 비어 있습니다."
         )
     }
 
