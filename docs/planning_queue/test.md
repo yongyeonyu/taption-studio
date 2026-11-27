@@ -80,6 +80,15 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   rebuilds (rotate, popup open/close, selection change): scrub must not end early;
   repeat with the cancel scenarios. Also the ruler marker after an interrupted
   drag stays selectable (`TimelineHandleGestureInterruptionPolicy`).
+- [ ] **KBF1127A01 floating keyboard toolbar** (first candidate that contains it;
+  not cut yet). Edit a subtitle with the software keyboard: hold any of the five
+  buttons 1 s → border lights, no character is typed; drag it over the keyboard
+  and release → it stays there, the keyboard keys around it still type, and the
+  subtitle keeps its cursor. Drag it to each screen edge: it stays on screen.
+  Drop it near the original spot → it snaps back. Rotate, hide/show the keyboard
+  and relaunch: the position is kept. Playback disables it; VoiceOver reads the
+  move hint and offers the return-to-original action
+  (`ios/Reports/KBF1127A01/result.md`).
 - [ ] **RB-003 `.finalier` durability.** Last valid generation survives
   interruption, low storage, a crash during publish and an iCloud conflict;
   a protected external bookmark relinks after the volume returns. Evidence

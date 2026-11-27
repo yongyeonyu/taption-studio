@@ -171,7 +171,18 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   keyboard editing controls, their visibility and placement above the actual
   playback transport frame. On a portrait phone it uses the preview's interior
   so the subtitle editor and preview controls remain accessible. It adds no
-  document or persisted state.
+  document state.
+- Floating placement (`KBF1127A01`): that computed frame is the toolbar's home.
+  `UI/Release/SubtitleKeyboardToolbarOverlay.swift` hosts the toolbar in a
+  pass-through, never-key window one level above the keyboard windows, so it
+  can rest anywhere on screen including over the software keyboard. A
+  one-second hold on any button (`WidgetRepositionGesturePolicy`) lifts it;
+  `Core/Engine/Policy/SubtitleKeyboardToolbarPlacementPolicy.swift` moves it
+  on every drag input, keeps it inside the safe bounds and docks it within the
+  44 pt magnet. The release writes the placement once to
+  `SubtitleKeyboardToolbarPlacementStore` (per-device `UserDefaults`, never
+  project data); docked is stored as no value. Proof:
+  `SubtitleKeyboardToolbarPlacementTests`.
 - `EditorTextInputNavigationController` routes a tap only to the currently
   focused subtitle ID. `SubtitleMultilineUITextView` retains native deletion,
   space insertion, composed-character cursor movement and bounded soft breaks.

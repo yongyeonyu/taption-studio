@@ -645,6 +645,12 @@
 "subtitleKeyboardSpaceTitle" = "Space";
 "editor.keyboard.space" = "Space";
 "Space" = "Space";
+"subtitleKeyboardToolbarMoveHint" = "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.";
+"editor.keyboard.toolbar.move_hint" = "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.";
+"Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard." = "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.";
+"subtitleKeyboardToolbarResetPosition" = "Return toolbar to original position";
+"editor.keyboard.toolbar.reset_position" = "Return toolbar to original position";
+"Return toolbar to original position" = "Return toolbar to original position";
 
 /* Screen: help */
 "shortcuts.help.menu" = "Shortcuts";
@@ -1592,7 +1598,7 @@
 "help.practice.expression.what" = "Change the speaker's expression.";
 "help.practice.expression.point" = "Tap the face button, then pick an expression.";
 "help.practice.keyboardToolbar.what" = "Use the toolbar above the keyboard.";
-"help.practice.keyboardToolbar.point" = "Tap space, delete or a cursor arrow on the toolbar.";
+"help.practice.keyboardToolbar.point" = "Tap space, delete or a cursor arrow on the toolbar. To move it, hold any button for one second and drag; drop it near its first spot to snap back.";
 "help.practice.timelineSelect.what" = "Select a subtitle on the timeline.";
 "help.practice.timelineSelect.point" = "Tap a subtitle block that is not selected.";
 "help.practice.timelineTrim.what" = "Trim a subtitle's edge.";

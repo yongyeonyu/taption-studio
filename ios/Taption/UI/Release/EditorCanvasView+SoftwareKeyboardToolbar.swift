@@ -77,9 +77,14 @@ struct SubtitleSoftwareKeyboardToolbar: View {
     @Environment(\.editorInterfaceSettings) private var settings
     @Environment(\.appUILocalization) private var localization
     let enabled: Bool
+    var isLifted = false
     let onPressBegan: () -> Void
     let onPressEnded: () -> Void
     let onAction: (SubtitleSoftwareKeyboardAction) -> Void
+    /// KBF1127A01: a one-second hold on any button lifts the floating toolbar.
+    var onLift: (() -> Void)? = nil
+    /// Present only while the toolbar rests away from home.
+    var onResetPlacement: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: SubtitleSoftwareKeyboardToolbarLayout.spacing) {
@@ -98,6 +103,7 @@ struct SubtitleSoftwareKeyboardToolbar: View {
                     diagnosticsAction: "subtitle_keyboard_\(action.rawValue)",
                     onPressBegan: onPressBegan,
                     onPressEnded: onPressEnded,
+                    repositionLongPressAction: onLift,
                     action: { onAction(action) }
                 ) {
                     Image(systemName: action.systemImage)
@@ -105,6 +111,15 @@ struct SubtitleSoftwareKeyboardToolbar: View {
                 }
                 .frame(width: SubtitleSoftwareKeyboardToolbarLayout.buttonSize,
                        height: SubtitleSoftwareKeyboardToolbarLayout.buttonSize)
+                .accessibilityHint(onLift == nil ? "" : localization.text(
+                    key: "editor.keyboard.toolbar.move_hint", source: ""
+                ))
+                .accessibilityActions {
+                    if let onResetPlacement {
+                        Button(localization.text(key: "editor.keyboard.toolbar.reset_position", source: ""),
+                               action: onResetPlacement)
+                    }
+                }
             }
         }
         .padding(SubtitleSoftwareKeyboardToolbarLayout.padding)
@@ -113,9 +128,11 @@ struct SubtitleSoftwareKeyboardToolbar: View {
                     in: RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius))
         .overlay {
             RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius)
-                .stroke(settings.palette.controlIslandDivider, lineWidth: 1)
+                .stroke(isLifted ? settings.palette.controlAccentA : settings.palette.controlIslandDivider,
+                        lineWidth: isLifted ? 2 : 1)
                 .allowsHitTesting(false)
         }
+        .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 10, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.subtitle_software_keyboard")
     }
@@ -139,10 +156,15 @@ extension EditorCanvasView {
                    transport: $0, container: containerFrame, compactPreview: compactPreview
                )
            }).first {
-            SubtitleSoftwareKeyboardToolbar(
+            // KBF1127A01: the toolbar floats in a window above the software
+            // keyboard; `frame` stays its home (snap target).
+            SubtitleKeyboardToolbarOverlayHost(
+                home: frame.offsetBy(dx: containerFrame.minX, dy: containerFrame.minY),
                 enabled: !isPlaying && pendingSubtitleSplitDraft == nil
                     && textInputNavigationController.activeSegmentID == session.targetSegmentID
                     && textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics,
+                settings: effectiveEditorInterfaceSettings,
+                localization: appUILocalization,
                 onPressBegan: beginKeyboardNavigationInteraction,
                 onPressEnded: endKeyboardNavigationInteraction,
                 onAction: { action in
@@ -154,8 +176,8 @@ extension EditorCanvasView {
                     )
                 }
             )
-            .frame(width: frame.width, height: frame.height)
-            .position(x: frame.midX, y: frame.midY)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
         }
     }
 }

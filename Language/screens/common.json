@@ -2407,6 +2407,34 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "subtitleKeyboardToolbarMoveHint",
+      "key": "editor.keyboard.toolbar.move_hint",
+      "source": "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.",
+      "eng": "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.",
+      "kor": "1초 동안 누른 채 끌면 키보드 위를 포함해 화면 어디로든 도구 줄을 옮길 수 있습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleKeyboardToolbarResetPosition",
+      "key": "editor.keyboard.toolbar.reset_position",
+      "source": "Return toolbar to original position",
+      "eng": "Return toolbar to original position",
+      "kor": "도구 줄을 원래 위치로 되돌리기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

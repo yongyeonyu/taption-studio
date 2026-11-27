@@ -2989,9 +2989,9 @@
     },
     {
       "variable": "help.practice.keyboardToolbar.point",
-      "source": "Tap space, delete or a cursor arrow on the toolbar.",
-      "eng": "Tap space, delete or a cursor arrow on the toolbar.",
-      "kor": "도구 줄에서 스페이스, 지우기 또는 커서 화살표를 누르세요.",
+      "source": "Tap space, delete or a cursor arrow on the toolbar. To move it, hold any button for one second and drag; drop it near its first spot to snap back.",
+      "eng": "Tap space, delete or a cursor arrow on the toolbar. To move it, hold any button for one second and drag; drop it near its first spot to snap back.",
+      "kor": "도구 줄에서 스페이스, 지우기 또는 커서 화살표를 누르세요. 옮기려면 아무 버튼이나 1초 누른 채 끄세요. 처음 자리 가까이에 놓으면 다시 붙습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

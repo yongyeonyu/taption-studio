@@ -645,6 +645,12 @@
 "subtitleKeyboardSpaceTitle" = "스페이스";
 "editor.keyboard.space" = "스페이스";
 "Space" = "스페이스";
+"subtitleKeyboardToolbarMoveHint" = "1초 동안 누른 채 끌면 키보드 위를 포함해 화면 어디로든 도구 줄을 옮길 수 있습니다.";
+"editor.keyboard.toolbar.move_hint" = "1초 동안 누른 채 끌면 키보드 위를 포함해 화면 어디로든 도구 줄을 옮길 수 있습니다.";
+"Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard." = "1초 동안 누른 채 끌면 키보드 위를 포함해 화면 어디로든 도구 줄을 옮길 수 있습니다.";
+"subtitleKeyboardToolbarResetPosition" = "도구 줄을 원래 위치로 되돌리기";
+"editor.keyboard.toolbar.reset_position" = "도구 줄을 원래 위치로 되돌리기";
+"Return toolbar to original position" = "도구 줄을 원래 위치로 되돌리기";
 
 /* Screen: help */
 "shortcuts.help.menu" = "단축키";
@@ -1592,7 +1598,7 @@
 "help.practice.expression.what" = "화자의 표정을 바꿔 보세요.";
 "help.practice.expression.point" = "얼굴 버튼을 누른 뒤 표정을 고르세요.";
 "help.practice.keyboardToolbar.what" = "키보드 위의 도구 줄을 써 보세요.";
-"help.practice.keyboardToolbar.point" = "도구 줄에서 스페이스, 지우기 또는 커서 화살표를 누르세요.";
+"help.practice.keyboardToolbar.point" = "도구 줄에서 스페이스, 지우기 또는 커서 화살표를 누르세요. 옮기려면 아무 버튼이나 1초 누른 채 끄세요. 처음 자리 가까이에 놓으면 다시 붙습니다.";
 "help.practice.timelineSelect.what" = "타임라인에서 자막을 골라 보세요.";
 "help.practice.timelineSelect.point" = "선택되지 않은 자막 블록을 누르세요.";
 "help.practice.timelineTrim.what" = "자막의 가장자리를 다듬어 보세요.";
