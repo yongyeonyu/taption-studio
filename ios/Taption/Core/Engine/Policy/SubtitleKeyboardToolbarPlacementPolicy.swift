@@ -1,94 +1,58 @@
 import CoreGraphics
+import TaptionCoreEngine
 
-/// Owner (2026-11-27, KBF1127A01): "빨강색 박스 메뉴를 플로팅 위젯 메뉴로 만들고
-/// 지금 위치에 자석 스냅 효과로 붙게 해주고 키보드 위를 포함해서 화면 안 배치를
-/// 자유롭게 할 수 있게 해줘".
-///
-/// The software-keyboard editing toolbar keeps its shipped home frame (above the
-/// playback transport). A saved placement moves it anywhere inside the overlay
-/// bounds, which include the software keyboard. Within `snapDistance` of home it
-/// docks again and follows home through layout changes. All frames use the
-/// overlay window's coordinates.
+/// App seam for the software-keyboard toolbar placement (KBF1127A01,
+/// REFACT1128 A5). The app owns the persisted value (same coding keys); all
+/// geometry delegates to `TaptionCoreEngine`.
 nonisolated struct SubtitleKeyboardToolbarPlacement: Codable, Equatable, Sendable {
     /// Toolbar centre as a fraction of the overlay bounds, so a placement survives
     /// rotation and window resizing.
     var unitCenterX: Double
     var unitCenterY: Double
+
+    fileprivate var packageValue: TaptionCoreEngine.PackagedSubtitleKeyboardToolbarPlacement {
+        .init(unitCenterX: unitCenterX, unitCenterY: unitCenterY)
+    }
 }
 
 nonisolated enum SubtitleKeyboardToolbarPlacementPolicy {
-    /// Same magnet distance as the playback-widget reposition snap.
-    static let snapDistance: CGFloat = WidgetRepositionGesturePolicy.snapDistance
-    /// Gap kept between the toolbar and the edge of the safe bounds.
-    static let edgeInset: CGFloat = 6
+    private typealias Package = TaptionCoreEngine.PackagedSubtitleKeyboardToolbarPlacementPolicy
 
-    /// Resting frame: home when docked, otherwise the saved centre kept on screen.
+    static let snapDistance: CGFloat = Package.snapDistance
+    static let edgeInset: CGFloat = Package.edgeInset
+
     static func frame(
         home: CGRect,
         placement: SubtitleKeyboardToolbarPlacement?,
         bounds: CGRect
     ) -> CGRect {
-        guard let placement, isUsable(bounds),
-              placement.unitCenterX.isFinite, placement.unitCenterY.isFinite else { return home }
-        let center = CGPoint(
-            x: bounds.minX + CGFloat(placement.unitCenterX) * bounds.width,
-            y: bounds.minY + CGFloat(placement.unitCenterY) * bounds.height
-        )
-        return clamped(
-            CGRect(x: center.x - home.width / 2, y: center.y - home.height / 2,
-                   width: home.width, height: home.height),
-            in: bounds
-        )
+        Package.frame(home: home, placement: placement?.packageValue, bounds: bounds)
     }
 
-    /// Live frame for one drag input: follows the finger, stays on screen and is
-    /// pulled onto home once inside the magnet distance.
     static func dragFrame(
         start: CGRect,
         translation: CGSize,
         home: CGRect,
         bounds: CGRect
     ) -> CGRect {
-        let moved = clamped(start.offsetBy(dx: translation.width, dy: translation.height), in: bounds)
-        return isDocked(moved, home: home) ? home : moved
+        Package.dragFrame(start: start, translation: translation, home: home, bounds: bounds)
     }
 
-    /// Placement saved on release; `nil` means docked at home.
     static func releasedPlacement(
         dropped: CGRect,
         home: CGRect,
         bounds: CGRect
     ) -> SubtitleKeyboardToolbarPlacement? {
-        guard isUsable(bounds) else { return nil }
-        let frame = clamped(dropped, in: bounds)
-        guard !isDocked(frame, home: home) else { return nil }
-        return SubtitleKeyboardToolbarPlacement(
-            unitCenterX: Double((frame.midX - bounds.minX) / bounds.width),
-            unitCenterY: Double((frame.midY - bounds.minY) / bounds.height)
-        )
+        Package.releasedPlacement(dropped: dropped, home: home, bounds: bounds).map {
+            SubtitleKeyboardToolbarPlacement(unitCenterX: $0.unitCenterX, unitCenterY: $0.unitCenterY)
+        }
     }
 
     static func isDocked(_ frame: CGRect, home: CGRect) -> Bool {
-        hypot(frame.midX - home.midX, frame.midY - home.midY) <= snapDistance
+        Package.isDocked(frame, home: home)
     }
 
-    /// Keeps `rect` inside `bounds` minus `edgeInset`; centres it on an axis that
-    /// is too small to hold it.
     static func clamped(_ rect: CGRect, in bounds: CGRect) -> CGRect {
-        guard isUsable(bounds) else { return rect }
-        let area = bounds.insetBy(dx: edgeInset, dy: edgeInset)
-        func axis(_ origin: CGFloat, _ length: CGFloat, _ minValue: CGFloat, _ maxValue: CGFloat) -> CGFloat {
-            guard maxValue - minValue >= length else { return (minValue + maxValue - length) / 2 }
-            return min(max(origin, minValue), maxValue - length)
-        }
-        return CGRect(
-            x: axis(rect.minX, rect.width, area.minX, area.maxX),
-            y: axis(rect.minY, rect.height, area.minY, area.maxY),
-            width: rect.width, height: rect.height
-        )
-    }
-
-    private static func isUsable(_ bounds: CGRect) -> Bool {
-        !bounds.isNull && !bounds.isInfinite && bounds.width > 0 && bounds.height > 0
+        Package.clamped(rect, in: bounds)
     }
 }
