@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "d9ac85fac57a475a2f5b1c6a",
+  "signature": "16564222b8748ee8cc6e903a",
   "languageFields": [
     "eng",
     "kor",
@@ -36953,7 +36953,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift",
       "sourceLine": 100,
       "screen": "subtitles"
     },
@@ -36969,7 +36969,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift",
       "sourceLine": 102,
       "screen": "subtitles"
     },
@@ -36985,7 +36985,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift",
       "sourceLine": 103,
       "screen": "subtitles"
     },
@@ -37001,7 +37001,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift",
       "sourceLine": 70,
       "screen": "subtitles"
     },
@@ -37017,7 +37017,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift",
       "sourceLine": 74,
       "screen": "subtitles"
     },
@@ -37033,7 +37033,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift",
       "sourceLine": 75,
       "screen": "subtitles"
     },
@@ -37049,7 +37049,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift",
       "sourceLine": 188,
       "screen": "subtitles"
     },
@@ -37065,7 +37065,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift",
       "sourceLine": 99,
       "screen": "subtitles"
     },
@@ -37081,7 +37081,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 123,
       "screen": "subtitles"
     },
@@ -37097,7 +37097,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 124,
       "screen": "subtitles"
     },
@@ -37113,7 +37113,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 127,
       "screen": "subtitles"
     },
@@ -37129,7 +37129,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 128,
       "screen": "subtitles"
     },
@@ -37145,7 +37145,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 28,
       "screen": "subtitles"
     },
@@ -37161,7 +37161,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 30,
       "screen": "subtitles"
     },
@@ -37177,7 +37177,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 31,
       "screen": "subtitles"
     },
@@ -37193,7 +37193,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 39,
       "screen": "subtitles"
     },
@@ -37209,7 +37209,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 49,
       "screen": "subtitles"
     },
@@ -37225,7 +37225,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 63,
       "screen": "subtitles"
     },
@@ -37241,7 +37241,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 64,
       "screen": "subtitles"
     },
@@ -37257,7 +37257,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 76,
       "screen": "subtitles"
     },
@@ -37273,7 +37273,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
       "sourceLine": 86,
       "screen": "subtitles"
     },
@@ -37305,7 +37305,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 18,
       "screen": "subtitles"
     },
@@ -37321,7 +37321,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 18,
       "screen": "subtitles"
     },
@@ -37337,7 +37337,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 20,
       "screen": "subtitles"
     },
@@ -37353,7 +37353,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 26,
       "screen": "subtitles"
     },
@@ -37369,7 +37369,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 27,
       "screen": "subtitles"
     },
@@ -37385,7 +37385,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 33,
       "screen": "subtitles"
     },
@@ -37401,7 +37401,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 36,
       "screen": "subtitles"
     },
@@ -37417,7 +37417,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 37,
       "screen": "subtitles"
     },
@@ -37433,7 +37433,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 40,
       "template": true,
       "screen": "subtitles"
@@ -37450,7 +37450,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 42,
       "screen": "subtitles"
     },
@@ -37466,7 +37466,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 43,
       "screen": "subtitles"
     },
@@ -37482,7 +37482,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 52,
       "screen": "subtitles"
     },
@@ -37498,7 +37498,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 52,
       "screen": "subtitles"
     },
@@ -37514,7 +37514,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 53,
       "screen": "subtitles"
     },
@@ -37530,7 +37530,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 53,
       "screen": "subtitles"
     },
@@ -37546,7 +37546,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 54,
       "screen": "subtitles"
     },
@@ -37562,7 +37562,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 55,
       "screen": "subtitles"
     },
@@ -37578,7 +37578,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 55,
       "screen": "subtitles"
     },
@@ -37594,7 +37594,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 56,
       "screen": "subtitles"
     },
@@ -37610,7 +37610,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 56,
       "screen": "subtitles"
     },
@@ -37626,7 +37626,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 57,
       "screen": "subtitles"
     },
@@ -37642,7 +37642,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 57,
       "screen": "subtitles"
     },
@@ -37658,7 +37658,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 58,
       "screen": "subtitles"
     },
@@ -37674,7 +37674,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 67,
       "template": true,
       "screen": "subtitles"
@@ -37691,7 +37691,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift",
+      "sourceFile": "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift",
       "sourceLine": 88,
       "screen": "subtitles"
     },
