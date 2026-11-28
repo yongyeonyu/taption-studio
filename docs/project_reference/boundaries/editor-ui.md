@@ -304,8 +304,9 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
 
 ## Subtitle proofreading boundary
 
-- `Core/Engine/Policy/SubtitleProofreadingPolicy.swift` owns Unicode-safe word
-  range validation and replacement. It never estimates a character from row
+- `Packages/TaptionSubtitlePolicy` `SubtitleProofreadingPolicy.swift` (app adapter
+  in `Core/Engine/Policy/`) owns Unicode-safe word range validation and
+  replacement. It never estimates a character from row
   width, mutates subtitle timing or imports UI frameworks.
 - `Core/Release/Speech/SubtitleProofreadingRuntime.swift` owns immediate local
   word candidates and the optional on-device Foundation Models sentence
