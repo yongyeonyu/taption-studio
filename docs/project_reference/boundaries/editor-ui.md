@@ -177,7 +177,7 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   pass-through, never-key window one level above the keyboard windows, so it
   can rest anywhere on screen including over the software keyboard. A
   one-second hold on any button (`WidgetRepositionGesturePolicy`) lifts it;
-  `PackagedSubtitleKeyboardToolbarPlacementPolicy` (TaptionCoreEngine `Interaction/`, app adapter in `Core/Engine/Policy`) moves it
+  `Core/Engine/Policy/SubtitleKeyboardToolbarPlacementPolicy.swift` moves it
   on every drag input, keeps it inside the safe bounds and docks it within the
   44 pt magnet. The release writes the placement once to
   `SubtitleKeyboardToolbarPlacementStore` (per-device `UserDefaults`, never

@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.32.00`. Its tag and frozen XCFramework are
+The current source contract is `01.31.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -62,15 +62,6 @@ performance improvements do not require a version bump.
 - `TimelineIntervalIndex`: immutable frame-domain overlap and point queries,
   including allocation-free candidate windows and sorted interval access for
   retained presentation surfaces.
-- `PackagedWidgetRepositionGesturePolicy`, `PackagedWidgetRepositionModeState`
-  (01.32.00): hold-to-reposition timing, 44 pt snap, the five playback-widget
-  slots and the one-active-widget state. Gesture recognition, drawing and the
-  saved slot stay app-owned.
-- `PackagedSubtitleKeyboardToolbarPlacement`,
-  `PackagedSubtitleKeyboardToolbarPlacementPolicy` (01.32.00): home/drag/release
-  geometry of the floating keyboard toolbar, kept inside the caller's bounds.
-  The `Codable` keys `unitCenterX`/`unitCenterY` are persisted by the app and do
-  not change.
 - `NLETimelineClip`, `NLETrackIdentity`: frame-only clip and track values that
   intentionally exclude URLs, media objects, UI state and persistence data.
   `NLETimelineClip.isDeleted` (01.29.00) marks a clip that is hidden in place

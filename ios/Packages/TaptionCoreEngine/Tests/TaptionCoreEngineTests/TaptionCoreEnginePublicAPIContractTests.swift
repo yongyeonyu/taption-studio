@@ -26,35 +26,6 @@ struct TaptionCoreEnginePublicAPIContractTests {
         )
     }
 
-    @Test func widgetRepositionRulesArePublic() {
-        var mode = PackagedWidgetRepositionModeState()
-        mode.activate(.playbackWidget)
-        mode.updateResolution(PackagedWidgetRepositionGesturePolicy.candidateResolution(
-            translation: 90, destinationOffsets: [100]
-        ))
-        #expect(mode.isActive(.playbackWidget))
-        #expect(mode.snapState == .snapped)
-        #expect(mode.candidateIndex == 0)
-        #expect(PackagedWidgetRepositionGesturePolicy.commitsOnRelease(mode.snapState))
-        mode.deactivate()
-        #expect(!mode.isActive)
-    }
-
-    @Test func keyboardToolbarPlacementIsPublicAndKeepsItsPersistedKeys() throws {
-        let bounds = CGRect(x: 0, y: 0, width: 800, height: 600)
-        let home = CGRect(x: 272, y: 200, width: 256, height: 56)
-        let dropped = home.offsetBy(dx: -200, dy: 250)
-        let placement = try #require(PackagedSubtitleKeyboardToolbarPlacementPolicy.releasedPlacement(
-            dropped: dropped, home: home, bounds: bounds
-        ))
-        #expect(PackagedSubtitleKeyboardToolbarPlacementPolicy.frame(
-            home: home, placement: placement, bounds: bounds
-        ) == dropped)
-        let stored = Data(#"{"unitCenterX":0.25,"unitCenterY":0.75}"#.utf8)
-        #expect(try JSONDecoder().decode(PackagedSubtitleKeyboardToolbarPlacement.self, from: stored)
-                == PackagedSubtitleKeyboardToolbarPlacement(unitCenterX: 0.25, unitCenterY: 0.75))
-    }
-
     @Test func queueProgressSummaryIsPublic() {
         var summary = PackagedBatchCaptionQueueProgressSummary()
         summary.include(outcome: .succeeded, duration: 10, processingSeconds: 20)
