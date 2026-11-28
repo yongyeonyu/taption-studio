@@ -3,7 +3,7 @@
 `TaptionVideoOutputKit` owns Taption Studio's UI-free subtitle and burned-video
 output policy plus the required-hardware VideoToolbox compression runtime. It is
 integrated as a source Swift Package and is not distributed as an XCFramework.
-The current source contract is `01.00.00`.
+The current source contract is `01.01.00`.
 
 ## Dependency boundary
 
@@ -32,6 +32,10 @@ The current source contract is `01.00.00`.
 - `HardwareVideoPipelinePolicy` and `HardwareVideoEncoder`: bounded
   VideoToolbox submission, hardware-required session creation, positive
   hardware readback, encoder identity and compressed-sample delivery.
+- `StreamingLoudnessAnalyzer`, `StreamingLoudnessMeasurement`,
+  `StreamingLoudnessNormalizationPlan`, `StreamingPCMUniformGain` and
+  `StreamingLoudnessError`: bounded BS.1770 loudness/true-peak measurement and
+  fail-closed uniform S16LE gain.
 - `ServerSubtitleOutputRequest` and `ServerSubtitleVideoOutputAdapter`: web-
   server output requests with a concrete CoreText transparent HEVC-alpha MOV
   adapter. Burned video remains a host-injected source-reader/compositor path.

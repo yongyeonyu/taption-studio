@@ -376,7 +376,7 @@ struct HelpContentTests {
             "dependency-taptionspeechpolicy": "01.02.00",
             "dependency-taptionsubtitlepolicy": "01.02.00",
             "dependency-taptionthemekit": "01.00.00",
-            "dependency-taptionvideooutputkit": "01.00.00",
+            "dependency-taptionvideooutputkit": "01.01.00",
             "dependency-taptionvadruntime": "01.00.00",
             "dependency-taptionwebmcodecs": "1.1.1",
             "dependency-taption-waveform-runtime": "01.09.00",

@@ -244,7 +244,7 @@
     {
       "id": "taptionvideooutputkit",
       "name": "TaptionVideoOutputKit",
-      "version": "01.00.00",
+      "version": "01.01.00",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionVideoOutputKit/Sources/TaptionVideoOutputKit/TaptionVideoOutputKitVersion.swift",
       "scope": "shipping"

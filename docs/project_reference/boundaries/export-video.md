@@ -4,9 +4,10 @@ Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. 
 
 ## Burned-video loudness normalization
 
-- `Core/Release/Export/StreamingLoudnessNormalizer.swift` owns streaming
-  integrated loudness, true-peak measurement and uniform PCM gain. The
-  burned-video renderer measures the final edited audio, applies gain to the
+- `Packages/TaptionVideoOutputKit` (`StreamingLoudnessNormalizer.swift`) owns
+  streaming integrated loudness, true-peak measurement and uniform PCM gain;
+  the app file `Core/Release/Export/StreamingLoudnessNormalizer.swift` is a
+  typealias adapter. The burned-video renderer measures the final edited audio, applies gain to the
   continuous export audio and reads the encoded result back. WebM Opus has a
   format-specific decoded readback in `AV1WebMExportCoordinator.swift`.
 - `BackgroundBurnedExportJobStore.swift` owns the opt-in settings, input
