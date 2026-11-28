@@ -54,13 +54,7 @@ extension ContentViewModel {
                 return
             }
             waveformSpeechRegionSession.replaceDeferredStartTask(Task { [weak self] in
-                do {
-                    try await Task.sleep(nanoseconds: delay)
-                } catch {
-                    // A cancel keeps the request ID, so the match below cannot
-                    // block a cancelled start (VADCAN1128).
-                    return
-                }
+                try? await Task.sleep(nanoseconds: delay)
                 await MainActor.run {
                     guard let self, self.waveformSpeechRegionSession.matches(requestID) else { return }
                     operation()

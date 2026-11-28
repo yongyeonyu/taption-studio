@@ -28,9 +28,6 @@ extension ContentViewModel {
             if resetState {
                 waveformLoadState = .idle
                 waveformSpeechRegionLoadState = .idle
-            } else if case .loading(let requestID, _) = waveformSpeechRegionLoadState {
-                // Nothing is left to finish the lane once its work is cancelled.
-                waveformSpeechRegionLoadState = .cancelled(requestID: requestID)
             }
         }
 
