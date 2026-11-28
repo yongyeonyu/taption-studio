@@ -2,16 +2,14 @@ import Foundation
 
 enum SubtitleLineDisplayPolicy {
     nonisolated static func normalizedText(for segment: SubtitleSegment) -> String {
-        segment.text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        FeaturePhoneArtPolicy.displayTrimmed(segment.text)
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
             .replacingOccurrences(of: "\u{2028}", with: "\n")
     }
 
     nonisolated static func normalizedText(for text: String) -> String {
-        text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        FeaturePhoneArtPolicy.displayTrimmed(text)
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
             .replacingOccurrences(of: "\u{2028}", with: "\n")

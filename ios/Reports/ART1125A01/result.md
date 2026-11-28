@@ -12,7 +12,8 @@ changed and nothing is bundled.
 - SIL OFL 1.1, with Reserved Font Names (Nanum, NanumGothic…). It can be
   bundled in the paid app unmodified, with the license. A subset or other
   modification must not use those names.
-- Kept only in the session scratchpad, not in the repository.
+- Not in the repository. The trial copies were deleted on the owner's request
+  ("글꼴 지우기", 2026-11-29).
 
 ## Method
 
@@ -155,10 +156,67 @@ The old data would fail the first test: 23 of its characters are outside the
 allowlist (ﾟ ･ ﾉ ᴥ ⁀ 🐰 💛 …). This was checked by running the allowlist
 against the saved original file. The app was not rebuilt with the old file.
 
+## Implementation (2026-11-29)
+
+Cause of the shape loss: every display, export and import path trimmed each
+line, rows were aligned one by one, and the caption font is proportional.
+
+Solution:
+
+- `FeaturePhoneArtPolicy.isArt` recognizes an art caption from its text: a run
+  of lines equal to a bundled art, with at most one line changed. No project
+  schema change.
+- Picker: a "Text Art" tab with category and tag chips. A pick inserts the art
+  on its own lines; past 20 lines it inserts nothing.
+- Display lines, burned-in raster and player preview: indentation kept, no
+  speaker avatar or prefix, rows left-aligned as one block placed by the style
+  alignment, monospaced font shrunk until no row wraps and the block fits 80%
+  of the frame height. Bold is not applied to art.
+- Text hygiene proposes nothing for art.
+- SRT export and import keep indentation; saving SRT with art shows a warning.
+- Font seam: `FeaturePhoneArtFont` registers
+  `D2Coding-Ver1.3.2-20180524.ttf` if it is in the bundle and otherwise uses
+  Menlo.
+
+Acceptance: a picked art keeps its shape in the preview and the burned-in
+video; ordinary captions and single-line kaomoji behave as before.
+
+Tests (`TaptionTests/Core/FeaturePhoneArtCueTests.swift`), **app tests not
+run**. The negative-check line is the change that should make each fail; none
+was executed.
+
+| Selector | Negative check |
+|---|---|
+| `bundledArtsAreRecognizedAndOrdinaryCaptionsAreNot()` | `isArt` returns false |
+| `artKeepsItsIndentationAndDropsSpeakerDecorationWhenRendered()` | plain trim in `SubtitleLineDisplayPolicy`, or drop `!isArt` in `SpeakerDecoratedTextLayout` |
+| `burnedInArtRowsShareOneLeftEdgeUnderCenterAlignment()` | `rowAlignment = style.alignment` |
+| `artFontShrinksUntilTheBlockFits()` | `fittedFont` returns the base font |
+| `textHygieneProposesNothingForArt()` | remove the early return in `singlePass` |
+| `srtKeepsArtIndentationAndStillTrimsOrdinaryLines()` | revert the art branch in `SRTSpeakerColorCodec` |
+| `insertionPutsArtOnItsOwnLinesAndRefusesPastTheLineLimit()` | remove the `canReplace` guard |
+
+Static evidence: a macOS `swiftc` run of the art policy and font fitting over
+all 26 arts reported 0 failures (recognition, prefixed and one-line-edited
+forms, insertion, line limit, width fit; font resolved to Menlo). `swiftc
+-parse` of the changed Swift files, `build_localization.py check`, its unit
+test and `git diff --check` passed. The brand inventory check exits 1 on main
+as well.
+
+Not proved: app compile and tests; iOS rendering; picker UI and insertion in
+the running editor; the SRT warning; project save and reopen (the package
+records store the text as is, by reading the code).
+
+Limits: without D2Coding, wide characters use fallback fonts and some arts do
+not line up. Changing two or more lines of an art makes it an ordinary caption.
+Search is by tag chips, not by name. The warning covers the main SRT save only,
+not bundle, third-party, translation or batch exports. Text exports to editors
+(FCPXML titles) do not carry the monospaced font. An SRT edited by another tool
+that strips indentation cannot be restored.
+
 ## Remaining
 
-- Font bundling and the rest of FEAT-030 implementation.
-- iOS rendering of the arts in D2Coding (this sheet is macOS CoreText). Then FEAT-030 implementation: picker art tab,
-  per-line font switch, burned-in-only export, and the SRT warning.
-- Rendering on iOS was not run. This trial used macOS CoreText with the same
-  font file, so iOS fallback fonts may differ.
+- Owner decision on downloading and bundling D2Coding 1.3.2 (then add the
+  OFL notice and the Help notice entry).
+- App build, the seven new selectors and `FeaturePhoneArtD2CodingTests`.
+- Physical check in `docs/planning_queue/test.md` (ART1125A01).
+- Move the bridge file to `pickle-bridge/done/` after verification.

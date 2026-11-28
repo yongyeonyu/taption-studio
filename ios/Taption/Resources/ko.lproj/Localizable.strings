@@ -2299,6 +2299,8 @@
 "batchCaptionQueueWaitingForAccess" = "폴더 접근 권한 대기 중";
 "batchCaptionQueue.waitingForAccess" = "폴더 접근 권한 대기 중";
 "Waiting for folder access" = "폴더 접근 권한 대기 중";
+"srtExportCompletedTextArtWarningMessage" = "SRT를 저장했습니다: {value1}. 텍스트 아트는 SRT에서 모양이 달라질 수 있습니다. 영상에 입힌 자막은 모양을 유지합니다.";
+"SRT saved: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it." = "SRT를 저장했습니다: {value1}. 텍스트 아트는 SRT에서 모양이 달라질 수 있습니다. 영상에 입힌 자막은 모양을 유지합니다.";
 
 /* Screen: internal */
 "literal_testconsoleview_374_73989d9c" = "실행 중";
@@ -2375,6 +2377,22 @@
 "kaomoji.category.other" = "기타";
 "kaomojiCategoryFusion" = "퓨전";
 "kaomoji.category.fusion" = "퓨전";
+"artPickerTab" = "텍스트 아트";
+"art.picker.tab" = "텍스트 아트";
+"artPickerItemLabel" = "텍스트 아트: {value1}";
+"art.picker.item_label" = "텍스트 아트: {value1}";
+"artPickerItemHint" = "이 텍스트 아트를 따로 줄에 넣습니다. 모양은 영상에 입힌 자막에서 유지됩니다.";
+"art.picker.item_hint" = "이 텍스트 아트를 따로 줄에 넣습니다. 모양은 영상에 입힌 자막에서 유지됩니다.";
+"artCategoryAnimals" = "동물";
+"art.category.animals" = "동물";
+"artCategoryFaces" = "얼굴·표정";
+"art.category.faces" = "얼굴·표정";
+"artCategoryAction" = "액션";
+"art.category.action" = "액션";
+"artCategoryObjects" = "사물·음식";
+"art.category.objects" = "사물·음식";
+"artCategoryMessage" = "인사·메시지";
+"art.category.message" = "인사·메시지";
 
 /* Screen: pkg_b */
 "finalierMediaRelinkTitle" = "미디어를 찾을 수 없음";

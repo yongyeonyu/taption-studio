@@ -199,6 +199,18 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   inserts plain text at the caret; no project schema or state is added.
   Proof: `KaomojiLibraryTests`, `KaomojiSRTRoundTripTests`,
   `KaomojiPickerPanelPlacementPolicyTests`, `SubtitleSoftwareKeyboardToolbarTests`.
+- Text art (`ART1125A01`, `FEAT-030`): the same picker has a "Text Art" tab
+  over `Core/Engine/Policy/FeaturePhoneArtLibrary.swift` and
+  `FeaturePhoneArt.json`. A pick inserts the art on its own lines
+  (`insertSoftwareKeyboardArt`), refused past the 20-line limit.
+  `FeaturePhoneArtPolicy.isArt` derives "this caption is art" from its text (a
+  run of lines equal to a bundled art, at most one line changed); nothing is
+  stored. For art captions the display lines, burned-in raster, SRT export and
+  import keep indentation, speaker avatar and prefix are dropped, text hygiene
+  proposes nothing, and rows are left-aligned in a monospaced block
+  (`Core/Release/Export/FeaturePhoneArtFont.swift`: D2Coding when the optional
+  font resource exists, else Menlo) shrunk to fit. Proof:
+  `FeaturePhoneArtCueTests`, `FeaturePhoneArtD2CodingTests`.
 - `VideoPlayerPanelView.swift` owns the weak, view-lifetime control exclusion
   registry. The toolbar opts out of the window-level video pan/tap owner only
   within its live bounds; no persisted interaction region is introduced.

@@ -14,14 +14,36 @@ struct KaomojiPickerView: View {
     let localization: AppUILocalization
     let onPick: (String) -> Void
     let onClose: () -> Void
+    /// `FEAT-030`: nil hides the text-art tab (library missing).
+    var artLibrary: FeaturePhoneArtLibrary? = nil
+    var onPickArt: ([String]) -> Void = { _ in }
 
+    @State private var showsArt = false
     @State private var tag: String?
     @State private var categoryID: String?
 
     private var palette: EditorChromePalette { settings.palette }
 
+    /// The art library while its tab is selected.
+    private var art: FeaturePhoneArtLibrary? { showsArt ? artLibrary : nil }
+
     private var selectedCategoryID: String? {
-        categoryID ?? library.categories.first?.id
+        if let categoryID { return categoryID }
+        if let art { return art.categories.first?.id }
+        return library.categories.first?.id
+    }
+
+    private var visibleArts: [FeaturePhoneArtLibrary.Item] {
+        guard let art else { return [] }
+        if let tag { return art.items(taggedWith: tag) }
+        return art.items(in: selectedCategoryID)
+    }
+
+    private var categories: [(id: String, name: String)] {
+        if let art {
+            return art.categories.map { ($0.id, categoryName(key: $0.localizationKey, fallback: $0.name)) }
+        }
+        return library.categories.map { ($0.id, categoryName(key: $0.localizationKey, fallback: $0.name)) }
     }
 
     private var visibleItems: [KaomojiLibrary.Item] {
@@ -31,6 +53,7 @@ struct KaomojiPickerView: View {
 
     private var tags: [String] {
         guard let id = selectedCategoryID else { return [] }
+        if let art { return art.popularTags(in: id, limit: 12) }
         return library.popularTags(in: id, limit: 12)
     }
 
@@ -39,7 +62,7 @@ struct KaomojiPickerView: View {
             header
             categoryBar
             tagBar
-            itemGrid
+            if art == nil { itemGrid } else { artGrid }
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -56,10 +79,15 @@ struct KaomojiPickerView: View {
 
     private var header: some View {
         HStack {
-            Text(localization.text(key: "kaomoji.picker.title", source: ""))
-                .font(.headline)
-                .foregroundStyle(palette.primaryText)
-                .accessibilityAddTraits(.isHeader)
+            if artLibrary == nil {
+                Text(localization.text(key: "kaomoji.picker.title", source: ""))
+                    .font(.headline)
+                    .foregroundStyle(palette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+            } else {
+                modeChip("kaomoji.picker.title", art: false, id: "button.kaomoji_picker.mode.kaomoji")
+                modeChip("art.picker.tab", art: true, id: "button.kaomoji_picker.mode.art")
+            }
             Spacer()
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -77,9 +105,9 @@ struct KaomojiPickerView: View {
     private var categoryBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(library.categories) { category in
+                ForEach(categories, id: \.id) { category in
                     let selected = category.id == selectedCategoryID
-                    chip(categoryName(category), selected: selected,
+                    chip(category.name, selected: selected,
                          id: "button.kaomoji_picker.category.\(category.id)") {
                         categoryID = category.id
                         tag = nil
@@ -167,9 +195,51 @@ struct KaomojiPickerView: View {
         .frame(maxHeight: .infinity)
     }
 
-    private func categoryName(_ category: KaomojiLibrary.Category) -> String {
-        let text = localization.text(key: category.localizationKey, source: "")
-        return text.isEmpty ? category.name : text
+    private var artGrid: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8) {
+                ForEach(visibleArts) { item in
+                    Button {
+                        onPickArt(item.lines)
+                    } label: {
+                        Text(item.text)
+                            .font(.custom(FeaturePhoneArtFont.resolvedName, fixedSize: 12))
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(item.lines.count)
+                            .minimumScaleFactor(0.5)
+                            .foregroundStyle(palette.primaryText)
+                            .frame(maxWidth: .infinity, minHeight: 120)
+                            .padding(6)
+                            .background(palette.surfaceRecessed,
+                                        in: RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        localization.text(key: "art.picker.item_label", source: "")
+                            .replacingOccurrences(
+                                of: "{value1}",
+                                with: ([item.name] + item.tags).joined(separator: ", ")
+                            )
+                    )
+                    .accessibilityHint(localization.text(key: "art.picker.item_hint", source: ""))
+                }
+            }
+        }
+        .accessibilityIdentifier("grid.kaomoji_picker.arts")
+        .frame(maxHeight: .infinity)
+    }
+
+    private func modeChip(_ key: String, art: Bool, id: String) -> some View {
+        chip(localization.text(key: key, source: ""), selected: showsArt == art, id: id) {
+            showsArt = art
+            categoryID = nil
+            tag = nil
+        }
+    }
+
+    private func categoryName(key: String, fallback: String) -> String {
+        let text = localization.text(key: key, source: "")
+        return text.isEmpty ? fallback : text
     }
 
     /// VoiceOver reads the tags; the kaomoji's own glyphs read as noise.

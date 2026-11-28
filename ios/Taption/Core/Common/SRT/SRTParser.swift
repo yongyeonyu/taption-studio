@@ -60,10 +60,11 @@ enum SRTParser {
         speakerColorMap: [String: String],
         allowsSpeakerColorMapping: Bool
     ) -> SubtitleSegment? {
-        let lines = block
+        let rawLines = block
             .split(separator: "\n")
-            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+            .map(String.init)
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let lines = rawLines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard lines.count >= 2,
               let timeLineIndex = lines.firstIndex(where: { $0.contains("-->") }) else {
             return nil
@@ -76,7 +77,7 @@ enum SRTParser {
             return nil
         }
 
-        let textLines = lines.dropFirst(timeLineIndex + 1)
+        let textLines = rawLines.dropFirst(timeLineIndex + 1)
         let decodedLines = SRTSpeakerColorCodec.decodeLines(
             Array(textLines),
             speakerColorMap: speakerColorMap,

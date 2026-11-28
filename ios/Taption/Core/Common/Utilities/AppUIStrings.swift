@@ -1388,6 +1388,9 @@ enum AppUIStrings {
     static func srtExportCompletedMessage(_ filename: String) -> String {
         "SRT saved: \(filename)"
     }
+    static func srtExportCompletedTextArtWarningMessage(_ filename: String) -> String {
+        "SRT saved: \(filename). Text art can lose its shape in SRT. Burned-in video keeps it."
+    }
     static func srtExportFailed(_ reason: String) -> String {
         "SRT save failed: \(reason)"
     }

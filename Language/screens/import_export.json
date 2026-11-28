@@ -3719,6 +3719,20 @@
       "hin": "N/A",
       "zho": "N/A",
       "key": "batchCaptionQueue.waitingForAccess"
+    },
+    {
+      "variable": "srtExportCompletedTextArtWarningMessage",
+      "source": "SRT saved: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it.",
+      "eng": "SRT saved: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it.",
+      "kor": "SRT를 저장했습니다: {value1}. 텍스트 아트는 SRT에서 모양이 달라질 수 있습니다. 영상에 입힌 자막은 모양을 유지합니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
     }
   ]
 }

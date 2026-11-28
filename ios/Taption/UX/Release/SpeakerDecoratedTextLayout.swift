@@ -123,11 +123,14 @@ enum SpeakerDecoratedTextLayout {
             lineCount: displayLines.count
         )
 
+        // Avatars and prefixes would shift one row of a text art.
+        let isArt = FeaturePhoneArtPolicy.isArt(text)
         var previousSpeakerID: String?
         return displayLines.enumerated().map { index, line in
             let speakerID = assignments[safe: index] ?? nil
             let slot = SpeakerPresentation.slotIfKnown(for: speakerID)
-            let shouldShowDecoration = settings.normalized.isSpeakerEnabled
+            let shouldShowDecoration = !isArt
+                && settings.normalized.isSpeakerEnabled
                 && speakerID != nil
                 && speakerID != previousSpeakerID
             previousSpeakerID = speakerID

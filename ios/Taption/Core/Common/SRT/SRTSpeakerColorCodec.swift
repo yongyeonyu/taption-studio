@@ -20,10 +20,16 @@ enum SRTSpeakerColorCodec {
         speakerColorMap: [String: String],
         allowsSpeakerColorMapping: Bool
     ) -> [DecodedLine] {
-        rawLines.flatMap { rawLine in
+        // A text art keeps its spacing; only line ends are trimmed.
+        let isArt = FeaturePhoneArtPolicy.isArt(
+            rawLines.map { strippedFontTags(from: $0) }.joined(separator: "\n")
+        )
+        return rawLines.flatMap { untrimmed in
+            let rawLine = untrimmed.trimmingCharacters(in: .whitespacesAndNewlines)
             let extractedColor = extractedColorHex(from: rawLine)
-            let strippedLine = strippedFontTags(from: rawLine)
-            let normalizedText = SubtitleTextPolicy.normalizeImportedText(strippedLine)
+            let normalizedText = isArt
+                ? FeaturePhoneArtPolicy.trimmingLineEnd(strippedFontTags(from: untrimmed))
+                : SubtitleTextPolicy.normalizeImportedText(strippedFontTags(from: rawLine))
             let speakerID = allowsSpeakerColorMapping
                 ? speakerColorMap[normalizedColorHex(extractedColor)]
                 : nil
@@ -125,12 +131,17 @@ enum SRTSpeakerColorCodec {
     }
 
     private nonisolated static func normalizedExportText(_ value: String) -> String {
-        value
+        let isArt = FeaturePhoneArtPolicy.isArt(value)
+        return value
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
             .replacingOccurrences(of: "\u{2028}", with: "\n")
             .components(separatedBy: "\n")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map {
+                isArt
+                    ? FeaturePhoneArtPolicy.trimmingLineEnd($0)
+                    : $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
     }

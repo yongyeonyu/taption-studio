@@ -44,6 +44,8 @@ struct SubtitleKeyboardFloatingToolbar: View {
     /// `KAO1125A01`: nil hides the kaomoji button (library missing).
     var kaomojiLibrary: KaomojiLibrary? = nil
     var onInsertKaomoji: (String) -> Void = { _ in }
+    var artLibrary: FeaturePhoneArtLibrary? = nil
+    var onInsertArt: ([String]) -> Void = { _ in }
     let onInteractiveFrame: (CGRect) -> Void
     let onPlacementChange: (SubtitleKeyboardToolbarPlacement?) -> Void
 
@@ -105,7 +107,12 @@ struct SubtitleKeyboardFloatingToolbar: View {
                         isKaomojiOpen = false
                         onInsertKaomoji(text)
                     },
-                    onClose: { isKaomojiOpen = false }
+                    onClose: { isKaomojiOpen = false },
+                    artLibrary: artLibrary,
+                    onPickArt: { lines in
+                        isKaomojiOpen = false
+                        onInsertArt(lines)
+                    }
                 )
                 .frame(width: panel.width, height: panel.height)
                 .position(x: panel.midX, y: panel.midY)
@@ -162,6 +169,8 @@ struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
     let onAction: (SubtitleSoftwareKeyboardAction) -> Void
     var kaomojiLibrary: KaomojiLibrary? = nil
     var onInsertKaomoji: (String) -> Void = { _ in }
+    var artLibrary: FeaturePhoneArtLibrary? = nil
+    var onInsertArt: ([String]) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -223,6 +232,8 @@ struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
                     onAction: host.onAction,
                     kaomojiLibrary: host.kaomojiLibrary,
                     onInsertKaomoji: host.onInsertKaomoji,
+                    artLibrary: host.artLibrary,
+                    onInsertArt: host.onInsertArt,
                     onInteractiveFrame: { [weak window] frame in window?.interactiveFrame = frame },
                     onPlacementChange: { [weak self, weak mainWindow] newValue in
                         guard let self else { return }

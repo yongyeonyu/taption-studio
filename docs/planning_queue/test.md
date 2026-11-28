@@ -85,6 +85,13 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   the toolbar moved over the keyboard and near the top, in light and dark
   theme, and with VoiceOver (tags read, not glyphs). Export SRT and reimport:
   the kaomoji is unchanged (`ios/Reports/KAO1125A01/result.md`).
+- [ ] **ART1125A01 text art** (next build with FEAT-030). While typing a
+  subtitle, open the smiley picker, choose Text Art, filter by category and
+  tag, tap an art: it goes in on its own lines with indentation. Check the
+  player preview and a burned-in export keep the shape (all 26 once D2Coding is
+  bundled), also with speakers on and a long art in a landscape video. Save and
+  reopen the project: spacing is unchanged. Save as SRT: the warning shows and
+  reimport keeps the spacing (`ios/Reports/ART1125A01/result.md`).
 - [ ] **SPKLAN1128 one speaker badge per visible line** (Debug 00.03.72 (378)).
   Split a subtitle and undo, or end a subtitle with a new line: its subtitle
   editor row shows one speaker badge per visible line, with no clipped second

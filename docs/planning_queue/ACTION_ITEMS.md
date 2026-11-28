@@ -410,8 +410,11 @@ gates here.
   - The 26 arts are re-authored so every character has a D2Coding glyph and
     sits on its 1- or 2-cell grid (`FeaturePhoneArtD2CodingTests`;
     `ios/Reports/ART1125A01/result.md`).
-  - Not started: bundling the font, the picker art tab, the per-line font
-    switch, burned-in-only export and the SRT warning.
+  - Implemented, app build and tests not run: picker art tab, per-caption
+    monospaced burn-in, whitespace preservation, hygiene skip, SRT import and
+    export spacing, SRT save warning.
+  - Open: D2Coding is not bundled (Menlo stands in) until the owner approves
+    the download; picker search is by tag chips only (no name search field).
 
 ### Not started — domains and data
 
