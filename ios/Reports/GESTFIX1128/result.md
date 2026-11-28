@@ -2,10 +2,18 @@
 
 Branch `wired/s2-gestures`, base `d933748ed`.
 
-**App tests not run (앱 테스트 미실행).** The work volume had about 5 GB free,
-so the manager ruled out a worktree app DerivedData. Only `swiftc -parse` ran
-on the six changed Swift files (all parsed). Nothing was type-checked, built,
-executed or seen on a device.
+This session built and ran no app code (only `swiftc -parse` on the six
+changed Swift files). Merged into main as `74a95011d`. Test evidence below is
+the manager session's, recorded in `ios/Reports/REVFIX1128/`.
+
+## Evidence
+
+- Simulator, merged main: both new selectors passed in a run of 856 tests in 49
+  suites (`run12merge.log`).
+- Simulator, negative check: with both fixes switched off (together with two
+  unrelated WAVSLD fixes) both selectors failed (`run13neg.log`).
+- iPad: not run. The manager's device batch 2 is to include both selectors; no
+  xcresult yet.
 
 ## Finding 16: interrupted boundary trim leaves the preview live
 
@@ -92,16 +100,22 @@ TimelineLaneSilenceAddHitTargetTests, TimelineRenderSpineTests
 ## Acceptance criteria
 
 - A trim handle reset without a release clears that handle's drag session and
-  preview, and no other session: written and tested at manager level, not run.
+  preview, and no other session: manager-level test passed on the simulator;
+  not run on a device.
 - Removing the viewport gesture owner during a pinch clears pinch state:
-  written and tested, not run.
+  test passed on the simulator; not run on a device.
 
-## Remaining gates
+## Remaining gates (open)
 
-- Build, the suites above and both negative checks.
-- Device: whether a second finger cancels a trim without `.onEnded`; whether a
-  handle can unmount during a legitimate drag (it would now cancel the preview);
-  pinch across rotation. Watch for "Modifying state during view update" if a
-  window change cancels a pinch inside a view update.
+- [ ] iPad run of both selectors (manager's device batch 2). It does not close
+  the touch checks below.
+- [ ] Owner hand test: start a trim, put a second finger down. The preview must
+  not stay on screen after the trim is cancelled.
+- [ ] Owner hand test: rotate the iPad in the middle of a pinch. Pinch, scroll
+  and trim must work afterwards.
+- [ ] Owner hand test: a long trim drag that scrolls the timeline must not lose
+  its preview (a handle that unmounts mid-drag now cancels it).
+- [ ] During those checks, watch the log for "Modifying state during view
+  update" (possible if a window change cancels a pinch inside a view update).
 - Not fixed (outside finding 18): the one-finger pan has the same removal gap;
   `uninstall()` does not forward `.cancelled` for it.
