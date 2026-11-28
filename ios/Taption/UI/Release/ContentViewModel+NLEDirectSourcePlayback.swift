@@ -146,7 +146,7 @@ extension ContentViewModel {
         from url: URL,
         asset: AVAsset
     ) {
-        cancelWaveformLoad(resetState: false)
+        cancelWaveformPeaksLoad()
         let waveformRequestID = UUID()
         self.waveformRequestID = waveformRequestID
         waveformProgressApplicationState.reset(for: waveformRequestID)

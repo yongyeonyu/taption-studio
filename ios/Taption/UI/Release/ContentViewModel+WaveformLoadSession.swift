@@ -6,20 +6,26 @@ import Foundation
 /// File and asset start scheduling belongs to its dedicated owner.
 extension ContentViewModel {
 
-        func cancelWaveformLoad(resetState: Bool) {
-            let cancelledSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
-                || waveformSpeechRegionCombinedLoadTask != nil
-                || waveformSpeechRegionSession.continuedAnalysisLease != nil
+        /// Cancels only the waveform PEAKS load. A peaks reload must use this:
+        /// a manual VAD run, pending or running, belongs to its own request.
+        func cancelWaveformPeaksLoad() {
             deferredWaveformStartTask?.cancel()
             deferredWaveformStartTask = nil
             waveformCachedPreviewTask?.cancel()
             waveformCachedPreviewTask = nil
             waveformLoadTask?.cancel()
             waveformLoadTask = nil
-            waveformSpeechRegionCombinedLoadTask?.cancel()
-            waveformSpeechRegionCombinedLoadTask = nil
             waveformProgressApplicationState.reset()
             waveformPartialReadyUptime = nil
+        }
+
+        func cancelWaveformLoad(resetState: Bool) {
+            let cancelledSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
+                || waveformSpeechRegionCombinedLoadTask != nil
+                || waveformSpeechRegionSession.continuedAnalysisLease != nil
+            cancelWaveformPeaksLoad()
+            waveformSpeechRegionCombinedLoadTask?.cancel()
+            waveformSpeechRegionCombinedLoadTask = nil
             waveformSpeechRegionSession.cancel(resetRequestID: resetState)
             if cancelledSpeechRegionWork {
                 finishWaveformVADContinuedAnalysis(success: false)
@@ -28,6 +34,9 @@ extension ContentViewModel {
             if resetState {
                 waveformLoadState = .idle
                 waveformSpeechRegionLoadState = .idle
+            } else if case .loading(let requestID, _) = waveformSpeechRegionLoadState {
+                // Nothing is left to finish the lane once its work is cancelled.
+                waveformSpeechRegionLoadState = .cancelled(requestID: requestID)
             }
         }
 
