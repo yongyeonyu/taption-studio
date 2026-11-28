@@ -346,8 +346,9 @@ ids never change.
 - **Bridge:** `ContentViewModel+SubtitleTypingEffect.swift` handles the toggle
   and its Undo. The `SubtitleEditHistory` before/after snapshots and the
   dirty flag follow the canvas-settings pattern.
-- **Preview:** in-app editing, preview and playback show the caption as a
-  normal line. Only exports carry the effect.
+- **Preview:** the player overlay shows the typing state for the current
+  frame (`VideoPlayerLocalizedSubtitleOverlay`, `TYPEFX1128`), the same state
+  the burned export draws. The editor row keeps the full text.
 - **Export:**
   - Overlay, burned and smart-cut video export receive cumulative rows from
     `subtitlesApplyingTypingEffectForExport`.
@@ -355,8 +356,9 @@ ids never change.
     backups keep one cue per caption.
 - **Editor:** one settings menu,
   `UI/Release/Features/TypingEffect/SubtitleTypingEffectSettingsMenu.swift`
-  (add, or remove plus four speed presets `SubtitleTypingEffectSpeedPreset`:
-  0.75, 1, 1.5, 2). It opens from three places: the speaker popup's 타자 효과
+  (add; or a stepped speed slider over the four presets
+  `SubtitleTypingEffectSpeedPreset` 0.75, 1, 1.5, 2, with remove bottom-left
+  and cancel bottom-right). It opens from three places: the speaker popup's 타자 효과
   row, the row's double-tap menu and the timeline badge. The speed is one value
   per project, shared by every line, and a change is one Undo step.
 - **Marks:** a typed line's editor text uses the green

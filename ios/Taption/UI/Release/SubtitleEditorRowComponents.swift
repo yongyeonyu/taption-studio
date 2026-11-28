@@ -1088,8 +1088,9 @@ extension SubtitleEditorRowView {
 
     var speakerIconLane: some View {
         VStack(alignment: .center, spacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing) {
-            ForEach(Array(currentSpeakerAssignments.enumerated()), id: \.offset) { index, speakerID in
-                speakerBadge(lineIndex: index, speakerID: speakerID)
+            let assignments = currentSpeakerAssignments
+            ForEach(visibleSpeakerLineIndexes, id: \.self) { index in
+                speakerBadge(lineIndex: index, speakerID: assignments[index])
             }
         }
         .frame(width: speakerIconLaneWidth, alignment: .center)
@@ -1108,7 +1109,7 @@ extension SubtitleEditorRowView {
             isActive: isActive,
             iconWidth: speakerIconWidth,
             lineHeight: subtitleDisplayLineHeight,
-            lineCount: currentSpeakerAssignments.count,
+            lineCount: visibleSpeakerLineIndexes.count,
             subtitleStyleSettings: subtitleStyleSettings,
             isPremiumActive: isPremiumActive,
             action: {
@@ -1198,6 +1199,15 @@ extension SubtitleEditorRowView {
             lineCount: SubtitleMultilineTextPolicy.explicitLineCount(
                 for: draftText
             )
+        )
+    }
+
+    /// Raw explicit-line indexes that the displayed text keeps (blank lines at
+    /// either end are trimmed there), clamped to the resolved assignments.
+    var visibleSpeakerLineIndexes: Range<Int> {
+        SubtitleEditorSpeakerLaneLayout.visibleAssignmentIndexes(
+            for: draftText,
+            assignmentCount: currentSpeakerAssignments.count
         )
     }
 

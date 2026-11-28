@@ -274,6 +274,10 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
     let isPremiumActive: Bool
     /// Zoom editing gate; the row delete control is disabled while false.
     let allowsContentEditing: Bool
+    /// TYPEFX1128: lines with the typing effect draw green text. A per-ID set
+    /// like the warning sets: it moves the key so the surface re-installs,
+    /// and the per-row reuse token decides which rows rebuild.
+    let typingEffectLineIDs: [UUID]
 
     init(
         overlappingSubtitleIDs: Set<UUID>,
@@ -286,7 +290,8 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
         showsSpeakerIcon: Bool,
         subtitleStyleSettings: SubtitleStyleSettings = SubtitleStyleSettings(),
         isPremiumActive: Bool = false,
-        allowsContentEditing: Bool = true
+        allowsContentEditing: Bool = true,
+        typingEffectLineIDs: [UUID] = []
     ) {
         self.overlappingSubtitleIDs = overlappingSubtitleIDs
         self.subtitleLintFindings = subtitleLintFindings
@@ -299,6 +304,7 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
         self.subtitleStyleSettings = subtitleStyleSettings
         self.isPremiumActive = isPremiumActive
         self.allowsContentEditing = allowsContentEditing
+        self.typingEffectLineIDs = typingEffectLineIDs
     }
 }
 

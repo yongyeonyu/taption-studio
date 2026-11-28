@@ -553,7 +553,9 @@ struct SubtitleEditorPanelView: View {
                                                             isPremiumActive:
                                                                 isPremiumActive,
                                                             allowsContentEditing:
-                                                                allowsEditing
+                                                                allowsEditing,
+                                                            typingEffectLineIDs:
+                                                                subtitleTypingEffect.lineIDs
                                                         )
                                                 ),
                                                 // The scrub transcript is a
@@ -1033,7 +1035,8 @@ struct SubtitleEditorPanelView: View {
                 unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
             hasUnsavedTextChange:
                 unsavedSubtitleChanges.hasTextChange(for: segment.id),
-            hasLintFindings: subtitleLintFindings[segment.id]?.isEmpty == false
+            hasLintFindings: subtitleLintFindings[segment.id]?.isEmpty == false,
+            hasTypingEffect: subtitleTypingEffect.contains(segment.id)
         )
     }
 
@@ -1121,11 +1124,16 @@ struct SubtitleEditorPanelView: View {
         let primaryMarker = timelineMarkers.first { markerFrames.contains($0.frame) }
         let speakerBadges: [SubtitleEditorScrubTranscriptSpeakerBadge]
         if showsSpeakerIcon, !segment.isGap {
-            speakerBadges = segment.resolvedSpeakerLineAssignments(
+            let assignments = segment.resolvedSpeakerLineAssignments(
                 lineCount: SubtitleMultilineTextPolicy.explicitLineCount(
                     for: segment.text
                 )
-            ).map { speakerID in
+            )
+            let visibleIndexes = SubtitleEditorSpeakerLaneLayout.visibleAssignmentIndexes(
+                for: segment.text,
+                assignmentCount: assignments.count
+            )
+            speakerBadges = assignments[visibleIndexes].map { speakerID in
                 let slot = SpeakerPresentation.slotIfKnown(for: speakerID)
                 // Resolve the avatar once while the retained row packet is
                 // rebuilt. The draw path then consumes the cached UIImage and

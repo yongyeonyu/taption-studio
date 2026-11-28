@@ -28,7 +28,8 @@ struct SubtitleFrameTrackView: View, Equatable {
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
-    
+    @Environment(\.subtitleTypingEffect) private var subtitleTypingEffect
+
     @State private var dragEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var isSweepGestureAllowed = true
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
@@ -439,6 +440,9 @@ struct SubtitleFrameTrackView: View, Equatable {
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
             diagnosticSurfaceRole: "subtitle_frame_track",
             canonicalLaneViewportWidth: canonicalLaneViewportWidth,
+            contentInvalidationID:
+                SubtitleTypingEffectTimelineBadgeMetrics
+                    .retainedContentInvalidationID(subtitleTypingEffect),
             retainedContentIdentity: AnyHashable(retainedContentIdentity),
             playTimePublisher: context.playTimePublisher,
             spineSegments: spineSegments,
@@ -1900,6 +1904,19 @@ struct SubtitleFrameTrackView: View, Equatable {
                             allowsSubtitleSegmentMovement
                     )
                 }
+                // TYPEFX1128: typewriter badges for visible lines that have
+                // no block view (below the editing zoom).
+                SubtitleTypingEffectTimelineBadgeLayer(
+                    blocks: SubtitleTypingEffectTimelineBadgeMetrics.blocksWithoutView(
+                        visible: visibleBlockLayouts.lazy
+                            .filter { !$0.block.segment.isGap }
+                            .map { ($0.block.segment.id, $0.visualX, $0.visualWidth) },
+                        interactiveIDs: Set(c114InteractiveBlockLayouts.map(\.block.segment.id))
+                    ),
+                    blockTopY: segmentCenterY - segmentBlockHeight / 2,
+                    viewportOffsetX: layout.contentOffsetX,
+                    isInteractive: !isDocumentEditingBlocked
+                )
                 if usesC137TrackHitTestOverlay {
                     let isInteractionLockedForTrackOverlay = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
                     let hitTestLayout: (CGFloat) -> (layout: VisibleBlockLayout, localX: CGFloat, width: CGFloat)? = { contentX in

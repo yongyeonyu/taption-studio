@@ -137,6 +137,40 @@ enum SubtitleEditorSpeakerLaneLayout {
         isPhone ? phoneSubtitleEditorDisplayMaxLineCount : subtitleEditorDisplayMaxLineCount
     }
 
+    /// Owner 2026-11-28 (SPKLAN1128): the row's displayed text trims leading
+    /// and trailing blank lines (`SubtitleLineDisplayPolicy.normalizedText`),
+    /// so the speaker lane must not draw a badge for them either — otherwise
+    /// a trailing newline left a second, clipped "--" badge under the first.
+    /// Returns the raw explicit-line indexes that stay visible; the indexes
+    /// still address `speakerLineAssignments` of the untrimmed text.
+    nonisolated static func visibleExplicitLineIndexes(for text: String) -> Range<Int> {
+        let lines = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
+            .components(separatedBy: "\n")
+        let isBlank: (String) -> Bool = {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard let first = lines.firstIndex(where: { !isBlank($0) }),
+              let last = lines.lastIndex(where: { !isBlank($0) }) else {
+            return 0..<1
+        }
+        return first..<(last + 1)
+    }
+
+    /// `visibleExplicitLineIndexes(for:)` clamped to the resolved assignment
+    /// array (`assignmentCount` is at least 1 for every resolved row).
+    nonisolated static func visibleAssignmentIndexes(
+        for text: String,
+        assignmentCount: Int
+    ) -> Range<Int> {
+        guard assignmentCount > 0 else { return 0..<0 }
+        let range = visibleExplicitLineIndexes(for: text)
+        let lower = min(range.lowerBound, assignmentCount - 1)
+        return lower..<max(lower + 1, min(range.upperBound, assignmentCount))
+    }
+
     nonisolated static func timeTagColumnWidth(
         fontSize: CGFloat,
         hidesCentiseconds: Bool,

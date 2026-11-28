@@ -57,6 +57,45 @@ struct SubtitleTypingEffectTimelineBadge: View {
     }
 }
 
+/// One visible line for `SubtitleTypingEffectTimelineBadgeLayer`: the content
+/// X of the block's visual start and its visual width.
+nonisolated struct SubtitleTypingEffectTimelineBadgeBlock: Identifiable, Equatable {
+    let id: UUID
+    let x: CGFloat
+    let width: CGFloat
+}
+
+/// TYPEFX1128 (owner 2026-11-28, 378 at 17 % zoom): below the editing zoom
+/// the subtitle lane builds no SwiftUI block view. Its fills and text come
+/// from the vector scene, so the block-owned badge never existed there. This
+/// layer draws the same badge for every visible line with the effect that
+/// has no block view of its own.
+struct SubtitleTypingEffectTimelineBadgeLayer: View {
+    let blocks: [SubtitleTypingEffectTimelineBadgeBlock]
+    let blockTopY: CGFloat
+    let viewportOffsetX: CGFloat
+    let isInteractive: Bool
+    @Environment(\.subtitleTypingEffect) private var subtitleTypingEffect
+
+    var body: some View {
+        let hit = SubtitleTypingEffectTimelineBadgeMetrics.hitSize
+        ForEach(blocks.filter {
+            SubtitleTypingEffectTimelineBadgeMetrics.showsBadge(
+                hasTypingEffect: subtitleTypingEffect.contains($0.id),
+                blockWidth: $0.width
+            )
+        }) { block in
+            let leading = SubtitleTypingEffectTimelineBadgeMetrics.leadingOffset(
+                blockStartX: block.x,
+                blockWidth: block.width,
+                viewportOffsetX: viewportOffsetX
+            )
+            SubtitleTypingEffectTimelineBadge(segmentID: block.id, isInteractive: isInteractive)
+                .position(x: block.x + leading + hit / 2, y: blockTopY + hit / 2)
+        }
+    }
+}
+
 nonisolated enum SubtitleTypingEffectTimelineBadgeMetrics {
     static let glyphSize: CGFloat = 12
     static let inset: CGFloat = 4
@@ -66,6 +105,45 @@ nonisolated enum SubtitleTypingEffectTimelineBadgeMetrics {
 
     static func showsBadge(hasTypingEffect: Bool, blockWidth: CGFloat) -> Bool {
         hasTypingEffect && blockWidth >= minimumBlockWidth
+    }
+
+    /// The visible lines that get their badge from the badge layer: every one
+    /// that has no interactive block view (which draws its own badge).
+    static func blocksWithoutView(
+        visible: some Sequence<(UUID, CGFloat, CGFloat)>,
+        interactiveIDs: Set<UUID>
+    ) -> [SubtitleTypingEffectTimelineBadgeBlock] {
+        visible.compactMap { id, x, width in
+            interactiveIDs.contains(id)
+                ? nil
+                : SubtitleTypingEffectTimelineBadgeBlock(id: id, x: x, width: width)
+        }
+    }
+
+    /// TYPEFX1128 (owner 2026-11-28, 378): a long segment's start is often
+    /// off screen, so the icon follows the visible left edge of the block and
+    /// stops one icon short of its right end. `viewportOffsetX` is the
+    /// layout's `contentOffsetX` (screen X = content X + offset). The page is
+    /// re-hosted at rest, so during a live pan the icon travels with the
+    /// block and settles on release.
+    static func leadingOffset(
+        blockStartX: CGFloat,
+        blockWidth: CGFloat,
+        viewportOffsetX: CGFloat
+    ) -> CGFloat {
+        let visibleLeadingX = -viewportOffsetX - blockStartX
+        let maximum = max(0, blockWidth - hitSize)
+        guard visibleLeadingX.isFinite else { return 0 }
+        return min(max(0, visibleLeadingX), maximum)
+    }
+
+    /// TYPEFX1128: the subtitle lane's retained page is re-hosted only when
+    /// its content identity changes. The badge depends on which lines carry
+    /// the effect (not on the speed), so those ids are part of the identity.
+    static func retainedContentInvalidationID(
+        _ settings: SubtitleTypingEffectSettings
+    ) -> AnyHashable {
+        AnyHashable(settings.lineIDs)
     }
 }
 

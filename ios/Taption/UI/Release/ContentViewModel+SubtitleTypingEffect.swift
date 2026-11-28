@@ -9,7 +9,17 @@ extension ContentViewModel {
     }
 
     func setSubtitleTypingEffect(_ enabled: Bool, for segmentID: UUID) {
-        guard let segment = subtitles.first(where: { $0.id == segmentID }), !segment.isGap else { return }
+        let segment = subtitles.first(where: { $0.id == segmentID })
+        // TYPEFX1128: one row per command, so a device log shows whether a
+        // menu tap reached the model and what it changed.
+        AutomationLogger.shared.log("subtitle_typing_effect_command", fields: [
+            "enabled": .bool(enabled),
+            "segment_found": .bool(segment != nil),
+            "is_gap": .bool(segment?.isGap == true),
+            "was_enabled": .bool(subtitleTypingEffect.contains(segmentID)),
+            "line_count_before": .int(subtitleTypingEffect.lineIDs.count)
+        ])
+        guard let segment, !segment.isGap else { return }
         commitSubtitleTypingEffect(subtitleTypingEffect.setting(segmentID, enabled: enabled))
     }
 

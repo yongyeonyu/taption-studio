@@ -760,6 +760,9 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     @Environment(\.locale) private var locale
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    // TYPEFX1128: the hosted page does not inherit SwiftUI's environment, so
+    // the segment typewriter badge needs the typing-effect selection here.
+    @Environment(\.subtitleTypingEffect) private var subtitleTypingEffect
 
     func makeUIViewController(context: Context) -> TimelineRetainedContentHostingController<Content> {
         let resolution = retainedPageResolution
@@ -1056,7 +1059,8 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             colorScheme: colorScheme,
             locale: locale,
             layoutDirection: layoutDirection,
-            dynamicTypeSize: dynamicTypeSize
+            dynamicTypeSize: dynamicTypeSize,
+            subtitleTypingEffect: subtitleTypingEffect
         )
     }
 }
@@ -1071,6 +1075,7 @@ private struct TimelineRetainedContentRoot<Content: View>: View {
     let locale: Locale
     let layoutDirection: LayoutDirection
     let dynamicTypeSize: DynamicTypeSize
+    let subtitleTypingEffect: SubtitleTypingEffectSettings
 
     var body: some View {
         let pagePlacement = WaveformRetainedPagePlan.exactPresentation(
@@ -1094,6 +1099,7 @@ private struct TimelineRetainedContentRoot<Content: View>: View {
             .environment(\.locale, locale)
             .environment(\.layoutDirection, layoutDirection)
             .environment(\.dynamicTypeSize, dynamicTypeSize)
+            .environment(\.subtitleTypingEffect, subtitleTypingEffect)
     }
 }
 

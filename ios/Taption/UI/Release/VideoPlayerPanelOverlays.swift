@@ -467,15 +467,24 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
     @State private var localizedActiveSubtitlePresentation:
         LocalizedActiveSubtitlePresentation?
     @State private var localizedProjectFrame: Int?
+    @Environment(\.subtitleTypingEffect) private var subtitleTypingEffect
 
     var body: some View {
-        let displayedActiveSubtitleText =
-            localizedActiveSubtitlePresentation?.text ?? activeSubtitleText
         let displayedActiveSubtitleSegment =
             localizedActiveSubtitlePresentation != nil
             ? localizedActiveSubtitlePresentation?.segment
             : activeSubtitleSegment
         let displayedProjectFrame = localizedProjectFrame ?? currentProjectFrame
+        // TYPEFX1128 (owner 2026-11-28): the preview shows the typing state for
+        // this frame again, the same state the burned-in export draws. 375 had
+        // made the preview plain.
+        let displayedActiveSubtitleText = SubtitleTypingEffectPresentation.displayedText(
+            localizedActiveSubtitlePresentation?.text ?? activeSubtitleText,
+            of: displayedActiveSubtitleSegment,
+            atFrame: displayedProjectFrame,
+            fps: fps,
+            settings: subtitleTypingEffect
+        )
 
         Group {
             if !displayedActiveSubtitleText.isEmpty,

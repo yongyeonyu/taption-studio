@@ -37,7 +37,7 @@ Rules for this file:
 | W9 | Run tests that could not run: `testModelStorageDeleteUnusedForcedFixture` passed on the simulator with the 8 s repository fixture (`MDLSTR1126`); still open: `BetaDeviceTestRunner` model-storage assertions (Test Console, touches real model folders) | `BUG-008` | iPad, `taption-device-handoff` |
 | W11 | Optional: prune `FinalierProjectStore.publishQueues` | `BUG-008` | Negligible; only if touched anyway |
 | W12 | Feature freeze: no new feature starts before the release blockers close | `ACTION_ITEMS.md` "Feature" | — |
-| W14 | Jamo typing effect (`JAM1125A01`, owner-approved exception to W12): engine, per-line apply/remove with Undo, preview, cumulative SRT and video export done in source; simulator 85/85 plus 920/922 pinned (2 failures unrelated: hardware-encoder source text; settings key contract fixed by moving storage to its own blob). Speed menu (4 presets, one per project) added. 375: speaker-popup and timeline-icon entry, green editor text, preview stays normal, split/merge keep it (106/106, 833/833). Open: Help topic copy, close-restore payload | `ios/Reports/JAM1125A01/result.md` | Owner: Help wording; then iPad box below |
+| W14 | Jamo typing effect (`JAM1125A01`, owner-approved exception to W12): engine, per-line apply/remove with Undo, preview, cumulative SRT and video export done in source; simulator 85/85 plus 920/922 pinned (2 failures unrelated: hardware-encoder source text; settings key contract fixed by moving storage to its own blob). Speed menu (4 presets, one per project) added. 375: speaker-popup and timeline-icon entry, green editor text, preview stays normal, split/merge keep it (106/106, 833/833). 378 (`TYPEFX1128`, owner-checked on the iPad): preview types again, instant green, timeline icon at every zoom, speed slider. Open: Help topic copy, close-restore payload | `ios/Reports/JAM1125A01/result.md` | Owner: Help wording; then iPad box below |
 | W13 | Problem report now sends to PostHog (`BGXPOS1126`): change the App Store privacy label to "diagnostics collected, not linked" (crash, performance, other diagnostic data), align the public privacy page with Help slide 8, decide PostHog "Anonymize IPs" and the screen-recording guidance wording | `ios/Reports/BGXPOS1126/result.md`, `PV-004` | Owner |
 
 ## 2. Physical-device tests
@@ -85,12 +85,16 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   the toolbar moved over the keyboard and near the top, in light and dark
   theme, and with VoiceOver (tags read, not glyphs). Export SRT and reimport:
   the kaomoji is unchanged (`ios/Reports/KAO1125A01/result.md`).
-- [ ] **JAM1125A01 jamo typing effect** (Debug 00.03.70 (376) on the iPad; the
-  speaker popup now lists 타자 효과 outside edit mode too).
-  Tap the speaker mark of a Korean line → 타자 효과 → 타자 효과 넣기: the text
-  turns green and the timeline block shows the typewriter icon; tap the icon →
-  the same menu. Preview/playback show the line normally. 아주 빠르게 → the
-  check mark follows, Undo restores it. Split the line: both halves stay green.
+- [ ] **SPKLAN1128 one speaker badge per visible line** (Debug 00.03.72 (378)).
+  Split a subtitle and undo, or end a subtitle with a new line: its subtitle
+  editor row shows one speaker badge per visible line, with no clipped second
+  "--" badge; changing the speaker still changes that line
+  (`ios/Reports/SPKLAN1128/result.md`).
+- [ ] **JAM1125A01 jamo typing effect** (Debug 00.03.72 (378) on the iPad).
+  Owner checked on 2026-11-28 (`TYPEFX1128`): 넣기/빼기 turns the row green at
+  once, the timeline block shows the typewriter icon (also zoomed out), the
+  preview types the line, and the speed is a slider with 빼기 bottom-left and
+  취소 bottom-right. Still open: Undo restores a speed change. Split the line: both halves stay green.
   Save/reopen keeps it; export SRT (ㅍ→표→푷… cumulative) and burned video; the
   project's own SRT stays one cue per line (`ios/Reports/JAM1125A01/result.md`).
 - [ ] **KBF1127A01 floating keyboard toolbar** (Debug 00.03.70 (376)). Edit a subtitle with the software keyboard: hold any of the five

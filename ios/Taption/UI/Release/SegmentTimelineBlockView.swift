@@ -508,6 +508,11 @@ struct SegmentTimelineBlockView: View, Equatable {
                             segmentID: segment.id,
                             isInteractive: !isInteractionLocked && !isTextEditing
                         )
+                        .offset(x: SubtitleTypingEffectTimelineBadgeMetrics.leadingOffset(
+                            blockStartX: contentStartX,
+                            blockWidth: blockDisplayWidth,
+                            viewportOffsetX: interactionViewportOffsetX
+                        ))
                     }
                 }
                 .offset(x: bodyMoveVisualOffsetX)

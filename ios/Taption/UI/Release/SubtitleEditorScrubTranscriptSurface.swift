@@ -63,6 +63,10 @@ struct SubtitleEditorScrubTranscriptRowReuseToken: Equatable {
     let hasUnsavedTimingChange: Bool
     let hasUnsavedTextChange: Bool
     let hasLintFindings: Bool
+    /// TYPEFX1128: the row text is green while the line has the typing
+    /// effect. Without this key the host reused the old packet, so the color
+    /// appeared only after some other change touched the row.
+    var hasTypingEffect: Bool = false
 
     func matchesIgnoringParity(_ other: Self) -> Bool {
         rowHeight == other.rowHeight
@@ -71,6 +75,7 @@ struct SubtitleEditorScrubTranscriptRowReuseToken: Equatable {
             && hasUnsavedTimingChange == other.hasUnsavedTimingChange
             && hasUnsavedTextChange == other.hasUnsavedTextChange
             && hasLintFindings == other.hasLintFindings
+            && hasTypingEffect == other.hasTypingEffect
     }
 }
 
