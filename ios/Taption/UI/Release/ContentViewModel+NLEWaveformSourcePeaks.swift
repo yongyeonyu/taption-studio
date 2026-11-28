@@ -387,7 +387,7 @@ extension ContentViewModel {
         }
 
         let preservedSpeechRanges = waveformSpeechRanges
-        cancelWaveformLoad(resetState: false)
+        cancelWaveformPeaksLoad()
         let derivedRequestID = UUID()
         waveformRequestID = derivedRequestID
         waveformProgressApplicationState.reset(for: derivedRequestID)

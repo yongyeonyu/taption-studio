@@ -7,7 +7,7 @@ extension ContentViewModel {
             clipCount: Int,
             preservesExistingWaveform: Bool = false
         ) {
-            cancelWaveformLoad(resetState: false)
+            cancelWaveformPeaksLoad()
             if preservesExistingWaveform,
                !waveformPresentationStore.state.peaks.isEmpty,
                case .loaded = waveformPresentationStore.state.loadState {
@@ -380,7 +380,7 @@ extension ContentViewModel {
             }
 
             let preservedSpeechRanges = waveformSpeechRanges
-            cancelWaveformLoad(resetState: false)
+            cancelWaveformPeaksLoad()
             let waveformRequestID = UUID()
             self.waveformRequestID = waveformRequestID
             waveformProgressApplicationState.reset(for: waveformRequestID)

@@ -224,9 +224,7 @@ struct AutoCaptionCombinedRunLifecycleTests {
 /// project that stays open.
 ///
 /// The old stop called `cancelWaveformLoad(resetState: false)`, which cancels
-/// the open project's waveform PEAKS load — work the combined run never started
-/// — and publishes no terminal speech-region state, so the VAD lane could stay
-/// on `.loading` with nothing left to finish it.
+/// the open project's waveform PEAKS load — work the combined run never started.
 @MainActor
 struct AutoCaptionCombinedRunStopStateTests {
     @Test func menuStopCancelsStandaloneCutAndClearsVisibleProgressSynchronously() {
@@ -337,7 +335,7 @@ struct AutoCaptionCombinedRunStopStateTests {
     /// stays correct for its own callers (project close and media swap pass
     /// `resetState: true`); it is simply the wrong tool for a stop that leaves
     /// the project open.
-    @Test func theStopPrimitiveTheMenuNoLongerUsesStrandsTheLaneAndThePeaks() {
+    @Test func theStopPrimitiveTheMenuNoLongerUsesSettlesTheLaneButDropsThePeaks() {
         let model = ContentViewModel(
             previewMode: false,
             waveformLoader: { request in Self.neverCompletingWaveform(request) }
@@ -348,9 +346,8 @@ struct AutoCaptionCombinedRunStopStateTests {
 
         model.cancelWaveformLoad(resetState: false)
 
-        // No load task is left to deliver the cancelled result, so the lane
-        // would stay on `.loading` for a project the user keeps editing...
-        #expect(model.waveformSpeechRegionLoadState == .loading(requestID: requestID, progress: 0.4))
+        // The lane is settled by the cancel itself (VADCAN1128)...
+        #expect(model.waveformSpeechRegionLoadState == .cancelled(requestID: requestID))
         // ...and the open project's peaks load is gone even though the combined
         // run never started it.
         #expect(model.waveformLoadTask == nil)

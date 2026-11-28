@@ -173,7 +173,7 @@ extension ContentViewModel {
         // Mirror the composition extraction's presentation state: the surface
         // shows loading until the fill completes and assembly presents.
         let preservedSpeechRanges = waveformSpeechRanges
-        cancelWaveformLoad(resetState: false)
+        cancelWaveformPeaksLoad()
         let requestID = UUID()
         waveformRequestID = requestID
         waveformProgressApplicationState.reset(for: requestID)
