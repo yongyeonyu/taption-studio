@@ -94,4 +94,33 @@ struct MultiTrackSpeechAudioTests {
         let clipB = floats[min(floats.count, 18_000)..<min(floats.count, 30_000)]
         #expect(Self.rms(clipB) > 0.05, "clip B on the second track came back silent")
     }
+
+    /// WAVSLD1128: the timeline waveform reads the same composition, through
+    /// both the waveform-only and the combined waveform + speech extractor.
+    @Test func waveformKeepsTheSecondLaneOfATransitionComposition() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let composition = try await Self.twoLaneComposition(in: directory)
+        let result = await AudioWaveformExtractor.load(from: composition)
+        Self.expectBothClips(in: result.waveform)
+    }
+
+    @Test func combinedWaveformKeepsTheSecondLaneOfATransitionComposition() async throws {
+        let directory = try Self.directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let composition = try await Self.twoLaneComposition(in: directory)
+        let result = await AudioWaveformSpeechExtractor.load(from: composition)
+        Self.expectBothClips(in: result.waveform.waveform)
+    }
+
+    /// Clip A fills the first half of the peaks and clip B the second; the
+    /// middle of each half must carry the tone.
+    private static func expectBothClips(in peaks: [Float]) {
+        #expect(peaks.count > 20)
+        guard peaks.count > 20 else { return }
+        let clipA = peaks[(peaks.count / 8)..<(peaks.count * 3 / 8)]
+        let clipB = peaks[(peaks.count * 5 / 8)..<(peaks.count * 7 / 8)]
+        #expect((clipA.min() ?? 0) > 0.2)
+        #expect((clipB.min() ?? 0) > 0.2, "clip B on the second track drew flat")
+    }
 }

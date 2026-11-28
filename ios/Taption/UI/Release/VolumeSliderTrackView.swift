@@ -288,9 +288,17 @@ struct VolumeSliderTrackRepresentable: UIViewRepresentable {
 
     func makeUIView(context: Context) -> VolumeSliderTrackUIView {
         let view = VolumeSliderTrackUIView()
+        view.setVolume(volume)
+        bind(view)
+        return view
+    }
+
+    /// REVIEW1128 #24: the player and the keyboard-preserving flag can change
+    /// while the slider stays mounted, and these closures capture them, so
+    /// every update rebinds the metrics and callbacks.
+    private func bind(_ view: VolumeSliderTrackUIView) {
         view.trackHeight = trackHeight
         view.verticalPadding = verticalPadding
-        view.setVolume(volume)
         view.onVolumeChanged = { newVolume in
             volume = newVolume
         }
@@ -298,10 +306,10 @@ struct VolumeSliderTrackRepresentable: UIViewRepresentable {
         view.onDragEnded = { finalVolume in
             onDragEnded(finalVolume)
         }
-        return view
     }
 
     func updateUIView(_ uiView: VolumeSliderTrackUIView, context: Context) {
+        bind(uiView)
         if abs(uiView.currentVolume - volume) > 0.01 {
             uiView.setVolume(volume)
         }
