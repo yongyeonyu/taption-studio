@@ -2471,6 +2471,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onDragEnded: { targetFrame in
                                 guard !isDocumentEditingBlocked else { return }
                                 gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: startDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            },
+                            onDragCancelled: {
+                                gestureManager.cancelInterruptedBoundaryDrag(
+                                    segmentID: block.segment.id,
+                                    edge: .start
+                                )
                             }
                          )
                         .id("\(block.segment.id)-start-diamond-above")
@@ -2513,6 +2519,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onDragEnded: { targetFrame in
                                 guard !isDocumentEditingBlocked else { return }
                                 gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: startDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            },
+                            onDragCancelled: {
+                                gestureManager.cancelInterruptedBoundaryDrag(
+                                    segmentID: block.segment.id,
+                                    edge: .start
+                                )
                             }
                         )
                         .id("\(block.segment.id)-start-diamond-below")
@@ -2600,6 +2612,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 speechRanges: context.speechRanges
                             )
                             gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                        },
+                        onDragCancelled: {
+                            gestureManager.cancelInterruptedBoundaryDrag(
+                                segmentID: block.segment.id,
+                                edge: .start
+                            )
                         },
                         allowsLongPressReorder: allowsSubtitleSegmentMovement,
                         onLongPressReorderBegan: { startLocationX in
@@ -2732,6 +2750,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onDragEnded: { targetFrame in
                                 guard !isDocumentEditingBlocked else { return }
                                 gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: endDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            },
+                            onDragCancelled: {
+                                gestureManager.cancelInterruptedBoundaryDrag(
+                                    segmentID: block.segment.id,
+                                    edge: .end
+                                )
                             }
                         )
                         .id("\(block.segment.id)-end-diamond-above")
@@ -2774,6 +2798,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onDragEnded: { targetFrame in
                                 guard !isDocumentEditingBlocked else { return }
                                 gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: endDiamondBehavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                            },
+                            onDragCancelled: {
+                                gestureManager.cancelInterruptedBoundaryDrag(
+                                    segmentID: block.segment.id,
+                                    edge: .end
+                                )
                             }
                         )
                         .id("\(block.segment.id)-end-diamond-below")
@@ -2858,6 +2888,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 speechRanges: context.speechRanges
                             )
                             gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
+                        },
+                        onDragCancelled: {
+                            gestureManager.cancelInterruptedBoundaryDrag(
+                                segmentID: block.segment.id,
+                                edge: .end
+                            )
                         },
                         allowsLongPressReorder: allowsSubtitleSegmentMovement,
                         onLongPressReorderBegan: { startLocationX in

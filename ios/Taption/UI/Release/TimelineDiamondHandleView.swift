@@ -61,6 +61,8 @@ struct SubtitleBoundaryArrowHandleView: View {
     let onDoubleTap: () -> Void
     let onDragChanged: (Int, SubtitleBoundaryDragBehavior) -> Void
     let onDragEnded: (Int, SubtitleBoundaryDragBehavior) -> Void
+    /// A trim that ends without `.onEnded` (system cancel or unmount).
+    let onDragCancelled: () -> Void
     let allowsLongPressReorder: Bool
     let onLongPressReorderBegan: (CGFloat) -> Void
     let onLongPressReorderChanged: (CGFloat) -> Void
@@ -406,6 +408,9 @@ struct SubtitleBoundaryArrowHandleView: View {
             hadInteractionState: hasActiveInteractionState
         )
         let cancelsReorder = longPressRouting.route == .reorder
+        // `.onEnded` clears the touch offset, so one that is still set here
+        // is a trim whose release never arrived.
+        let cancelsTrim = !cancelsReorder && dragTouchOffsetX != nil
         longPressRouting.reset()
         longPressPromotionToken = UUID()
         dragTouchOffsetX = nil
@@ -421,6 +426,9 @@ struct SubtitleBoundaryArrowHandleView: View {
         endKeyboardPreservingTouchIfNeeded()
         if cancelsReorder {
             onLongPressReorderCancelled()
+        }
+        if cancelsTrim {
+            onDragCancelled()
         }
     }
 
@@ -611,6 +619,8 @@ struct DiamondHandleView: View {
     let onSelectSegment: () -> Void
     let onDragChanged: (Int) -> Void
     let onDragEnded: (Int) -> Void
+    /// A trim that ends without `.onEnded` (system cancel or unmount).
+    let onDragCancelled: () -> Void
     @State private var dragTouchOffsetX: CGFloat?
     @State private var dragTouchOffsetSource = ""
     @State private var isTouchActive = false
@@ -823,6 +833,7 @@ struct DiamondHandleView: View {
         let shouldLogReset = BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
             hadInteractionState: hasActiveInteractionState
         )
+        let cancelsTrim = dragTouchOffsetX != nil
         dragTouchOffsetX = nil
         dragTouchOffsetSource = ""
         isTouchActive = false
@@ -833,6 +844,9 @@ struct DiamondHandleView: View {
             logHandleInteraction(phase: "reset", targetFrame: nil, flush: true)
         }
         endKeyboardPreservingTouchIfNeeded()
+        if cancelsTrim {
+            onDragCancelled()
+        }
     }
 
     private var hasActiveInteractionState: Bool {

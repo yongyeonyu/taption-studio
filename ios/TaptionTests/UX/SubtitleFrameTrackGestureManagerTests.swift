@@ -4,6 +4,62 @@ import Testing
 
 @MainActor
 struct SubtitleFrameTrackGestureManagerTests {
+    @Test func interruptedBoundaryTrimIsCancelledByItsOwnHandleOnly() {
+        var cancelCount = 0
+        var finishedCount = 0
+        let manager = SubtitleFrameTrackGestureManager()
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, _ in finishedCount += 1 },
+            onCancelSubtitleBoundaryDrag: { cancelCount += 1 }
+        )
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "interrupted-trim.mp4"
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: [current, next],
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 20,
+            subtitles: [current, next],
+            videoState: videoState,
+            totalFrames: 90
+        )
+        #expect(manager.activeBoundaryDragKey != nil)
+        #expect(manager.boundaryDragPreviewFrameRanges != nil)
+
+        // Resets from the other edge or another segment own nothing here.
+        manager.cancelInterruptedBoundaryDrag(segmentID: current.id, edge: .start)
+        manager.cancelInterruptedBoundaryDrag(segmentID: next.id, edge: .end)
+        #expect(manager.activeBoundaryDragKey != nil)
+        #expect(cancelCount == 0)
+
+        manager.cancelInterruptedBoundaryDrag(segmentID: current.id, edge: .end)
+        #expect(manager.activeBoundaryDragKey == nil)
+        #expect(manager.activeBoundaryDragFrame == nil)
+        #expect(manager.boundaryDragPreviewFrameRanges == nil)
+        #expect(cancelCount == 1)
+        #expect(finishedCount == 0)
+
+        manager.cancelInterruptedBoundaryDrag(segmentID: current.id, edge: .end)
+        #expect(cancelCount == 1)
+    }
+
     @Test func longPressMoveReachesFirstAndLastSubtitleSlotsPastOuterSilence() {
         let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
         let moving = SubtitleSegment(index: 2, start: 3, end: 4, text: "Moving")

@@ -1204,6 +1204,18 @@ extension SubtitleFrameTrackGestureManager {
         return edge == .start ? .left : .right
     }
 
+    /// A handle lost its trim without a release. Only the session that handle
+    /// owns is cancelled, so a reset from another handle leaves it alone.
+    func cancelInterruptedBoundaryDrag(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge
+    ) {
+        guard activeBoundaryDragKey?.hasPrefix(
+            "\(segmentID.uuidString)-\(edge.rawValue)-"
+        ) == true else { return }
+        cancelBoundaryDrag()
+    }
+
     func cancelBoundaryDrag() {
         AutomationLogger.shared.log(
             "subtitle_boundary_drag_session_cancelled",

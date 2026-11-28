@@ -273,7 +273,7 @@ struct TimelineViewportGestureModifier: ViewModifier {
 /// Window-level owner filtered to this viewport. Because it is installed above
 /// every SwiftUI/UIKit child, ruler, clip and subtitle hit-testing cannot swallow
 /// navigation. It never cancels child touches and recognizes alongside them.
-private struct TimelineViewportMultitouchLayer: UIViewRepresentable {
+struct TimelineViewportMultitouchLayer: UIViewRepresentable {
     let allowsPan: Bool
     let allowsPinch: Bool
     let onPinch: (UIGestureRecognizer.State, CGFloat) -> Void
@@ -302,6 +302,7 @@ private struct TimelineViewportMultitouchLayer: UIViewRepresentable {
         var allowsPan = false; var allowsPinch = false
         var onPinch: (UIGestureRecognizer.State, CGFloat) -> Void = { _, _ in }
         var onPan: (UIGestureRecognizer.State, CGPoint) -> Void = { _, _ in }
+        private var isPinchInFlight = false
 
         func update(host: HostView, layer: TimelineViewportMultitouchLayer) {
             self.host = host; allowsPan = layer.allowsPan; allowsPinch = layer.allowsPinch
@@ -320,6 +321,8 @@ private struct TimelineViewportMultitouchLayer: UIViewRepresentable {
             self.window = window; self.pinch = pinch; self.pan = pan
         }
         func uninstall() {
+            // A removed recognizer is not relied on to report its own cancel.
+            if isPinchInFlight { forwardPinch(.cancelled, scale: 1) }
             if let pinch { window?.removeGestureRecognizer(pinch) }
             if let pan { window?.removeGestureRecognizer(pan) }
             pinch = nil; pan = nil; window = nil
@@ -339,7 +342,13 @@ private struct TimelineViewportMultitouchLayer: UIViewRepresentable {
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
-        @objc func didPinch(_ recognizer: UIPinchGestureRecognizer) { onPinch(recognizer.state, recognizer.scale) }
+        @objc func didPinch(_ recognizer: UIPinchGestureRecognizer) {
+            forwardPinch(recognizer.state, scale: recognizer.scale)
+        }
+        func forwardPinch(_ state: UIGestureRecognizer.State, scale: CGFloat) {
+            isPinchInFlight = state == .began || state == .changed
+            onPinch(state, scale)
+        }
         @objc func didPan(_ recognizer: UIPanGestureRecognizer) { onPan(recognizer.state, recognizer.translation(in: window)) }
     }
 }
