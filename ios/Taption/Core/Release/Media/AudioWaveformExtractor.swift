@@ -319,7 +319,7 @@ enum AudioWaveformExtractor {
                     do {
                         let result = try readPeaks(
                             from: asset,
-                            track: track,
+                            tracks: audioTracks,
                             duration: duration,
                             extractionPolicy: extractionPolicy,
                             priorityFrameWindow: priorityFrameWindow,
@@ -384,7 +384,7 @@ enum AudioWaveformExtractor {
 
     private static func readPeaks(
         from asset: AVAsset,
-        track: AVAssetTrack,
+        tracks: [AVAssetTrack],
         duration: TimeInterval,
         extractionPolicy: ExtractionPolicy,
         priorityFrameWindow: PriorityFrameWindow?,
@@ -400,7 +400,7 @@ enum AudioWaveformExtractor {
         if let priorityFrameWindow {
             switch try readPeaks(
                 from: asset,
-                track: track,
+                tracks: tracks,
                 duration: duration,
                 extractionPolicy: extractionPolicy,
                 outputSettings: pcmOutputSettings(),
@@ -435,7 +435,7 @@ enum AudioWaveformExtractor {
             if chunkCount > 1,
                let parallel = readPeaksParallel(
                    from: asset,
-                   track: track,
+                   tracks: tracks,
                    duration: duration,
                    extractionPolicy: extractionPolicy,
                    chunkCount: chunkCount,
@@ -453,7 +453,7 @@ enum AudioWaveformExtractor {
         }
         switch try readPeaks(
             from: asset,
-            track: track,
+            tracks: tracks,
             duration: duration,
             extractionPolicy: extractionPolicy,
             outputSettings: pcmOutputSettings(),
@@ -515,7 +515,7 @@ enum AudioWaveformExtractor {
     /// `.cancelled`.
     private static func readPeaksParallel(
         from asset: AVAsset,
-        track: AVAssetTrack,
+        tracks: [AVAssetTrack],
         duration: TimeInterval,
         extractionPolicy: ExtractionPolicy,
         chunkCount: Int,
@@ -574,7 +574,7 @@ enum AudioWaveformExtractor {
             lock.unlock()
             guard decodeRawChunkPeaks(
                 from: asset,
-                track: track,
+                tracks: tracks,
                 points: points,
                 extractionPolicy: extractionPolicy,
                 readerTimeRange: range,
@@ -611,7 +611,7 @@ enum AudioWaveformExtractor {
     /// prefix and must not be merged.
     private static func decodeRawChunkPeaks(
         from asset: AVAsset,
-        track: AVAssetTrack,
+        tracks: [AVAssetTrack],
         points: Int,
         extractionPolicy: ExtractionPolicy,
         readerTimeRange: CMTimeRange,
@@ -629,11 +629,10 @@ enum AudioWaveformExtractor {
         } else {
             chunkStartSeconds = 0
         }
-        var exceptionMessage: NSString?
-        guard let output = AISSAssetReaderOutputFactory.trackOutput(
-            for: track,
-            outputSettings: pcmOutputSettings(),
-            exceptionMessage: &exceptionMessage
+        guard let output = audioReaderOutput(
+            asset: asset,
+            tracks: tracks,
+            outputSettings: pcmOutputSettings()
         ) else {
             return false
         }
@@ -691,7 +690,7 @@ enum AudioWaveformExtractor {
 
     private static func readPeaks(
         from asset: AVAsset,
-        track: AVAssetTrack,
+        tracks: [AVAssetTrack],
         duration: TimeInterval,
         extractionPolicy: ExtractionPolicy,
         outputSettings: [String: Any],
@@ -706,11 +705,10 @@ enum AudioWaveformExtractor {
            FrameTimeQuantizer.seconds(from: readerTimeRange.duration) > 0 {
             reader.timeRange = readerTimeRange
         }
-        var exceptionMessage: NSString?
-        guard let output = AISSAssetReaderOutputFactory.trackOutput(
-            for: track,
-            outputSettings: outputSettings,
-            exceptionMessage: &exceptionMessage
+        guard let output = audioReaderOutput(
+            asset: asset,
+            tracks: tracks,
+            outputSettings: outputSettings
         ) else {
             return .failed(partial: WaveformPeakResult(waveform: [], duration: duration))
         }
@@ -829,6 +827,31 @@ enum AudioWaveformExtractor {
             return
         }
         progressHandler(WaveformPeakResult(waveform: peaks, duration: duration))
+    }
+
+    /// A multisource composition with a transition or a filler puts every
+    /// other clip's audio on a second lane track, so read the mix of all of
+    /// them or that clip's range draws flat (same rule as the recognition and
+    /// diarization extractors). A plain media file keeps its first track: an
+    /// extra track there may be a commentary or spatial-audio stream.
+    static func audioReaderOutput(
+        asset: AVAsset,
+        tracks: [AVAssetTrack],
+        outputSettings: [String: Any]
+    ) -> AVAssetReaderOutput? {
+        guard let track = tracks.first else { return nil }
+        if asset is AVComposition, tracks.count > 1 {
+            return AVAssetReaderAudioMixOutput(
+                audioTracks: tracks,
+                audioSettings: outputSettings
+            )
+        }
+        var exceptionMessage: NSString?
+        return AISSAssetReaderOutputFactory.trackOutput(
+            for: track,
+            outputSettings: outputSettings,
+            exceptionMessage: &exceptionMessage
+        )
     }
 
     static func pcmOutputSettings() -> [String: Any] {
@@ -1523,7 +1546,7 @@ enum AudioWaveformSpeechExtractor {
                     do {
                         let result = try readWaveformAndSpeech(
                             from: asset,
-                            track: track,
+                            tracks: tracks,
                             duration: duration,
                             extractionPolicy: extractionPolicy,
                             sensitivitySettings: sensitivitySettings.normalized,
@@ -1559,7 +1582,7 @@ enum AudioWaveformSpeechExtractor {
 
     private static func readWaveformAndSpeech(
         from asset: AVAsset,
-        track: AVAssetTrack,
+        tracks: [AVAssetTrack],
         duration: TimeInterval,
         extractionPolicy: AudioWaveformExtractor.ExtractionPolicy,
         sensitivitySettings: WaveformVADSensitivitySettings,
@@ -1570,11 +1593,10 @@ enum AudioWaveformSpeechExtractor {
         speechProgressHandler: (@Sendable (Double) -> Void)?
     ) throws -> AudioWaveformSpeechExtractionResult {
         let reader = try AVAssetReader(asset: asset)
-        var exceptionMessage: NSString?
-        guard let output = AISSAssetReaderOutputFactory.trackOutput(
-            for: track,
-            outputSettings: pcmOutputSettings(),
-            exceptionMessage: &exceptionMessage
+        guard let output = AudioWaveformExtractor.audioReaderOutput(
+            asset: asset,
+            tracks: tracks,
+            outputSettings: pcmOutputSettings()
         ) else {
             return emptyResult(
                 duration: duration,
