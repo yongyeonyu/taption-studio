@@ -58,7 +58,7 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   read-only QC CSV / text rows built from the existing per-cue lint findings
   with the SRT export's cue numbers, end normalisation and timestamp codec.
   Both consume the FPS-corrected snapshot and never write project state.
-- `UI/Release/TextReportExportDocument.swift` owns UTF-8 delivery and the
+- `UI/Release/Features/Export/TextReportExportDocument.swift` owns UTF-8 delivery and the
   pending payload type; `ContentViewModel+TextReportExport.swift` owns the
   request/completion state (`isTextReportExportPresented`,
   `textReportExportPayload`, one `fileExporter` in `ContentView`). The payload

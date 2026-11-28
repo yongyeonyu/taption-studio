@@ -98,11 +98,7 @@ struct DrawnSubtitleDomainSourceContractTests {
     /// the same bug in a new place, so the rule is enforced across the whole
     /// release surface rather than in the one file it was fixed in.
     @Test func noReleaseFileAssignsTheProjectedListOverTheStoredOne() throws {
-        let releaseDirectory = Self.iosRoot
-            .appendingPathComponent("Taption/UI/Release")
-        let files = try FileManager.default
-            .contentsOfDirectory(at: releaseDirectory, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" }
+        let files = try Self.releaseSwiftFiles()
 
         #expect(files.count > 20, "the release surface should not have collapsed to a handful of files")
 
@@ -119,6 +115,15 @@ struct DrawnSubtitleDomainSourceContractTests {
             }
         }
         #expect(offenders.isEmpty, "projected subtitles were assigned over the stored list: \(offenders)")
+    }
+
+    /// Every Swift file under the release surface, feature folders included.
+    private static func releaseSwiftFiles() throws -> [URL] {
+        let releaseDirectory = iosRoot.appendingPathComponent("Taption/UI/Release")
+        return try FileManager.default
+            .subpathsOfDirectory(atPath: releaseDirectory.path)
+            .filter { $0.hasSuffix(".swift") }
+            .map { releaseDirectory.appendingPathComponent($0) }
     }
 
     /// The speech marks are painted over the waveform, and the waveform is the
@@ -139,11 +144,7 @@ struct DrawnSubtitleDomainSourceContractTests {
     /// engine, VAD and every clip remap a timeline whose hole has been closed —
     /// and the drawing would look right while it happened.
     @Test func noReleaseFileAssignsTheProjectedRangesOverTheStoredOnes() throws {
-        let releaseDirectory = Self.iosRoot
-            .appendingPathComponent("Taption/UI/Release")
-        let files = try FileManager.default
-            .contentsOfDirectory(at: releaseDirectory, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" }
+        let files = try Self.releaseSwiftFiles()
 
         var offenders: [String] = []
         for file in files {

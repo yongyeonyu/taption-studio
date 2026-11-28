@@ -24,7 +24,7 @@ Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. 
   timestamps, text escaping and per-line voice annotations. It consumes the
   existing FPS-corrected subtitle snapshot and preserves cue order, overlap
   and silent-gap filtering without changing the SRT serializer.
-- `UI/Release/WebVTTExportDocument.swift` owns UTF-8 file delivery;
+- `UI/Release/Features/Export/WebVTTExportDocument.swift` owns UTF-8 file delivery;
   `ContentViewModel+Export.swift` and the footer route only connect the
   existing subtitle snapshot to that document. Exporting VTT does not modify
   SRT style defaults or the native project schema.
