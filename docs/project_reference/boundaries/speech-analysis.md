@@ -145,7 +145,7 @@ data as a side effect of training.
   interruption and terminal status; artifact storage owns deterministic
   descriptor/provenance, atomic publication, SHA-256 and signature checks,
   held-out metrics, activation and explicit Remove/Reset.
-- `UI/Release/SubtitleLearning/` owns Settings presentation and the app
+- `UI/Release/Features/SubtitleLearning/` owns Settings presentation and the app
   coordinator. `Core/Common/SubtitleLearning/` retains only app-model adapters,
   guidance and lint/runtime composition. `ContentViewModel` may provide an
   immutable current-project snapshot and apply a reviewed proposal only; it

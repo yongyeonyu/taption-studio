@@ -171,7 +171,7 @@ struct SubtitleLearningEntryPointTests {
         )
         let learningSource = try String(
             contentsOf: iosDirectory.appendingPathComponent(
-                "Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift"
+                "Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift"
             ),
             encoding: .utf8
         )
@@ -183,13 +183,13 @@ struct SubtitleLearningEntryPointTests {
         )
         let languageSource = try String(
             contentsOf: iosDirectory.appendingPathComponent(
-                "Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift"
+                "Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift"
             ),
             encoding: .utf8
         )
         let noteSource = try String(
             contentsOf: iosDirectory.appendingPathComponent(
-                "Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift"
+                "Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift"
             ),
             encoding: .utf8
         )
@@ -270,13 +270,13 @@ struct SubtitleLearningEntryPointTests {
             .deletingLastPathComponent()
         let hostSource = try String(
             contentsOf: iosDirectory.appendingPathComponent(
-                "Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift"
+                "Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift"
             ),
             encoding: .utf8
         )
         let editorSource = try String(
             contentsOf: iosDirectory.appendingPathComponent(
-                "Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift"
+                "Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift"
             ),
             encoding: .utf8
         )

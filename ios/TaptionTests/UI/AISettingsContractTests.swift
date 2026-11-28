@@ -311,7 +311,7 @@ struct AISettingsContractTests {
         #expect(popupSource.contains("correctionNoteModel.commit() else"))
 
         let correctionEditorSource = try String(contentsOf: repositoryURL(
-            "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift"
+            "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift"
         ), encoding: .utf8)
         #expect(correctionEditorSource.contains("if model.addRule"))
         #expect(correctionEditorSource.contains(".whitespacesAndNewlines"))

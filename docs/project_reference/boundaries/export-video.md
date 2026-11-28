@@ -4,9 +4,10 @@ Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. 
 
 ## Burned-video loudness normalization
 
-- `Core/Release/Export/StreamingLoudnessNormalizer.swift` owns streaming
-  integrated loudness, true-peak measurement and uniform PCM gain. The
-  burned-video renderer measures the final edited audio, applies gain to the
+- `Packages/TaptionVideoOutputKit` (`StreamingLoudnessNormalizer.swift`) owns
+  streaming integrated loudness, true-peak measurement and uniform PCM gain;
+  the app file `Core/Release/Export/StreamingLoudnessNormalizer.swift` is a
+  typealias adapter. The burned-video renderer measures the final edited audio, applies gain to the
   continuous export audio and reads the encoded result back. WebM Opus has a
   format-specific decoded readback in `AV1WebMExportCoordinator.swift`.
 - `BackgroundBurnedExportJobStore.swift` owns the opt-in settings, input
@@ -23,7 +24,7 @@ Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. 
   timestamps, text escaping and per-line voice annotations. It consumes the
   existing FPS-corrected subtitle snapshot and preserves cue order, overlap
   and silent-gap filtering without changing the SRT serializer.
-- `UI/Release/WebVTTExportDocument.swift` owns UTF-8 file delivery;
+- `UI/Release/Features/Export/WebVTTExportDocument.swift` owns UTF-8 file delivery;
   `ContentViewModel+Export.swift` and the footer route only connect the
   existing subtitle snapshot to that document. Exporting VTT does not modify
   SRT style defaults or the native project schema.

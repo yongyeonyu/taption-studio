@@ -46,9 +46,9 @@ struct MenuStyleConsistencyTests {
 
         for path in [
             "ios/Taption/UI/Release/Features/AISettings/AISettingsProviderModelActionsView.swift",
-            "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift",
-            "ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
-            "ios/Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift"
+            "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningView.swift",
+            "ios/Taption/UI/Release/Features/SubtitleLearning/SubtitleLearningHostView.swift",
+            "ios/Taption/UI/Release/Features/SubtitleLearning/WordCorrectionNoteEditorView.swift"
         ] {
             let tabSource = try sourceText(path)
             #expect(tabSource.contains("editorInterfaceSettings.palette"))
