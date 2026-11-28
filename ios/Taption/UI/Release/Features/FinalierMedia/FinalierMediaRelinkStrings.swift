@@ -20,6 +20,10 @@ extension AppUIStrings {
         "This file has a different length ({found} frames instead of {expected}). Choose the original or an identical copy."
     static let finalierMediaRelinkRejectedFrameRateMessage =
         "This file has a different frame rate ({found} instead of {expected}). Choose the original or an identical copy."
+    static let finalierMediaRelinkRejectedNoVideoMessage =
+        "This file has no video track. Choose the original video file."
+    static let finalierMediaRelinkManagedCopyPresentMessage =
+        "This media is already inside the project. There is nothing to reconnect."
     static let finalierMediaRelinkWarningDimensionsMessage =
         "Reconnected, but the picture size differs from the original."
     static let finalierMediaRelinkWarningContentMessage =
@@ -40,6 +44,8 @@ extension AppUIStrings {
             case .frameRateMismatch(let expected, let found):
                 return (finalierMediaRelinkRejectedFrameRateMessage,
                         ["{expected}": expected, "{found}": found ?? "?"])
+            case .noVideoTrack: return (finalierMediaRelinkRejectedNoVideoMessage, [:])
+            case .managedCopyPresent: return (finalierMediaRelinkManagedCopyPresentMessage, [:])
             case .fileMissing(let name): return (projectLoadFailed(name), [:])
             case .recordNotFound: return (projectLoadFailed("media record"), [:])
             case .nothingToConsolidate: return (finalierMediaNothingToConsolidateMessage, [:])

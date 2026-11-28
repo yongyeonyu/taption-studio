@@ -11,6 +11,13 @@ nonisolated struct FinalierMediaProbe: Equatable, Sendable {
     var fpsDenominator: Int?
     var width: Int?
     var height: Int?
+    /// False when the file opened and has audio but no video track (an
+    /// audio-only file). Such a file never replaces a video record (`MEDFIX1128`).
+    var hasVideoTrack = true
+
+    static let noVideoTrack = FinalierMediaProbe(
+        durationFrames: nil, fpsNumerator: nil, fpsDenominator: nil, width: nil, height: nil, hasVideoTrack: false
+    )
 }
 
 nonisolated enum FinalierMediaRelinkError: Error, Equatable, Sendable {
@@ -18,6 +25,12 @@ nonisolated enum FinalierMediaRelinkError: Error, Equatable, Sendable {
     case fileMissing(String)
     case durationMismatch(expectedFrames: Int, foundFrames: Int?)
     case frameRateMismatch(expected: String, found: String?)
+    /// The record is a video (it has a picture size) but the replacement has no
+    /// video track (`MEDFIX1128`).
+    case noVideoTrack
+    /// The record is `managed` and its copy inside the package is still there;
+    /// relink never replaces bytes the user copied into the project (`MEDFIX1128`).
+    case managedCopyPresent(UUID)
     case nothingToConsolidate
     /// Media Manager removal refused: a timeline clip still references the record.
     case recordReferenced(UUID)
@@ -67,6 +80,10 @@ extension FinalierProjectStore {
     /// rational FPS equal the record's (when the record knows them). Dimension and
     /// fingerprint differences are returned as warnings. The record keeps its
     /// `mediaID`, so clips keep resolving through the same `sourceRef`.
+    /// A `managed` record stays managed (`MEDFIX1128`, owner 2026-11-29): its
+    /// copy must be missing, and the replacement is copied into
+    /// `Media/<mediaID>/` (verified by the package I/O) with the replacement's
+    /// bookmark as `origin`. An intact managed copy refuses the relink.
     static func relinkMedia(
         packageURL url: URL,
         mediaID: UUID,
@@ -82,49 +99,91 @@ extension FinalierProjectStore {
         let attributes = try fileManager.attributesOfItem(atPath: replacementURL.path)
         let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         var warnings: [FinalierMediaRelinkWarning] = []
-        let outcome = try publishCatalogChange(packageURL: url, environment: environment) { catalog, _, _ in
-            guard let index = catalog.records.firstIndex(where: { $0.mediaID == mediaID }) else {
-                throw FinalierMediaRelinkError.recordNotFound(mediaID)
+        // A managed copy made by this call; removed again if the publish that
+        // follows fails, so a retry does not hit an existing destination.
+        var createdManagedCopy: URL?
+        let outcome: FinalierSaveOutcome
+        do {
+            outcome = try publishCatalogChange(packageURL: url, environment: environment) { catalog, package, _ in
+                guard let index = catalog.records.firstIndex(where: { $0.mediaID == mediaID }) else {
+                    throw FinalierMediaRelinkError.recordNotFound(mediaID)
+                }
+                let record = catalog.records[index]
+                if record.mode == .managed,
+                   let managedURL = FinalierProjectPaths.managedMediaURL(packageURL: package.url, record: record),
+                   fileManager.fileExists(atPath: managedURL.path) {
+                    throw FinalierMediaRelinkError.managedCopyPresent(mediaID)
+                }
+                try validateReplacement(record: record, probe: probe)
+                let fingerprint = FinalierMediaCatalogBuilder.fingerprint(at: replacementURL, size: size)
+                    ?? TaptionFinalierMediaFingerprint(byteSize: size, head: Data(), tail: Data())
+                if let probe, let width = probe.width, let height = probe.height,
+                   let recordWidth = record.width, let recordHeight = record.height,
+                   recordWidth > 0, recordHeight > 0, (width, height) != (recordWidth, recordHeight) {
+                    warnings.append(.dimensionsDiffer)
+                }
+                if record.fingerprint.byteSize > 0, record.fingerprint != fingerprint {
+                    warnings.append(.contentDiffers)
+                }
+                let fileName = replacementURL.lastPathComponent
+                guard TaptionFinalierPackageLayout.isSafeFileName(fileName) else {
+                    throw TaptionFinalierFormatError.unsafePath(fileName)
+                }
+                let bookmark = FinalierMediaBookmarks.makeBookmark(for: replacementURL)
+                    ?? FinalierMediaBookmarks.pathHint(for: replacementURL)
+                if record.mode == .managed {
+                    let managed = try package.addManagedMedia(
+                        FinalierManagedMediaRequest(
+                            sourceURL: replacementURL,
+                            mediaID: record.mediaID,
+                            fileName: fileName,
+                            originBookmark: bookmark,
+                            lastKnownPath: replacementURL.path,
+                            durationFrames: probe?.durationFrames ?? record.durationFrames,
+                            fpsNumerator: probe?.fpsNumerator ?? record.fpsNumerator,
+                            fpsDenominator: probe?.fpsDenominator ?? record.fpsDenominator,
+                            width: probe?.width ?? record.width,
+                            height: probe?.height ?? record.height
+                        )
+                    )
+                    createdManagedCopy = try package.managedMediaURL(for: managed)
+                    catalog.records[index] = managed
+                    return
+                }
+                catalog.records[index] = TaptionFinalierMediaRecord(
+                    mediaID: record.mediaID,
+                    mode: .external,
+                    fileName: fileName,
+                    byteSize: size,
+                    bookmark: bookmark,
+                    originBookmark: record.originBookmark,
+                    lastKnownPath: replacementURL.path,
+                    relativePath: nil,
+                    fingerprint: fingerprint,
+                    durationFrames: probe?.durationFrames ?? record.durationFrames,
+                    fpsNumerator: probe?.fpsNumerator ?? record.fpsNumerator,
+                    fpsDenominator: probe?.fpsDenominator ?? record.fpsDenominator,
+                    width: probe?.width ?? record.width,
+                    height: probe?.height ?? record.height
+                )
             }
-            let record = catalog.records[index]
-            try validateReplacement(record: record, probe: probe)
-            let fingerprint = FinalierMediaCatalogBuilder.fingerprint(at: replacementURL, size: size)
-                ?? TaptionFinalierMediaFingerprint(byteSize: size, head: Data(), tail: Data())
-            if let probe, let width = probe.width, let height = probe.height,
-               let recordWidth = record.width, let recordHeight = record.height,
-               recordWidth > 0, recordHeight > 0, (width, height) != (recordWidth, recordHeight) {
-                warnings.append(.dimensionsDiffer)
-            }
-            if record.fingerprint.byteSize > 0, record.fingerprint != fingerprint {
-                warnings.append(.contentDiffers)
-            }
-            let fileName = replacementURL.lastPathComponent
-            guard TaptionFinalierPackageLayout.isSafeFileName(fileName) else {
-                throw TaptionFinalierFormatError.unsafePath(fileName)
-            }
-            catalog.records[index] = TaptionFinalierMediaRecord(
-                mediaID: record.mediaID,
-                mode: .external,
-                fileName: fileName,
-                byteSize: size,
-                bookmark: FinalierMediaBookmarks.makeBookmark(for: replacementURL)
-                    ?? FinalierMediaBookmarks.pathHint(for: replacementURL),
-                originBookmark: record.originBookmark,
-                lastKnownPath: replacementURL.path,
-                relativePath: nil,
-                fingerprint: fingerprint,
-                durationFrames: probe?.durationFrames ?? record.durationFrames,
-                fpsNumerator: probe?.fpsNumerator ?? record.fpsNumerator,
-                fpsDenominator: probe?.fpsDenominator ?? record.fpsDenominator,
-                width: probe?.width ?? record.width,
-                height: probe?.height ?? record.height
-            )
+        } catch {
+            if let createdManagedCopy { try? fileManager.removeItem(at: createdManagedCopy) }
+            throw error
         }
         return FinalierMediaRelinkOutcome(outcome: outcome, warnings: warnings)
     }
 
     static func validateReplacement(record: TaptionFinalierMediaRecord, probe: FinalierMediaProbe?) throws {
         guard let probe else { return }
+        if !probe.hasVideoTrack {
+            // An audio record keeps accepting an audio-only file unvalidated,
+            // as before; a video record never does.
+            if let width = record.width, let height = record.height, width > 0, height > 0 {
+                throw FinalierMediaRelinkError.noVideoTrack
+            }
+            return
+        }
         if let expected = record.durationFrames, expected > 0 {
             guard probe.durationFrames == expected else {
                 throw FinalierMediaRelinkError.durationMismatch(

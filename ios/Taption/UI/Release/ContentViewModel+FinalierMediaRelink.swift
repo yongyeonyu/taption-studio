@@ -151,12 +151,18 @@ extension ContentViewModel {
     }
 
     /// Duration frames and rational FPS of a candidate file, read the way the
-    /// import path records them; nil when the file has no readable video track.
+    /// import path records them; `.noVideoTrack` for a readable audio-only file
+    /// (`MEDFIX1128`); nil when the file cannot be read.
     nonisolated static func probeFinalierMedia(at url: URL) async -> FinalierMediaProbe? {
         let asset = AVURLAsset(url: url)
         guard let duration = try? await asset.load(.duration), duration.isNumeric,
-              let track = try? await asset.loadTracks(withMediaType: .video).first,
-              let (nominalFrameRate, naturalSize) = try? await track.load(.nominalFrameRate, .naturalSize),
+              let videoTracks = try? await asset.loadTracks(withMediaType: .video)
+        else { return nil }
+        guard let track = videoTracks.first else {
+            let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+            return audioTracks.isEmpty ? nil : .noVideoTrack
+        }
+        guard let (nominalFrameRate, naturalSize) = try? await track.load(.nominalFrameRate, .naturalSize),
               nominalFrameRate > 0
         else { return nil }
         let fps = FrameTimeQuantizer.normalizeFPS(Double(nominalFrameRate))

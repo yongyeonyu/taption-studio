@@ -241,3 +241,130 @@ private final class ArrivalProbeFileSystem: FinalierPackageFileSystem, @unchecke
     func markExcludedFromSync(at url: URL) throws { try base.markExcludedFromSync(at: url) }
     func isExcludedFromSync(at url: URL) -> Bool { base.isExcludedFromSync(at: url) }
 }
+
+// MARK: MEDFIX1128
+
+/// FEAT-009 open items: an audio-only file never replaces a video record, and a
+/// managed record stays inside the project when it is relinked.
+extension FinalierMediaRelinkTests {
+    /// A real 1 s, 8 kHz mono 16-bit PCM WAV: readable, audio track, no video.
+    private static func writeAudioOnlyWAV(to url: URL) throws {
+        let sampleRate: UInt32 = 8_000
+        let samples = Data(count: Int(sampleRate) * 2)
+        var data = Data()
+        func append<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        }
+        data.append(contentsOf: Array("RIFF".utf8)); append(UInt32(36 + samples.count))
+        data.append(contentsOf: Array("WAVE".utf8))
+        data.append(contentsOf: Array("fmt ".utf8)); append(UInt32(16)); append(UInt16(1)); append(UInt16(1))
+        append(sampleRate); append(sampleRate * 2); append(UInt16(2)); append(UInt16(16))
+        data.append(contentsOf: Array("data".utf8)); append(UInt32(samples.count))
+        data.append(samples)
+        try data.write(to: url)
+    }
+
+    private static var matchingProbe: FinalierMediaProbe {
+        let rate = FrameTimeQuantizer.rate(for: fps)
+        return FinalierMediaProbe(durationFrames: 120, fpsNumerator: Int(rate.numerator),
+            fpsDenominator: Int(rate.denominator), width: 1920, height: 1080)
+    }
+
+    /// Publishes a project, copies its media into the package, then moves the
+    /// original away. Returns the managed record's copy inside the package.
+    private static func publishConsolidated(in directory: URL)
+        throws -> (package: URL, head: FinalierSaveOutcome, mediaID: UUID, managedCopy: URL, movedTo: URL, bytes: Data) {
+        let package = directory.appendingPathComponent("Managed.finalier", isDirectory: true)
+        let original = directory.appendingPathComponent("clip.mov")
+        let bytes = Data((0..<9_000).map { UInt8($0 % 199) })
+        try bytes.write(to: original)
+        _ = try FinalierTestSupport.publishProject(at: package, text: "one", mediaURL: original)
+        let head = try FinalierProjectStore.consolidateMedia(packageURL: package, isCancelled: { false })
+        let record = try #require(FinalierProjectStore.lightHead(of: package)?.catalog?.records.first)
+        #expect(record.mode == .managed)
+        let managedCopy = try #require(FinalierProjectPaths.managedMediaURL(packageURL: package, record: record))
+        let moved = directory.appendingPathComponent("elsewhere/clip-moved.mov")
+        try FileManager.default.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: original, to: moved)
+        return (package, head, record.mediaID, managedCopy, moved, bytes)
+    }
+
+    /// Negative checks: make `probeFinalierMedia` return nil again when there is
+    /// no video track, or drop the `!probe.hasVideoTrack` branch of
+    /// `validateReplacement`; either way this test fails.
+    @Test func relinkRefusesAnAudioOnlyFileForAVideoRecordWithoutPublishing() async throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let fixture = try Self.publishWithMissingMedia(in: directory)
+        let audioOnly = directory.appendingPathComponent("voice.wav")
+        try Self.writeAudioOnlyWAV(to: audioOnly)
+
+        let probe = await ContentViewModel.probeFinalierMedia(at: audioOnly)
+        #expect(probe == .noVideoTrack)
+        #expect(throws: FinalierMediaRelinkError.noVideoTrack) {
+            try FinalierProjectStore.relinkMedia(
+                packageURL: fixture.package, mediaID: fixture.mediaID, to: audioOnly, probe: probe)
+        }
+        #expect(FinalierProjectStore.lightHead(of: fixture.package)?.generation == fixture.head.generation)
+        let reopened = try FinalierProjectStore.open(url: fixture.package)
+        #expect(reopened.unresolvedMediaIDs == [fixture.mediaID.uuidString.lowercased()])
+
+        let record = try #require(reopened.decoded.mediaCatalog.records.first)
+        let comparison = FinalierMediaRelinkComparison.compare(
+            record: record, candidateFileName: "voice.wav", candidateByteSize: 16_044,
+            candidateFingerprint: nil, probe: probe)
+        #expect(comparison.verdict == .rejected(.noVideoTrack))
+        #expect(AppUIStrings.finalierMediaRelinkFailure(FinalierMediaRelinkError.noVideoTrack).message
+            == AppUIStrings.finalierMediaRelinkRejectedNoVideoMessage)
+    }
+
+    /// Negative check: delete the `if record.mode == .managed { … return }`
+    /// branch in `relinkMedia`; the record comes back `external` and this fails.
+    @Test func relinkOfAManagedRecordWithAMissingCopyCopiesTheReplacementIntoThePackage() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let fixture = try Self.publishConsolidated(in: directory)
+        try FileManager.default.removeItem(at: fixture.managedCopy)
+        #expect(try FinalierProjectStore.open(url: fixture.package).unresolvedMediaIDs
+            == [fixture.mediaID.uuidString.lowercased()])
+
+        let relinked = try FinalierProjectStore.relinkMedia(
+            packageURL: fixture.package, mediaID: fixture.mediaID, to: fixture.movedTo, probe: Self.matchingProbe)
+        #expect(relinked.outcome.generation.sequence == fixture.head.generation.sequence + 1)
+        for file in [TaptionFinalierCanonicalFile.timeline, .subtitles, .settings, .translations] {
+            #expect(try Self.canonical(fixture.package, fixture.head.generation, file)
+                == Self.canonical(fixture.package, relinked.outcome.generation, file), "\(file)")
+        }
+        let reopened = try FinalierProjectStore.open(url: fixture.package)
+        #expect(reopened.unresolvedMediaIDs.isEmpty)
+        let record = try #require(reopened.decoded.mediaCatalog.records.first)
+        let id = fixture.mediaID.uuidString.lowercased()
+        #expect(record.mediaID == fixture.mediaID && record.mode == .managed)
+        #expect(record.relativePath == "Media/\(id)/clip-moved.mov")
+        #expect(record.originBookmark != nil)
+        #expect(record.lastKnownPath == fixture.movedTo.standardizedFileURL.path)
+        let resolved = try #require(reopened.mediaURLByID[id])
+        #expect(resolved.standardizedFileURL.path.hasPrefix(fixture.package.standardizedFileURL.path))
+        #expect(try Data(contentsOf: resolved) == fixture.bytes)
+        // The replacement itself is never moved or rewritten.
+        #expect(try Data(contentsOf: fixture.movedTo) == fixture.bytes)
+    }
+
+    /// Negative check: delete the `managedCopyPresent` guard in `relinkMedia`;
+    /// the relink then publishes a new generation and this fails.
+    @Test func relinkRefusesAManagedRecordWhoseCopyIsStillInsideThePackage() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let fixture = try Self.publishConsolidated(in: directory)
+        #expect(throws: FinalierMediaRelinkError.managedCopyPresent(fixture.mediaID)) {
+            try FinalierProjectStore.relinkMedia(
+                packageURL: fixture.package, mediaID: fixture.mediaID, to: fixture.movedTo, probe: Self.matchingProbe)
+        }
+        #expect(FinalierProjectStore.lightHead(of: fixture.package)?.generation == fixture.head.generation)
+        let record = try #require(FinalierProjectStore.lightHead(of: fixture.package)?.catalog?.records.first)
+        #expect(record.mode == .managed)
+        #expect(try Data(contentsOf: fixture.managedCopy) == fixture.bytes)
+        let mediaDirectory = fixture.managedCopy.deletingLastPathComponent()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: mediaDirectory.path) == ["clip.mov"])
+    }
+}
