@@ -33,13 +33,24 @@ nonisolated enum SpeakerDiarizationAudioExtractor {
             AVSampleRateKey: sampleRate,
             AVNumberOfChannelsKey: 1
         ]
-        var exceptionMessage: NSString?
-        guard let output = AISSAssetReaderOutputFactory.trackOutput(
-            for: track,
-            outputSettings: outputSettings,
-            exceptionMessage: &exceptionMessage
-        ) else {
-            throw SpeakerDiarizationError.audioReaderUnavailable
+        // REVFIX1128 #4: a transition composition carries clip audio on two
+        // lane tracks; diarize their mix (see the recognition extractor).
+        let output: AVAssetReaderOutput
+        if asset is AVComposition, tracks.count > 1 {
+            output = AVAssetReaderAudioMixOutput(
+                audioTracks: tracks,
+                audioSettings: outputSettings
+            )
+        } else {
+            var exceptionMessage: NSString?
+            guard let trackOutput = AISSAssetReaderOutputFactory.trackOutput(
+                for: track,
+                outputSettings: outputSettings,
+                exceptionMessage: &exceptionMessage
+            ) else {
+                throw SpeakerDiarizationError.audioReaderUnavailable
+            }
+            output = trackOutput
         }
         output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else {

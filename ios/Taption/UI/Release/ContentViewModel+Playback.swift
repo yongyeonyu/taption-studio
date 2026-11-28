@@ -64,21 +64,24 @@ extension ContentViewModel {
         // moment this returns, so the write runs under a background-task
         // assertion — otherwise a suspend mid-write is exactly the lost-project
         // case this change must not introduce.
+        //
+        // REVFIX1128 #19: the assertion begins here, before this handler
+        // returns, has an expiration handler, and ends only once the save
+        // chain is idle — a save already in flight and the re-run this request
+        // coalesced into stay covered too.
+        let assertion = BackgroundAutosaveAssertion.begin(
+            name: "FINALiER Project Autosave"
+        )
         subtitleAutosaveTask?.cancel()
         subtitleAutosaveTask = Task { [weak self] in
+            defer { assertion.finish() }
             guard let self else { return }
-            var assertionID = UIApplication.shared.beginBackgroundTask(
-                withName: "FINALiER Project Autosave"
-            )
-            defer {
-                if assertionID != .invalid {
-                    UIApplication.shared.endBackgroundTask(assertionID)
-                    assertionID = .invalid
-                }
-            }
             await recoveryBackupTask?.value
             await self.runInstantDurableAutosave(
                 reason: SubtitleAutosaveTrigger.background.rawValue
+            )
+            await self.instantAutosaveIdleSignal.wait(
+                whileInFlight: self.instantAutosaveCoalescing.isInFlight
             )
         }
         // Owner (build 670): a playhead move is not an edit, so the durable

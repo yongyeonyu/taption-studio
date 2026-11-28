@@ -32,6 +32,9 @@ nonisolated enum FinalCutProjectImport {
         /// Index into `clips` of the containing spine clip (nil if in a gap).
         /// Distinguishes two same-source clips that share `ownerAssetRef`.
         let ownerClipIndex: Int?
+        /// REVFIX1128 #9: timeline start of the containing `<gap>` (its
+        /// `offset` minus its `start`), nil when the caption is in a clip.
+        var gapTimelineStartFrame: Int? = nil
     }
 
     nonisolated struct ParsedTransition: Equatable, Sendable {
@@ -111,6 +114,7 @@ nonisolated enum FinalCutProjectImport {
         var effectNameByID: [String: String] = [:]
         var currentClipRef: String?
         var currentClipIndex: Int?
+        var currentGapTimelineStartFrame: Int?
         var clipHasExplicitOffset: [Bool] = []
         var pendingTransition: PendingParsedTransition?
         // Tokenize once and reuse for both passes. Element boundaries, not line
@@ -149,6 +153,7 @@ nonisolated enum FinalCutProjectImport {
                 if tag.name == "asset-clip" || tag.name == "gap" {
                     currentClipRef = nil
                     currentClipIndex = nil
+                    currentGapTimelineStartFrame = nil
                 }
                 continue
             }
@@ -203,14 +208,20 @@ nonisolated enum FinalCutProjectImport {
             } else if tag.name == "gap" {
                 currentClipRef = nil
                 currentClipIndex = nil
-            } else if tag.name == "title" {
+                // A nested caption's offset is gap-local; keep where the gap
+                // sits so it does not land at the sequence start on reopen.
+                currentGapTimelineStartFrame = frames(attribute("offset", in: element))
+                    - frames(attribute("start", in: element))
+            } else if tag.name == "title" || tag.name == "caption" {
+                // `<caption>` is what the editable-caption export writes.
                 captions.append(ParsedCaption(
                     text: unescape(attribute("name", in: element) ?? ""),
                     lane: Int(attribute("lane", in: element) ?? "") ?? 0,
                     clipLocalOffsetFrame: frames(attribute("offset", in: element)),
                     durationFrame: frames(attribute("duration", in: element)),
                     ownerAssetRef: currentClipRef,
-                    ownerClipIndex: currentClipIndex
+                    ownerClipIndex: currentClipIndex,
+                    gapTimelineStartFrame: currentClipIndex == nil ? currentGapTimelineStartFrame : nil
                 ))
             }
         }

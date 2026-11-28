@@ -1390,6 +1390,9 @@ final class ContentViewModel: ObservableObject {
     /// the in-flight save; the re-run uses it (a background request keeps its
     /// editing-mode bypass).
     var instantAutosavePendingRerunReason: String?
+    /// REVFIX1128 #19: resumes callers waiting for the save chain to go idle
+    /// (the background assertion ends only then).
+    let instantAutosaveIdleSignal = InstantAutosaveIdleSignal()
     var subtitleVideoExportTask: Task<Void, Never>?
     var subtitleVideoExportSessionID: UUID?
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]

@@ -182,6 +182,16 @@ extension FinalierProjectStore {
                 for (position, source) in sources.enumerated() {
                     guard !isCancelled() else { throw FinalierPackageError.cancelled }
                     let record = catalog.records[source.index]
+                    // REVFIX1128 #13: the head still marks this record
+                    // external, so a `Media/<id>/` folder can only be the
+                    // leftover of a run killed mid-copy. Left in place, it made
+                    // every later Consolidate fail on this record.
+                    let leftover = packageURL
+                        .appendingPathComponent(TaptionFinalierPackageLayout.mediaDirectoryName, isDirectory: true)
+                        .appendingPathComponent(record.mediaID.uuidString.lowercased(), isDirectory: true)
+                    if fileManager.fileExists(atPath: leftover.path) {
+                        try fileManager.removeItem(at: leftover)
+                    }
                     let didAccess = source.url.startAccessingSecurityScopedResource()
                     defer { if didAccess { source.url.stopAccessingSecurityScopedResource() } }
                     let managed = try package.addManagedMedia(

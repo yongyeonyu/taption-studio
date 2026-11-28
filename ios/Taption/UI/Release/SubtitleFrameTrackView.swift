@@ -1914,7 +1914,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                         interactiveIDs: Set(c114InteractiveBlockLayouts.map(\.block.segment.id))
                     ),
                     blockTopY: segmentCenterY - segmentBlockHeight / 2,
-                    viewportOffsetX: layout.contentOffsetX,
                     isInteractive: !isDocumentEditingBlocked
                 )
                 if usesC137TrackHitTestOverlay {

@@ -889,25 +889,34 @@ nonisolated enum FinalierProjectStore {
                     }
                     try? FinalierLocalFileSystem().markExcludedFromSync(at: stagedMedia)
                 }
+                // REVFIX1128 #20: the package is built at a hidden sibling, its
+                // media moved in, and only then renamed to the destination, so
+                // a kill between the two steps never shows a copy whose managed
+                // media is missing.
+                let fileSystem = environment.fileSystem
+                guard !fileSystem.itemExists(at: destinationURL) else {
+                    throw FinalierPackageError.destinationExists(destinationURL)
+                }
+                let building = destinationURL.deletingLastPathComponent().appendingPathComponent(
+                    ".\(destinationURL.lastPathComponent).copying-\(UUID().uuidString.lowercased())", isDirectory: true
+                )
+                defer { try? fileSystem.removeItem(at: building) }
                 _ = try FinalierPackage.create(
-                    at: destinationURL,
+                    at: building,
                     input: FinalierGenerationInput(document: document, blobs: blobs, appBuild: appBuild),
                     environment: environment,
                     isCancelled: isCancelled
                 )
                 if !managed.isEmpty {
-                    do {
-                        try fileManager.moveItem(
-                            at: stagedMedia,
-                            to: destinationURL.appendingPathComponent(
-                                TaptionFinalierPackageLayout.mediaDirectoryName, isDirectory: true
-                            )
+                    try fileManager.moveItem(
+                        at: stagedMedia,
+                        to: building.appendingPathComponent(
+                            TaptionFinalierPackageLayout.mediaDirectoryName, isDirectory: true
                         )
-                    } catch {
-                        try? fileManager.removeItem(at: destinationURL)
-                        throw error
-                    }
+                    )
                 }
+                guard !isCancelled() else { throw FinalierPackageError.cancelled }
+                try fileSystem.moveItem(at: building, to: destinationURL)
                 return destinationURL
             }
         }

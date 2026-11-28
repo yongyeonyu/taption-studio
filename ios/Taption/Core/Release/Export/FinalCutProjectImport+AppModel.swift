@@ -167,13 +167,13 @@ extension FinalCutProjectImport {
 
         let subtitles: [SubtitleSegment] = project.captions.enumerated().map { index, caption in
             // Sequence position = owning clip's timeline start + the title's
-            // clip-local offset. A caption authored in a gap (no owning clip)
-            // uses its offset directly.
+            // clip-local offset. A caption in a gap adds the gap's timeline
+            // start (REVFIX1128 #9); one with no parent uses its offset.
             let clipTimelineStart: Int
             if let clipIndex = caption.ownerClipIndex, project.clips.indices.contains(clipIndex) {
                 clipTimelineStart = project.clips[clipIndex].timelineStartFrame
             } else {
-                clipTimelineStart = 0
+                clipTimelineStart = caption.gapTimelineStartFrame ?? 0
             }
             let startSeqFrame = clipTimelineStart + caption.clipLocalOffsetFrame
             let endSeqFrame = startSeqFrame + max(1, caption.durationFrame)

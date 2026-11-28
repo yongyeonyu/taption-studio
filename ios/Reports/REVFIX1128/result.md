@@ -81,6 +81,108 @@ Files for 1, 2, 3, 5, 7: `ContentViewModel.swift`,
 `FinalierMediaManagerCoordinator.swift`, `FinalierProjectStore.swift`,
 `SubtitleAutosaveBackupStore.swift`.
 
+## Second batch (uncommitted)
+
+### Finding 13: a Consolidate killed mid-copy could never be retried
+
+- Cause: the run left `Media/<id>/<file>` while the head still said
+  external. `addManagedMedia` then threw `managedMediaDestinationExists` on
+  every later run.
+- Solution: before copying a record the head marks external,
+  `FinalierProjectStore.consolidateMedia` removes a leftover
+  `Media/<mediaID>/` folder. Only a killed run can have made it.
+- File: `ios/Taption/Core/Common/Project/FinalierProjectStore+Media.swift`.
+
+### Finding 9: FCPXML reopen misplaced gap captions and skipped `<caption>`
+
+- Cause: a `<gap>` reset the owning clip and dropped its position, so a
+  caption between clips landed at its gap-local offset from 0. Only `title`
+  elements were read, and the editable-caption export writes `<caption>`.
+- Solution: the parser keeps the gap's timeline start (`offset` minus
+  `start`) on captions inside it, the reconstruction adds it, and `caption`
+  is read like `title`.
+- Files: `FinalCutProjectImport.swift`, `FinalCutProjectImport+AppModel.swift`.
+- Limit: only the slow open path uses this parser; the fast path installs the
+  sidecar subtitles.
+
+### Finding 12: not fixed
+
+- The fix is one `guard !Task.isCancelled` after the cache lookup, but the
+  detection task has no seam a test can hold, so it cannot land with a
+  behavior test that fails without it. It needs a lookup seam first.
+
+### Second batch evidence
+
+- `FinalierMediaRelinkTests/consolidateRecoversFromALeftoverCopyOfAKilledRun()`
+  and `FinalCutProjectImportAppModelTests/aCaptionInAGapBetweenClipsKeepsItsTimelinePosition()`
+  (title and caption export, round trip).
+- run5 (FCPXML import/export, Finalier media and store suites,
+  `ContentViewModelTests`): 1212 tests in 33 suites. Both new tests passed.
+  The same two Whisper cache tests failed as on the base.
+
+### Finding 12: stale video opened after the conversion-cache lookup
+
+- Cause: the detection task awaited the cache lookup and went on without a
+  cancel check, so a task cancelled meanwhile (another video picked, editor
+  left) still opened the old video or raised its conversion prompt.
+- Solution: `guard !Task.isCancelled` after the lookup.
+- Test seam (DEBUG only): `MediaCompatibilityOpenTestSeams` overrides the
+  XCTest bypass of the AV1 prompt gate and runs a hook after the lookup.
+  `shouldBypassAV1PromptForDirectOpen()` reads it on the direct-file path.
+- Test: `aCancelledCompatibilityOpenRaisesNoPromptAfterTheCacheLookup()`
+  opens a minimal Matroska file with a VP9 CodecID; the control open raises
+  the prompt, the open cancelled after the lookup does not.
+
+### Owner 2026-11-28: the typewriter icon stays on the segment
+
+- The owner saw the icon follow the playhead. It now sits at the segment's
+  own top-left corner; `leadingOffset` is removed from the block view and
+  the badge layer (`SubtitleTypingEffectTimelineBadgeMetrics.badgeCenter`).
+- Test: `theIconStaysAtTheSegmentTopLeftCorner()` replaces
+  `theIconFollowsTheVisibleLeftEdgeOfALongSegment()`.
+
+### Third batch evidence
+
+- run7 (TYPEFX1128 suite list, the VAD test and the fix-12 test): exit 0,
+  793 tests in 45 suites passed.
+- run6 (interrupted, `ContentViewModelTests` and `MediaIngestCodecPolicyTests`):
+  the fix-12 test passed. `manualVADStartsWaveformSpeechRegionsWithoutWaitingForWaveform()`
+  failed once under load and passed in run2, run4, run5 and run7.
+- Installed: Debug 00.03.72 (378) built from this tree and installed over the
+  app on the iPad; readback 378, launch OK (`device/`).
+
+## Fourth batch: findings 19, 20, 4 (2026-11-28, uncommitted)
+
+- 19, background save assertion. Cause: the assertion began inside the new
+  Task, had no expiration handler, and ended at once when the background
+  request coalesced behind a save already in flight. Fix:
+  `BackgroundAutosaveAssertion` (new, `UI/Release/BackgroundAutosaveAssertion.swift`)
+  begins synchronously in `prepareForBackgroundEnergySaving`, ends once on
+  expiry or when the save chain is idle; `InstantAutosaveIdleSignal` is
+  signalled at the end of `runInstantDurableAutosave` when nothing is in
+  flight. Test: `theBackgroundAssertionCoversTheInFlightSaveAndEndsOnce()`.
+- 20, `copyPackage`. Cause: the package appeared at the destination before
+  `Media` was moved in. Fix: build at a hidden `.<name>.copying-<uuid>`
+  sibling, move `Media` in, then one rename to the destination. Test:
+  `FinalierMediaRelinkTests.aCopiedPackageAppearsOnlyWithItsManagedMediaInside()`
+  (records whether every arrival at the destination already holds `Media`).
+- 4, speech audio from a transition composition. Cause: recognition and
+  diarization read `tracks.first`; with a transition, every other clip's
+  audio is on the second lane track. Fix: for an `AVComposition` with more
+  than one audio track, read `AVAssetReaderAudioMixOutput` of all tracks
+  (`WhisperRecognitionAudioExtractor.swift`, `SpeakerDiarizationAudioExtractor.swift`).
+  A plain file keeps its first track. Test: `MultiTrackSpeechAudioTests`
+  (two-lane tone composition; clip B's range must not be silent).
+  `AudioWaveformExtractor` has the same `.first` pattern and was not changed.
+- run8: 418 tests in 32 suites passed (19, 20 and the pinned-source suites).
+- run9: 463 tests in 28 suites passed (`MultiTrackSpeechAudioTests`,
+  `WhisperRecognitionSkeletonTests`, `SpeakerDiarizationTests` and the base list).
+- run10neg: with the fix for 4 switched off, both `MultiTrackSpeechAudioTests`
+  tests failed (clip B silent, audio cut at 1 s); the fix was restored after.
+- Not run: the full suite; nothing on a device. 19 and 20 were not run with
+  the fix removed: the old code never called the assertion seam, and created
+  the package at the destination before `Media`, so both tests fail on it.
+
 ## Evidence
 
 - Tests: `ios/TaptionTests/UX/ReviewFixes1128Tests.swift` (3 new tests). Each
@@ -105,11 +207,10 @@ Files for 1, 2, 3, 5, 7: `ContentViewModel.swift`,
 
 ## Not fixed yet
 
-- Findings 9, 12, 13: small and confirmed; next in line.
 - Findings 6, 10, 11, 14, 16, 17, 18, 21, 22, 24 are "plausible" only and
   need a runtime check first. Finding 10 needs an owner decision and a Final
   Cut import.
-- Findings 4, 19, 20, 23: not started.
+- Finding 23 (latent, no app caller): not started.
 
 ## Remaining gates
 

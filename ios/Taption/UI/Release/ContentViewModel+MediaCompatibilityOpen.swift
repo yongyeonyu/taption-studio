@@ -2,6 +2,15 @@ import AVFoundation
 import Foundation
 
 extension ContentViewModel {
+    /// The direct-file open's AV1 prompt gate; a DEBUG test can reach the
+    /// compatibility path although XCTest normally bypasses it.
+    static func shouldBypassAV1PromptForDirectOpen() -> Bool {
+#if DEBUG
+        if let forced = MediaCompatibilityOpenTestSeams.bypassesAV1Prompt { return forced }
+#endif
+        return shouldBypassAV1Prompt()
+    }
+
     func loadVideoDirectlyIfAllowed(
         from url: URL,
         displayName: String,
@@ -56,7 +65,7 @@ extension ContentViewModel {
             self.previewProxyGenerationTask?.cancel()
             self.previewProxyGenerationTask = nil
 
-            guard !skipAV1Prompt, !previewMode, !Self.shouldBypassAV1Prompt() else {
+            guard !skipAV1Prompt, !previewMode, !Self.shouldBypassAV1PromptForDirectOpen() else {
                 openVideo(url, "file_direct", nil)
                 return
             }
@@ -151,6 +160,12 @@ extension ContentViewModel {
                                 )
                         )
                     }.value
+#if DEBUG
+                    MediaCompatibilityOpenTestSeams.cacheLookupDidFinish?(self)
+#endif
+                    // REVFIX1128 #12: the user may have picked another video
+                    // or left the editor during the lookup.
+                    guard !Task.isCancelled else { return }
                     switch cacheLookup {
                     case .hit(let cachedURL):
                         self.logAutomation(
@@ -395,3 +410,14 @@ extension ContentViewModel {
             )
         }
 }
+
+#if DEBUG
+/// REVFIX1128 #12: test-only seams for the direct-file compatibility open.
+@MainActor
+enum MediaCompatibilityOpenTestSeams {
+    /// Overrides the XCTest bypass of the AV1 prompt gate.
+    static var bypassesAV1Prompt: Bool?
+    /// Called on the main actor right after the conversion-cache lookup.
+    static var cacheLookupDidFinish: ((ContentViewModel) -> Void)?
+}
+#endif

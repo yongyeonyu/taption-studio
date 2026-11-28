@@ -788,10 +788,23 @@ public actor WhisperRecognitionMediaAudioExtractor {
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false
         ]
-        let readerOutput = AVAssetReaderTrackOutput(
-            track: audioTrack,
-            outputSettings: pcmSettings
-        )
+        // REVFIX1128 #4: a multisource composition with a transition or a
+        // filler puts every other clip's audio on a second lane track; read
+        // the mix of all of them, or that clip's range comes back silent. A
+        // plain media file keeps its first track (an extra track there may be
+        // a commentary or spatial-audio stream).
+        let readerOutput: AVAssetReaderOutput
+        if asset is AVComposition, audioTracks.count > 1 {
+            readerOutput = AVAssetReaderAudioMixOutput(
+                audioTracks: audioTracks,
+                audioSettings: pcmSettings
+            )
+        } else {
+            readerOutput = AVAssetReaderTrackOutput(
+                track: audioTrack,
+                outputSettings: pcmSettings
+            )
+        }
         readerOutput.alwaysCopiesSampleData = false
         guard reader.canAdd(readerOutput) else {
             throw WhisperRecognitionAudioExtractionError.exportFailed(

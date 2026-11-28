@@ -89,6 +89,32 @@ struct FinalCutProjectImportAppModelTests {
         #expect(abs(recon.subtitles[0].start - 150.0 / 30.0) < 0.02)
     }
 
+    /// REVFIX1128 #9: a caption between two clips is written inside a
+    /// `<gap>` with a gap-local offset. On reopen it landed at that offset
+    /// from the sequence start, over the first clip.
+    @Test func aCaptionInAGapBetweenClipsKeepsItsTimelinePosition() throws {
+        let src = URL(fileURLWithPath: "/tmp/movie.mov")
+        let clips = [
+            FinalCutProjectExportClip(fileURL: src, displayName: "ClipA",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(150)),
+            FinalCutProjectExportClip(fileURL: src, displayName: "ClipB",
+                                      timelineStart: atFrame(300), sourceStart: atFrame(150), duration: lengthFrames(150))
+        ]
+        let subtitles = [SubtitleSegment(index: 1, start: atFrame(180), end: atFrame(210), text: "gap")]
+        for representation in [FinalCutProjectExportSubtitleRepresentation.title, .caption(format: .itt, languageCode: "ko")] {
+            let xml = try FinalCutProjectExport.makeXML(
+                video: video(), subtitles: subtitles,
+                srtSidecarURL: URL(fileURLWithPath: "/tmp/rt.srt"), clips: clips,
+                subtitleRepresentation: representation
+            )
+            #expect(xml.contains("<gap name=\"FINALiER Timeline\""))
+            let recon = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml))
+            #expect(recon.subtitles.count == 1, "\(representation)")
+            #expect(recon.subtitles.first?.text == "gap")
+            #expect(abs((recon.subtitles.first?.start ?? 0) - 180.0 / 30.0) < 0.02, "\(representation)")
+        }
+    }
+
     // MARK: - rev430 atomic C: reconstructed source-instance lineage
 
     /// A same-source clip split (one video cut into pieces) exports to one shared

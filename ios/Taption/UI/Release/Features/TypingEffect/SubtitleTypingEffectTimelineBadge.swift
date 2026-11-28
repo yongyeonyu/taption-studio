@@ -73,25 +73,20 @@ nonisolated struct SubtitleTypingEffectTimelineBadgeBlock: Identifiable, Equatab
 struct SubtitleTypingEffectTimelineBadgeLayer: View {
     let blocks: [SubtitleTypingEffectTimelineBadgeBlock]
     let blockTopY: CGFloat
-    let viewportOffsetX: CGFloat
     let isInteractive: Bool
     @Environment(\.subtitleTypingEffect) private var subtitleTypingEffect
 
     var body: some View {
-        let hit = SubtitleTypingEffectTimelineBadgeMetrics.hitSize
         ForEach(blocks.filter {
             SubtitleTypingEffectTimelineBadgeMetrics.showsBadge(
                 hasTypingEffect: subtitleTypingEffect.contains($0.id),
                 blockWidth: $0.width
             )
         }) { block in
-            let leading = SubtitleTypingEffectTimelineBadgeMetrics.leadingOffset(
-                blockStartX: block.x,
-                blockWidth: block.width,
-                viewportOffsetX: viewportOffsetX
-            )
             SubtitleTypingEffectTimelineBadge(segmentID: block.id, isInteractive: isInteractive)
-                .position(x: block.x + leading + hit / 2, y: blockTopY + hit / 2)
+                .position(SubtitleTypingEffectTimelineBadgeMetrics.badgeCenter(
+                    blockX: block.x, blockTopY: blockTopY
+                ))
         }
     }
 }
@@ -120,21 +115,10 @@ nonisolated enum SubtitleTypingEffectTimelineBadgeMetrics {
         }
     }
 
-    /// TYPEFX1128 (owner 2026-11-28, 378): a long segment's start is often
-    /// off screen, so the icon follows the visible left edge of the block and
-    /// stops one icon short of its right end. `viewportOffsetX` is the
-    /// layout's `contentOffsetX` (screen X = content X + offset). The page is
-    /// re-hosted at rest, so during a live pan the icon travels with the
-    /// block and settles on release.
-    static func leadingOffset(
-        blockStartX: CGFloat,
-        blockWidth: CGFloat,
-        viewportOffsetX: CGFloat
-    ) -> CGFloat {
-        let visibleLeadingX = -viewportOffsetX - blockStartX
-        let maximum = max(0, blockWidth - hitSize)
-        guard visibleLeadingX.isFinite else { return 0 }
-        return min(max(0, visibleLeadingX), maximum)
+    /// Owner 2026-11-28: the icon stays at the segment's own top-left
+    /// corner; it does not follow the playhead or the visible edge.
+    static func badgeCenter(blockX: CGFloat, blockTopY: CGFloat) -> CGPoint {
+        CGPoint(x: blockX + hitSize / 2, y: blockTopY + hitSize / 2)
     }
 
     /// TYPEFX1128: the subtitle lane's retained page is re-hosted only when

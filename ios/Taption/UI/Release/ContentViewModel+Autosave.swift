@@ -214,6 +214,9 @@ extension ContentViewModel {
         if shouldReschedule {
             await rerunCoalescedDurableAutosave(reason: rerunReason)
         }
+        if !instantAutosaveCoalescing.isInFlight {
+            instantAutosaveIdleSignal.signalIdle()
+        }
     }
 
     /// REVFIX1128 #5: a save request that arrived while another save was in

@@ -28,23 +28,13 @@ struct SubtitleTypingEffectTimelineRefreshTests {
         #expect(!identity(on).hasSameMaterializedContent(as: identity(on.setting(line, enabled: false))))
     }
 
-    /// Owner's 378 case: the segment starts minutes before the viewport, so an
-    /// icon pinned to the block's own start was never on screen.
-    @Test func theIconFollowsTheVisibleLeftEdgeOfALongSegment() {
-        // Block from content X 100, 50 000 wide; viewport left edge at 20 000.
-        let offset = SubtitleTypingEffectTimelineBadgeMetrics.leadingOffset(
-            blockStartX: 100, blockWidth: 50_000, viewportOffsetX: -20_000
-        )
-        #expect(offset == 19_900)
-        // Block start on screen: the icon stays at the start.
-        #expect(SubtitleTypingEffectTimelineBadgeMetrics.leadingOffset(
-            blockStartX: 300, blockWidth: 500, viewportOffsetX: -100
-        ) == 0)
-        // Only the block's tail is on screen: the icon stops inside the block.
+    /// Owner 2026-11-28: the icon must not follow the playhead. It sits at
+    /// the segment's top-left corner whatever the viewport shows, and the
+    /// placement takes no viewport input at all.
+    @Test func theIconStaysAtTheSegmentTopLeftCorner() {
         let hit = SubtitleTypingEffectTimelineBadgeMetrics.hitSize
-        #expect(SubtitleTypingEffectTimelineBadgeMetrics.leadingOffset(
-            blockStartX: 0, blockWidth: 500, viewportOffsetX: -490
-        ) == 500 - hit)
+        let center = SubtitleTypingEffectTimelineBadgeMetrics.badgeCenter(blockX: 100, blockTopY: 12)
+        #expect(center == CGPoint(x: 100 + hit / 2, y: 12 + hit / 2))
     }
 
     /// Owner's 378 case: the editor row turned green only after some other
