@@ -57,7 +57,7 @@ struct CompanionFolderAccessStore {
         let entry = CompanionFolderAccessEntry(
             id: path,
             path: path,
-            bookmarkData: makeBookmarkData(for: folderURL),
+            bookmarkData: SecurityScopedBookmarkData.make(for: folderURL),
             lastGrantedAt: now
         )
         let updated = normalized([entry] + load().filter { $0.id != entry.id })
@@ -120,30 +120,6 @@ struct CompanionFolderAccessStore {
 
     private func storedURL(for entry: CompanionFolderAccessEntry) -> URL {
         URL(fileURLWithPath: entry.path).standardizedFileURL
-    }
-
-    private func makeBookmarkData(for url: URL) -> Data? {
-        #if os(macOS)
-        let primaryOptions: URL.BookmarkCreationOptions = [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
-        let secondaryOptions: URL.BookmarkCreationOptions = [.withSecurityScope]
-        #else
-        let primaryOptions: URL.BookmarkCreationOptions = []
-        let secondaryOptions: URL.BookmarkCreationOptions = []
-        #endif
-
-        return (try? url.bookmarkData(
-            options: primaryOptions,
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        )) ?? (try? url.bookmarkData(
-            options: secondaryOptions,
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        )) ?? (try? url.bookmarkData(
-            options: [.minimalBookmark],
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        ))
     }
 
     private func resolveBookmark(for entry: CompanionFolderAccessEntry) -> ResolvedBookmark? {
