@@ -174,9 +174,26 @@ Solution:
   of the frame height. Bold is not applied to art.
 - Text hygiene proposes nothing for art.
 - SRT export and import keep indentation; saving SRT with art shows a warning.
-- Font seam: `FeaturePhoneArtFont` registers
-  `D2Coding-Ver1.3.2-20180524.ttf` if it is in the bundle and otherwise uses
-  Menlo.
+- Font: `FeaturePhoneArtFont` registers the bundled
+  `D2Coding-Ver1.3.2-20180524.ttf`; Menlo is only the load-failure fallback.
+
+## Font bundled (2026-11-29, owner "내려받아 넣기")
+
+- Source: `naver/d2codingfont` release VER1.3.2,
+  `D2Coding-Ver1.3.2-20180524.zip`, 21,256,997 bytes, SHA-256
+  `0f1c9192eac7d56329dddc620f9f1666b707e9c8ed38fe1f988d0ae3e30b24e6`. Only the
+  Regular TTF was taken, unmodified, to `Taption/Resources`: 4,185,844 bytes,
+  SHA-256 equal to the trial value above.
+- The zip holds no license file. `ThirdPartyNotices/D2Coding-OFL-1.1.txt` takes
+  the copyright and trademark lines from the font's name table and the standard
+  OFL 1.1 body from a local copy. Added to the notice index and
+  `HelpNoticeCatalog` (12 definitions).
+- Evidence: macOS CoreText run registered the file, resolved `D2Coding`, and
+  found a glyph for every character of all 26 arts. `swiftc -parse`,
+  `git diff --check` and the paid-release surface audit passed.
+- Pre-existing, not changed: `test_audit_software_codec_release_gate.py` already
+  failed 2 of 10 before this change, and the gate's `NOTICE_FILES` lists neither
+  the kaomoji notice nor this one.
 
 Acceptance: a picked art keeps its shape in the preview and the burned-in
 video; ordinary captions and single-line kaomoji behave as before.
@@ -194,6 +211,7 @@ was executed.
 | `textHygieneProposesNothingForArt()` | remove the early return in `singlePass` |
 | `srtKeepsArtIndentationAndStillTrimsOrdinaryLines()` | revert the art branch in `SRTSpeakerColorCodec` |
 | `insertionPutsArtOnItsOwnLinesAndRefusesPastTheLineLimit()` | remove the `canReplace` guard |
+| `bundledD2CodingFontDrawsEveryArtCharacter()` | remove the TTF from Resources (resolves to Menlo) |
 
 Static evidence: a macOS `swiftc` run of the art policy and font fitting over
 all 26 arts reported 0 failures (recognition, prefixed and one-line-edited
@@ -206,8 +224,7 @@ Not proved: app compile and tests; iOS rendering; picker UI and insertion in
 the running editor; the SRT warning; project save and reopen (the package
 records store the text as is, by reading the code).
 
-Limits: without D2Coding, wide characters use fallback fonts and some arts do
-not line up. Changing two or more lines of an art makes it an ordinary caption.
+Limits: Changing two or more lines of an art makes it an ordinary caption.
 Search is by tag chips, not by name. The warning covers the main SRT save only,
 not bundle, third-party, translation or batch exports. Text exports to editors
 (FCPXML titles) do not carry the monospaced font. An SRT edited by another tool
@@ -215,8 +232,7 @@ that strips indentation cannot be restored.
 
 ## Remaining
 
-- Owner decision on downloading and bundling D2Coding 1.3.2 (then add the
-  OFL notice and the Help notice entry).
-- App build, the seven new selectors and `FeaturePhoneArtD2CodingTests`.
+- App build, the eight new selectors, `FeaturePhoneArtD2CodingTests` and
+  `HelpContentTests` (the font and the notice must load from the app bundle).
 - Physical check in `docs/planning_queue/test.md` (ART1125A01).
 - Move the bridge file to `pickle-bridge/done/` after verification.

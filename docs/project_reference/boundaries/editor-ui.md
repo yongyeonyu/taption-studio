@@ -208,8 +208,8 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   stored. For art captions the display lines, burned-in raster, SRT export and
   import keep indentation, speaker avatar and prefix are dropped, text hygiene
   proposes nothing, and rows are left-aligned in a monospaced block
-  (`Core/Release/Export/FeaturePhoneArtFont.swift`: D2Coding when the optional
-  font resource exists, else Menlo) shrunk to fit. Proof:
+  (`Core/Release/Export/FeaturePhoneArtFont.swift`: the bundled D2Coding 1.3.2,
+  Menlo only if it cannot be loaded) shrunk to fit. Proof:
   `FeaturePhoneArtCueTests`, `FeaturePhoneArtD2CodingTests`.
 - `VideoPlayerPanelView.swift` owns the weak, view-lifetime control exclusion
   registry. The toolbar opts out of the window-level video pan/tap owner only

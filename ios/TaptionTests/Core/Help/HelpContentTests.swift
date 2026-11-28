@@ -588,7 +588,7 @@ struct HelpContentTests {
         #expect(text.contains("open source") || text.contains("notices") || text.contains("오픈소스") || text.contains("고지"))
         #expect(englishText.contains("commercially compatible"))
         #expect(englishText.contains("every notice file"))
-        #expect(HelpNoticeCatalog.definitions.count == 11)
+        #expect(HelpNoticeCatalog.definitions.count == 12)
         #expect(Set(HelpNoticeCatalog.definitions.map(\.id)).count == HelpNoticeCatalog.definitions.count)
         #expect(
             Set(HelpNoticeCatalog.requiredFileNames).count

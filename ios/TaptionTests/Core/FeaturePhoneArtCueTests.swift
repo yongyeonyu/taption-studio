@@ -26,6 +26,16 @@ struct FeaturePhoneArtCueTests {
         )
     }
 
+    @Test func bundledD2CodingFontDrawsEveryArtCharacter() throws {
+        #expect(FeaturePhoneArtFont.resolveName(bundle: .main) == FeaturePhoneArtFont.preferredName)
+        let font = CTFontCreateWithName(FeaturePhoneArtFont.preferredName as CFString, 12, nil)
+        for art in try Self.library().items {
+            let units = Array(art.lines.joined().utf16)
+            var glyphs = [CGGlyph](repeating: 0, count: units.count)
+            #expect(CTFontGetGlyphsForCharacters(font, units, &glyphs, units.count), "\(art.name)")
+        }
+    }
+
     @Test func bundledArtsAreRecognizedAndOrdinaryCaptionsAreNot() throws {
         for art in try Self.library().items {
             #expect(FeaturePhoneArtPolicy.isArt(art.text), "\(art.name)")
