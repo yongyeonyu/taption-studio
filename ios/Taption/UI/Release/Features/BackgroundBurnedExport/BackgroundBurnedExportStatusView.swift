@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionVideoOutputKit
 
 struct BackgroundBurnedExportStatusView: View {
     @ObservedObject var coordinator: BackgroundBurnedExportCoordinator

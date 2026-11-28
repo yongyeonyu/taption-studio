@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Testing
 @testable import Taption
+import TaptionVideoOutputKit
 
 struct StreamingLoudnessNormalizerTests {
     private func isNil<T>(_ value: T?) -> Bool {

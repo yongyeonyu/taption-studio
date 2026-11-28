@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionSubtitlePolicy
 
 /// One structured reason a subtitle row shows its warning triangle.
 ///

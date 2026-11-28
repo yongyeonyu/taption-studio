@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitlePolicy
 
 nonisolated struct SubtitleLintInput: Sendable {
     let id: UUID

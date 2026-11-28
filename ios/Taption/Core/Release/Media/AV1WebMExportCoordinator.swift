@@ -2,6 +2,7 @@
 
 import Foundation
 import TaptionAOMCodecs
+import TaptionVideoOutputKit
 import TaptionWebMCodecs
 
 nonisolated struct AV1WebMVideoFrame: Sendable {

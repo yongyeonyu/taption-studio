@@ -2,6 +2,7 @@ import Foundation
 import NaturalLanguage
 #if canImport(FoundationModels)
 import FoundationModels
+import TaptionSubtitlePolicy
 #endif
 
 nonisolated enum SubtitleProofreadingSentenceAvailability: Equatable, Sendable {

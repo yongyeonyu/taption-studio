@@ -6,6 +6,7 @@ import UIKit
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption
+import TaptionSubtitlePolicy
 
 extension ContentViewModelTests {
     // MARK: - Edit Part 1 (originally lines 1123-2271)

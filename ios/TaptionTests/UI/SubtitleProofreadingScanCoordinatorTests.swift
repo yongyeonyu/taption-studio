@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import UIKit
 @testable import Taption
+import TaptionSubtitlePolicy
 
 private actor SubtitleProofreadingScanProbe {
     private var continuations: [UUID: CheckedContinuation<[SubtitleProofreadingWordCandidate], Never>] = [:]

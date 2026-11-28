@@ -7,6 +7,7 @@ import FinalierProjectFormatKit
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption
+import TaptionSubtitlePolicy
 
 // Save / export coverage for the paid-upfront, no-ads app. Every export runs
 // directly (no ad gate); SRT save routes in place / into the project. These are

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Taption
+import TaptionSubtitlePolicy
 
 struct SubtitleProofreadingPolicyTests {
     @Test func mapsUTF16OffsetsAcrossKoreanEnglishAndRTLWords() throws {

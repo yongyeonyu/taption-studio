@@ -3,6 +3,7 @@ import TaptionSubtitleLearningKit
 import Testing
 import UIKit
 @testable import Taption
+import TaptionSubtitlePolicy
 
 /// Owner (build 38): 끝말 잘림/어색, 맞춤법 틀림, 단어 이상 in the subtitle row
 /// warning system.

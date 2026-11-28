@@ -1,5 +1,6 @@
 import Foundation
 import TaptionSubtitleLearningKit
+import TaptionSubtitlePolicy
 
 /// Live caption linter (idea C): checks a caption against the active packaging
 /// policy (the user's own learned targets, or the built-in) and reports
@@ -30,14 +31,14 @@ public nonisolated struct SubtitleLintFinding: Equatable, Sendable {
     public let observed: Double
     public let limit: Double
     public let detail: String?
-    public let evidence: SubtitleLinguisticWarningPolicy.Evidence?
+    public let evidence: TaptionSubtitlePolicy.SubtitleLinguisticWarningPolicy.Evidence?
 
     public init(
         kind: Kind,
         observed: Double,
         limit: Double,
         detail: String? = nil,
-        evidence: SubtitleLinguisticWarningPolicy.Evidence? = nil
+        evidence: TaptionSubtitlePolicy.SubtitleLinguisticWarningPolicy.Evidence? = nil
     ) {
         self.kind = kind
         self.observed = observed

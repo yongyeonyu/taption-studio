@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TaptionSubtitlePolicy
 
 nonisolated enum SubtitleProofreadingScanProviderSelection: String, Equatable, Sendable {
     case automatic
