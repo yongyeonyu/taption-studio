@@ -365,9 +365,9 @@ gates here.
   hidden before changing it.
 - **FEAT-009 Media Manager** (`ios/Reports/MEDMGR1104/`): managed-blob removal
   (no package API), proxy copy as a user action, Photos relink, external SSD
-  proof, byte-level copy progress; the open-time relink sheet accepts an
-  audio-only file unvalidated; relinking a managed record rewrites it as
-  external.
+  proof, byte-level copy progress. `MEDFIX1128` (in source, app tests not
+  run): an audio-only file is refused for a video record, and a managed record
+  is copied back into the project on relink (refused while its copy exists).
 - **FEAT-012 Support diagnostics export** (`SUPDGN1104`, `BGXPOS1126`): the
   report now sends to PostHog (owner, 2026-11-26); email route removed, iCloud
   Upload hidden, Share File kept. Open: physical Send read back in PostHog,

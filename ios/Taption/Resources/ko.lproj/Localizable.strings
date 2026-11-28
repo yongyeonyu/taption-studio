@@ -2401,6 +2401,10 @@
 "This file has a different length ({found} frames instead of {expected}). Choose the original or an identical copy." = "이 파일의 길이가 다릅니다 ({expected} 프레임이어야 하지만 {found} 프레임입니다). 원본이나 동일한 사본을 선택해 주세요.";
 "finalierMediaRelinkRejectedFrameRateMessage" = "이 파일의 프레임 레이트가 다릅니다 ({expected}이어야 하지만 {found}입니다). 원본이나 동일한 사본을 선택해 주세요.";
 "This file has a different frame rate ({found} instead of {expected}). Choose the original or an identical copy." = "이 파일의 프레임 레이트가 다릅니다 ({expected}이어야 하지만 {found}입니다). 원본이나 동일한 사본을 선택해 주세요.";
+"finalierMediaRelinkRejectedNoVideoMessage" = "이 파일에는 영상 트랙이 없습니다. 원본 영상 파일을 선택해 주세요.";
+"This file has no video track. Choose the original video file." = "이 파일에는 영상 트랙이 없습니다. 원본 영상 파일을 선택해 주세요.";
+"finalierMediaRelinkManagedCopyPresentMessage" = "이 미디어는 이미 프로젝트 안에 있습니다. 다시 연결할 필요가 없습니다.";
+"This media is already inside the project. There is nothing to reconnect." = "이 미디어는 이미 프로젝트 안에 있습니다. 다시 연결할 필요가 없습니다.";
 "finalierMediaRelinkWarningDimensionsMessage" = "다시 연결했지만 화면 크기가 원본과 다릅니다.";
 "Reconnected, but the picture size differs from the original." = "다시 연결했지만 화면 크기가 원본과 다릅니다.";
 "finalierMediaRelinkWarningContentMessage" = "다시 연결했지만 파일 내용이 원본과 다릅니다.";

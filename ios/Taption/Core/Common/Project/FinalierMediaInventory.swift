@@ -128,7 +128,7 @@ nonisolated struct FinalierMediaRelinkComparison: Equatable, Sendable {
             matches: contentMatches
         ))
 
-        if probe == nil { warnings.append(.probeUnavailable) }
+        if probe == nil || probe?.hasVideoTrack == false { warnings.append(.probeUnavailable) }
 
         let verdict: Verdict
         do {

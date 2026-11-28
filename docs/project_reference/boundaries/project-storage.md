@@ -453,6 +453,11 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   acceptance (`FinalierMediaProbe` duration frames and rational FPS must match
   the record; dimensions/audio layout/fingerprint mismatch only warns) and the
   one-generation `media.json`-only publish; timeline frames never change.
+  A record with a picture size refuses a file with no video track
+  (`FinalierMediaProbe.noVideoTrack`, `MEDFIX1128`). A `managed` record stays
+  managed: relink runs only when its copy is missing and copies the replacement
+  into `Media/<mediaID>/` with the replacement's bookmark as `origin`; an intact
+  copy refuses the relink (owner decision 2026-11-29).
   Consolidate Media streams a cancellable, space-preflighted copy of each
   `external`/`photoLibrary` source into `Media/<mediaID>/` (temp name, size+hash
   verified), then one generation flips `kind` to `managed` and keeps the old

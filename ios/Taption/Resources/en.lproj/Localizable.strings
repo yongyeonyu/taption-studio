@@ -2401,6 +2401,10 @@
 "This file has a different length ({found} frames instead of {expected}). Choose the original or an identical copy." = "This file has a different length ({found} frames instead of {expected}). Choose the original or an identical copy.";
 "finalierMediaRelinkRejectedFrameRateMessage" = "This file has a different frame rate ({found} instead of {expected}). Choose the original or an identical copy.";
 "This file has a different frame rate ({found} instead of {expected}). Choose the original or an identical copy." = "This file has a different frame rate ({found} instead of {expected}). Choose the original or an identical copy.";
+"finalierMediaRelinkRejectedNoVideoMessage" = "This file has no video track. Choose the original video file.";
+"This file has no video track. Choose the original video file." = "This file has no video track. Choose the original video file.";
+"finalierMediaRelinkManagedCopyPresentMessage" = "This media is already inside the project. There is nothing to reconnect.";
+"This media is already inside the project. There is nothing to reconnect." = "This media is already inside the project. There is nothing to reconnect.";
 "finalierMediaRelinkWarningDimensionsMessage" = "Reconnected, but the picture size differs from the original.";
 "Reconnected, but the picture size differs from the original." = "Reconnected, but the picture size differs from the original.";
 "finalierMediaRelinkWarningContentMessage" = "Reconnected, but the file contents differ from the original.";

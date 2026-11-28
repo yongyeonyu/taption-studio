@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "d9ac85fac57a475a2f5b1c6a",
+  "signature": "2246c1cc1888ae5ec34f8dc9",
   "languageFields": [
     "eng",
     "kor",
@@ -23093,6 +23093,34 @@
       "hin": "N/A",
       "zho": "N/A",
       "template": true,
+      "screen": "pkg_b"
+    },
+    {
+      "variable": "finalierMediaRelinkRejectedNoVideoMessage",
+      "source": "This file has no video track. Choose the original video file.",
+      "eng": "This file has no video track. Choose the original video file.",
+      "kor": "이 파일에는 영상 트랙이 없습니다. 원본 영상 파일을 선택해 주세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "pkg_b"
+    },
+    {
+      "variable": "finalierMediaRelinkManagedCopyPresentMessage",
+      "source": "This media is already inside the project. There is nothing to reconnect.",
+      "eng": "This media is already inside the project. There is nothing to reconnect.",
+      "kor": "이 미디어는 이미 프로젝트 안에 있습니다. 다시 연결할 필요가 없습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
       "screen": "pkg_b"
     },
     {
