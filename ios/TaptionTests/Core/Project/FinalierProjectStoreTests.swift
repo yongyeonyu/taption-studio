@@ -738,6 +738,33 @@ struct FinalierProjectStoreTests {
 
     // MARK: RV-A review fixes
 
+    /// REVFIX1128 #3: the Media Manager and the review package read the head
+    /// of the project the editor has open. A plain `open` rebuilds the working
+    /// set from the head and deleted files that were not published yet.
+    @Test func aReadOnlyOpenKeepsUnpublishedWorkingSetFiles() throws {
+        let fixture = try makeFixture(named: "ReadOnlyOpen")
+        defer { fixture.cleanup() }
+        let clips = [clip("clip-a", order: 0, start: 0, end: 100, source: fixture.sourceURL, instance: "instance-A")]
+        _ = try FinalierProjectStore.publish(snapshot: snapshot(fixture, clips: clips))
+        _ = try FinalierProjectStore.open(url: fixture.packageURL)
+        let working = FinalierProjectPaths.workingDirectory(for: fixture.packageURL)
+        let unpublished = working
+            .appendingPathComponent("AudioEnhancement", isDirectory: true)
+            .appendingPathComponent("result.bin")
+        try FileManager.default.createDirectory(
+            at: unpublished.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try Data([1, 2, 3]).write(to: unpublished)
+
+        let peeked = try FinalierProjectStore.open(url: fixture.packageURL, materializesWorkingSet: false)
+        #expect(peeked.decoded.mediaCatalog.records.count == 1)
+        #expect(FileManager.default.fileExists(atPath: unpublished.path))
+
+        // The editor's own open still rebuilds the set from the head.
+        _ = try FinalierProjectStore.open(url: fixture.packageURL)
+        #expect(!FileManager.default.fileExists(atPath: unpublished.path))
+    }
+
     /// A2: consolidate flips the record to managed while the editor still
     /// references the original path until it reopens. An autosave in between
     /// must keep the managed record, not re-mint an external one.

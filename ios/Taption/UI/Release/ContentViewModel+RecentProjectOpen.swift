@@ -460,7 +460,15 @@ extension ContentViewModel {
             let shouldRestoreCanvas = env.hasVideoCanvasDisplaySettingsPayload
                 && env.videoCanvasDisplaySettings != videoCanvasDisplaySettings
             let shouldRestoreCutBoundaries = env.hasCutBoundaryPayload
-            guard shouldRestoreTimeline || shouldRestoreCanvas || shouldRestoreCutBoundaries else {
+            // REVFIX1128 #2: only over a package head, where the identity
+            // gate above proved the copy was captured on this generation.
+            let restoredSubtitles = SubtitleAutosaveRestorePolicy.subtitlesToRestore(
+                copy: env.subtitles,
+                current: subtitles,
+                openedOverPackageHead: openedFinalierHead != nil
+            )
+            guard shouldRestoreTimeline || shouldRestoreCanvas || shouldRestoreCutBoundaries
+                    || restoredSubtitles != nil else {
                 return
             }
             if shouldRestoreTimeline {
@@ -500,6 +508,11 @@ extension ContentViewModel {
             }
             applyLoadedProjectMarkers(env.markers)
             refreshMarkerUnsavedChanges()
+            if let restoredSubtitles {
+                // After the clips: a clip restore must not re-derive the rows.
+                subtitles = restoredSubtitles
+                refreshSubtitleUnsavedChanges()
+            }
             prewarmLoadedProjectEditingRuntime(source: "recent_project_autosave_restore")
             logAutomation(
                 "nle_multiclip_autosave_restored",
@@ -510,6 +523,7 @@ extension ContentViewModel {
                     "video_canvas_restored": .bool(shouldRestoreCanvas),
                     "cut_boundary_restored": .bool(shouldRestoreCutBoundaries),
                     "cut_boundary_count": .int(env.cutBoundaries.count),
+                    "subtitles_restored": .bool(restoredSubtitles != nil),
                     "nle_multiclip_autosave_restore_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "status": .string("ok")
                 ]
@@ -532,5 +546,21 @@ extension ContentViewModel {
 private extension String {
     nonisolated var nilIfEmpty: String? {
         isEmpty ? nil : self
+    }
+}
+
+/// REVFIX1128 #2: which subtitle rows a recovery copy puts back.
+nonisolated enum SubtitleAutosaveRestorePolicy {
+    /// The copy's rows, when it has any, they differ from the opened rows,
+    /// and the copy was matched to the opened package head. Nil otherwise: a
+    /// copy from an older build has no rows, and a media session has no head
+    /// to prove the copy's age against.
+    static func subtitlesToRestore(
+        copy: [SubtitleSegment]?,
+        current: [SubtitleSegment],
+        openedOverPackageHead: Bool
+    ) -> [SubtitleSegment]? {
+        guard openedOverPackageHead, let copy, !copy.isEmpty, copy != current else { return nil }
+        return copy
     }
 }

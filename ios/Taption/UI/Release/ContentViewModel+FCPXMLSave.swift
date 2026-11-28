@@ -293,10 +293,17 @@ extension ContentViewModel {
             // The published generation supersedes the recovery copy, silent
             // saves included; a stale copy must not outlive the head it was
             // captured on.
-            removeAutosaveBackup(
-                for: SubtitleAutosaveBackupStore.projectContext(for: outcome.projectURL),
-                reason: reason
-            )
+            // REVFIX1128 #5: an edit made while this save was publishing is
+            // not in the generation. Its recovery copy must stay, re-bound to
+            // the new head, until a later save holds it.
+            if hasAutosaveEligibleEditChanges {
+                performAutosaveBackup(reason: reason)
+            } else {
+                removeAutosaveBackup(
+                    for: SubtitleAutosaveBackupStore.projectContext(for: outcome.projectURL),
+                    reason: reason
+                )
+            }
             logAutomation(
                 "fcpxml_project_saved",
                 fields: [
@@ -398,6 +405,8 @@ extension ContentViewModel {
         savedVideoCanvasDisplaySettings = capture.canvas
         savedSubtitleTypingEffect = capture.typingEffect
         savedProjectUserSettings = capture.userSettings
+        // The published snapshot was built from the working set.
+        hasUnpublishedAudioEnhancementAsset = false
         if subtitles == capture.subtitles,
            subtitleStyleSettings.normalized == capture.styleBaseline,
            subtitleTranslationState == capture.translationState {

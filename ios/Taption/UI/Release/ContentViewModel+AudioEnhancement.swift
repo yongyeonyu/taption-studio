@@ -255,6 +255,7 @@ extension ContentViewModel {
                             derivativeID: derivative.metadata.derivativeSHA256,
                             metadata: derivative.metadata
                         )
+                        self.hasUnpublishedAudioEnhancementAsset = true
                         self.statusMessage = self.localizedAudioEnhancementText(
                             key: "audioEnhancementReadyDetail",
                             source: "Filtered audio is ready to apply."

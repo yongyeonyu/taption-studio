@@ -1081,6 +1081,10 @@ final class ContentViewModel: ObservableObject {
     var hasUnsavedSubtitleTypingEffectChanges = false
     var savedProjectUserSettings = TaptionProjectUserSettingsAsset.default
     var hasUnsavedProjectUserSettingsChanges = false
+    /// REVFIX1128 #7: an audio-enhancement result was installed into the
+    /// working set and no generation holds it yet. It makes the project
+    /// autosave-eligible; without it a background kill lost the result.
+    var hasUnpublishedAudioEnhancementAsset = false
     var srtExportStatusBeforeRequest: String?
     var explicitProjectSaveTask: Task<Void, Never>?
     var subtitleStyleFooterExportWaitTask: Task<Void, Never>?
@@ -1382,6 +1386,10 @@ final class ContentViewModel: ObservableObject {
     // edits arriving mid-save coalesce into one pending re-run (see the state
     // machine for the guarantee).
     var instantAutosaveCoalescing = SerialAutosaveCoalescingState()
+    /// REVFIX1128 #5: the reason of the save request that coalesced behind
+    /// the in-flight save; the re-run uses it (a background request keeps its
+    /// editing-mode bypass).
+    var instantAutosavePendingRerunReason: String?
     var subtitleVideoExportTask: Task<Void, Never>?
     var subtitleVideoExportSessionID: UUID?
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]

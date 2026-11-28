@@ -60,7 +60,7 @@ extension ContentViewModel {
     /// the live player.
     nonisolated static func reviewPackageMediaFiles(packageURL: URL) async -> [ReviewPackageMediaFile] {
         await Task.detached(priority: .userInitiated) {
-            guard let opened = try? FinalierProjectStore.open(url: packageURL) else { return [] }
+            guard let opened = try? FinalierProjectStore.open(url: packageURL, materializesWorkingSet: false) else { return [] }
             let referenced = FinalierMediaInventory.referencedMediaIDs(
                 clips: opened.decoded.timeline.clips.filter { !$0.isDeleted }
             )

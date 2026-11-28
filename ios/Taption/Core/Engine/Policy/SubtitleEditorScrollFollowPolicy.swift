@@ -278,6 +278,11 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
     /// like the warning sets: it moves the key so the surface re-installs,
     /// and the per-row reuse token decides which rows rebuild.
     let typingEffectLineIDs: [UUID]
+    /// REVIEW1128 #15: the row flag colour follows the marker's content
+    /// kind (memo, chapter title), which can change while its frame stays.
+    /// Same order as `timelineMarkerFrames`; part of the row reuse scope,
+    /// because the per-row token carries no marker member.
+    let timelineMarkerContentKinds: [TimelineMarkerContentKind]
 
     init(
         overlappingSubtitleIDs: Set<UUID>,
@@ -291,7 +296,8 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
         subtitleStyleSettings: SubtitleStyleSettings = SubtitleStyleSettings(),
         isPremiumActive: Bool = false,
         allowsContentEditing: Bool = true,
-        typingEffectLineIDs: [UUID] = []
+        typingEffectLineIDs: [UUID] = [],
+        timelineMarkerContentKinds: [TimelineMarkerContentKind] = []
     ) {
         self.overlappingSubtitleIDs = overlappingSubtitleIDs
         self.subtitleLintFindings = subtitleLintFindings
@@ -305,6 +311,7 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
         self.isPremiumActive = isPremiumActive
         self.allowsContentEditing = allowsContentEditing
         self.typingEffectLineIDs = typingEffectLineIDs
+        self.timelineMarkerContentKinds = timelineMarkerContentKinds
     }
 }
 

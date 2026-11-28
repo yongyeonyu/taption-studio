@@ -448,10 +448,17 @@ nonisolated enum FinalierProjectStore {
     /// quarantined by the package; sibling heads and quarantine records are
     /// returned for the caller to surface once. A head that validates but does
     /// not decode opens its nearest decodable ancestor instead.
+    ///
+    /// REVFIX1128 #3: `materializesWorkingSet: false` reads the head without
+    /// touching the working set. A caller that inspects the project the editor
+    /// has open must pass it: the rebuild replaces the live session's working
+    /// directory with the head's blobs and deletes files that are not
+    /// published yet (an audio-enhancement result, for one).
     static func open(
         url: URL,
         environment: FinalierPackageEnvironment = FinalierPackageEnvironment(),
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        materializesWorkingSet: Bool = true
     ) throws -> FinalierOpenedProject {
         let packageURL = FinalierProjectPaths.canonicalPackageURL(url)
         let didAccess = packageURL.startAccessingSecurityScopedResource()
@@ -466,13 +473,15 @@ nonisolated enum FinalierProjectStore {
                 let readable = try newestDecodableGeneration(of: opened, in: package)
                 let generation = readable.generation
                 let decoded = readable.decoded
-                try materializeWorkingSet(
-                    package: package,
-                    projectID: projectID,
-                    generation: generation,
-                    translationsData: decoded.translationsData,
-                    fileManager: fileManager
-                )
+                if materializesWorkingSet {
+                    try materializeWorkingSet(
+                        package: package,
+                        projectID: projectID,
+                        generation: generation,
+                        translationsData: decoded.translationsData,
+                        fileManager: fileManager
+                    )
+                }
                 let analysis = try? readBlob(
                     FinalierProjectPaths.speechTimelineAnalysisRole,
                     SpeechTimelineAnalysis.self,

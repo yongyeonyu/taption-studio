@@ -42,6 +42,7 @@ struct SubtitleEditorScrubTranscriptLayoutKey: Equatable {
 private extension SubtitleEditorScrubTranscriptVisualStateKey {
     func sharesRowReuseScope(with other: Self) -> Bool {
         timelineMarkerFrames == other.timelineMarkerFrames
+            && timelineMarkerContentKinds == other.timelineMarkerContentKinds
             && timelineMarkersFPS == other.timelineMarkersFPS
             && interfaceSettings == other.interfaceSettings
             && showsSpeakerIcon == other.showsSpeakerIcon

@@ -555,7 +555,9 @@ struct SubtitleEditorPanelView: View {
                                                             allowsContentEditing:
                                                                 allowsEditing,
                                                             typingEffectLineIDs:
-                                                                subtitleTypingEffect.lineIDs
+                                                                subtitleTypingEffect.lineIDs,
+                                                            timelineMarkerContentKinds:
+                                                                timelineMarkers.map(\.contentKind)
                                                         )
                                                 ),
                                                 // The scrub transcript is a

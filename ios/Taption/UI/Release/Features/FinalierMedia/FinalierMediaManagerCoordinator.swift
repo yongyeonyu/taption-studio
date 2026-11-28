@@ -78,7 +78,7 @@ final class FinalierMediaManagerCoordinator: ObservableObject {
         refreshToken = token
         Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) {
-                Result { try FinalierProjectStore.open(url: packageURL) }
+                Result { try FinalierProjectStore.open(url: packageURL, materializesWorkingSet: false) }
             }.value
             guard let self, self.refreshToken == token, var live = self.state,
                   live.packageURL == packageURL

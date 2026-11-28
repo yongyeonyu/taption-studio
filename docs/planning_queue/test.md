@@ -105,6 +105,13 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   and relaunch: the position is kept. Playback disables it; VoiceOver reads the
   move hint and offers the return-to-original action
   (`ios/Reports/KBF1127A01/result.md`).
+- [ ] **REVFIX1128 save-path fixes** (next build after 378). Type in subtitle
+  editing mode, background the app, force quit, reopen: the text is there.
+  Edit, background before any save lands, force quit, reopen: the edit is
+  restored. Run the Noise Filter, open Media Manager, save, reopen: the
+  filtered audio is still there. A subtitle row's marker flag changes colour
+  when a memo is saved. A typing-effect SRT shows one line at a time in a
+  player (`ios/Reports/REVFIX1128/result.md`).
 - [ ] **BUG-008 playhead handle scrub.** Scrub the playhead handle while the view
   rebuilds (rotate, popup open/close, selection change): scrub must not end early;
   repeat with the cancel scenarios. Also the ruler marker after an interrupted

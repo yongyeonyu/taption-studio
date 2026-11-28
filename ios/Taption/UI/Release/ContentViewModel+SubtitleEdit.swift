@@ -670,6 +670,7 @@ extension ContentViewModel {
         savedVideoCanvasDisplaySettings = videoCanvasDisplaySettings
         savedSubtitleTypingEffect = subtitleTypingEffect
         savedProjectUserSettings = currentProjectUserSettingsAsset
+        hasUnpublishedAudioEnhancementAsset = false
         // The baseline above was built from this exact state, so rescanning the
         // full subtitle document immediately can only produce `.empty`. On a
         // 1,000+ cue project that redundant scan was part of the project-open

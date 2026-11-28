@@ -26,6 +26,19 @@ nonisolated enum SubtitleAutosaveDebouncePolicy {
     }()
 }
 
+extension SubtitleAutosaveDebouncePolicy {
+    /// REVFIX1128 #1: durable saves are held back during a subtitle editing
+    /// session (owner 2026-07-25), except when the app leaves the foreground.
+    /// Background is the automatic save point, and iOS may end the app right
+    /// after it, so the editing session must not block that save.
+    nonisolated static func allowsDurableAutosave(
+        reason: String,
+        isSubtitleEditingSessionActive: Bool
+    ) -> Bool {
+        !isSubtitleEditingSessionActive || reason == "background"
+    }
+}
+
 // MARK: - Subtitle Autosave & Recovery Extension
 extension ContentViewModel {
     /// Autosave is a document-durability action, not workspace persistence.
@@ -46,6 +59,7 @@ extension ContentViewModel {
             || hasUnsavedVideoCanvasDisplaySettingsChanges
             || hasUnsavedSubtitleTypingEffectChanges
             || hasUnsavedProjectUserSettingsChanges
+            || hasUnpublishedAudioEnhancementAsset
     }
 
     func scheduleAutosaveBackupIfNeeded() {
@@ -120,7 +134,10 @@ extension ContentViewModel {
     ) async {
         guard !batchCaptionQueueOwnsDurability,
               !previewMode,
-              !isSubtitleEditingSessionActive,
+              SubtitleAutosaveDebouncePolicy.allowsDurableAutosave(
+                  reason: reason,
+                  isSubtitleEditingSessionActive: isSubtitleEditingSessionActive
+              ),
               !isNLEClipReorderPreviewSessionActive,
               hasAutosaveEligibleEditChanges else {
             return
@@ -128,6 +145,7 @@ extension ContentViewModel {
         guard instantAutosaveCoalescing.requestSave() == .run else {
             // A save is already in flight; this edit coalesced into the single
             // pending re-run.
+            instantAutosavePendingRerunReason = reason
             return
         }
 
@@ -163,6 +181,8 @@ extension ContentViewModel {
             silent: true
         )
         let shouldReschedule = instantAutosaveCoalescing.finishSave()
+        let rerunReason = instantAutosavePendingRerunReason ?? reason
+        instantAutosavePendingRerunReason = nil
         let completedUptime = ProcessInfo.processInfo.systemUptime
         logAutomation(
             "subtitle_autosave_completed",
@@ -192,8 +212,20 @@ extension ContentViewModel {
         }
 
         if shouldReschedule {
-            // Edits arrived during the save — reschedule one more debounced save.
+            await rerunCoalescedDurableAutosave(reason: rerunReason)
+        }
+    }
+
+    /// REVFIX1128 #5: a save request that arrived while another save was in
+    /// flight. With the mid-editing debounce on, it goes back through the
+    /// debounce. With it off (the default) the debounce does nothing, so the
+    /// save runs again here; otherwise the edit made during the first save
+    /// stayed in memory only.
+    func rerunCoalescedDurableAutosave(reason: String) async {
+        if SubtitleAutosaveDebouncePolicy.usesMidEditingDebounce {
             scheduleAutosaveBackupIfNeeded()
+        } else {
+            await runInstantDurableAutosave(reason: reason)
         }
     }
 
@@ -243,7 +275,8 @@ extension ContentViewModel {
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
             cutBoundaries: currentProjectCutBoundariesForPersistence(),
             markers: currentProjectMarkersForPersistence(),
-            videoCanvasDisplaySettings: videoCanvasDisplaySettings
+            videoCanvasDisplaySettings: videoCanvasDisplaySettings,
+            subtitles: subtitles
         )
 
         let srtContent = srtExportContent(for: effectiveSRTSaveFormat, usesStoredTimeline: true)

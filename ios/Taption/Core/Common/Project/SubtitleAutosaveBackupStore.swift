@@ -64,6 +64,10 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let markers: [TaptionProjectMarkerRecord]
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let hasVideoCanvasDisplaySettingsPayload: Bool
+    /// REVFIX1128 #2: the subtitle rows at capture time, gaps included. The
+    /// copy restores clips, and clip edits also move captions, so the rows
+    /// have to come back with them. Nil in a copy written by an older build.
+    let subtitles: [SubtitleSegment]?
 
     init(
         playheadFrame: Int,
@@ -79,7 +83,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         hasCutBoundaryPayload: Bool = true,
         markers: [TaptionProjectMarkerRecord] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
-        hasVideoCanvasDisplaySettingsPayload: Bool = true
+        hasVideoCanvasDisplaySettingsPayload: Bool = true,
+        subtitles: [SubtitleSegment]? = nil
     ) {
         self.playheadFrame = playheadFrame
         self.zoomScale = zoomScale
@@ -95,6 +100,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         self.markers = markers
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         self.hasVideoCanvasDisplaySettingsPayload = hasVideoCanvasDisplaySettingsPayload
+        self.subtitles = subtitles
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -110,6 +116,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         case cutBoundaries
         case markers
         case videoCanvasDisplaySettings
+        case subtitles
     }
 
     init(from decoder: Decoder) throws {
@@ -153,6 +160,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
             videoCanvasDisplaySettings = .default
             hasVideoCanvasDisplaySettingsPayload = false
         }
+        subtitles = try container.decodeIfPresent([SubtitleSegment].self, forKey: .subtitles)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -169,6 +177,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         try container.encode(cutBoundaries, forKey: .cutBoundaries)
         try container.encode(markers, forKey: .markers)
         try container.encode(videoCanvasDisplaySettings, forKey: .videoCanvasDisplaySettings)
+        try container.encodeIfPresent(subtitles, forKey: .subtitles)
     }
 }
 

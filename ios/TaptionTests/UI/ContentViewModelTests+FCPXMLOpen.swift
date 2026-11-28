@@ -1335,6 +1335,70 @@ extension ContentViewModelTests {
         #expect(eventNames.contains("nle_multiclip_autosave_restored"))
     }
 
+    /// REVFIX1128 #2: the recovery copy brought back clips, cuts and markers
+    /// but never the subtitle rows, so text edits were gone and captions sat
+    /// under the wrong footage after a clip edit.
+    @Test func aRecoveryCopyOnTheOpenedHeadRestoresItsSubtitleRows() async throws {
+        let localProject = makeLocalProjectStore()
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let recentSuiteName = "ContentViewModelRecoverySubtitleTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let projectURL = try await writeSessionReplacementProject(
+            named: "Recovery Rows", text: "Head", in: localProject.directory
+        )
+        let autosaveStore = SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory())
+        var eventNames: [String] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: recentDefaults),
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: autosaveStore,
+            automationLogger: { event, _ in eventNames.append(event) }
+        )
+        model.loadFinalierProject(from: projectURL)
+        let identity = try #require(FinalierProjectStore.autosaveBackupIdentity(of: projectURL))
+        let entry = try #require(model.recentProjects.first { $0.isFinalierProject })
+        let context = try #require(entry.autosaveContext)
+        let headRows = model.subtitles
+        let firstRow = try #require(headRows.first { !$0.isGap })
+
+        // Edit, write the recovery copy, then lose the session without a save.
+        model.updateSubtitleText(for: firstRow.id, to: "Typed before the app was killed")
+        let editedRows = model.subtitles
+        model.performAutosaveBackup(reason: "background")
+        await model.subtitleAutosaveBackupWriteTask?.value
+        let copy = try #require(try autosaveStore.backup(for: context))
+        #expect(copy.env?.subtitles == editedRows)
+
+        // Reopen the unchanged head and apply the copy.
+        model.loadFinalierProject(from: projectURL)
+        #expect(model.subtitles.first { !$0.isGap }?.text == "Head")
+        model.restoreRecentAutosaveNLETimelineIfAvailable(
+            for: entry,
+            openedFinalierHead: (projectID: identity.projectID, generationID: identity.headGenerationID)
+        )
+
+        #expect(model.subtitles == editedRows)
+        #expect(!model.unsavedSubtitleChanges.isEmpty)
+        #expect(eventNames.contains("nle_multiclip_autosave_restored"))
+    }
+
+    @Test func recoveryRowsAreRestoredOnlyOverAMatchedPackageHead() {
+        let policy = SubtitleAutosaveRestorePolicy.self
+        let head = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Head")]
+        let edited = [SubtitleSegment(id: head[0].id, index: 1, start: 0, end: 1, text: "Edited")]
+        #expect(policy.subtitlesToRestore(copy: edited, current: head, openedOverPackageHead: true) == edited)
+        // A copy from an older build has no rows.
+        #expect(policy.subtitlesToRestore(copy: nil, current: head, openedOverPackageHead: true) == nil)
+        #expect(policy.subtitlesToRestore(copy: [], current: head, openedOverPackageHead: true) == nil)
+        // Nothing to do when the rows already match.
+        #expect(policy.subtitlesToRestore(copy: head, current: head, openedOverPackageHead: true) == nil)
+        // A media session has no head to prove the copy against.
+        #expect(policy.subtitlesToRestore(copy: edited, current: head, openedOverPackageHead: false) == nil)
+    }
+
     @Test func aFailedWorkingSetAdoptionAbortsTheSaveToANewPackage() async throws {
         let localProject = makeLocalProjectStore()
         try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
