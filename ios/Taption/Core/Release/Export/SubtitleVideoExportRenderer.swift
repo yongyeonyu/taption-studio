@@ -69,6 +69,8 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
     let speakerColorHex: String?
     let textColorHex: String
     let lines: [SubtitleVideoExportRenderedLine]
+    /// Text art: monospaced, left-aligned inside its block, indentation kept.
+    let isPreformattedArt: Bool
 
     nonisolated init(
         text: String,
@@ -80,7 +82,8 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
         avatarBorderColorHex: String? = nil,
         speakerColorHex: String?,
         textColorHex: String = "#FFFFFF",
-        lines: [SubtitleVideoExportRenderedLine] = []
+        lines: [SubtitleVideoExportRenderedLine] = [],
+        isPreformattedArt: Bool = false
     ) {
         self.text = text
         self.avatarToken = avatarToken
@@ -92,6 +95,7 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
         self.speakerColorHex = speakerColorHex
         self.textColorHex = textColorHex
         self.lines = lines
+        self.isPreformattedArt = isPreformattedArt
     }
 
     nonisolated var renderSignature: String {
@@ -106,6 +110,7 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
             avatarBorderColorHex ?? "",
             speakerColorHex ?? "",
             textColorHex,
+            isPreformattedArt ? "art" : "text",
             lines.map {
                 [
                     String($0.lineIndex),
@@ -1378,6 +1383,7 @@ enum SubtitleVideoExportRenderer {
                 speakerColorHex: nil
             )
         }
+        let isArt = FeaturePhoneArtPolicy.isArt(segment.text)
         let renderedLines = SpeakerDecoratedTextLayout.lines(
             for: segment,
             settings: normalized,
@@ -1386,7 +1392,9 @@ enum SubtitleVideoExportRenderer {
             fps: fps
         ).map { line -> SubtitleVideoExportRenderedLine in
             let trimmedPrefix = line.prefixText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let trimmedText = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedText = isArt
+                ? FeaturePhoneArtPolicy.trimmingLineEnd(line.text)
+                : line.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let text = trimmedPrefix.isEmpty ? trimmedText : "\(trimmedPrefix) \(trimmedText)"
             let trimmedAvatarToken = line.avatarToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return SubtitleVideoExportRenderedLine(
@@ -1427,7 +1435,8 @@ enum SubtitleVideoExportRenderer {
             avatarBorderColorHex: firstDecoratedLine?.avatarBorderColorHex,
             speakerColorHex: firstDecoratedLine?.speakerColorHex,
             textColorHex: firstDecoratedLine?.textColorHex ?? normalized.textColorHex,
-            lines: renderedLines
+            lines: renderedLines,
+            isPreformattedArt: isArt
         )
     }
 
@@ -2097,19 +2106,30 @@ enum SubtitleVideoExportRenderer {
 
         let canonicalPlan = style.canonicalPlan
 
+        let font = cue.isPreformattedArt
+            ? FeaturePhoneArtFont.fittedFont(
+                lines: cue.lines.map(\.text),
+                baseSize: CTFontGetSize(style.font),
+                maxWidth: style.maxTextWidth,
+                maxHeight: style.renderHeight * 0.8,
+                lineSpacing: max(0, canonicalPlan.lineSpacing)
+            )
+            : style.font
+        // An art's rows share one left edge; the block follows the alignment.
+        let rowAlignment: CTTextAlignment = cue.isPreformattedArt ? .left : style.alignment
         let paragraphStyle = paragraphStyle(
-            alignment: style.alignment,
+            alignment: rowAlignment,
             lineSpacing: style.lineSpacing
         )
         let fillAttributes = baseAttributes(
-            font: style.font,
+            font: font,
             textColor: style.textColor,
             paragraphStyle: paragraphStyle,
             strokeColor: nil,
             strokeWidth: 0
         )
         let strokeAttributes = baseAttributes(
-            font: style.font,
+            font: font,
             textColor: style.textColor,
             paragraphStyle: paragraphStyle,
             strokeColor: style.borderWidth > 0 ? style.borderColor : nil,
@@ -2117,7 +2137,7 @@ enum SubtitleVideoExportRenderer {
         )
         let shadowAttributes = style.shadowColor.map {
             baseAttributes(
-                font: style.font,
+                font: font,
                 textColor: $0,
                 paragraphStyle: paragraphStyle,
                 strokeColor: nil,
@@ -2133,6 +2153,7 @@ enum SubtitleVideoExportRenderer {
                 fillAttributes: fillAttributes,
                 strokeAttributes: strokeAttributes,
                 shadowAttributes: shadowAttributes,
+                rowAlignment: rowAlignment,
                 avatarCache: avatarCache,
                 avatarRegionCollector: avatarRegionCollector
             )
@@ -2303,6 +2324,7 @@ enum SubtitleVideoExportRenderer {
         fillAttributes: [NSAttributedString.Key: Any],
         strokeAttributes: [NSAttributedString.Key: Any],
         shadowAttributes: [NSAttributedString.Key: Any]?,
+        rowAlignment: CTTextAlignment,
         avatarCache: ExportAvatarImageCache? = nil,
         avatarRegionCollector: ((Int, CGRect) -> Void)? = nil
     ) throws {
@@ -2435,7 +2457,7 @@ enum SubtitleVideoExportRenderer {
                 rowX = contentX + alignedOffset(
                     containerWidth: contentWidth,
                     contentWidth: layout.rowWidth,
-                    alignment: style.alignment
+                    alignment: rowAlignment
                 )
             }
             let rowY = currentY

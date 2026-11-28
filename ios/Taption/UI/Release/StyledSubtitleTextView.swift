@@ -30,6 +30,10 @@ struct StyledSubtitleTextView: View {
         settings.normalized.isBackgroundEnabled && settings.normalized.backgroundWidthMode == .fit
     }
 
+    private var isPreformattedArt: Bool {
+        FeaturePhoneArtPolicy.isArt(text)
+    }
+
     private var effectiveAlignment: SubtitleStyleAlignment {
         usesFitBackgroundWidth ? .center : settings.normalized.alignment
     }
@@ -96,7 +100,7 @@ struct StyledSubtitleTextView: View {
             decoratedLines: decoratedLines,
             lineFrameWidth: lineFrameWidth
         )
-        .multilineTextAlignment(textAlignment(for: effectiveAlignment))
+        .multilineTextAlignment(textAlignment(for: isPreformattedArt ? .left : effectiveAlignment))
         .padding(.horizontal, fitBackgroundWidth == nil ? horizontalPadding : 0)
         .padding(.vertical, verticalPadding)
         .background {
@@ -124,7 +128,7 @@ struct StyledSubtitleTextView: View {
         lineFrameWidth: CGFloat?
     ) -> some View {
         VStack(
-            alignment: frameHorizontalAlignment(for: effectiveAlignment),
+            alignment: frameHorizontalAlignment(for: isPreformattedArt ? .left : effectiveAlignment),
             spacing: resolvedLineSpacing(for: settings)
         ) {
             ForEach(decoratedLines, id: \.index) { line in
@@ -141,7 +145,7 @@ struct StyledSubtitleTextView: View {
                     }
                 )
                 .frame(
-                    width: lineFrameWidth,
+                    width: isPreformattedArt ? nil : lineFrameWidth,
                     alignment: SubtitleLongestLineAlignmentPolicy.pinsLineToLeadingEdge(
                         iconAlignmentMode: settings.iconAlignmentMode,
                         lineHasIcon: line.avatarToken?.isEmpty == false
@@ -157,7 +161,10 @@ struct StyledSubtitleTextView: View {
     }
 
     private func subtitleFont(for settings: SubtitleStyleSettings) -> Font {
-        font(family: settings.fontFamily, baseSize: settings.fontSize, isBold: settings.isBold)
+        if isPreformattedArt {
+            return .custom(FeaturePhoneArtFont.resolvedName, size: overlayFontSize(baseFontSize: settings.fontSize))
+        }
+        return font(family: settings.fontFamily, baseSize: settings.fontSize, isBold: settings.isBold)
     }
 
     private func font(family: String, baseSize: Int, isBold: Bool) -> Font {

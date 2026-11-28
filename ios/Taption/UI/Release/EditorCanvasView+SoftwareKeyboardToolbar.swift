@@ -230,6 +230,14 @@ extension EditorCanvasView {
                     textInputNavigationController.insertSoftwareKeyboardSnippet(
                         text, for: session.targetSegmentID
                     )
+                },
+                artLibrary: FeaturePhoneArtLibrary.bundled,
+                onInsertArt: { lines in
+                    guard !isDocumentEditingBlocked, !isPlaying,
+                          pendingSubtitleSplitDraft == nil else { return }
+                    textInputNavigationController.insertSoftwareKeyboardArt(
+                        lines, for: session.targetSegmentID
+                    )
                 }
             )
             .frame(width: 0, height: 0)

@@ -2510,6 +2510,20 @@ final class EditorTextInputNavigationController: ObservableObject {
         return true
     }
 
+    /// `FEAT-030`: insert a text art on its own lines. Refused when the caption
+    /// would exceed the line limit.
+    @discardableResult
+    func insertSoftwareKeyboardArt(_ lines: [String], for segmentID: UUID) -> Bool {
+        guard activeSegmentID == segmentID,
+              let textView = activeTextView,
+              let snippet = FeaturePhoneArtPolicy.insertionSnippet(
+                lines, into: textView.text ?? "", selection: textView.selectedRange
+              ) else {
+            return false
+        }
+        return insertSoftwareKeyboardSnippet(snippet, for: segmentID)
+    }
+
     @discardableResult
     func deleteBackward() -> Bool {
         guard let activeTextView else { return false }

@@ -152,6 +152,8 @@ nonisolated enum SubtitleTextHygienePolicy {
         _ text: String,
         rules: Set<SubtitleTextHygieneRule>
     ) -> (text: String, rules: Set<SubtitleTextHygieneRule>) {
+        // Text art is spaced on purpose; no hygiene rule applies to it.
+        if FeaturePhoneArtPolicy.isArt(text) { return (text, []) }
         let split = splitLines(text)
         var lines = split.lines
         let separators = split.separators

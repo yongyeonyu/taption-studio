@@ -2299,6 +2299,8 @@
 "batchCaptionQueueWaitingForAccess" = "Waiting for folder access";
 "batchCaptionQueue.waitingForAccess" = "Waiting for folder access";
 "Waiting for folder access" = "Waiting for folder access";
+"srtExportCompletedTextArtWarningMessage" = "SRT saved: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it.";
+"SRT saved: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it." = "SRT saved: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it.";
 
 /* Screen: internal */
 "literal_testconsoleview_374_73989d9c" = "Running";
@@ -2375,6 +2377,22 @@
 "kaomoji.category.other" = "Other";
 "kaomojiCategoryFusion" = "Fusion";
 "kaomoji.category.fusion" = "Fusion";
+"artPickerTab" = "Text Art";
+"art.picker.tab" = "Text Art";
+"artPickerItemLabel" = "Text art: {value1}";
+"art.picker.item_label" = "Text art: {value1}";
+"artPickerItemHint" = "Inserts this text art on its own lines. Burned-in video keeps its shape.";
+"art.picker.item_hint" = "Inserts this text art on its own lines. Burned-in video keeps its shape.";
+"artCategoryAnimals" = "Animals";
+"art.category.animals" = "Animals";
+"artCategoryFaces" = "Faces";
+"art.category.faces" = "Faces";
+"artCategoryAction" = "Action";
+"art.category.action" = "Action";
+"artCategoryObjects" = "Objects and Food";
+"art.category.objects" = "Objects and Food";
+"artCategoryMessage" = "Greetings and Messages";
+"art.category.message" = "Greetings and Messages";
 
 /* Screen: pkg_b */
 "finalierMediaRelinkTitle" = "Missing Media";

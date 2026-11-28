@@ -537,7 +537,9 @@ extension ContentViewModel {
             let voiceScriptExportBaseName = savedSRTBaseName.isEmpty
                 ? voiceScriptSaveBaseName
                 : savedSRTBaseName
-            statusMessage = AppUIStrings.srtExportCompletedMessage(url.lastPathComponent)
+            statusMessage = subtitles.contains(where: { FeaturePhoneArtPolicy.isArt($0.text) })
+                ? AppUIStrings.srtExportCompletedTextArtWarningMessage(url.lastPathComponent)
+                : AppUIStrings.srtExportCompletedMessage(url.lastPathComponent)
             srtExportStatusBeforeRequest = nil
             pendingSRTSaveAction = nil
             pendingSRTSaveFormat = nil
