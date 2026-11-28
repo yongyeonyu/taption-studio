@@ -38,6 +38,11 @@ Kaomoji library
   of fontvibe-kaomoji, licensed under CC BY 4.0:
   fontvibe-kaomoji-CC-BY-4.0.txt
 
+Text-art font
+- D2Coding 1.3.2, bundled unmodified for feature-phone text-art subtitles,
+  licensed under the SIL Open Font License 1.1:
+  D2Coding-OFL-1.1.txt
+
 Bundled help example media
 - The Help example videos (finalier_sample_en/ko_16x9/9x16.mp4) open with
   AI-generated scenery made with Dreamina (shown with its "AI" content mark),

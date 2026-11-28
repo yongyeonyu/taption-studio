@@ -97,6 +97,11 @@ enum HelpNoticeCatalog {
             id: "fontvibe-kaomoji",
             displayName: "fontvibe-kaomoji",
             fileNames: ["fontvibe-kaomoji-CC-BY-4.0.txt"]
+        ),
+        Definition(
+            id: "d2coding",
+            displayName: "D2Coding",
+            fileNames: ["D2Coding-OFL-1.1.txt"]
         )
     ]
 

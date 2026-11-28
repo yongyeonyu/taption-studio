@@ -2,9 +2,9 @@ import CoreText
 import Foundation
 
 /// The monospaced font that text-art captions are drawn in. The arts are
-/// authored for D2Coding cells. The font file is optional: without it a system
-/// monospaced font is used, and wide characters then fall back to other fonts,
-/// so some arts do not line up exactly.
+/// authored for D2Coding cells, and the app bundles that font. Without the file
+/// a system monospaced font is used; wide characters then fall back to other
+/// fonts, so some arts do not line up exactly.
 nonisolated enum FeaturePhoneArtFont {
     static let resourceName = "D2Coding-Ver1.3.2-20180524"
     static let preferredName = "D2Coding"

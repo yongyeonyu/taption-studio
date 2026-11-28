@@ -413,8 +413,9 @@ gates here.
   - Implemented, app build and tests not run: picker art tab, per-caption
     monospaced burn-in, whitespace preservation, hygiene skip, SRT import and
     export spacing, SRT save warning.
-  - Open: D2Coding is not bundled (Menlo stands in) until the owner approves
-    the download; picker search is by tag chips only (no name search field).
+  - Owner approved the download on 2026-11-29: the unmodified Regular TTF is
+    bundled with its OFL notice and a Help notice entry.
+  - Open: picker search is by tag chips only (no name search field).
 
 ### Not started — domains and data
 
