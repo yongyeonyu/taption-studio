@@ -410,9 +410,10 @@ gates here.
   - The 26 arts are re-authored so every character has a D2Coding glyph and
     sits on its 1- or 2-cell grid (`FeaturePhoneArtD2CodingTests`;
     `ios/Reports/ART1125A01/result.md`).
-  - Implemented, app build and tests not run: picker art tab, per-caption
-    monospaced burn-in, whitespace preservation, hygiene skip, SRT import and
-    export spacing, SRT save warning.
+  - Implemented: picker art tab, per-caption monospaced burn-in, whitespace
+    preservation, hygiene skip, SRT import and export spacing, SRT save warning.
+    The picker insert and preview passed an iPad UI test on 2026-11-29; the unit
+    tests, burned-in export and SRT warning are not proved on a device.
   - Owner approved the download on 2026-11-29: the unmodified Regular TTF is
     bundled with its OFL notice and a Help notice entry.
   - Open: picker search is by tag chips only (no name search field).
