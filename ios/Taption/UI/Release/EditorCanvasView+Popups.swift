@@ -1435,6 +1435,14 @@ extension EditorCanvasView {
                             object: nil
                         )
                     },
+                    onOpenSpeechCleanup: {
+                        // AIASST1128: same model-driven route.
+                        isProjectMenuPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionPresentSpeechCleanup,
+                            object: nil
+                        )
+                    },
                     onOpenAvatarPacks: {
                         // AVTPCK1104: same model-driven route.
                         isProjectMenuPopupPresented = false
@@ -1518,6 +1526,13 @@ extension EditorCanvasView {
                         isPhoneMoreMenuPopupPresented = false
                         NotificationCenter.default.post(
                             name: .taptionPresentReviewPackage,
+                            object: nil
+                        )
+                    },
+                    onOpenSpeechCleanup: {
+                        isPhoneMoreMenuPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionPresentSpeechCleanup,
                             object: nil
                         )
                     },

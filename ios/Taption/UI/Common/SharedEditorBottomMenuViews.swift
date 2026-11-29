@@ -404,6 +404,7 @@ struct ProjectMenuPopupView: View {
     let onOpenMediaManager: () -> Void
     /// Review Package (`REVPKG1104`).
     let onOpenReviewPackage: () -> Void
+    let onOpenSpeechCleanup: () -> Void
     /// Avatar Packs (`AVTPCK1104`).
     let onOpenAvatarPacks: () -> Void
     let onDismiss: () -> Void
@@ -507,6 +508,17 @@ struct ProjectMenuPopupView: View {
                     .accessibilityIdentifier("button.project_menu.review_package")
 
                     TaptionPopupCommandRow(
+                        title: appUILocalization.text(AppUIStrings.projectMenuSpeechCleanup),
+                        systemImage: "waveform.path.badge.minus",
+                        opensDestinationHint: BottomMenuNavigationHint.text(
+                            title: appUILocalization.text(AppUIStrings.projectMenuSpeechCleanup),
+                            localization: appUILocalization
+                        ),
+                        action: onOpenSpeechCleanup
+                    )
+                    .accessibilityIdentifier("button.project_menu.speech_cleanup")
+
+                    TaptionPopupCommandRow(
                         title: appUILocalization.text(AppUIStrings.projectMenuAvatarPacks),
                         systemImage: "person.crop.square.on.square.angled",
                         opensDestinationHint: BottomMenuNavigationHint.text(
@@ -573,6 +585,7 @@ struct PhoneMoreMenuPopupView: View {
     let onOpenMediaManager: () -> Void
     /// Review Package (`REVPKG1104`).
     let onOpenReviewPackage: () -> Void
+    let onOpenSpeechCleanup: () -> Void
     /// Avatar Packs (`AVTPCK1104`).
     let onOpenAvatarPacks: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
@@ -728,6 +741,17 @@ struct PhoneMoreMenuPopupView: View {
                 action: onOpenReviewPackage
             )
             .accessibilityIdentifier("button.phone_more_menu.review_package")
+            TaptionPopupCommandRow(
+                title: appUILocalization.text(AppUIStrings.projectMenuSpeechCleanup),
+                systemImage: "waveform.path.badge.minus",
+                opensDestinationHint: BottomMenuNavigationHint.text(
+                    title: appUILocalization.text(AppUIStrings.projectMenuSpeechCleanup),
+                    localization: appUILocalization
+                ),
+                showsRowChrome: false,
+                action: onOpenSpeechCleanup
+            )
+            .accessibilityIdentifier("button.phone_more_menu.speech_cleanup")
             TaptionPopupCommandRow(
                 title: appUILocalization.text(AppUIStrings.projectMenuAvatarPacks),
                 systemImage: "person.crop.square.on.square.angled",

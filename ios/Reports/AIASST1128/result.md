@@ -227,4 +227,37 @@ FEAT-028(BYOA)의 `ExternalAI*` 소유자와는 transport 프로토콜 하나에
 - Worker 배포, AWS/Deepgram 키 입력, App Attest 운영 검증, 실제 호출과 크레딧 사용: 대표님 직접 승인.
 - AWS Bedrock·Deepgram의 데이터 보존·학습 사용 조건과 단가: 배포 전 공식 문서로 확인(이번에 조회하지 않음).
 - 앱 연결 후: 시뮬레이터/실기기 UI, 펜 문지르기·Scribble 실기기 동작, 한국어 카피 작성은 별도 게이트.
-- 이번 변경은 커밋하지 않았습니다.
+- Part A는 매니저가 main `74a4cb35d`로 커밋했습니다.
+
+## 9. Part B — 군말·무음 후보를 편집기에 연결(브랜치 `wired/spcleanup`)
+
+### 9.1 원인/요청
+Part A의 `SpeechCleanupCandidateDetector`는 패키지 안에만 있어 사용자가 쓸 수 없었습니다. 요청: 후보 표시, 30% 문지르기 선택, 선택 구간을 한 번에 자르기(실행 취소 한 번), 상태 소유자를 FEATURE_BOUNDARIES에 먼저 정의, 영어 원문과 직접 쓴 한국어, 아이콘 전용 버튼.
+
+### 9.2 해결
+- 진입: 프로젝트 메뉴(iPad)와 더보기 메뉴(iPhone)의 "군말·무음 정리" 줄 → `.taptionPresentSpeechCleanup` 알림 → ContentView 오버레이.
+- 상태 소유자: `UI/Release/Features/AIAssist/SpeechCleanupCoordinator.swift`(+`State`, `View`, `Strings`). 감지는 메인 액터 밖, 세대 번호로 늦은 결과를 버립니다. 자르기 후보만 미리 선택하고, 드문 발화(검토용)는 선택에 들어가지 않습니다.
+- 다리: `ContentViewModel+SpeechCleanup.swift`. 스냅샷은 VAD 완료·숨긴 클립/전환 없음일 때만 만들고, 적용은 기존 무음 자르기 경로(`SilenceCutEditPlanner` → rebuild → 자막 trim → `registerNLETimelineEdit`)를 그대로 써서 실행 취소 한 번이 됩니다. 자막·음성·타임라인 리비전이 바뀌면 적용을 거부합니다(`.stale`).
+- 타임라인 위 줄무늬 대신 팝업 안 후보 줄(드래그)로 표시: `TimelineViewportCanvas.swift` 등 다른 세션 파일을 건드리지 않기 위해서입니다.
+- 문구: `Language/screens/speech_cleanup.json` 25개(영어 원문, 한국어 직접 작성), `build_localization.py write/check` 통과.
+- 문서: `boundaries/speech-analysis.md` 소유자 줄, `FEATURE_BOUNDARIES.md`, `CODEMAP.md`, `ACTION_ITEMS.md`(FEAT-031).
+
+### 9.3 수용 기준
+- [x] 후보 표시와 자르기 후보 미리 선택
+- [x] 30% 이상 덮은 후보만 문지르기로 선택(10% 조각은 선택 안 됨)
+- [x] 한 번에 자르기 = 실행 취소 한 번, 실행 취소로 원래 프레임·자막 시간 복원
+- [x] 문서가 바뀐 뒤 계획은 적용하지 않음
+- [x] VAD 없으면 이유 표시, 감지 안 함
+- [ ] 실기기(iPad) 화면 확인 — 9.5
+
+### 9.4 증거(시뮬레이터, 실기기와 별개)
+- `ios/Reports/AIASST1128/run.sh`, 시뮬레이터 AIASST1128-iPad(iOS 27.0), DerivedData `/Volumes/QUEHDR1125/dd-spcleanup`, 빌드 잠금 아래.
+- 1차(`sim1-build-fail.log`): 실패 두 가지. ① `/Volumes/QUEHDR1125/wt/finalier-kit` 링크가 11:26에 다른 쪽에서 지워져 패키지 해석 실패 → `/Users/u_mo_c/Documents/finalier-kit`로 심볼릭 링크를 다시 만들었습니다. ② `ObservableObject`에 `import Combine` 누락 → 추가.
+- 2차(`sim2.log`, `sim2.xcresult`): **41개 실행, 41개 통과, 실패·건너뜀 0**. 요청한 선택자 모두 xcresult에 있음: `SpeechCleanupCoordinatorTests`(7), `ContentViewModelTests`의 `speechCleanupCutsTheFillerLineInOneUndoStep()` 외 3개, `ProjectMenuPopupPlacementTests`, `TaptionArchitectureBoundaryTests`, `TaptionEngineImportBoundaryTests`, 메뉴 스타일 일관성, `PopupMenuLayoutTests`.
+- 실패해야 하는 대조: 10% 조각 문지르기, 리비전 변경 후 적용, VAD 없는 스냅샷, 거부된 적용, 닫은 뒤 늦은 감지 결과.
+
+### 9.5 남은 게이트
+- 실기기 iPad 화면 확인(메뉴 → 팝업 → 자르기 → 실행 취소): 아래 9.6 참고.
+- Help 항목 없음(리뷰 패키지와 같은 상태) — 별도 작업.
+- ContentView에 오버레이가 하나 늘었으므로 업로드 전 Release 메인 스택 확인 필요.
+- 펜 지그재그 인식(PENCIL1128), 타임라인 위 후보 줄무늬, 2초 실행 취소 토스트는 다음 단계.

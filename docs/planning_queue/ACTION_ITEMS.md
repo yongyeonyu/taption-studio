@@ -526,10 +526,14 @@ gates here.
     first paid release); Deepgram receives only consented extracted audio
     after a per-send summary; the relay is a new FINALiER-only
     `finalier-ai-relay` Worker with the BOKKI modules copied and pinned.
-  - **Next, on-device only (no policy change)**: wire filler/silence
-    candidates into the timeline (`UI/Release/Features/AIAssist/`, a narrow
-    `ContentViewModel+SpeechCleanup.swift` bridge after the save-path work
-    lands), the PENCIL1128 zigzag recognizer, the 2-second undo toast, and
+  - **Done (source + simulator tests, branch `wired/spcleanup`)**: Project
+    menu → Fillers and Silences popup (`UI/Release/Features/AIAssist/`,
+    bridge `ContentViewModel+SpeechCleanup.swift`). Candidates from VAD and
+    captions, preselected cut candidates, a drag across the candidate strip
+    selects what it covers by 30%, one cut = one undo step, a stale plan is
+    refused. Simulator: 41/41 selected tests pass. Physical iPad check open.
+  - **Next, on-device only (no policy change)**: candidate stripes on the
+    timeline itself, the PENCIL1128 zigzag recognizer, a Help entry, and
     Scribble candidate chips from the existing proofreading runtime.
   - **Next, relay**: the new `finalier-ai-relay` Worker from the BOKKI
     `trip-relay` gate/Bedrock/pricing modules plus new App Attest

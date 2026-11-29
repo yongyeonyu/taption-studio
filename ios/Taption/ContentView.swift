@@ -601,6 +601,18 @@ struct ContentView: View {
         .zIndex(1_100)
     }
 
+    /// Filler/silence cleanup (`AIASST1128`): same model-driven mount.
+    private var speechCleanupOverlay: some View {
+        SpeechCleanupOverlayView(
+            coordinator: model.speechCleanup,
+            isEnabled: !model.previewMode,
+            onPresent: { model.presentSpeechCleanup() }
+        )
+        .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+        .environment(\.appUILocalization, appUILocalization)
+        .zIndex(1_100)
+    }
+
     /// Review Package (`REVPKG1104`): same model-driven mount as the Media Manager.
     private var reviewPackageOverlay: some View {
         ReviewPackageOverlayView(
@@ -2061,6 +2073,7 @@ struct ContentView: View {
             .overlay { finalierMediaRelinkOverlay }
             .overlay { finalierMediaManagerOverlay }
             .overlay { reviewPackageOverlay }
+            .overlay { speechCleanupOverlay }
             .overlay { avatarPackManagerOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
             .overlay { subtitleDamageRepairPopupOverlay }

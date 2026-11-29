@@ -3828,6 +3828,56 @@
 "autoCaptionSettingsChangeTemplate" = "{setting}: {before} → {after}";
 "{setting}: {before} → {after}" = "{setting}: {before} → {after}";
 
+/* Screen: speech_cleanup */
+"projectMenuSpeechCleanup" = "군말·무음 정리";
+"Fillers and Silences" = "군말·무음 정리";
+"speechCleanupTitle" = "군말·무음 정리";
+"speechCleanupIntro" = "음성 감지와 자막으로 이 기기에서 찾았으며, 아무것도 밖으로 보내지 않습니다. 고른 구간은 한 번에 잘리고, 실행 취소 한 번으로 되돌릴 수 있습니다.";
+"Found on this device from speech detection and captions; nothing is sent anywhere. The selected ranges are cut in one step that one undo restores." = "음성 감지와 자막으로 이 기기에서 찾았으며, 아무것도 밖으로 보내지 않습니다. 고른 구간은 한 번에 잘리고, 실행 취소 한 번으로 되돌릴 수 있습니다.";
+"speechCleanupNoMediaMessage" = "먼저 영상을 열어 주세요.";
+"Open a video first." = "먼저 영상을 열어 주세요.";
+"speechCleanupNeedsSpeechDetectionMessage" = "먼저 음성 감지(VAD)를 실행한 뒤 다시 열어 주세요.";
+"Run speech detection (VAD) first, then open this again." = "먼저 음성 감지(VAD)를 실행한 뒤 다시 열어 주세요.";
+"speechCleanupHiddenClipsMessage" = "숨긴 클립을 복원하고 전환 효과를 먼저 없애 주세요. 그 구간에는 자르기를 제안하지 않습니다.";
+"Restore hidden clips and remove transitions first. Cuts are not proposed across them." = "숨긴 클립을 복원하고 전환 효과를 먼저 없애 주세요. 그 구간에는 자르기를 제안하지 않습니다.";
+"speechCleanupAnalyzingMessage" = "군말과 무음을 찾는 중…";
+"Looking for fillers and silences…" = "군말과 무음을 찾는 중…";
+"speechCleanupEmptyMessage" = "군말이나 긴 무음을 찾지 못했습니다.";
+"No fillers or long silences were found." = "군말이나 긴 무음을 찾지 못했습니다.";
+"speechCleanupStaleMessage" = "프로젝트가 바뀌었습니다. 다시 찾아 지금 상태의 후보를 받아 주세요.";
+"The project changed. Search again to get current candidates." = "프로젝트가 바뀌었습니다. 다시 찾아 지금 상태의 후보를 받아 주세요.";
+"speechCleanupFailedMessage" = "자르기를 적용하지 못했습니다. 타임라인은 그대로입니다.";
+"The cut could not be applied. The timeline is unchanged." = "자르기를 적용하지 못했습니다. 타임라인은 그대로입니다.";
+"speechCleanupAppliedTemplate" = "{count}개 구간({seconds}초)을 잘랐습니다.";
+"Cut {count} ranges ({seconds} s)." = "{count}개 구간({seconds}초)을 잘랐습니다.";
+"speechCleanupSummaryTemplate" = "{total}개 중 {selected}개 선택 · {seconds}초 자르기";
+"{selected} of {total} selected · {seconds} s to cut" = "{total}개 중 {selected}개 선택 · {seconds}초 자르기";
+"speechCleanupKindFillerCue" = "군말 자막";
+"Filler line" = "군말 자막";
+"speechCleanupKindFillerWord" = "군말 단어";
+"Filler word" = "군말 단어";
+"speechCleanupKindLongSilence" = "긴 무음";
+"Long silence" = "긴 무음";
+"speechCleanupKindSparseSpeech" = "말이 드문 구간(검토만)";
+"Sparse speech (review only)" = "말이 드문 구간(검토만)";
+"speechCleanupCloseButton" = "닫기";
+"speechCleanupCutButton" = "고른 구간 자르기";
+"Cut selected ranges" = "고른 구간 자르기";
+"speechCleanupSelectAllButton" = "자르기 후보 모두 선택";
+"Select all cut candidates" = "자르기 후보 모두 선택";
+"speechCleanupClearButton" = "선택 해제";
+"Clear selection" = "선택 해제";
+"speechCleanupSearchAgainButton" = "다시 찾기";
+"Search again" = "다시 찾기";
+"speechCleanupUndoButton" = "자르기 되돌리기";
+"Undo the cut" = "자르기 되돌리기";
+"speechCleanupStripLabel" = "후보 띠";
+"Candidate strip" = "후보 띠";
+"speechCleanupStripHint" = "가로질러 문지르면 덮은 후보를 고릅니다.";
+"Drag across it to select the candidates it covers." = "가로질러 문지르면 덮은 후보를 고릅니다.";
+"speechCleanupRowHint" = "두 번 탭하면 선택하거나 해제합니다.";
+"Double-tap to select or deselect." = "두 번 탭하면 선택하거나 해제합니다.";
+
 /* Screen: subtitle_style */
 "derived_speakeravatarlibrary_231_eea53b2b" = "선택한 파일은 지원되는 이미지가 아닙니다.";
 "The selected file is not a supported image." = "선택한 파일은 지원되는 이미지가 아닙니다.";

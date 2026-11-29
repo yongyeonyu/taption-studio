@@ -3828,6 +3828,56 @@
 "autoCaptionSettingsChangeTemplate" = "{setting}: {before} → {after}";
 "{setting}: {before} → {after}" = "{setting}: {before} → {after}";
 
+/* Screen: speech_cleanup */
+"projectMenuSpeechCleanup" = "Fillers and Silences";
+"Fillers and Silences" = "Fillers and Silences";
+"speechCleanupTitle" = "Fillers and Silences";
+"speechCleanupIntro" = "Found on this device from speech detection and captions; nothing is sent anywhere. The selected ranges are cut in one step that one undo restores.";
+"Found on this device from speech detection and captions; nothing is sent anywhere. The selected ranges are cut in one step that one undo restores." = "Found on this device from speech detection and captions; nothing is sent anywhere. The selected ranges are cut in one step that one undo restores.";
+"speechCleanupNoMediaMessage" = "Open a video first.";
+"Open a video first." = "Open a video first.";
+"speechCleanupNeedsSpeechDetectionMessage" = "Run speech detection (VAD) first, then open this again.";
+"Run speech detection (VAD) first, then open this again." = "Run speech detection (VAD) first, then open this again.";
+"speechCleanupHiddenClipsMessage" = "Restore hidden clips and remove transitions first. Cuts are not proposed across them.";
+"Restore hidden clips and remove transitions first. Cuts are not proposed across them." = "Restore hidden clips and remove transitions first. Cuts are not proposed across them.";
+"speechCleanupAnalyzingMessage" = "Looking for fillers and silences…";
+"Looking for fillers and silences…" = "Looking for fillers and silences…";
+"speechCleanupEmptyMessage" = "No fillers or long silences were found.";
+"No fillers or long silences were found." = "No fillers or long silences were found.";
+"speechCleanupStaleMessage" = "The project changed. Search again to get current candidates.";
+"The project changed. Search again to get current candidates." = "The project changed. Search again to get current candidates.";
+"speechCleanupFailedMessage" = "The cut could not be applied. The timeline is unchanged.";
+"The cut could not be applied. The timeline is unchanged." = "The cut could not be applied. The timeline is unchanged.";
+"speechCleanupAppliedTemplate" = "Cut {count} ranges ({seconds} s).";
+"Cut {count} ranges ({seconds} s)." = "Cut {count} ranges ({seconds} s).";
+"speechCleanupSummaryTemplate" = "{selected} of {total} selected · {seconds} s to cut";
+"{selected} of {total} selected · {seconds} s to cut" = "{selected} of {total} selected · {seconds} s to cut";
+"speechCleanupKindFillerCue" = "Filler line";
+"Filler line" = "Filler line";
+"speechCleanupKindFillerWord" = "Filler word";
+"Filler word" = "Filler word";
+"speechCleanupKindLongSilence" = "Long silence";
+"Long silence" = "Long silence";
+"speechCleanupKindSparseSpeech" = "Sparse speech (review only)";
+"Sparse speech (review only)" = "Sparse speech (review only)";
+"speechCleanupCloseButton" = "Close";
+"speechCleanupCutButton" = "Cut selected ranges";
+"Cut selected ranges" = "Cut selected ranges";
+"speechCleanupSelectAllButton" = "Select all cut candidates";
+"Select all cut candidates" = "Select all cut candidates";
+"speechCleanupClearButton" = "Clear selection";
+"Clear selection" = "Clear selection";
+"speechCleanupSearchAgainButton" = "Search again";
+"Search again" = "Search again";
+"speechCleanupUndoButton" = "Undo the cut";
+"Undo the cut" = "Undo the cut";
+"speechCleanupStripLabel" = "Candidate strip";
+"Candidate strip" = "Candidate strip";
+"speechCleanupStripHint" = "Drag across it to select the candidates it covers.";
+"Drag across it to select the candidates it covers." = "Drag across it to select the candidates it covers.";
+"speechCleanupRowHint" = "Double-tap to select or deselect.";
+"Double-tap to select or deselect." = "Double-tap to select or deselect.";
+
 /* Screen: subtitle_style */
 "derived_speakeravatarlibrary_231_eea53b2b" = "The selected file is not a supported image.";
 "The selected file is not a supported image." = "The selected file is not a supported image.";
