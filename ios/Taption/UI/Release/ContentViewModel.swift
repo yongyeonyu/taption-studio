@@ -379,6 +379,9 @@ final class ContentViewModel: ObservableObject {
     /// Review Package popup owner (`REVPKG1104`); the model only bridges it in
     /// `ContentViewModel+ReviewPackage`.
     let reviewPackage = ReviewPackageCoordinator()
+    /// Filler/silence cleanup popup owner (`AIASST1128`); the model only
+    /// bridges it in `ContentViewModel+SpeechCleanup`.
+    let speechCleanup = SpeechCleanupCoordinator()
     /// Avatar Packs popup owner (`AVTPCK1104`); the model only bridges it in
     /// `ContentViewModel+AvatarPackManager`.
     let avatarPackManager = AvatarPackManagerCoordinator()

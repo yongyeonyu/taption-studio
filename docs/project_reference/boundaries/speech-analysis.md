@@ -106,6 +106,17 @@ Design: `ios/Reports/AIASST1128/result.md`. Only the UI-free policy slice exists
   the context-correction contract, prefilter, validator and candidate merge
   (`ContextCorrectionProposal`). It imports no UI, network, media or project
   owner and never edits subtitles or the timeline.
+- Filler/silence cleanup (on-device, in source): state machine, selection
+  (row toggle, select-all, 30% strip scrub; review-only sparse marks never
+  join a cut), stale-revision rejection and popup state are owned by
+  `UI/Release/Features/AIAssist/SpeechCleanupCoordinator.swift` with
+  `SpeechCleanupState.swift`, `SpeechCleanupView.swift` (overlay, card, strip)
+  and `SpeechCleanupStrings.swift` (copy in `Language/screens/speech_cleanup.json`).
+  `ContentViewModel` holds only `let speechCleanup`; the bridge
+  `ContentViewModel+SpeechCleanup.swift` builds the stored-frame snapshot
+  (requires completed VAD; refuses hidden clips and transitions) and applies a
+  plan through `SilenceCutEditPlanner` and `registerNLETimelineEdit` as one
+  undo step. Entry: project menu and the iPhone More menu. No persistence.
 - Planned app owners (none in source yet): relay transport, device
   attestation, consent and result stores under `Core/Release/AIAssist/`,
   presentation under `UI/Release/Features/AIAssist/`, and a narrow

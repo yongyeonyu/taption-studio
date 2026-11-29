@@ -227,4 +227,63 @@ FEAT-028(BYOA)의 `ExternalAI*` 소유자와는 transport 프로토콜 하나에
 - Worker 배포, AWS/Deepgram 키 입력, App Attest 운영 검증, 실제 호출과 크레딧 사용: 대표님 직접 승인.
 - AWS Bedrock·Deepgram의 데이터 보존·학습 사용 조건과 단가: 배포 전 공식 문서로 확인(이번에 조회하지 않음).
 - 앱 연결 후: 시뮬레이터/실기기 UI, 펜 문지르기·Scribble 실기기 동작, 한국어 카피 작성은 별도 게이트.
-- 이번 변경은 커밋하지 않았습니다.
+- Part A는 매니저가 main `74a4cb35d`로 커밋했습니다.
+
+## 9. Part B — 군말·무음 후보를 편집기에 연결(브랜치 `wired/spcleanup`)
+
+### 9.1 원인/요청
+Part A의 `SpeechCleanupCandidateDetector`는 패키지 안에만 있어 사용자가 쓸 수 없었습니다. 요청: 후보 표시, 30% 문지르기 선택, 선택 구간을 한 번에 자르기(실행 취소 한 번), 상태 소유자를 FEATURE_BOUNDARIES에 먼저 정의, 영어 원문과 직접 쓴 한국어, 아이콘 전용 버튼.
+
+### 9.2 해결
+- 진입: 프로젝트 메뉴(iPad)와 더보기 메뉴(iPhone)의 "군말·무음 정리" 줄 → `.taptionPresentSpeechCleanup` 알림 → ContentView 오버레이.
+- 상태 소유자: `UI/Release/Features/AIAssist/SpeechCleanupCoordinator.swift`(+`State`, `View`, `Strings`). 감지는 메인 액터 밖, 세대 번호로 늦은 결과를 버립니다. 자르기 후보만 미리 선택하고, 드문 발화(검토용)는 선택에 들어가지 않습니다.
+- 다리: `ContentViewModel+SpeechCleanup.swift`. 스냅샷은 VAD 완료·숨긴 클립/전환 없음일 때만 만들고, 적용은 기존 무음 자르기 경로(`SilenceCutEditPlanner` → rebuild → 자막 trim → `registerNLETimelineEdit`)를 그대로 써서 실행 취소 한 번이 됩니다. 자막·음성·타임라인 리비전이 바뀌면 적용을 거부합니다(`.stale`).
+- 타임라인 위 줄무늬 대신 팝업 안 후보 줄(드래그)로 표시: `TimelineViewportCanvas.swift` 등 다른 세션 파일을 건드리지 않기 위해서입니다.
+- 문구: `Language/screens/speech_cleanup.json` 25개(영어 원문, 한국어 직접 작성), `build_localization.py write/check` 통과.
+- 문서: `boundaries/speech-analysis.md` 소유자 줄, `FEATURE_BOUNDARIES.md`, `CODEMAP.md`, `ACTION_ITEMS.md`(FEAT-031).
+
+### 9.3 수용 기준
+- [x] 후보 표시와 자르기 후보 미리 선택
+- [x] 30% 이상 덮은 후보만 문지르기로 선택(10% 조각은 선택 안 됨)
+- [x] 한 번에 자르기 = 실행 취소 한 번, 실행 취소로 원래 프레임·자막 시간 복원
+- [x] 문서가 바뀐 뒤 계획은 적용하지 않음
+- [x] VAD 없으면 이유 표시, 감지 안 함
+- [x] 실기기(iPad) 메뉴 → 후보 → 문지르기 선택 → 자르기 → 실행 취소 — 9.7(run5 통과)
+
+### 9.4 증거(시뮬레이터, 실기기와 별개)
+- `ios/Reports/AIASST1128/run.sh`, 시뮬레이터 AIASST1128-iPad(iOS 27.0), DerivedData `/Volumes/QUEHDR1125/dd-spcleanup`, 빌드 잠금 아래.
+- 1차(`sim1-build-fail.log`): 실패 두 가지. ① `/Volumes/QUEHDR1125/wt/finalier-kit` 링크가 11:26에 다른 쪽에서 지워져 패키지 해석 실패 → `/Users/u_mo_c/Documents/finalier-kit`로 심볼릭 링크를 다시 만들었습니다. ② `ObservableObject`에 `import Combine` 누락 → 추가.
+- 2차(`sim2.log`, `sim2.xcresult`): **41개 실행, 41개 통과, 실패·건너뜀 0**. 요청한 선택자 모두 xcresult에 있음: `SpeechCleanupCoordinatorTests`(7), `ContentViewModelTests`의 `speechCleanupCutsTheFillerLineInOneUndoStep()` 외 3개, `ProjectMenuPopupPlacementTests`, `TaptionArchitectureBoundaryTests`, `TaptionEngineImportBoundaryTests`, 메뉴 스타일 일관성, `PopupMenuLayoutTests`.
+- 실패해야 하는 대조: 10% 조각 문지르기, 리비전 변경 후 적용, VAD 없는 스냅샷, 거부된 적용, 닫은 뒤 늦은 감지 결과.
+
+### 9.5 남은 게이트
+- 문구 수정(9.7) 뒤의 iPad 화면 재확인: 시뮬레이터 테스트로만 확인했습니다. 외장 볼륨 여유가 16 GB라 기기 빌드를 다시 하지 않았습니다.
+- Help 항목 없음(리뷰 패키지와 같은 상태) — 별도 작업.
+- ContentView에 오버레이가 하나 늘었으므로 업로드 전 Release 메인 스택 확인 필요.
+- 펜 지그재그 인식(PENCIL1128), 타임라인 위 후보 줄무늬, 2초 실행 취소 토스트는 다음 단계.
+
+### 9.6 iPad 실기기(시뮬레이터와 별개, 2026-11-29)
+
+- 기기: iPad Pro 12.9 `00008112-000964980E45401E`. `/tmp/device-queue.md`에 시작 줄(04:49:56Z)과 종료 줄을 남겼습니다.
+- 빌드: `device.sh build`, `TaptionPhysicalUITests`, Debug, `SWIFT_OPTIMIZATION_LEVEL=-O`, 컴파일 캐시 끔, DerivedData `/Volumes/QUEHDR1125/dd-spcleanup-dev`, 빌드 잠금 아래. **TEST BUILD SUCCEEDED**.
+- 설치·읽기: `Taption Tests`(`com.taption.studio.tests`)만 설치되고 실행됐습니다. 로그에 "Launch com.taption.studio.tests"가 있고, 대표님 앱(`com.taption.studio`)은 실행되지 않았습니다. 화면 읽기: Build tag `wired/spcleanup@44ace4a1fd06`, 앱 버전 00.03.72 (378).
+- 새 UI 테스트: `TaptionUITests/SpeechCleanupUITests/testSpeechCleanupCutsAndUndoesFromTheProjectMenu`. 기기에서 `UI_TEST_HOST_BUNDLE_ID`가 없으면 대표님 앱을 띄우지 않고 건너뜁니다.
+- 실행 기록(모두 제품 판정 아님):
+  1. run1: `TAPTION_XCUI_EDITOR_HOST=1` 누락으로 테스트 앱 콘솔 화면에 머묾 → 하네스 오류. 환경 변수를 추가했습니다.
+  2. run2: 편집기와 start-ch2 예제 프로젝트(자막·파형)는 열렸지만, Help 준비 신호를 기다리는 조건이 이 호스트에서 오지 않아 실패 → 하네스 오류. 프로젝트 메뉴 버튼과 팝업 상태를 기다리도록 바꿨습니다.
+  3. run3·run4: "Timed out while enabling automation mode". iPad에 'XCTest 앱을 사용하려면 iPad 암호 입력 — Enable UI Automation' 창이 떠 있었습니다. 암호 입력은 제가 할 수 없어 중단했습니다(이때 iPad는 메시지 앱을 보여 주고 있어, 확인용 스크린샷은 개인 메시지가 담겨 바로 지웠습니다).
+- 대표님 데이터: 실행 전후 `com.taption.studio` Documents 목록 4,244개, 추가·삭제·변경 0(`device/owner-files-before.json`, `owner-files-after.json`).
+- 판정: 팝업·자르기·실행 취소의 실기기 동작은 **증명 안 됨(전제 조건 미충족)**. 다시 실행: iPad에서 암호 창을 승인한 뒤 `ios/Reports/AIASST1128/device.sh test`.
+
+### 9.7 iPad run5 통과와 실기기에서 찾은 문구 결함(2026-11-29)
+
+- 대표님이 iPad에서 Enable UI Automation 암호 창을 승인하신 뒤 다시 실행했습니다. 대기열 시작 07:28Z, 종료 줄 남김.
+- `SpeechCleanupUITests/testSpeechCleanupCutsAndUndoesFromTheProjectMenu`: **1개 실행, 1개 통과, 실패·건너뜀 0**(`device/ui.xcresult`). "Launch com.taption.studio.tests"만 있었습니다. 스크린샷 4장: candidates, scrubbed, applied, undone(`device/run5-att/`).
+  - start-ch2 예제 프로젝트에서 긴 무음 후보 2개(0:21, 1:09, 각 2.0 s)를 찾았습니다.
+  - 지우기 뒤에는 자르기 버튼이 꺼지고, 후보 줄을 끝까지 문지르면 다시 켜졌습니다.
+  - 자르기 뒤 결과 줄과 실행 취소 버튼이 나왔고, 하단 실행 취소에 배지 1이 붙었습니다. 실행 취소 뒤 후보가 다시 나왔습니다.
+  - 실행 전후 대표님 앱 Documents 4,244개 변경 0.
+- **결함(실기기에서 발견)**: 요약 줄이 "(2) of (2) 2 · (4.0) s to cut", 결과 줄이 "Cut {2} ranges ({4.0}) s."로 보였습니다.
+  - 원인: `AppUILocalization.text(_:replacements:)`는 키에 중괄호가 있어야 하는데(`"{count}"`), 중괄호 없는 키를 넘겼습니다.
+  - 수정: `SpeechCleanupView.summaryText`·`appliedText`가 중괄호 키로 채웁니다. UI 테스트에도 남은 중괄호를 검사하는 단언을 넣었습니다.
+  - 동작 테스트 `summaryAndAppliedCopyFillEveryPlaceholder()`(영어·한국어): 수정을 되돌리면 실패하고(`sim3-neg`: 42개 중 41개 통과, 1개 실패), 수정을 넣으면 통과합니다(`sim4`: 42/42).
