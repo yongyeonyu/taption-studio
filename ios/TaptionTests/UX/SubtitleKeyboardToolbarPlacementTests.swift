@@ -4,8 +4,8 @@ import UIKit
 @testable import Taption
 
 /// KBF1127A01: the software-keyboard editing toolbar floats, snaps back to its
-/// home above the playback transport, stays on screen and may rest over the
-/// software keyboard.
+/// home above the playback transport, stays on screen and never goes under the
+/// software keyboard, which iPadOS draws over every app window.
 @MainActor
 @Suite(.serialized)
 struct SubtitleKeyboardToolbarPlacementTests {
@@ -50,14 +50,34 @@ struct SubtitleKeyboardToolbarPlacementTests {
         }
     }
 
-    @Test func toolbarCanRestOverTheSoftwareKeyboard() throws {
-        let dropped = CGRect(x: 900, y: 900, width: home.width, height: home.height)
-        #expect(dropped.intersects(keyboard))
-        let placement = try #require(Policy.releasedPlacement(dropped: dropped, home: home, bounds: bounds))
-        let restored = Policy.frame(home: home, placement: placement, bounds: bounds)
-        #expect(restored.intersects(keyboard))
-        #expect(keyboard.contains(restored))
-        #expect(abs(restored.minY - 900) < 0.001)
+    @Test func toolbarNeverRestsUnderTheSoftwareKeyboard() throws {
+        let area = Policy.movableBounds(bounds, keyboardTop: keyboard.minY)
+        #expect(area.maxY == keyboard.minY)
+        let lowest = keyboard.minY - Policy.edgeInset
+
+        // Dragged far down: it stops at the keyboard edge and still follows sideways.
+        let dragged = Policy.dragFrame(start: home, translation: CGSize(width: -300, height: 900),
+                                       home: home, bounds: area)
+        #expect(dragged.maxY == lowest)
+        #expect(dragged.midX == home.midX - 300)
+
+        // A placement saved under the keyboard comes back into view, untouched on disk.
+        let hidden = SubtitleKeyboardToolbarPlacement(unitCenterX: 0.3, unitCenterY: 0.8)
+        let shown = Policy.frame(home: home, placement: hidden, bounds: bounds, keyboardTop: keyboard.minY)
+        #expect(shown.maxY == lowest)
+        #expect(Policy.frame(home: home, placement: hidden, bounds: bounds).minY > keyboard.minY)
+
+        // What is released above the keyboard is restored at the same spot.
+        let placement = try #require(Policy.releasedPlacement(dropped: dragged, home: home, bounds: bounds))
+        let restored = Policy.frame(home: home, placement: placement, bounds: bounds,
+                                    keyboardTop: keyboard.minY)
+        #expect(abs(restored.minX - dragged.minX) < 0.001)
+        #expect(abs(restored.minY - dragged.minY) < 0.001)
+
+        // No keyboard, or an edge outside the screen, cuts nothing.
+        for top in [CGFloat.infinity, bounds.maxY + 40, bounds.minY, .nan] {
+            #expect(Policy.movableBounds(bounds, keyboardTop: top) == bounds)
+        }
     }
 
     @Test func dragAndRestoreNeverLeaveTheScreen() {

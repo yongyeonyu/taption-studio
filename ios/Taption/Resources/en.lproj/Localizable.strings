@@ -645,9 +645,9 @@
 "subtitleKeyboardSpaceTitle" = "Space";
 "editor.keyboard.space" = "Space";
 "Space" = "Space";
-"subtitleKeyboardToolbarMoveHint" = "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.";
-"editor.keyboard.toolbar.move_hint" = "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.";
-"Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard." = "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.";
+"subtitleKeyboardToolbarMoveHint" = "Hold for one second, then drag to move the toolbar anywhere above the keyboard.";
+"editor.keyboard.toolbar.move_hint" = "Hold for one second, then drag to move the toolbar anywhere above the keyboard.";
+"Hold for one second, then drag to move the toolbar anywhere above the keyboard." = "Hold for one second, then drag to move the toolbar anywhere above the keyboard.";
 "subtitleKeyboardToolbarResetPosition" = "Return toolbar to original position";
 "editor.keyboard.toolbar.reset_position" = "Return toolbar to original position";
 "Return toolbar to original position" = "Return toolbar to original position";

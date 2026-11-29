@@ -645,9 +645,9 @@
 "subtitleKeyboardSpaceTitle" = "스페이스";
 "editor.keyboard.space" = "스페이스";
 "Space" = "스페이스";
-"subtitleKeyboardToolbarMoveHint" = "1초 동안 누른 채 끌면 키보드 위를 포함해 화면 어디로든 도구 줄을 옮길 수 있습니다.";
-"editor.keyboard.toolbar.move_hint" = "1초 동안 누른 채 끌면 키보드 위를 포함해 화면 어디로든 도구 줄을 옮길 수 있습니다.";
-"Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard." = "1초 동안 누른 채 끌면 키보드 위를 포함해 화면 어디로든 도구 줄을 옮길 수 있습니다.";
+"subtitleKeyboardToolbarMoveHint" = "1초 동안 누른 채 끌면 키보드보다 위쪽 화면 어디로든 도구 줄을 옮길 수 있습니다.";
+"editor.keyboard.toolbar.move_hint" = "1초 동안 누른 채 끌면 키보드보다 위쪽 화면 어디로든 도구 줄을 옮길 수 있습니다.";
+"Hold for one second, then drag to move the toolbar anywhere above the keyboard." = "1초 동안 누른 채 끌면 키보드보다 위쪽 화면 어디로든 도구 줄을 옮길 수 있습니다.";
 "subtitleKeyboardToolbarResetPosition" = "도구 줄을 원래 위치로 되돌리기";
 "editor.keyboard.toolbar.reset_position" = "도구 줄을 원래 위치로 되돌리기";
 "Return toolbar to original position" = "도구 줄을 원래 위치로 되돌리기";

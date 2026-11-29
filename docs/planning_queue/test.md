@@ -113,13 +113,13 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   취소 bottom-right. Still open: Undo restores a speed change. Split the line: both halves stay green.
   Save/reopen keeps it; export SRT (ㅍ→표→푷… cumulative) and burned video; the
   project's own SRT stays one cue per line (`ios/Reports/JAM1125A01/result.md`).
-- [ ] **KBF1127A01 floating keyboard toolbar** (Debug 00.03.70 (376)). Edit a subtitle with the software keyboard: hold any of the five
-  buttons 1 s → border lights, no character is typed; drag it over the keyboard
-  and release → it stays there, the keyboard keys around it still type, and the
-  subtitle keeps its cursor. Drag it to each screen edge: it stays on screen.
-  Drop it near the original spot → it snaps back. Rotate, hide/show the keyboard
-  and relaunch: the position is kept. Playback disables it; VoiceOver reads the
-  move hint and offers the return-to-original action
+- [ ] **KBF1127A01 floating keyboard toolbar** (build with the keyboard-edge
+  fix). Automated on iPad 2026-11-29: hold-drag without typing, stop above the
+  keyboard, bottom-right clamp, relaunch restore and snap back passed. Left, by
+  hand: rotate and hide/show the keyboard → still above it; floating keyboard;
+  open the smiley picker with the toolbar at the keyboard edge → panel fully
+  visible; playback disables it; VoiceOver reads the move hint and offers the
+  return-to-original action; drag feel
   (`ios/Reports/KBF1127A01/result.md`).
 - [ ] **REVFIX1128 save-path fixes** (next build after 378). Type in subtitle
   editing mode, background the app, force quit, reopen: the text is there.
