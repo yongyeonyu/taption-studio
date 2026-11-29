@@ -143,6 +143,23 @@ struct SpeechCleanupCoordinatorTests {
         #expect(coordinator.state?.isSelectable == false)
     }
 
+    /// iPad run 5 showed "(2) of (2) 2 · (4.0) s to cut": the replacement
+    /// keys lacked braces, so the placeholders' braces stayed on screen.
+    @Test func summaryAndAppliedCopyFillEveryPlaceholder() {
+        for language in [AppUILocalization(language: .english), AppUILocalization(language: .korean)] {
+            let summary = SpeechCleanupView.summaryText(selected: 2, total: 3, seconds: 4, localization: language)
+            let applied = SpeechCleanupView.appliedText(count: 2, seconds: 4, localization: language)
+            for text in [summary, applied] {
+                #expect(!text.contains("{") && !text.contains("}"), "\(text)")
+                #expect(!text.contains("(2)") && !text.contains("(3)"), "\(text)")
+            }
+        }
+        #expect(SpeechCleanupView.summaryText(selected: 2, total: 3, seconds: 4, localization: .english)
+            == "2 of 3 selected · \(SpeechCleanupView.secondsText(4)) s to cut")
+        #expect(SpeechCleanupView.appliedText(count: 2, seconds: 4, localization: .english)
+            == "Cut 2 ranges (\(SpeechCleanupView.secondsText(4)) s).")
+    }
+
     @Test func stripMapsADragSpanToCoveringFrames() {
         let frames = SpeechCleanupStrip.frames(100...200, total: 600, width: 400)
         #expect(frames == SpeechCleanupFrameRange(start: 150, end: 300))

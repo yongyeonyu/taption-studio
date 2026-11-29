@@ -248,7 +248,7 @@ Part A의 `SpeechCleanupCandidateDetector`는 패키지 안에만 있어 사용�
 - [x] 한 번에 자르기 = 실행 취소 한 번, 실행 취소로 원래 프레임·자막 시간 복원
 - [x] 문서가 바뀐 뒤 계획은 적용하지 않음
 - [x] VAD 없으면 이유 표시, 감지 안 함
-- [ ] 실기기(iPad) 화면 확인 — 9.6, 아직 증명 안 됨
+- [x] 실기기(iPad) 메뉴 → 후보 → 문지르기 선택 → 자르기 → 실행 취소 — 9.7(run5 통과)
 
 ### 9.4 증거(시뮬레이터, 실기기와 별개)
 - `ios/Reports/AIASST1128/run.sh`, 시뮬레이터 AIASST1128-iPad(iOS 27.0), DerivedData `/Volumes/QUEHDR1125/dd-spcleanup`, 빌드 잠금 아래.
@@ -257,7 +257,7 @@ Part A의 `SpeechCleanupCandidateDetector`는 패키지 안에만 있어 사용�
 - 실패해야 하는 대조: 10% 조각 문지르기, 리비전 변경 후 적용, VAD 없는 스냅샷, 거부된 적용, 닫은 뒤 늦은 감지 결과.
 
 ### 9.5 남은 게이트
-- 실기기 iPad 화면 확인(메뉴 → 팝업 → 자르기 → 실행 취소): 9.6. iPad에서 대표님이 Enable UI Automation 암호를 넣어야 다시 실행할 수 있습니다.
+- 문구 수정(9.7) 뒤의 iPad 화면 재확인: 시뮬레이터 테스트로만 확인했습니다. 외장 볼륨 여유가 16 GB라 기기 빌드를 다시 하지 않았습니다.
 - Help 항목 없음(리뷰 패키지와 같은 상태) — 별도 작업.
 - ContentView에 오버레이가 하나 늘었으므로 업로드 전 Release 메인 스택 확인 필요.
 - 펜 지그재그 인식(PENCIL1128), 타임라인 위 후보 줄무늬, 2초 실행 취소 토스트는 다음 단계.
@@ -274,3 +274,16 @@ Part A의 `SpeechCleanupCandidateDetector`는 패키지 안에만 있어 사용�
   3. run3·run4: "Timed out while enabling automation mode". iPad에 'XCTest 앱을 사용하려면 iPad 암호 입력 — Enable UI Automation' 창이 떠 있었습니다. 암호 입력은 제가 할 수 없어 중단했습니다(이때 iPad는 메시지 앱을 보여 주고 있어, 확인용 스크린샷은 개인 메시지가 담겨 바로 지웠습니다).
 - 대표님 데이터: 실행 전후 `com.taption.studio` Documents 목록 4,244개, 추가·삭제·변경 0(`device/owner-files-before.json`, `owner-files-after.json`).
 - 판정: 팝업·자르기·실행 취소의 실기기 동작은 **증명 안 됨(전제 조건 미충족)**. 다시 실행: iPad에서 암호 창을 승인한 뒤 `ios/Reports/AIASST1128/device.sh test`.
+
+### 9.7 iPad run5 통과와 실기기에서 찾은 문구 결함(2026-11-29)
+
+- 대표님이 iPad에서 Enable UI Automation 암호 창을 승인하신 뒤 다시 실행했습니다. 대기열 시작 07:28Z, 종료 줄 남김.
+- `SpeechCleanupUITests/testSpeechCleanupCutsAndUndoesFromTheProjectMenu`: **1개 실행, 1개 통과, 실패·건너뜀 0**(`device/ui.xcresult`). "Launch com.taption.studio.tests"만 있었습니다. 스크린샷 4장: candidates, scrubbed, applied, undone(`device/run5-att/`).
+  - start-ch2 예제 프로젝트에서 긴 무음 후보 2개(0:21, 1:09, 각 2.0 s)를 찾았습니다.
+  - 지우기 뒤에는 자르기 버튼이 꺼지고, 후보 줄을 끝까지 문지르면 다시 켜졌습니다.
+  - 자르기 뒤 결과 줄과 실행 취소 버튼이 나왔고, 하단 실행 취소에 배지 1이 붙었습니다. 실행 취소 뒤 후보가 다시 나왔습니다.
+  - 실행 전후 대표님 앱 Documents 4,244개 변경 0.
+- **결함(실기기에서 발견)**: 요약 줄이 "(2) of (2) 2 · (4.0) s to cut", 결과 줄이 "Cut {2} ranges ({4.0}) s."로 보였습니다.
+  - 원인: `AppUILocalization.text(_:replacements:)`는 키에 중괄호가 있어야 하는데(`"{count}"`), 중괄호 없는 키를 넘겼습니다.
+  - 수정: `SpeechCleanupView.summaryText`·`appliedText`가 중괄호 키로 채웁니다. UI 테스트에도 남은 중괄호를 검사하는 단언을 넣었습니다.
+  - 동작 테스트 `summaryAndAppliedCopyFillEveryPlaceholder()`(영어·한국어): 수정을 되돌리면 실패하고(`sim3-neg`: 42개 중 41개 통과, 1개 실패), 수정을 넣으면 통과합니다(`sim4`: 42/42).

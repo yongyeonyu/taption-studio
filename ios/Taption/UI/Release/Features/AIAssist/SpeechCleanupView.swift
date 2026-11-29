@@ -118,10 +118,7 @@ struct SpeechCleanupView: View {
                 }
             case .applied(let count, let frames):
                 HStack {
-                    Text(localization.text(AppUIStrings.speechCleanupAppliedTemplate, replacements: [
-                        "count": String(count),
-                        "seconds": Self.secondsText(state.seconds(frames))
-                    ]))
+                    Text(Self.appliedText(count: count, seconds: state.seconds(frames), localization: localization))
                     .accessibilityIdentifier("label.speech_cleanup.applied")
                     Spacer(minLength: 4)
                     iconButton("arrow.uturn.backward", AppUIStrings.speechCleanupUndoButton, id: "button.speech_cleanup.undo") {
@@ -202,11 +199,12 @@ struct SpeechCleanupView: View {
 
     private var footer: some View {
         HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
-            Text(localization.text(AppUIStrings.speechCleanupSummaryTemplate, replacements: [
-                "selected": String(state.selectedCandidates.count),
-                "total": String(state.candidates.filter { $0.kind.isCutSuggested }.count),
-                "seconds": Self.secondsText(state.seconds(state.selectedCutFrameCount))
-            ]))
+            Text(Self.summaryText(
+                selected: state.selectedCandidates.count,
+                total: state.candidates.filter { $0.kind.isCutSuggested }.count,
+                seconds: state.seconds(state.selectedCutFrameCount),
+                localization: localization
+            ))
             .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
             .foregroundStyle(settings.palette.secondaryText)
             .accessibilityIdentifier("label.speech_cleanup.summary")
@@ -232,6 +230,22 @@ struct SpeechCleanupView: View {
     }
 
     // MARK: Helpers
+
+    /// `AppUILocalization.text(_:replacements:)` keys include the braces.
+    static func appliedText(count: Int, seconds: Double, localization: AppUILocalization) -> String {
+        localization.text(AppUIStrings.speechCleanupAppliedTemplate, replacements: [
+            "{count}": String(count),
+            "{seconds}": secondsText(seconds)
+        ])
+    }
+
+    static func summaryText(selected: Int, total: Int, seconds: Double, localization: AppUILocalization) -> String {
+        localization.text(AppUIStrings.speechCleanupSummaryTemplate, replacements: [
+            "{selected}": String(selected),
+            "{total}": String(total),
+            "{seconds}": secondsText(seconds)
+        ])
+    }
 
     private func iconButton(
         _ systemImage: String,

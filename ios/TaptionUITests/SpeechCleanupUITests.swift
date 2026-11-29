@@ -41,6 +41,7 @@ final class SpeechCleanupUITests: XCTestCase {
                       "No candidate strip; popup:\n\(popup.debugDescription.prefix(2_000))")
         let summary = popup.descendants(matching: .any)["label.speech_cleanup.summary"].firstMatch
         XCTAssertTrue(summary.exists, "Selection summary missing")
+        XCTAssertFalse(summary.label.contains("{") || summary.label.contains("("), "Unfilled placeholder: \(summary.label)")
         attach(screenshot: "speech-cleanup-candidates")
 
         // Clear, then drag across the whole strip: the scrub selects again.
@@ -60,6 +61,7 @@ final class SpeechCleanupUITests: XCTestCase {
         let applied = popup.descendants(matching: .any)["label.speech_cleanup.applied"].firstMatch
         XCTAssertTrue(applied.waitForExistence(timeout: 30),
                       "Cut did not report a result; popup:\n\(popup.debugDescription.prefix(2_000))")
+        XCTAssertFalse(applied.label.contains("{"), "Unfilled placeholder: \(applied.label)")
         attach(screenshot: "speech-cleanup-applied")
 
         let undo = popup.descendants(matching: .any)["button.speech_cleanup.undo"].firstMatch
