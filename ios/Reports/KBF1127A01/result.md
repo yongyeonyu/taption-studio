@@ -68,11 +68,89 @@ software keyboard, so the row could never appear over the keyboard.
 - The build included the other session's uncommitted SOLGAP1127 files as they
   were at 08:23–08:36.
 
+## iPad physical run (2026-11-29): FAILED over the keyboard
+
+iPad Pro `00008112-000964980E45401E`, Debug `-O`, host "Taption Tests", worktree
+at `0014215b1` plus the new XCUITest
+`testPhysicalDeviceKeyboardToolbarFloatsSnapsAndPersists` (uncommitted),
+`device.sh <run>`, evidence `device-run1..3/` in worktree `wired/kbf-a5`.
+
+- run1: failed on a wrong identifier in the test (`line_break` for `lineBreak`).
+- run2: 1 s hold lifted the toolbar (border lit, dashed home outline), the drag
+  moved it, the subtitle text did not change and the keyboard stayed up. Frame
+  after release `(258, 770, 307, 57)` inside keyboard `y 581…1021`, but **the
+  toolbar is drawn under the keyboard and is not visible** (screenshot
+  `kbf-02-over-keyboard`, screen recording). `button.subtitle_keyboard.space`
+  is not hittable there. Test failed at that assertion.
+- run3 (temporary probe, removed afterwards): a new launch restored the same
+  hidden frame, so placement persists; a 1.4 s hold-drag at that spot did not
+  move it, so **touches do not reach the hidden toolbar**.
+
+Acceptance criterion 3 fails on device. A user who drops the toolbar over the
+keyboard loses it, across relaunches, with no touch way back. Criterion 6's unit
+test compares window level numbers only and cannot see this.
+
+Inference (not measured): the iPad composes the system keyboard above every app
+window, so raising `windowLevel` cannot put app UI over it.
+
+Not reached: keys around the toolbar, screen-edge clamp, snap back, rotation,
+VoiceOver.
+
+Left behind: the "Taption Tests" host keeps the hidden placement (defaults key
+`editor.subtitleKeyboardToolbar.placement.v1`). UI tests that use this toolbar
+on that host will not find it hittable until the value is cleared. The owner's
+FINALiER app was not driven.
+
+## Fix: keep the toolbar above the keyboard (2026-11-29, owner: "네, 고치기")
+
+This replaces acceptance criterion 3: the toolbar can rest anywhere above the
+keyboard's top edge, never under it.
+
+- `SubtitleKeyboardToolbarPlacementPolicy` (app adapter): `movableBounds` cuts
+  the safe bounds at the keyboard top; `frame` holds a saved placement above it.
+  The saved value keeps its meaning against the full bounds and is not
+  rewritten, so an already hidden toolbar comes back into view. The package
+  policy is unchanged (its doc comment still says the bounds include the
+  keyboard).
+- `SubtitleKeyboardToolbarOverlay`: drags and the kaomoji panel use the cut
+  bounds; the host derives the keyboard top from the canvas keyboard height.
+- Move hint (EN/KO), `boundaries/editor-ui.md`, unit test
+  `toolbarNeverRestsUnderTheSoftwareKeyboard`, and the XCUITest rewritten for
+  the new rule.
+- A floating (undocked) iPad keyboard is not handled or tested.
+
+Simulator (`sim.sh fix4`, SPKLAN1128-iPad `E71E995E-…`, `dd-sim`, build lock,
+versions from `Package.resolved`): **163 tests in 11 suites passed**, including
+the new one; `Package.resolved` unchanged. `fix1` and `fix2` failed to compile
+`swift-collections`. `fix3` passed, but on newer dependency versions that Xcode
+had written into the worktree's `Package.resolved`; that file was restored and
+the pinned `fix4` supersedes it.
+
+iPad `device-run4` (15:16–15:19): built, but the runner failed to start
+("Timed out while enabling automation mode", the passcode prompt). No test ran,
+so no test ran in that attempt.
+
+iPad `device-run5` (17:19–17:21, same iPad, Debug `-O`, "Taption Tests",
+`0014215b1` plus the uncommitted fix, pinned versions):
+`testPhysicalDeviceKeyboardToolbarFloatsSnapsAndPersists` **passed, 1 of 1, 0
+skipped**. Frames in points, landscape 1366×1024, docked keyboard:
+
+- the placement left hidden by run2 came back in view at `(258, 463.5)`;
+- home `(529.5, 369.5)`; a hold-drag onto the keyboard stopped at the same edge
+  frame (bottom 520.5) without typing; all five edit buttons hittable, space and
+  backspace each acted once, a software key still typed;
+- bottom-right drag clamped to `(1053.5, 463.5)`;
+- `(122.5, 177.5)` was restored identically after relaunch;
+- a drop near home snapped to home exactly. The test host is left docked.
+
+Screenshots `kbf-00`, `kbf-02`, `kbf-04`, `kbf-05` were looked at: the toolbar
+is visible above the keyboard in each. The kaomoji button's panel was not
+opened.
+
 ## Remaining gates
 
-- iPad physical check (`test.md` 2A, KBF1127A01): hold-lift without typing,
-  drop over the keyboard with the surrounding keys still typing, edge clamp,
-  snap back, rotation/relaunch persistence, VoiceOver hint/action. Simulator or
-  unit evidence does not close it. The overlay-above-keyboard window level was
-  not observed on screen in this run.
-- Not done (needs the owner's request): commit, version cut, install, upload.
+- By hand on iPad (`test.md` 2A, KBF1127A01): rotation, floating keyboard,
+  kaomoji panel near the keyboard, VoiceOver hint/action, drag feel. iPhone not
+  run on device.
+- Committed on branch `wired/kbf-a5` (owner, 2026-11-29); not merged into main.
+- Not done (needs the owner's request): version cut, install, upload.

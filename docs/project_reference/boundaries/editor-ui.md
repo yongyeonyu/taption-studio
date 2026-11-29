@@ -174,8 +174,10 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   document state.
 - Floating placement (`KBF1127A01`): that computed frame is the toolbar's home.
   `UI/Release/SubtitleKeyboardToolbarOverlay.swift` hosts the toolbar in a
-  pass-through, never-key window one level above the keyboard windows, so it
-  can rest anywhere on screen including over the software keyboard. A
+  pass-through, never-key window. iPadOS still draws the system keyboard over
+  it (measured on device 2026-11-29), so the shown frame, drags and the kaomoji
+  panel are cut off at the keyboard's top edge (`movableBounds`, from the
+  canvas keyboard height); the saved value is not rewritten. A
   one-second hold on any button (`WidgetRepositionGesturePolicy`) lifts it;
   `PackagedSubtitleKeyboardToolbarPlacementPolicy` (TaptionCoreEngine `Interaction/`, app adapter in `Core/Engine/Policy`) moves it
   on every drag input, keeps it inside the safe bounds and docks it within the

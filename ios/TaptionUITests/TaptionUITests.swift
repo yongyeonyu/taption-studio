@@ -8595,6 +8595,121 @@ final class TaptionUITests: XCTestCase {
         add(attachment)
     }
 
+    /// KBF1127A01: the software-keyboard editing toolbar floats, never goes
+    /// under the keyboard, snaps back home and keeps its place across a relaunch.
+    @MainActor
+    func testPhysicalDeviceKeyboardToolbarFloatsSnapsAndPersists() throws {
+        var app = launchAppWithStagedTouchKeyboardFixture()
+
+        func settle(_ seconds: TimeInterval = 0.8) {
+            RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+        }
+        func toolbar() -> XCUIElement {
+            app.descendants(matching: .any)["toolbar.subtitle_software_keyboard"].firstMatch
+        }
+        func button(_ name: String) -> XCUIElement {
+            app.descendants(matching: .any)["button.subtitle_keyboard.\(name)"].firstMatch
+        }
+        func enterEditing(_ step: String) {
+            XCTAssertTrue(
+                app.descendants(matching: .any)["trackpad.timeline"].firstMatch.waitForExistence(timeout: 30),
+                "Missing timeline trackpad: \(step)"
+            )
+            establishSoftwareKeyboardForSubtitleEditing(app, step: step)
+            XCTAssertTrue(toolbar().waitForExistence(timeout: 10), "Missing keyboard toolbar: \(step)")
+            settle()
+        }
+        /// Holds the middle toolbar button past the lift, then drags the toolbar
+        /// so its centre lands on `target`.
+        func moveToolbar(to target: CGPoint) {
+            let start = button("lineBreak").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let delta = CGVector(dx: target.x - toolbar().frame.midX, dy: target.y - toolbar().frame.midY)
+            start.press(forDuration: 1.4, thenDragTo: start.withOffset(delta))
+            settle()
+        }
+        func record(_ name: String, _ lines: [String]) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = "kbf-\(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            let note = XCTAttachment(string: lines.joined(separator: "\n"))
+            note.name = "kbf-\(name)-frames"
+            note.lifetime = .keepAlways
+            add(note)
+        }
+
+        enterEditing("kbf-precondition")
+        let textInput = app.textViews[activeTimelineTextInputIdentifier(app, timeout: 20)]
+        XCTAssertTrue(textInput.waitForExistence(timeout: 5), "Missing active timeline text input")
+        func text() -> String { textInput.value as? String ?? "" }
+        let keyboard = app.keyboards.firstMatch.frame
+        record("00-restored", ["toolbar=\(toolbar().frame)", "keyboard=\(keyboard)"])
+        XCTAssertTrue(button("space").isHittable, "A saved placement must come back in view")
+        // Dock it first: home sits 183 pt above the keyboard's key area on this
+        // iPad layout, inside the 44 pt magnet.
+        moveToolbar(to: CGPoint(x: app.frame.midX, y: keyboard.minY - 183))
+        let home = toolbar().frame
+        record("01-home", ["toolbar=\(home)", "keyboard=\(keyboard)", "app=\(app.frame)"])
+        XCTAssertLessThan(home.maxY, keyboard.minY, "Docked toolbar should start above the keyboard")
+
+        // Dragged onto the keyboard it stops at the keyboard's top edge.
+        let textBeforeDrag = text()
+        let overKeyboard = CGPoint(x: keyboard.minX + keyboard.width * 0.3, y: keyboard.midY)
+        moveToolbar(to: overKeyboard)
+        let stopped = toolbar().frame
+        record("02-keyboard-edge", ["toolbar=\(stopped)", "keyboard=\(keyboard)"])
+        XCTAssertEqual(stopped.midX, overKeyboard.x, accuracy: 12)
+        XCTAssertLessThanOrEqual(stopped.maxY, keyboard.minY, "Toolbar went under the keyboard")
+        XCTAssertEqual(text(), textBeforeDrag, "The lifting hold must not type")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "Keyboard should stay up after the drag")
+
+        // Its buttons take touches there and the subtitle keeps its cursor.
+        for name in ["backspace", "cursorLeft", "lineBreak", "cursorRight", "space"] {
+            XCTAssertTrue(button(name).isHittable, "\(name) hidden at the keyboard edge")
+        }
+        button("space").tap()
+        settle()
+        XCTAssertEqual(text().count, textBeforeDrag.count + 1, "Space should type once")
+        button("backspace").tap()
+        settle()
+        XCTAssertEqual(text(), textBeforeDrag, "Backspace should delete once")
+
+        // The keyboard under it still types.
+        let keys = app.keyboards.firstMatch.keys.allElementsBoundByIndex.filter {
+            $0.label.count == 1 && $0.isHittable
+        }
+        let key = try XCTUnwrap(keys.first, "No hittable software key")
+        key.tap()
+        settle()
+        XCTAssertNotEqual(text(), textBeforeDrag, "A software key should type: \(key.label)")
+        record("03-key-typed", ["key=\(key.label)", "value=\(text())"])
+
+        // The screen edges clamp it.
+        moveToolbar(to: CGPoint(x: app.frame.maxX - 2, y: app.frame.maxY - 2))
+        let clamped = toolbar().frame
+        record("04-clamped", ["toolbar=\(clamped)", "app=\(app.frame)"])
+        XCTAssertTrue(app.frame.contains(clamped), "Toolbar left the screen: \(clamped)")
+        XCTAssertLessThanOrEqual(clamped.maxY, keyboard.minY, "Toolbar went under the keyboard")
+        XCTAssertTrue(button("space").isHittable, "Toolbar hidden in the corner")
+
+        moveToolbar(to: CGPoint(x: app.frame.width * 0.2, y: app.frame.height * 0.2))
+        let kept = toolbar().frame
+        app.terminate()
+        app = launchAppWithStagedTouchKeyboardFixture()
+        enterEditing("kbf-relaunch")
+        let restored = toolbar().frame
+        record("05-relaunched", ["kept=\(kept)", "restored=\(restored)"])
+        XCTAssertEqual(restored.midX, kept.midX, accuracy: 3, "Placement lost on relaunch")
+        XCTAssertEqual(restored.midY, kept.midY, accuracy: 3, "Placement lost on relaunch")
+
+        // Dropped near home it snaps back exactly.
+        moveToolbar(to: CGPoint(x: home.midX + 22, y: home.midY - 18))
+        let snapped = toolbar().frame
+        record("06-snapped", ["home=\(home)", "snapped=\(snapped)"])
+        XCTAssertEqual(snapped.midX, home.midX, accuracy: 1.5, "Toolbar did not snap home")
+        XCTAssertEqual(snapped.midY, home.midY, accuracy: 1.5, "Toolbar did not snap home")
+    }
+
     @MainActor
     func testPhysicalDeviceTimelineTouchKeyboardEditProof() throws {
         let app = launchAppWithStagedTouchKeyboardFixture(

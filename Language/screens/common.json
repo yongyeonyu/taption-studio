@@ -2411,9 +2411,9 @@
     {
       "variable": "subtitleKeyboardToolbarMoveHint",
       "key": "editor.keyboard.toolbar.move_hint",
-      "source": "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.",
-      "eng": "Hold for one second, then drag to move the toolbar anywhere on screen, including over the keyboard.",
-      "kor": "1초 동안 누른 채 끌면 키보드 위를 포함해 화면 어디로든 도구 줄을 옮길 수 있습니다.",
+      "source": "Hold for one second, then drag to move the toolbar anywhere above the keyboard.",
+      "eng": "Hold for one second, then drag to move the toolbar anywhere above the keyboard.",
+      "kor": "1초 동안 누른 채 끌면 키보드보다 위쪽 화면 어디로든 도구 줄을 옮길 수 있습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

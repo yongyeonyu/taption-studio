@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Pass-through window above the software keyboard that hosts the floating
-/// subtitle editing toolbar (KBF1127A01). Only the toolbar's frame takes
+/// Pass-through window that hosts the floating subtitle editing toolbar
+/// (KBF1127A01) above the editor. The system keyboard still draws over it, so
+/// the toolbar is kept above the keyboard. Only the toolbar's frame takes
 /// touches; everything else falls through to the keyboard and the editor. It
 /// never becomes key, so the subtitle text view keeps first responder.
 @MainActor
@@ -36,6 +37,8 @@ struct SubtitleKeyboardFloatingToolbar: View {
     @Environment(\.appUILocalization) private var localization
     let home: CGRect
     let bounds: CGRect
+    /// Top edge of the software keyboard in the same coordinates as `bounds`.
+    var keyboardTop: CGFloat = .infinity
     let placement: SubtitleKeyboardToolbarPlacement?
     let enabled: Bool
     let onPressBegan: () -> Void
@@ -58,8 +61,14 @@ struct SubtitleKeyboardFloatingToolbar: View {
     @State private var lift: Lift?
     @State private var isKaomojiOpen = false
 
+    private var movableBounds: CGRect {
+        SubtitleKeyboardToolbarPlacementPolicy.movableBounds(bounds, keyboardTop: keyboardTop)
+    }
+
     private var restingFrame: CGRect {
-        SubtitleKeyboardToolbarPlacementPolicy.frame(home: home, placement: placement, bounds: bounds)
+        SubtitleKeyboardToolbarPlacementPolicy.frame(
+            home: home, placement: placement, bounds: bounds, keyboardTop: keyboardTop
+        )
     }
 
     var body: some View {
@@ -130,7 +139,7 @@ struct SubtitleKeyboardFloatingToolbar: View {
 
     private func kaomojiPanelFrame(toolbar: CGRect) -> CGRect? {
         guard isKaomojiOpen, enabled, lift == nil, kaomojiLibrary != nil else { return nil }
-        return KaomojiPickerPanelPlacementPolicy.frame(toolbar: toolbar, bounds: bounds)
+        return KaomojiPickerPanelPlacementPolicy.frame(toolbar: toolbar, bounds: movableBounds)
     }
 
     private func move(_ value: DragGesture.Value) {
@@ -143,7 +152,7 @@ struct SubtitleKeyboardFloatingToolbar: View {
             translation: CGSize(width: value.translation.width - anchor.width,
                                 height: value.translation.height - anchor.height),
             home: home,
-            bounds: bounds
+            bounds: movableBounds
         )
         lift = current
     }
@@ -161,6 +170,7 @@ struct SubtitleKeyboardFloatingToolbar: View {
 /// the toolbar is visible. `home` is in window coordinates.
 struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
     let home: CGRect
+    let keyboardHeight: CGFloat
     let enabled: Bool
     let settings: EditorInterfaceSettings
     let localization: AppUILocalization
@@ -221,10 +231,17 @@ struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
                     .map { (String(describing: type(of: $0)), $0.windowLevel.rawValue) }
             ))
             let bounds = window.bounds.inset(by: window.safeAreaInsets)
+            // The keyboard height is measured from the bottom of the screen.
+            let screen = scene.screen
+            let keyboardTop = mainWindow.convert(
+                CGPoint(x: 0, y: screen.bounds.maxY - host.keyboardHeight),
+                from: screen.coordinateSpace
+            ).y
             hosting.rootView = AnyView(
                 SubtitleKeyboardFloatingToolbar(
                     home: host.home,
                     bounds: bounds,
+                    keyboardTop: keyboardTop,
                     placement: placement,
                     enabled: host.enabled,
                     onPressBegan: host.onPressBegan,

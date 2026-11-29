@@ -204,10 +204,11 @@ extension EditorCanvasView {
                    transport: $0, container: containerFrame, compactPreview: compactPreview
                )
            }).first {
-            // KBF1127A01: the toolbar floats in a window above the software
-            // keyboard; `frame` stays its home (snap target).
+            // KBF1127A01: the toolbar floats in its own window, above the
+            // software keyboard's top edge; `frame` stays its home (snap target).
             SubtitleKeyboardToolbarOverlayHost(
                 home: frame.offsetBy(dx: containerFrame.minX, dy: containerFrame.minY),
+                keyboardHeight: layoutKeyboardHeight,
                 enabled: !isPlaying && pendingSubtitleSplitDraft == nil
                     && textInputNavigationController.activeSegmentID == session.targetSegmentID
                     && textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics,
