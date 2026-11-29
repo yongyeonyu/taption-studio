@@ -230,9 +230,34 @@ not bundle, third-party, translation or batch exports. Text exports to editors
 (FCPXML titles) do not carry the monospaced font. An SRT edited by another tool
 that strips indentation cannot be restored.
 
+## iPad UI test (2026-11-29, owner "아이패드 직접 확인")
+
+iPad Pro 12.9 (6th generation), `Taption Tests` host, Debug `-O`, built from
+`612e9ca5e` plus this change. The owner's FINALiER app was not touched.
+
+- `KaomojiArtPickerUITests/testTextArtAndKaomojiGoIntoTheSubtitleBeingTyped`:
+  executed 1, passed 1, failed 0, skipped 0 (`device/ui.xcresult`).
+- Observed: the smiley on the keyboard toolbar opens the picker; the Text Art
+  tab and the `#2ch` tag work; picking "모나" closes the picker and adds the three
+  lines with their leading spaces to the caption being typed; a kaomoji then goes
+  in at the caret; the keyboard stays up. The player preview draws the caption in
+  the monospaced font with the indentation kept.
+- Defect found and fixed: the popup's identifier replaced the identifiers of the
+  mode chips, close button and grids. `KaomojiPickerView` now declares the popup
+  a containing accessibility element. Without the fix the second device run
+  failed with no match for `button.kaomoji_picker.mode.art`.
+- Earlier failed runs were test-code faults (wrong subtitle row query, scroll,
+  and an art query that also matched the tag chip), not product verdicts.
+- Observation, unchanged: with the software keyboard up the art grid shows about
+  one row.
+
 ## Remaining
 
-- App build, the eight new selectors, `FeaturePhoneArtD2CodingTests` and
-  `HelpContentTests` (the font and the notice must load from the app bundle).
-- Physical check in `docs/planning_queue/test.md` (ART1125A01).
+- `FeaturePhoneArtCueTests`, `FeaturePhoneArtD2CodingTests`,
+  `HelpContentTests`, `SRTParserTests`, `SubtitleTextHygienePolicyTests` have not
+  run on the iPad (app-hosted unit tests run inside FINALiER). The manager
+  session reports only `bundledD2CodingFontDrawsEveryArtCharacter()` passing on
+  the simulator.
+- Not checked: burned-in export shape, speakers on, all 26 arts, save/reopen,
+  the SRT save warning and reimport, VoiceOver (`docs/planning_queue/test.md`).
 - Move the bridge file to `pickle-bridge/done/` after verification.

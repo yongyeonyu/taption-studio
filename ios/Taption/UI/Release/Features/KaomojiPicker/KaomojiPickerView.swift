@@ -74,6 +74,8 @@ struct KaomojiPickerView: View {
                 .allowsHitTesting(false)
         }
         .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+        // A container keeps each control's own identifier under the popup's.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.kaomoji_picker")
     }
 
