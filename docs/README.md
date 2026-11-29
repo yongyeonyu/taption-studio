@@ -33,7 +33,7 @@ owner document needed for the task.
 | [`CUT_ANALYSIS_LEVEL_CONTRACT.md`](product_behavior/CUT_ANALYSIS_LEVEL_CONTRACT.md) | Meaning of the cumulative Cut Analysis level |
 | [`SUBTITLE_VIDEO_EXPORT_CONTRACT.md`](product_behavior/SUBTITLE_VIDEO_EXPORT_CONTRACT.md) | Subtitle video export user surface and output semantics |
 | [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md) | What may leave the device for external AI subtitle review |
-| [`EXTERNAL_AI_CONNECTION_DESIGN.md`](product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md) | Unshipped external-AI (BYOA) design decisions and code comparison for `FEAT-028` |
+| [`EXTERNAL_AI_CONNECTION_DESIGN.md`](product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md) | Unshipped external-AI design decisions: BYOA record for `FEAT-028` and the 2026-11-29 switch to the app-owned relay default (`FEAT-031`) |
 | [`MONETIZATION_AND_HELP_POLICY.md`](product_behavior/MONETIZATION_AND_HELP_POLICY.md) | Paid-upfront policy and the Help copy source rule |
 
 Repository procedures, research gates and legal reference material live in the

@@ -456,7 +456,9 @@ gates here.
 
 ### Not started — external AI (BYOA)
 
-- **FEAT-028 External AI connection (Bring Your Own AI)**: cut analysis and
+- **FEAT-028 External AI connection (Bring Your Own AI)**: owner decision
+  2026-11-29 made the app-owned relay (`FEAT-031`) the default path; this
+  user-key path is now its later second transport. Cut analysis and
   Whisper stay local; an external AI only polishes text. The app provides the
   connection, the user owns the credential and the cost; no key or SDK is
   embedded, original media never leaves the device, and each project/session
@@ -500,6 +502,43 @@ gates here.
   - **Phase 6 — real time and learning**: Mac daemon with direct LLM calls for
     the real-time pipeline; a learning loop that stores timing, speaker rate
     and line-break findings for the next recognition.
+
+### In progress — AI assist through an app-owned relay (`AIASST1128`)
+
+- **FEAT-031 AI assist (on-device first, Bedrock/Deepgram through a relay)**:
+  design, credit guard and the first policy slice are in
+  `ios/Reports/AIASST1128/result.md`. Four features: STT context correction
+  with Pencil/Scribble candidates, speaker split and tone cleanup, Pencil
+  margin memos turned into reviewed batch edits, and filler/silence/highlight
+  detection with scrub or one-tap cut. Every result is a proposal on a
+  revisioned snapshot, applied as one undo step.
+  - **Done (source + package tests)**: `TaptionSpeechPolicy/AIAssist/` —
+    `SpeechCleanupCandidateDetector` (on-device filler/silence/sparse
+    candidates, 30% scrub selection, cut plan), `AIAssistCallGate`,
+    `AIAssistResponseCache`, `AIAssistFailurePolicy`,
+    `ContextCorrectionProposal` (prefilter, v1 contract, validator, candidate
+    merge). No app wiring, no network code.
+  - **Owner decision 2026-11-29**: the app-owned relay is the default
+    external AI path; BYOA (`FEAT-028`) is the later second transport. Policy,
+    ADR and `audit_external_ai_subtitle_review_policy.py` updated.
+  - **Owner decisions 2026-11-29, also**: cloud AI ships as a monthly Pro
+    subscription in the version after the first paid release (none in the
+    first paid release); Deepgram receives only consented extracted audio
+    after a per-send summary; the relay is a new FINALiER-only
+    `finalier-ai-relay` Worker with the BOKKI modules copied and pinned.
+  - **Next, on-device only (no policy change)**: wire filler/silence
+    candidates into the timeline (`UI/Release/Features/AIAssist/`, a narrow
+    `ContentViewModel+SpeechCleanup.swift` bridge after the save-path work
+    lands), the PENCIL1128 zigzag recognizer, the 2-second undo toast, and
+    Scribble candidate chips from the existing proofreading runtime.
+  - **Next, relay**: the new `finalier-ai-relay` Worker from the BOKKI
+    `trip-relay` gate/Bedrock/pricing modules plus new App Attest
+    verification, tested locally; deploy, secrets and real calls need the
+    owner's direct approval. Then the relay transport (the only file naming
+    the host), consent store, result store, policy/audit/privacy/Help updates.
+  - **Gates**: provider data-retention terms and prices checked from primary
+    sources before deploy; simulator and physical Pencil/Scribble proof;
+    authored Korean copy.
 
 ### Not started — caption motion
 

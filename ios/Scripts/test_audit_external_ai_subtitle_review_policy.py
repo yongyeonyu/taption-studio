@@ -62,7 +62,8 @@ class ExternalAISubtitleReviewPolicyAuditTests(unittest.TestCase):
 
             <!-- taption-external-ai-policy
             manual_srt_beta_only=false
-            user_owned_provider_key_only=true
+            user_owned_provider_key_only=false
+            app_owned_relay_default=true
             default_source_media_upload=false
             subtitle_text_requires_explicit_action=true
             provider_credentials_in_release=false
@@ -178,6 +179,27 @@ class ExternalAISubtitleReviewPolicyAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
         self.assertFalse(result["gates"]["manual_srt_policy_documented"])
+
+
+    def test_superseded_user_key_only_policy_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(
+                root,
+                policy_text=self.default_policy_text()
+                .replace("user_owned_provider_key_only=false", "user_owned_provider_key_only=true")
+                .replace("app_owned_relay_default=true\n", ""),
+            )
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["gates"]["manual_srt_policy_documented"])
+        self.assertEqual(
+            result["facts"]["invalid_or_missing_policy_flags"],
+            ["app_owned_relay_default", "user_owned_provider_key_only"],
+        )
 
 
 if __name__ == "__main__":

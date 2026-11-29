@@ -150,8 +150,24 @@ Read, not built or run.
 
 ## Architecture (ADR, `AIX1125P00`)
 
-**Status:** accepted by the owner 2026-11-25 for Phase 0. No app code exists.
+**Status:** accepted by the owner 2026-11-25 for Phase 0; the default path
+was changed on 2026-11-29 (see "Superseding decision" below). No app transport
+code exists.
 **Deciders:** owner.
+
+### Superseding decision (2026-11-29, `AIASST1128`)
+
+The owner secured provider credits (AWS Bedrock, Deepgram, Voyage) and chose
+option C, an app-owned relay, as the **default** path; option A (user key)
+stays as the second implementation of the same transport protocol, after the
+relay. The cost objection below no longer applies because the credits and the
+relay's monthly budget stop bound the app's spend. The relay's open items
+(hosting, App Attest verification, limits, retention) are designed in
+`ios/Reports/AIASST1128/result.md` (`FEAT-031`); deploying it and sending real
+text still need the owner's approval. The policy flags changed in the same
+decision (`user_owned_provider_key_only=false`, `app_owned_relay_default=true`).
+The text from "Context" to "Consequences" is the 2026-11-25 record, kept as
+history; where it conflicts with this section, this section wins.
 
 ### Context
 

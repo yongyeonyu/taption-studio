@@ -67,11 +67,13 @@ FORBIDDEN_RUNTIME_PATTERNS = {
     ],
 }
 
-# Owner decision 2026-11-25 (AIX1125P00): a user-owned provider key is the
-# approved direction. No key or provider SDK ships in the app bundle.
+# Owner decision 2026-11-29 (AIASST1128): an app-owned relay is the default
+# path; a user-owned key (AIX1125P00) stays a later second path. No provider
+# key or provider SDK ships in the app bundle.
 REQUIRED_POLICY_FLAGS = {
     "manual_srt_beta_only": "false",
-    "user_owned_provider_key_only": "true",
+    "user_owned_provider_key_only": "false",
+    "app_owned_relay_default": "true",
     "default_source_media_upload": "false",
     "subtitle_text_requires_explicit_action": "true",
     "provider_credentials_in_release": "false",

@@ -74,6 +74,10 @@ AI Settings.
 
 ## External AI connection boundary (`FEAT-028`, planned, no source yet)
 
+Owner decision 2026-11-29: the app-owned relay (`FEAT-031`, "AI assist policy
+boundary") is the default path; the user-key owners below are its later second
+transport and share its transport protocol.
+
 Owners, rules and the decision record are in
 [`EXTERNAL_AI_CONNECTION_DESIGN.md`](../../product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md)
 "Architecture"; the gate is `EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`. Until
@@ -90,6 +94,25 @@ Phase 1 lands nothing under `Core/Release/ExternalAI/` or
   undo step; a stale revision cannot be applied.
 - Consent is device state keyed by project ID and is not part of the
   `.finalier` package. The key lives only in the Keychain.
+
+## AI assist policy boundary (`AIASST1128`, `FEAT-031`)
+
+Design: `ios/Reports/AIASST1128/result.md`. Only the UI-free policy slice exists.
+
+- `Packages/TaptionSpeechPolicy/Sources/TaptionSpeechPolicy/AIAssist/` owns
+  frame-native filler/silence/sparse-speech candidates and the cut plan
+  (`SpeechCleanupCandidateDetector`), the client credit guard
+  (`AIAssistCallGate`, `AIAssistResponseCache`, `AIAssistFailurePolicy`) and
+  the context-correction contract, prefilter, validator and candidate merge
+  (`ContextCorrectionProposal`). It imports no UI, network, media or project
+  owner and never edits subtitles or the timeline.
+- Planned app owners (none in source yet): relay transport, device
+  attestation, consent and result stores under `Core/Release/AIAssist/`,
+  presentation under `UI/Release/Features/AIAssist/`, and a narrow
+  `ContentViewModel+AIAssist.swift` bridge. Owner decision 2026-11-29 made the
+  app-owned relay the default path (`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`);
+  the relay transport is the only app file that may name the relay host, and
+  the audit is widened for it in the batch that adds it.
 
 ## Word-only correction learning boundary (`COR004F310`)
 
