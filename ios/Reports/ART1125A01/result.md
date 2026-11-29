@@ -251,13 +251,26 @@ iPad Pro 12.9 (6th generation), `Taption Tests` host, Debug `-O`, built from
 - Observation, unchanged: with the software keyboard up the art grid shows about
   one row.
 
+## Simulator unit tests after merge (2026-11-29, owner "병합 후 시뮬레이터")
+
+Run by the manager session on `4bee6d037` (contains the merge `0c90e4a36`);
+counts read from `ios/Reports/REVFIX1128/run36feat030.xcresult` in the main
+checkout (whole run 420 passed, 0 failed, 0 skipped).
+
+| Suite | Passed | Failed |
+|---|---|---|
+| `FeaturePhoneArtCueTests` (with `bundledD2CodingFontDrawsEveryArtCharacter()`) | 8 | 0 |
+| `FeaturePhoneArtD2CodingTests` | 2 | 0 |
+| `HelpContentTests` (with `appBundleLoadsEveryThirdPartyNotice()`) | 23 | 0 |
+| `SRTParserTests` | 8 | 0 |
+| `SubtitleTextHygienePolicyTests` | 12 | 0 |
+
 ## Remaining
 
-- `FeaturePhoneArtCueTests`, `FeaturePhoneArtD2CodingTests`,
-  `HelpContentTests`, `SRTParserTests`, `SubtitleTextHygienePolicyTests` have not
-  run on the iPad (app-hosted unit tests run inside FINALiER). The manager
-  session reports only `bundledD2CodingFontDrawsEveryArtCharacter()` passing on
-  the simulator.
+- The unit suites have not run on the iPad (app-hosted tests run inside
+  FINALiER).
 - Not checked: burned-in export shape, speakers on, all 26 arts, save/reopen,
   the SRT save warning and reimport, VoiceOver (`docs/planning_queue/test.md`).
-- Move the bridge file to `pickle-bridge/done/` after verification.
+- The bridge file stays in `pickle-bridge/inbox/`: its completion condition
+  (all 26 arts keep their shape in a burned-in export, SRT warning working) is
+  not proved yet. Moving it includes a push, which needs the owner's approval.
