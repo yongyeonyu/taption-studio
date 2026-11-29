@@ -64,6 +64,10 @@ nonisolated struct FinalierMediaManagerItem: Equatable, Sendable, Identifiable {
     /// Removal from the popup is offered only for an unreferenced linked file;
     /// a managed copy is listed but its removal stays open.
     var canRemoveReference: Bool { !isReferenced && mode == .external }
+
+    /// Locate is offered unless the record is a managed copy still inside the
+    /// project; the store refuses that relink anyway (`MEDFIX1128`).
+    var canRelink: Bool { mode != .managed || !isResolved }
 }
 
 /// A relink the user still has to confirm because the comparison warned.

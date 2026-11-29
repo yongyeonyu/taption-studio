@@ -212,11 +212,13 @@ struct FinalierMediaManagerView: View {
                 .disabled(state.isBusy)
                 .accessibilityIdentifier("button.finalier_media_manager.remove.\(item.mediaID.uuidString.lowercased())")
             }
-            Button(localization.text(AppUIStrings.finalierMediaRelinkLocateButton)) {
-                locatingMediaID = item.mediaID
+            if item.canRelink {
+                Button(localization.text(AppUIStrings.finalierMediaRelinkLocateButton)) {
+                    locatingMediaID = item.mediaID
+                }
+                .disabled(state.isBusy)
+                .accessibilityIdentifier("button.finalier_media_manager.locate.\(item.mediaID.uuidString.lowercased())")
             }
-            .disabled(state.isBusy)
-            .accessibilityIdentifier("button.finalier_media_manager.locate.\(item.mediaID.uuidString.lowercased())")
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("row.finalier_media_manager.\(item.mediaID.uuidString.lowercased())")
