@@ -124,7 +124,17 @@ xcresults directly with `xcresulttool`.
 - Simulator negative checks (manager): run25med passed; run26negloc
   (`canRelink` forced true) failed `mediaManagerHidesLocate…`; source restored.
 - Side effect left by the UI run: `finalier_sample_intro_4.finalier` in the
-  iPad's Documents/project. Not removed (device user data; needs owner OK).
+  iPad's Documents/project. Correction: an earlier note here guessed the test
+  host app; the 07:43 UTC read-only listing (`files-com.taption.studio.json`)
+  shows it in the real app `com.taption.studio`, next to earlier copies
+  `finalier_sample_intro.finalier` and `_1`..`_3` (only `_4` has `Media/`).
+  `devicectl` has no file delete. Owner decision (multiple choice): remove
+  `_1`..`_4`, keep `finalier_sample_intro`, and the owner deletes them in the
+  app's project browser later. Closed 2026-11-29 10:14 UTC: the owner deleted
+  them in the app; a read-only re-listing (`files-com.taption.studio-after.json`)
+  shows Documents/project at 87 entries (was 91), exactly `_1`..`_4` removed,
+  nothing added, `finalier_sample_intro.finalier` kept, and no other path under
+  Documents missing.
 
 Gates now closed: the four unit tests and the UI Locate check on the iPad.
 Still open: iPhone; the refusal messages for audio-only and copy-present
