@@ -2068,15 +2068,20 @@ struct ContentView: View {
 
     private var decoratedMainNavigationStack: some View {
         localizedMainNavigationStack
-            .overlay { projectBrowserOverlay }
-            .overlay { projectExportPopupOverlay }
-            .overlay { finalierMediaRelinkOverlay }
-            .overlay { finalierMediaManagerOverlay }
-            .overlay { reviewPackageOverlay }
-            .overlay { speechCleanupOverlay }
-            .overlay { avatarPackManagerOverlay }
+            // STKOVL1129: these overlays are built in their own later body
+            // pass. Built here, each one's value (with its copied settings
+            // and localization) sat in this getter's frame while the editor
+            // below was still being built, and the Release app overflowed the
+            // device main stack (`check_release_stack.sh`, 896 KB).
+            .stackDeferredOverlay { AnyView(projectBrowserOverlay) }
+            .stackDeferredOverlay { AnyView(projectExportPopupOverlay) }
+            .stackDeferredOverlay { AnyView(finalierMediaRelinkOverlay) }
+            .stackDeferredOverlay { AnyView(finalierMediaManagerOverlay) }
+            .stackDeferredOverlay { AnyView(reviewPackageOverlay) }
+            .stackDeferredOverlay { AnyView(speechCleanupOverlay) }
+            .stackDeferredOverlay { AnyView(avatarPackManagerOverlay) }
             .overlay { chapterMarkerMemoPopupOverlay }
-            .overlay { subtitleDamageRepairPopupOverlay }
+            .stackDeferredOverlay { AnyView(subtitleDamageRepairPopupOverlay) }
             // `TGL8S4M2Q7`: every shipping SwiftUI Toggle inherits the same
             // 44x24 settings-switch visual unless a platform-owned surface
             // explicitly opts out in its own host.
@@ -3724,6 +3729,20 @@ private extension View {
     /// which the simulator's 8 MB stack hides.
     func stackErased() -> AnyView {
         AnyView(self)
+    }
+
+    /// An overlay whose content is built when SwiftUI evaluates the wrapper's
+    /// body, not in the caller's frame.
+    func stackDeferredOverlay(_ content: @escaping () -> AnyView) -> some View {
+        overlay { StackDeferredOverlay(content: content) }
+    }
+}
+
+private struct StackDeferredOverlay: View {
+    let content: () -> AnyView
+
+    var body: some View {
+        content()
     }
 }
 
