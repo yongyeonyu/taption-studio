@@ -248,7 +248,7 @@ Part A의 `SpeechCleanupCandidateDetector`는 패키지 안에만 있어 사용�
 - [x] 한 번에 자르기 = 실행 취소 한 번, 실행 취소로 원래 프레임·자막 시간 복원
 - [x] 문서가 바뀐 뒤 계획은 적용하지 않음
 - [x] VAD 없으면 이유 표시, 감지 안 함
-- [ ] 실기기(iPad) 화면 확인 — 9.5
+- [ ] 실기기(iPad) 화면 확인 — 9.6, 아직 증명 안 됨
 
 ### 9.4 증거(시뮬레이터, 실기기와 별개)
 - `ios/Reports/AIASST1128/run.sh`, 시뮬레이터 AIASST1128-iPad(iOS 27.0), DerivedData `/Volumes/QUEHDR1125/dd-spcleanup`, 빌드 잠금 아래.
@@ -257,7 +257,20 @@ Part A의 `SpeechCleanupCandidateDetector`는 패키지 안에만 있어 사용�
 - 실패해야 하는 대조: 10% 조각 문지르기, 리비전 변경 후 적용, VAD 없는 스냅샷, 거부된 적용, 닫은 뒤 늦은 감지 결과.
 
 ### 9.5 남은 게이트
-- 실기기 iPad 화면 확인(메뉴 → 팝업 → 자르기 → 실행 취소): 아래 9.6 참고.
+- 실기기 iPad 화면 확인(메뉴 → 팝업 → 자르기 → 실행 취소): 9.6. iPad에서 대표님이 Enable UI Automation 암호를 넣어야 다시 실행할 수 있습니다.
 - Help 항목 없음(리뷰 패키지와 같은 상태) — 별도 작업.
 - ContentView에 오버레이가 하나 늘었으므로 업로드 전 Release 메인 스택 확인 필요.
 - 펜 지그재그 인식(PENCIL1128), 타임라인 위 후보 줄무늬, 2초 실행 취소 토스트는 다음 단계.
+
+### 9.6 iPad 실기기(시뮬레이터와 별개, 2026-11-29)
+
+- 기기: iPad Pro 12.9 `00008112-000964980E45401E`. `/tmp/device-queue.md`에 시작 줄(04:49:56Z)과 종료 줄을 남겼습니다.
+- 빌드: `device.sh build`, `TaptionPhysicalUITests`, Debug, `SWIFT_OPTIMIZATION_LEVEL=-O`, 컴파일 캐시 끔, DerivedData `/Volumes/QUEHDR1125/dd-spcleanup-dev`, 빌드 잠금 아래. **TEST BUILD SUCCEEDED**.
+- 설치·읽기: `Taption Tests`(`com.taption.studio.tests`)만 설치되고 실행됐습니다. 로그에 "Launch com.taption.studio.tests"가 있고, 대표님 앱(`com.taption.studio`)은 실행되지 않았습니다. 화면 읽기: Build tag `wired/spcleanup@44ace4a1fd06`, 앱 버전 00.03.72 (378).
+- 새 UI 테스트: `TaptionUITests/SpeechCleanupUITests/testSpeechCleanupCutsAndUndoesFromTheProjectMenu`. 기기에서 `UI_TEST_HOST_BUNDLE_ID`가 없으면 대표님 앱을 띄우지 않고 건너뜁니다.
+- 실행 기록(모두 제품 판정 아님):
+  1. run1: `TAPTION_XCUI_EDITOR_HOST=1` 누락으로 테스트 앱 콘솔 화면에 머묾 → 하네스 오류. 환경 변수를 추가했습니다.
+  2. run2: 편집기와 start-ch2 예제 프로젝트(자막·파형)는 열렸지만, Help 준비 신호를 기다리는 조건이 이 호스트에서 오지 않아 실패 → 하네스 오류. 프로젝트 메뉴 버튼과 팝업 상태를 기다리도록 바꿨습니다.
+  3. run3·run4: "Timed out while enabling automation mode". iPad에 'XCTest 앱을 사용하려면 iPad 암호 입력 — Enable UI Automation' 창이 떠 있었습니다. 암호 입력은 제가 할 수 없어 중단했습니다(이때 iPad는 메시지 앱을 보여 주고 있어, 확인용 스크린샷은 개인 메시지가 담겨 바로 지웠습니다).
+- 대표님 데이터: 실행 전후 `com.taption.studio` Documents 목록 4,244개, 추가·삭제·변경 0(`device/owner-files-before.json`, `owner-files-after.json`).
+- 판정: 팝업·자르기·실행 취소의 실기기 동작은 **증명 안 됨(전제 조건 미충족)**. 다시 실행: iPad에서 암호 창을 승인한 뒤 `ios/Reports/AIASST1128/device.sh test`.
