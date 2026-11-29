@@ -83,3 +83,15 @@ Evidence so far: `swiftc -parse` on the five changed Swift files; localization
   Negative check: make `canRelink` return true.
 - Evidence: `swiftc -parse` on the three changed files. No compile, no run;
   the hidden button on screen is not observed.
+
+## iPad check route (owner, 2026-11-29)
+
+The owner asked for a direct iPad check and chose (multiple choice, recommended
+option) to run it on the manager's device build (`dd-dev-wired`, incremental)
+instead of a second 17 GB worktree build (27 GB free on QUEHDR1125).
+`FinalierMediaManagerUITests/testMediaManagerListsTheMediaOfAnOpenProject()`
+now also asserts that the copied row has no Locate button and keeps a
+`media-manager-locate-hidden`/`-shown` screenshot. A rerun with the media
+already copied no longer skips; it goes straight to the Locate check.
+Negative check: make `canRelink` return true; the UI test fails on
+`XCTAssertFalse(locate.exists)`.

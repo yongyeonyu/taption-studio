@@ -116,9 +116,9 @@ final class FinalierMediaManagerUITests: XCTestCase {
 
         // Copying saves first, then reopens the project from its package.
         let copy = popup.descendants(matching: .any)["button.finalier_media_manager.copy"].firstMatch
-        // The copy persists in the app's start-state package, so a second run needs a fresh install.
-        try XCTSkipIf(!copy.isEnabled, "An earlier run already copied this media; uninstall the app to rerun")
-        copy.tap()
+        // The copy persists in the app's start-state package: on a rerun the row is
+        // already Inside project, and only the Locate check below still applies.
+        if copy.isEnabled { copy.tap() }
         let managed = popup.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS %@", "Inside project")
         ).firstMatch
@@ -129,6 +129,16 @@ final class FinalierMediaManagerUITests: XCTestCase {
         after.lifetime = .keepAlways
         add(after)
         XCTAssertTrue(copied, "The row did not become Inside project:\n\(popup.debugDescription.prefix(2_000))")
+
+        // MEDFIX1128: a media copy inside the project offers no Locate button.
+        let rowID = mediaRow.identifier
+        let mediaID = String(rowID.dropFirst("row.finalier_media_manager.".count))
+        let locate = popup.descendants(matching: .any)["button.finalier_media_manager.locate.\(mediaID)"].firstMatch
+        let locateShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        locateShot.name = locate.exists ? "media-manager-locate-shown" : "media-manager-locate-hidden"
+        locateShot.lifetime = .keepAlways
+        add(locateShot)
+        XCTAssertFalse(locate.exists, "Locate is offered for a copy inside the project (\(rowID))")
     }
 
     // MARK: - Harness
