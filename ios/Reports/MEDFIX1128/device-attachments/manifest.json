@@ -1,0 +1,35 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Configuration 1",
+        "deviceId" : "00008112-000964980E45401E",
+        "deviceName" : "소설가유모씨의 iPad Pro",
+        "exportedFileName" : "8FD386B5-5579-4BA0-B128-A63C3A39AC22.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "media-manager-locate-hidden_0_F796F0A6-9C60-43AC-9D6E-1EF28400817F.png",
+        "timestamp" : 1795914475.801
+      },
+      {
+        "configurationName" : "Configuration 1",
+        "deviceId" : "00008112-000964980E45401E",
+        "deviceName" : "소설가유모씨의 iPad Pro",
+        "exportedFileName" : "59C96110-6FC8-4A96-9C23-72413C6E27B4.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "media-manager-copied_0_DA9B9C34-3DA9-4486-99FA-E8E96066E552.png",
+        "timestamp" : 1795914475.569
+      },
+      {
+        "configurationName" : "Configuration 1",
+        "deviceId" : "00008112-000964980E45401E",
+        "deviceName" : "소설가유모씨의 iPad Pro",
+        "exportedFileName" : "563DF8B2-ED56-4A2A-BDC6-846AC6222EDC.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "media-manager-list_0_5456A51A-5CE8-4ABB-9D93-32E67D7DF9EE.png",
+        "timestamp" : 1795914352.549
+      }
+    ],
+    "testIdentifier" : "FinalierMediaManagerUITests/testMediaManagerListsTheMediaOfAnOpenProject()",
+    "testIdentifierURL" : "test://com.apple.xcode/taption/TaptionUITests/FinalierMediaManagerUITests/testMediaManagerListsTheMediaOfAnOpenProject"
+  }
+]
