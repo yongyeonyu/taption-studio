@@ -12,6 +12,7 @@ extension ContentViewModel {
     @discardableResult
     func saveProjectAsFCPXML(to requestedURL: URL, reason: String, silent: Bool = false) async -> Bool {
         let deletionGeneration = projectDeletionGeneration
+        let sessionGeneration = editorSessionGeneration
         if shouldSkipUneditedQueueProjectSave() { return true }
         let groupSession = batchCaptionQueueEditorSession.flatMap { $0.owns(loadedAISSProjectURL) ? $0 : nil }
         // A tap on Save is an explicit request to publish this queue item as
@@ -58,10 +59,14 @@ extension ContentViewModel {
         // `resolveFinalCutProjectExportVideo` suspends. A reorder session can
         // begin while that media lookup is in flight, so validate again before
         // capturing any cancelable clip/subtitle preview for the durable write.
+        #if DEBUG
+        FCPXMLSaveTestSeams.videoDidResolve?(self)
+        #endif
         guard !blocksPersistenceForNLEClipReorder(silent: silent) else {
             return false
         }
-        guard deletionGeneration == projectDeletionGeneration else { return false }
+        guard deletionGeneration == projectDeletionGeneration,
+              sessionGeneration == editorSessionGeneration else { return false }
         if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return false }
 
         // A save that mints a package at a NEW location is a newly created
@@ -90,7 +95,8 @@ extension ContentViewModel {
             }
             // The adoption copy ran off the main actor; re-validate before
             // marking the new session.
-            guard deletionGeneration == projectDeletionGeneration else { return false }
+            guard deletionGeneration == projectDeletionGeneration,
+                  sessionGeneration == editorSessionGeneration else { return false }
             if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return false }
             markSourceSubtitleStructureForNewProjectSession(
                 reason: "new_project_bundle_saved"
@@ -105,7 +111,8 @@ extension ContentViewModel {
         guard !blocksPersistenceForNLEClipReorder(silent: silent) else {
             return false
         }
-        guard deletionGeneration == projectDeletionGeneration else { return false }
+        guard deletionGeneration == projectDeletionGeneration,
+              sessionGeneration == editorSessionGeneration else { return false }
         if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return false }
 
         // The stored list: this snapshot is written beside the stored clips,
@@ -240,7 +247,8 @@ extension ContentViewModel {
             // The generation is durable either way; only this session's state
             // is left alone when the project was deleted or swapped meanwhile.
             guard deletionGeneration == projectDeletionGeneration else { return false }
-            guard loadedAISSProjectURL == previousProjectURL else { return true }
+            guard sessionGeneration == editorSessionGeneration,
+                  loadedAISSProjectURL == previousProjectURL else { return true }
             if let groupSession, !groupSession.owns(loadedAISSProjectURL) { return true }
             loadedAISSProjectURL = outcome.projectURL
             // The package has no SRT sidecar to point the SRT session at.
@@ -497,3 +505,12 @@ extension ContentViewModel {
         return true
     }
 }
+
+#if DEBUG
+/// REVFIX1128 #6 test seam: runs right after the save's first await
+/// (the video lookup) returns.
+@MainActor
+enum FCPXMLSaveTestSeams {
+    static var videoDidResolve: ((ContentViewModel) -> Void)?
+}
+#endif

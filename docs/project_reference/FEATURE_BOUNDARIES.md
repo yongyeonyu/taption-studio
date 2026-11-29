@@ -12,7 +12,7 @@ Feature sections live by area; open only the one that matches the work.
 | File | Covers |
 |---|---|
 | [`boundaries/architecture.md`](boundaries/architecture.md) | Component registry, dependency graph and the thermal workload ladder. |
-| [`boundaries/editor-timeline.md`](boundaries/editor-timeline.md) | Clip edit, touch widget, transitions, hidden clips (stored/drawn timeline), undo/redo, signed time editing and silence segments. |
+| [`boundaries/editor-timeline.md`](boundaries/editor-timeline.md) | Clip edit, touch widget, transitions, hidden clips (stored/drawn timeline), undo/redo, signed time editing, silence segments and playback rate. |
 | [`boundaries/editor-ui.md`](boundaries/editor-ui.md) | Help, keyboard, project browser, popups, proofreading, find/replace, theme and the iPhone portrait state. |
 | [`boundaries/speech-analysis.md`](boundaries/speech-analysis.md) | VAD, STT, learning, translation tracks, the planned external AI connection, audio enhancement, cut analysis, shared speech runtimes and Auto Caption ownership. |
 | [`boundaries/export-video.md`](boundaries/export-video.md) | Loudness, WebVTT, AV1, subtitle rendering/overlay, jamo typing effect, burned and smart-cut export. |

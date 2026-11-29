@@ -1217,6 +1217,10 @@ final class ContentViewModel: ObservableObject {
     var deleteGroupProjectHandler: ((URL, UUID, UUID?, ProjectOperationTrace) async throws -> Bool)?
     @Published private(set) var projectBrowserDeletionTask: Task<Void, Never>?
     var projectDeletionGeneration = UUID()
+    /// REVFIX1128 #6: changes when the editor session is torn down or another
+    /// project is applied, so a save suspended across that change never
+    /// captures the new session's state into the old project.
+    var editorSessionGeneration = UUID()
     var shouldSkipUneditedQueueProjectSave: () -> Bool = { false }
     @Published var collectionProjectBrowserEntries: [RecentProjectEntry] = []
     var cutBoundaryDetectionTask: Task<Void, Never>?

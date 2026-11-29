@@ -1047,6 +1047,8 @@ struct TimelineViewportCanvas<Content: View>: View {
     let isPlayheadSnapped: Bool
     let scrubGesturePriority: TimelineViewportScrubPriority
     let scrubTouchExclusionRects: (TimelineViewportLayout, CGSize) -> [CGRect]
+    /// WAVJMP1129: the live model frame a `.waveformDrag` scrub anchors on.
+    let liveScrubAnchorFrame: (() -> Int)?
     let selectionFocusFrame: Int?
     let selectionFocusToken: String?
     let selectionFollowBehavior: TimelineSelectionFollowBehavior
@@ -1160,6 +1162,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         isPlayheadSnapped: Bool = false,
         scrubGesturePriority: TimelineViewportScrubPriority = .simultaneous,
         scrubTouchExclusionRects: @escaping (TimelineViewportLayout, CGSize) -> [CGRect] = { _, _ in [] },
+        liveScrubAnchorFrame: (() -> Int)? = nil,
         selectionFocusFrame: Int? = nil,
         selectionFocusToken: String? = nil,
         selectionFollowBehavior: TimelineSelectionFollowBehavior = .center,
@@ -1233,6 +1236,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.isPlayheadSnapped = isPlayheadSnapped
         self.scrubGesturePriority = scrubGesturePriority
         self.scrubTouchExclusionRects = scrubTouchExclusionRects
+        self.liveScrubAnchorFrame = liveScrubAnchorFrame
         self.selectionFocusFrame = selectionFocusFrame
         self.selectionFocusToken = selectionFocusToken
         self.selectionFollowBehavior = selectionFollowBehavior
@@ -1926,6 +1930,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     navigationIsInverted:
                         editorInterfaceSettings.invertsTrackpadDirection,
                     playheadScreenX: layout.playheadScreenX,
+                    liveAnchorFrame: liveScrubAnchorFrame,
                     diagnosticSurfaceRole: diagnosticSurfaceRole,
                     touchExclusionRects: scrubTouchExclusionRects(layout, laneSize)
                 )
@@ -2366,6 +2371,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let navigationHorizontalSensitivityMultiplier: CGFloat
     let navigationIsInverted: Bool
     let playheadScreenX: CGFloat
+    let liveAnchorFrame: (() -> Int)?
     let diagnosticSurfaceRole: String
     let touchExclusionRects: [CGRect]
 
@@ -2385,6 +2391,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                         layout: layout,
                         totalFrames: totalFrames,
                         playheadScreenX: playheadScreenX,
+                        liveAnchorFrame: liveAnchorFrame,
                         onUserNavigationStarted: onUserNavigationStarted,
                         onScrubFrame: onScrubFrame,
                         onScrubFrameWithLayout: onScrubFrameWithLayout,
@@ -2443,6 +2450,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
     let layout: TimelineViewportLayout
     let totalFrames: Int
     let playheadScreenX: CGFloat
+    let liveAnchorFrame: (() -> Int)?
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: ((Int, Bool) -> Void)?
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
@@ -2475,6 +2483,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         context.coordinator.layout = layout
         context.coordinator.totalFrames = totalFrames
         context.coordinator.playheadScreenX = playheadScreenX
+        context.coordinator.liveAnchorFrame = liveAnchorFrame
         context.coordinator.onUserNavigationStarted = onUserNavigationStarted
         context.coordinator.onScrubFrame = onScrubFrame
         context.coordinator.onScrubFrameWithLayout = onScrubFrameWithLayout
@@ -2517,6 +2526,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         )
         var totalFrames = 1
         var playheadScreenX: CGFloat = 0
+        var liveAnchorFrame: (() -> Int)?
         var onUserNavigationStarted: () -> Void = {}
         var onScrubFrame: ((Int, Bool) -> Void)?
         var onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
@@ -2542,6 +2552,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private var dragSampleCount = 0
 
         func tearDown() {
+            NLEClipBodyDragOwnership.shared.setCanvasTouchActive(false, owner: self)
             if hasActiveTouch {
                 finishActiveScrubIfNeeded()
                 onScrubSelectionChanged(false)
@@ -2571,6 +2582,14 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             guard onScrubFrame != nil || onScrubFrameWithLayout != nil else {
                 return
             }
+            // WAVJMP1129: while this waveform scrub holds a touch, the clip
+            // body pan under it yields, so one drag has one frame owner.
+            defer {
+                NLEClipBodyDragOwnership.shared.setCanvasTouchActive(
+                    hasActiveTouch && scrubSurface == .waveformDrag,
+                    owner: self
+                )
+            }
             switch phase {
             case .began:
                 PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
@@ -2580,7 +2599,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 awaitingPlayheadLongPress = shouldStartPlayheadLongPress(at: location)
                 longPressOrigin = location
                 fixedCenterScrubAnchor = scrubAnchorIfNeeded(startLocation: location)
-                scrubOriginFrame = FrameClockSync.clampedFrame(
+                scrubOriginFrame = fixedCenterScrubAnchor?.frame ?? FrameClockSync.clampedFrame(
                     layout.frame(atViewportX: playheadScreenX, totalFrames: totalFrames),
                     totalFrames: max(1, totalFrames)
                 )
@@ -2793,10 +2812,27 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                     ) else {
                 return nil
             }
-            return (
-                frame: layout.frame(atViewportX: playheadScreenX, totalFrames: totalFrames),
-                x: startLocation.x
+            let layoutFrame = layout.frame(atViewportX: playheadScreenX, totalFrames: totalFrames)
+            guard scrubSurface == .waveformDrag else {
+                return (frame: layoutFrame, x: startLocation.x)
+            }
+            // WAVJMP1129: the layout is the one SwiftUI last handed this
+            // coordinator and can trail a seek; anchor on the live frame.
+            let liveFrame = liveAnchorFrame?()
+            let anchorFrame = NLEClipBodyDragOwnershipPolicy.waveformScrubAnchorFrame(
+                liveFrame: liveFrame,
+                layoutFrame: layoutFrame,
+                totalFrames: totalFrames
             )
+            AutomationLogger.shared.log(
+                "waveform_drag_scrub_anchor",
+                fields: [
+                    "anchor_frame": .int(anchorFrame),
+                    "live_frame": .int(liveFrame ?? -1),
+                    "layout_frame": .int(layoutFrame)
+                ]
+            )
+            return (frame: anchorFrame, x: startLocation.x)
         }
 
         private func targetFrame(at location: CGPoint) -> Int {

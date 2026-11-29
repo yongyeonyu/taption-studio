@@ -603,6 +603,9 @@ struct NLEClipStripView: View {
     @Binding var viewportState: TimelineViewportState
     let dragCoordinateSpaceName: String
     let currentFrame: Int
+    /// WAVJMP1129: live model frame for the body pan anchor; `currentFrame`
+    /// is the value of the last SwiftUI update and can trail a seek.
+    var liveAnchorFrame: (() -> Int)? = nil
     let isPlaying: Bool
     var timelineFPS: Double = 30
     /// The retained vector scene owns clip fills and idle filename glyphs.
@@ -656,6 +659,12 @@ struct NLEClipStripView: View {
     @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var bodyPanAnchor: SubtitleEditModeSegmentPan.Anchor?
     @State private var bodyPanLastFrame: Int?
+    /// WAVJMP1129: uptime of the last body-pan release; the Button action that
+    /// follows a moved pan must not seek to the clip start.
+    @State private var bodyPanEndedAt: TimeInterval?
+    /// WAVJMP1129: this body pan saw the waveform canvas scrub already owning
+    /// the touch and publishes nothing until release.
+    @State private var bodyPanYieldsToCanvas = false
     @GestureState private var bodyPanIsActive = false
     @State private var trimEdgeAutoScrollSession = NLEClipTrimEdgeAutoScrollSession()
     @State private var trimSnapCandidateSession = NLEClipTrimSnapCandidateSession()
@@ -1193,6 +1202,11 @@ struct NLEClipStripView: View {
             : NLEClipStripVisualStyle.filenameHorizontalPadding
         return ZStack(alignment: .top) {
             Button {
+                guard NLEClipBodyButtonActionPolicy.runsClipStartSeek(
+                    isBodyPanActive: bodyPanAnchor != nil || bodyPanYieldsToCanvas,
+                    lastBodyPanEndedAt: bodyPanEndedAt,
+                    now: ProcessInfo.processInfo.systemUptime
+                ) else { return }
                 onSelectClip(block.id)
             } label: {
                 Text(block.displayName)
@@ -1285,16 +1299,42 @@ struct NLEClipStripView: View {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($bodyPanIsActive) { _, active, _ in active = true }
             .onChanged { value in
+                if bodyPanYieldsToCanvas { return }
                 if bodyPanAnchor == nil {
-                    bodyPanAnchor = .init(frame: currentFrame, x: value.startLocation.x)
+                    guard NLEClipBodyDragOwnershipPolicy.clipBodyPanPublishes(
+                        canvasScrubOwnsTouch:
+                            NLEClipBodyDragOwnership.shared.canvasScrubOwnsTouch
+                    ) else {
+                        bodyPanYieldsToCanvas = true
+                        return
+                    }
+                    let liveFrame = liveAnchorFrame?()
+                    let anchorFrame = NLEClipBodyDragOwnershipPolicy.waveformScrubAnchorFrame(
+                        liveFrame: liveFrame,
+                        layoutFrame: currentFrame,
+                        totalFrames: totalFrames
+                    )
+                    AutomationLogger.shared.log(
+                        "nle_clip_body_pan_anchor",
+                        fields: [
+                            "anchor_frame": .int(anchorFrame),
+                            "live_frame": .int(liveFrame ?? -1),
+                            "view_frame": .int(currentFrame)
+                        ]
+                    )
+                    bodyPanAnchor = .init(frame: anchorFrame, x: value.startLocation.x)
                     viewportState.releasePlaybackFollow()
                 }
                 updateClipBodyPan(locationX: value.location.x, finished: false)
             }
             .onEnded { value in
                 updateClipBodyPan(locationX: value.location.x, finished: true)
+                if bodyPanAnchor != nil || bodyPanYieldsToCanvas {
+                    bodyPanEndedAt = ProcessInfo.processInfo.systemUptime
+                }
                 bodyPanAnchor = nil
                 bodyPanLastFrame = nil
+                bodyPanYieldsToCanvas = false
             }
     }
 
@@ -1320,8 +1360,13 @@ struct NLEClipStripView: View {
     }
 
     private func finishClipBodyPan() {
+        if bodyPanYieldsToCanvas {
+            bodyPanYieldsToCanvas = false
+            bodyPanEndedAt = ProcessInfo.processInfo.systemUptime
+        }
         guard bodyPanAnchor != nil else { return }
         if let bodyPanLastFrame { onEdgeAutoScrollFrameNudge(bodyPanLastFrame, true) }
+        bodyPanEndedAt = ProcessInfo.processInfo.systemUptime
         bodyPanAnchor = nil
         bodyPanLastFrame = nil
     }

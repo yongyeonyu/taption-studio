@@ -94,6 +94,8 @@ struct WaveformPanelView: View {
     /// handle touch-down while freezing the trim context; the panel itself has
     /// no subtitle model, so the owner (`ContentViewModel`) supplies them.
     var clipTrimSnapCandidateProvider: () -> [SubtitleBoundarySnapCandidate] = { [] }
+    /// WAVJMP1129: live model frame for the waveform drag scrub's anchor.
+    var liveScrubAnchorFrame: (() -> Int)? = nil
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     // The VAD result remains available to editing policies through the model.
@@ -401,6 +403,7 @@ struct WaveformPanelView: View {
                         )
                         return rects
                     },
+                    liveScrubAnchorFrame: liveScrubAnchorFrame,
                     onUserNavigationStarted: {
                         onClipSliceEditTargetFocusedAtFrame(nil)
                         onUserNavigationStarted()
@@ -1406,6 +1409,7 @@ struct WaveformPanelView: View {
                     viewportState: $viewportState,
                     dragCoordinateSpaceName: Self.timelineViewportCoordinateSpaceName,
                     currentFrame: videoState.currentFrame,
+                    liveAnchorFrame: liveScrubAnchorFrame,
                     isPlaying: isPlaying,
                     timelineFPS: videoState.normalizedFPS,
                     usesRetainedVectorBase:

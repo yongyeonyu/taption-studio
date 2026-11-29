@@ -50,8 +50,8 @@
     {
       "variable": "help.tutorial.core.playback.body",
       "source": "help.tutorial.core.playback.body",
-      "eng": "Play, frame stepping, jump, and slice buttons sit in this row. Long-press Play to cycle the search mode: normal, fast, then precise. The icon changes shape to show the mode.",
-      "kor": "재생, 프레임 이동, 건너뛰기, 자르기 버튼은 이 줄에 모여 있습니다. 재생 버튼을 꾹 누르면 탐색 모드가 보통, 빠르게, 정밀로 바뀌고 아이콘 모양도 함께 바뀝니다.",
+      "eng": "Play, frame stepping, jump, and slice buttons sit in this row. Long-press Play to cycle the search mode: normal, fast, then precise. The icon changes shape to show the mode. While playing, the hare and tortoise buttons next to Play speed playback up or slow it down; tap the lit one again for normal speed, or slide sideways on the trackpad to fine-tune the speed.",
+      "kor": "재생, 프레임 이동, 건너뛰기, 자르기 버튼은 이 줄에 모여 있습니다. 재생 버튼을 꾹 누르면 탐색 모드가 보통, 빠르게, 정밀로 바뀌고 아이콘 모양도 함께 바뀝니다. 재생 중에는 재생 버튼 옆의 토끼 버튼으로 빠르게, 거북이 버튼으로 느리게 재생합니다. 켜진 버튼을 다시 누르면 보통 속도로 돌아오고, 터치패드에서 옆으로 밀면 속도를 더 세밀하게 바꿉니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

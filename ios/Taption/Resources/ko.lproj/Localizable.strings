@@ -1402,7 +1402,7 @@
 "help.tutorial.core.welcome.title" = "편집기에 오신 것을 환영합니다";
 "help.tutorial.core.welcome.body" = "클립과 자막은 타임라인에 블록으로 나타납니다. 이 안내는 핵심 편집만 짧게 알려 드립니다.";
 "help.tutorial.core.playback.title" = "재생 조작";
-"help.tutorial.core.playback.body" = "재생, 프레임 이동, 건너뛰기, 자르기 버튼은 이 줄에 모여 있습니다. 재생 버튼을 꾹 누르면 탐색 모드가 보통, 빠르게, 정밀로 바뀌고 아이콘 모양도 함께 바뀝니다.";
+"help.tutorial.core.playback.body" = "재생, 프레임 이동, 건너뛰기, 자르기 버튼은 이 줄에 모여 있습니다. 재생 버튼을 꾹 누르면 탐색 모드가 보통, 빠르게, 정밀로 바뀌고 아이콘 모양도 함께 바뀝니다. 재생 중에는 재생 버튼 옆의 토끼 버튼으로 빠르게, 거북이 버튼으로 느리게 재생합니다. 켜진 버튼을 다시 누르면 보통 속도로 돌아오고, 터치패드에서 옆으로 밀면 속도를 더 세밀하게 바꿉니다.";
 "help.tutorial.core.specialColumn.title" = "스페셜 버튼";
 "help.tutorial.core.specialColumn.body" = "오른쪽 열은 지금 선택한 항목에 쓰는 버튼을 모아 둔 곳입니다. 다음 단계에서 버튼을 묶음별로 설명합니다.";
 "help.tutorial.core.zoomButtons.title" = "확대와 축소";
@@ -5088,6 +5088,12 @@
 "Timeline Range" = "타임라인 범위";
 "videoTransportEraserMenuTitle" = "지우개";
 "Eraser" = "지우개";
+"playbackRateFasterTitle" = "빠르게 재생";
+"Play faster" = "빠르게 재생";
+"playbackRateSlowerTitle" = "느리게 재생";
+"Play slower" = "느리게 재생";
+"playbackRateGuideLabel" = "재생 속도. 터치패드에서 옆으로 밀어 바꿉니다";
+"Playback speed. Slide sideways on the trackpad to change it" = "재생 속도. 터치패드에서 옆으로 밀어 바꿉니다";
 "clipTransitionSpecialButtonTitle" = "선택한 클립 전환 편집";
 "Edit selected clip transition" = "선택한 클립 전환 편집";
 "clipTransitionRevealTitle" = "리빌";

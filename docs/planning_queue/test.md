@@ -64,6 +64,15 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   add/resize/remove, normal ↔ edit transitions, software and hardware keyboard,
   save/reopen with exact frames, clip order and subtitle timing; one commit on
   release.
+- [ ] **WAVJMP1129 clip drag release.** Drag across the first clip's waveform
+  and release over the clip (10×, slow and fast): the playhead stays where the
+  drag left it and never jumps to the start. iPad UI test evidence in
+  `ios/Reports/WAVJMP1129/`; this box is the owner's hand check.
+- [ ] **PLAYRT1129 playback speed buttons.** While playing, the hare and
+  tortoise buttons appear next to Play and disappear on pause; 0.5x, 1.5x and
+  2x keep the voice pitch (listen); sliding sideways on the trackpad at 1.5x
+  steps through 1.25–2x without moving the playhead; Play's long press still
+  cycles the search mode. Evidence `ios/Reports/PLAYRT1129/`.
 - [ ] **PLHPRB1126 deferred playhead write.** Play, then seek far by tapping
   the ruler or a clip (20×), and pause then jump by keyboard (20×); keep the
   recording and the log. No `timeline_deferred_playhead_write_reordered`
@@ -123,11 +132,15 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   rebuilds (rotate, popup open/close, selection change): scrub must not end early;
   repeat with the cancel scenarios. Also the ruler marker after an interrupted
   drag stays selectable (`TimelineHandleGestureInterruptionPolicy`).
-- [ ] **RB-003 `.finalier` durability.** Last valid generation survives
-  interruption, low storage, a crash during publish and an iCloud conflict;
-  a protected external bookmark relinks after the volume returns. Evidence
-  `ios/Reports/PKG015F504/`. Include the new capture-order publish queue
-  (`REVPERF117`): rapid edits then force-quit, reopen shows the last edit.
+- [ ] **RB-003 `.finalier` durability.** Kill during publish passed 8/8 and the
+  forced low-storage preflight passed on the Debug test host
+  (`ios/Reports/PKG015F504/result.md`). Still open:
+  - a real ENOSPC write;
+  - an iCloud conflict (two devices);
+  - a protected external bookmark that relinks after the volume returns;
+  - the capture-order publish queue (`REVPERF117`): rapid edits, then
+    force-quit; reopening shows the last edit;
+  - a rerun of the kill cycles on the candidate build.
 - [ ] **PV-003 export and handoff.** Reopen, then validate video, subtitle and
   FCPXML: first/middle/last caption text and timing, linked media, clip order,
   in/out. Include a background burned export: start, background the app, return;

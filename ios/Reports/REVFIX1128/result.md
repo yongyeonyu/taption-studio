@@ -183,6 +183,47 @@ Files for 1, 2, 3, 5, 7: `ContentViewModel.swift`,
   the fix removed: the old code never called the assertion seam, and created
   the package at the destination before `Media`, so both tests fail on it.
 
+## Fifth batch: findings 14, 21, 6 (2026-11-28, uncommitted)
+
+- 14, blob GC. Cause: `maintain()` kept only blobs of valid kept
+  generations, so a sibling generation still arriving over iCloud (no
+  `generation.json` yet) and a quarantined one lost their blobs after the
+  grace period. Fix (`FinalierPackage+Publish.swift`): no blob GC while any
+  candidate is `.unavailable`; blobs named by decodable ledgers in
+  `Quarantine/` stay referenced. Test:
+  `blobGCKeepsBlobsOfArrivingAndQuarantinedGenerations()` (package tests),
+  failed before the fix (`pkg/neg14.log`).
+- 21, false conflict head. Cause: only valid generations named parents, so
+  with 5←6←7 and 6 invalid, 5 was a leaf and reported as a sibling head. Fix
+  (`FinalierPackage.swift` `recover`): parents are followed from valid
+  generations through decodable ledgers of invalid or quarantined ones. A
+  newer invalid generation never hides the head it was built on. Tests:
+  `anInvalidMiddleGenerationDoesNotMakeItsParentAConflictHead()` (failed
+  before, `pkg/neg21.log`) and `aNewerInvalidGenerationStillOpensItsParentAsTheHead()`.
+  A first version counted every invalid ledger's parent and crashed (empty
+  leaves); fixed before recording.
+- 6, save across an editor exit. Cause: the save re-checked only the
+  deletion generation after its awaits. Fix: `editorSessionGeneration`
+  (bumped in `exitEditorSession` and `applyOpenedFCPXMLProject`) is captured
+  at entry and checked beside every deletion guard and before the
+  post-publish state update. DEBUG seam `FCPXMLSaveTestSeams.videoDidResolve`.
+  Test: `aSaveSuspendedAcrossEditorExitDoesNotPublishTheEmptiedSession()`.
+  Not run with the fix removed; without it nothing stops the resumed save.
+- Package tests (`swift test`, macOS, scratch on the external volume): 86
+  passed (`pkg/pos21.log`).
+- `ios/Packages/FinalierProjectFormatKit` is a symlink to the separate
+  repository `/Users/u_mo_c/Documents/finalier-kit` (shared with BOKKI
+  Editor). The 14 and 21 fixes are commit `67ea2a4` there (owner: "finalier-kit에
+  따로 커밋"); BOKKI Editor was not built or tested against it.
+- run11 (`ContentViewModelTests`, Finalier store suites, pinned-source
+  suites): 1299 tests in 37 suites; the only failures are the two base
+  failures `whisperMenuDownloadButtonUsesCompleteLocalCacheWithoutNetworkTask()`
+  and `mediumDownloadButtonUsesCompleteLocalCacheBeforeRuntimeGate()`.
+- Not fixed: 11 (a cancelled deferred VAD start). With `resetState: false`
+  the load state stays `.loading`, and the late start may be what finishes
+  it today; returning early could leave the spinner stuck. Needs a runtime
+  check of every `resetState: false` caller first.
+
 ## Evidence
 
 - Tests: `ios/TaptionTests/UX/ReviewFixes1128Tests.swift` (3 new tests). Each
@@ -207,7 +248,7 @@ Files for 1, 2, 3, 5, 7: `ContentViewModel.swift`,
 
 ## Not fixed yet
 
-- Findings 6, 10, 11, 14, 16, 17, 18, 21, 22, 24 are "plausible" only and
+- Findings 10, 11, 16, 17, 18, 22, 24 are "plausible" only and
   need a runtime check first. Finding 10 needs an owner decision and a Final
   Cut import.
 - Finding 23 (latent, no app caller): not started.
@@ -221,3 +262,22 @@ Files for 1, 2, 3, 5, 7: `ContentViewModel.swift`,
   reopen and see the edit restored (finding 2); Noise Filter, open Media
   Manager, save, reopen (findings 3 and 7).
 - Commit was not requested.
+
+## Negative check of merged S2 and WAVSLD fixes (run13neg, 2026-11-29)
+
+All four merged fixes were switched off at once in main (`cancelBoundaryDrag()`
+in `cancelInterruptedBoundaryDrag`, the pinch cancel on uninstall, the
+`tracks.count > 1` waveform mix gate set to `> 99`, `bind(uiView)` in
+`updateUIView`). All five new tests failed (`Reports/REVFIX1128/run13neg.log`):
+`interruptedBoundaryTrimIsCancelledByItsOwnHandleOnly()`,
+`removingTheOwnerMidPinchCancelsThePinch()`,
+`waveformKeepsTheSecondLaneOfATransitionComposition()`,
+`combinedWaveformKeepsTheSecondLaneOfATransitionComposition()`,
+`updateRebindsCallbacksAndMetricsOnTheMountedTrackView()`. The four files were
+restored from copies; `git diff` on them is empty.
+
+## Finding 11 merged (VADCAN1128 v2, 2026-11-29)
+
+`wired/vad-cancel-2` `04c847170` merged as `70a421500` after the first
+version was reverted. Evidence: run20vad2 (positives), run21vadnegA,
+run22vadnegB; see `Reports/WIREDQ1128/result.md`.

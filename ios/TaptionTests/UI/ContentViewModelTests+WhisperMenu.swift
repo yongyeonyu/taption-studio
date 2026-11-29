@@ -668,14 +668,16 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuDownloadButtonUsesCompleteLocalCacheWithoutNetworkTask() throws {
+        // Large has no pinned manifest, so a synthetic complete directory is a
+        // valid local cache. Small and Medium are pinned: see the drift tests.
         let fileManager = WhisperMenuTestFileManager()
         defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             fileManager: fileManager
         )
         let legacyModelURL = ContentViewModel.legacyWhisperMenuModelDirectoryURL(
-            for: .smallMultilingual,
+            for: .largeMultilingual,
             fileManager: fileManager
         )
         try? fileManager.removeItem(at: modelURL)
@@ -687,12 +689,12 @@ extension ContentViewModelTests {
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
         })
-        model.selectWhisperMenuModelForModelStorageFixture(.smallMultilingual)
+        model.selectWhisperMenuModelForModelStorageFixture(.largeMultilingual)
 
         model.downloadSelectedWhisperRecognitionModel(fileManager: fileManager)
 
         #expect(model.whisperRecognitionMenuState.phase == .installed)
-        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.largeMultilingual))
         #expect(model.whisperModelDownloadTask == nil)
         let installInfoURL = modelURL.appendingPathComponent(
             ContentViewModel.whisperMenuModelInstallInfoFilename,
@@ -722,11 +724,11 @@ extension ContentViewModelTests {
         #expect(installInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.applicationSupportWhisperMenu)
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_download_skipped_local_cache"
-                && fields["model_id"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)
+                && fields["model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue)
         })
     }
 
-    @Test func mediumDownloadButtonUsesCompleteLocalCacheBeforeRuntimeGate() throws {
+    @Test func mediumDownloadButtonDoesNotReuseADriftedPinnedDirectory() throws {
         let fileManager = WhisperMenuTestFileManager()
         defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let mediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
@@ -735,6 +737,7 @@ extension ContentViewModelTests {
         )
         try? fileManager.removeItem(at: mediumURL)
         defer { try? fileManager.removeItem(at: mediumURL) }
+        // Complete, but not the pinned Medium artifact.
         try createCompleteWhisperMenuModelFixture(at: mediumURL, fileManager: fileManager)
 
         let recorder = AutomationEventRecorder()
@@ -744,16 +747,12 @@ extension ContentViewModelTests {
         model.selectWhisperMenuModelForModelStorageFixture(.mediumMultilingual)
 
         model.downloadSelectedWhisperRecognitionModel(fileManager: fileManager)
+        defer { model.cancelWhisperRecognitionModelDownload(fileManager: fileManager) }
 
-        #expect(model.whisperRecognitionMenuState.phase == .installed)
-        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
-        #expect(model.whisperModelDownloadTask == nil)
-        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual ready")
-        #expect(recorder.events.contains { event, fields in
-                event == "whisper_menu_model_download_skipped_local_cache"
-                && fields["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue)
-                && fields["model_gate_reason"] == .string("installed_usable")
-                && fields["runtime_download_supported"] == .bool(true)
+        #expect(model.whisperRecognitionMenuState.phase != .installed)
+        #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
+        #expect(!recorder.events.contains { event, _ in
+            event == "whisper_menu_model_download_skipped_local_cache"
         })
     }
 

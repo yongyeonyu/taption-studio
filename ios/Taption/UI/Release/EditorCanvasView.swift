@@ -1310,6 +1310,17 @@ struct EditorCanvasView: View {
                     } ?? [:]
                 )
             }
+            .overlayPreferenceValue(PlaybackRateControlAnchorKey.self) { anchor in
+                // PLAYRT1129: faster/slower buttons above every editor lane.
+                if let anchor {
+                    GeometryReader { root in
+                        PlaybackRateControlsOverlay(
+                            anchor: anchor,
+                            rootOrigin: root.frame(in: .global).origin
+                        )
+                    }
+                }
+            }
             .overlayPreferenceValue(HelpCoreTutorialGlobalFrameKey.self) { controlFrames in
                 // The tour overlay draws in global space. Root-space frames are offset by
                 // the canvas root's global origin, so convert them here, where it is known.

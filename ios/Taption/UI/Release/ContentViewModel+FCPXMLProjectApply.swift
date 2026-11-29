@@ -11,6 +11,7 @@ extension ContentViewModel {
     /// that the fast path skips import normalization + overlap repair because the
     /// sidecar already stores the final, clean, stable-id arrays.
     func applyOpenedFCPXMLProject(_ plan: FCPXMLProjectOpenPlan) {
+        editorSessionGeneration = UUID()
         clearCombinedAutoCaptionMenuRunSummary(reason: "project_open")
         beginSpeechAnalysisProjectTransition(reason: "fcpxml_project_open")
         let applyStartedUptime = ProcessInfo.processInfo.systemUptime

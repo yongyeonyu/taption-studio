@@ -148,6 +148,67 @@ private struct PlaybackShuttleSpeedGuideView: View {
     }
 }
 
+/// PLAYRT1129: the playback-rate scale shown while playing faster or slower.
+/// Same chrome as the fast-search guide; sliding sideways on the trackpad
+/// moves the active tick within the chosen band.
+private struct PlaybackRateGuideView: View {
+    let width: CGFloat
+    @ObservedObject private var rateStore = PlaybackRateStore.shared
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        if let direction = rateStore.direction {
+            let rates = PlaybackRatePolicy.steps(for: direction)
+            let axisY = PlaybackShuttleGuideLayoutPolicy.guideHeight / 2
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(editorInterfaceSettings.palette.controlIslandBackground)
+                Path { path in
+                    path.move(to: CGPoint(
+                        x: PlaybackShuttleGuideLayoutPolicy.tickX(
+                            index: 0, tickCount: rates.count, guideWidth: width),
+                        y: axisY
+                    ))
+                    path.addLine(to: CGPoint(
+                        x: PlaybackShuttleGuideLayoutPolicy.tickX(
+                            index: rates.count - 1, tickCount: rates.count, guideWidth: width),
+                        y: axisY
+                    ))
+                }
+                .stroke(editorInterfaceSettings.palette.controlIslandPrimaryText, lineWidth: 1)
+                ForEach(Array(rates.enumerated()), id: \.offset) { index, rate in
+                    let isActive = abs(rateStore.rate - rate) < 0.001
+                    let x = PlaybackShuttleGuideLayoutPolicy.tickX(
+                        index: index, tickCount: rates.count, guideWidth: width)
+                    let color = isActive
+                        ? editorInterfaceSettings.palette.playbackSearchModeAccent(.fast)
+                        : editorInterfaceSettings.palette.controlIslandPrimaryText
+                    Rectangle()
+                        .fill(color)
+                        .frame(width: isActive ? 2 : 1, height: isActive ? 12 : 8)
+                        .position(x: x, y: axisY)
+                    Text(Self.label(for: rate))
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(color)
+                        .frame(width: 40, height: 11)
+                        .position(x: x, y: index.isMultiple(of: 2) ? 6 : 32)
+                }
+            }
+            .frame(width: width, height: PlaybackShuttleGuideLayoutPolicy.guideHeight)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(appUILocalization.text(AppUIStrings.playbackRateGuideLabel))
+            .accessibilityValue(Self.label(for: rateStore.rate))
+            .accessibilityIdentifier("guide.video.playback_rate")
+        }
+    }
+
+    static func label(for rate: Float) -> String {
+        String(format: "x%g", Double(rate))
+    }
+}
+
 /// Carries one pencil-button admission ID into the synchronously invoked edit
 /// toggle. Hardware F2 does not pass through this view, so the edit owner
 /// creates its own ID when there is no pending button admission.
@@ -402,6 +463,7 @@ struct FooterVideoTransportControlsView: View {
     @Environment(\.displayScale) private var displayScale
     @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
+    @ObservedObject private var rateStore = PlaybackRateStore.shared
     @State private var repositionTranslation: CGFloat = 0
     /// The eraser target is persisted in `EditorInterfaceSettings`; the local
     /// override only bridges the frame between a long-press toggle and the
@@ -487,6 +549,19 @@ struct FooterVideoTransportControlsView: View {
             knobModeStore.playbackSearchMode
         )
     }
+
+    /// PLAYRT1129: the faster/slower buttons show only on the main footer
+    /// transport while playing, on its collision-safe side.
+    private var rateControlPlacement: PlaybackShuttleGuidePlacement? {
+        guard isPlaying, isVideoLoaded else { return nil }
+        return shuttleGuidePlacement
+    }
+
+    private var rateGuidePlacement: PlaybackShuttleGuidePlacement? {
+        guard rateStore.direction != nil else { return nil }
+        return rateControlPlacement
+    }
+
 
     var body: some View {
         buttonLayout {
@@ -588,6 +663,27 @@ struct FooterVideoTransportControlsView: View {
                 longPressToggle: knobModeStore.cyclePlaybackSearchMode,
                 action: onTogglePlayback
             )
+            // PLAYRT1129: the faster/slower stack draws in the editor canvas
+            // root (`PlaybackRateControlsOverlay`), above the trackpad, so it
+            // stays touchable outside the bottom-menu band.
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: PlaybackRateControlAnchorKey.self,
+                        value: rateControlPlacement.map {
+                            PlaybackRateControlAnchor(
+                                playButtonFrame: proxy.frame(in: .global),
+                                isAbove: $0 == .above,
+                                spacingScale: buttonSpacing / max(1, resolvedButtonSize),
+                                iconFontScale: iconFontSize / max(1, resolvedButtonSize),
+                                buttonInsetScale: WidgetRepositionGesturePolicy.transportInnerVerticalPadding
+                                    / max(1, resolvedButtonSize),
+                                fastGuideVisible: activeSpeedGuidePlacement != nil
+                            )
+                        }
+                    )
+                }
+            }
             if showsFullTransport {
                 VideoTransportButton(
                     title: "I",
@@ -750,6 +846,17 @@ struct FooterVideoTransportControlsView: View {
             if let activeSpeedGuidePlacement {
                 PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)
                     .offset(y: activeSpeedGuidePlacement.verticalOffset)
+            }
+        }
+        .overlay(alignment: rateGuidePlacement?.alignment ?? .center) {
+            if let rateGuidePlacement {
+                PlaybackRateGuideView(width: transportIntrinsicWidth)
+                    .offset(y: PlaybackRateButtonLayoutPolicy.guideOffset(
+                        isAbove: rateGuidePlacement == .above,
+                        buttonSize: resolvedButtonSize,
+                        spacing: buttonSpacing,
+                        fastGuideVisible: activeSpeedGuidePlacement != nil
+                    ))
             }
         }
         .overlay {
@@ -1688,5 +1795,97 @@ private struct TransportEraserModeIcon: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// PLAYRT1129: where the main transport's Play button is on screen while the
+/// faster/slower buttons should show. Scales are relative to the button size,
+/// so the overlay follows the transport's `scaleEffect`.
+struct PlaybackRateControlAnchor: Equatable {
+    let playButtonFrame: CGRect
+    let isAbove: Bool
+    let spacingScale: CGFloat
+    let iconFontScale: CGFloat
+    let buttonInsetScale: CGFloat
+    let fastGuideVisible: Bool
+}
+
+struct PlaybackRateControlAnchorKey: PreferenceKey {
+    static var defaultValue: PlaybackRateControlAnchor? = nil
+
+    static func reduce(
+        value: inout PlaybackRateControlAnchor?,
+        nextValue: () -> PlaybackRateControlAnchor?
+    ) {
+        value = value ?? nextValue()
+    }
+}
+
+/// PLAYRT1129: the icon-only faster (`hare.fill`) and slower (`tortoise.fill`)
+/// buttons, stacked faster-over-slower on the transport's collision-safe side.
+/// Drawn from the editor canvas root so nothing above the bottom-menu band
+/// (trackpad, timeline) takes their touches.
+struct PlaybackRateControlsOverlay: View {
+    let anchor: PlaybackRateControlAnchor
+    /// Global origin of the coordinate space this overlay is laid out in.
+    let rootOrigin: CGPoint
+    @ObservedObject private var rateStore = PlaybackRateStore.shared
+    @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    private var buttonSize: CGFloat { anchor.playButtonFrame.height }
+    private var spacing: CGFloat { buttonSize * anchor.spacingScale }
+
+    var body: some View {
+        let frame = anchor.playButtonFrame
+        VStack(spacing: spacing) {
+            rateButton(.faster)
+            rateButton(.slower)
+        }
+        .padding(PlaybackRateButtonLayoutPolicy.stackPadding)
+        .background(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .fill(editorInterfaceSettings.palette.controlIslandBackground)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("group.video.rate")
+        .position(
+            x: frame.midX - rootOrigin.x,
+            y: PlaybackRateButtonLayoutPolicy.stackCenterY(
+                playButtonMinY: frame.minY,
+                playButtonMaxY: frame.maxY,
+                isAbove: anchor.isAbove,
+                buttonSize: buttonSize,
+                spacing: spacing,
+                buttonInset: buttonSize * anchor.buttonInsetScale,
+                fastGuideVisible: anchor.fastGuideVisible
+            ) - rootOrigin.y
+        )
+    }
+
+    private func rateButton(_ direction: PlaybackRateDirection) -> some View {
+        let isFaster = direction == .faster
+        return VideoTransportButton(
+            title: appUILocalization.text(
+                isFaster ? AppUIStrings.playbackRateFasterTitle : AppUIStrings.playbackRateSlowerTitle
+            ),
+            symbolName: isFaster ? "hare.fill" : "tortoise.fill",
+            accessibilityID: isFaster ? "button.video.rate.faster" : "button.video.rate.slower",
+            isEnabled: true,
+            accentColor: editorInterfaceSettings.palette.playbackSearchModeAccent(
+                knobModeStore.playbackSearchMode
+            ),
+            filledAccentInkColor: editorInterfaceSettings.palette.playbackStopInk,
+            showsAccent: true,
+            fillsAccentBackground: rateStore.direction == direction,
+            size: buttonSize,
+            iconFontSize: buttonSize * anchor.iconFontScale,
+            iconScale: 0.62,
+            action: { rateStore.tap(direction) }
+        )
     }
 }

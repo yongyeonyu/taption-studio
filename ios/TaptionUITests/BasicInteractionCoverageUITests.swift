@@ -54,6 +54,13 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             .path
     }
 
+    private static var stagedFixtureHostBundleID: String? {
+        guard let raw = ProcessInfo.processInfo.environment["UI_TEST_HOST_BUNDLE_ID"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty else { return nil }
+        return raw
+    }
+
     private var usesPhysicalDeviceStagedFixture: Bool {
         #if targetEnvironment(simulator)
         return false
@@ -74,7 +81,12 @@ final class BasicInteractionCoverageUITests: XCTestCase {
     private func launchFixture(
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
-        let app = XCUIApplication()
+        // WAVJMP1129: on a device the staged-fixture seam exists only in
+        // `Taption Tests`; a bare `XCUIApplication()` launched the owner's
+        // FINALiER instead. Follow `UI_TEST_HOST_BUNDLE_ID` like TaptionUITests.
+        let app = Self.stagedFixtureHostBundleID.map {
+            XCUIApplication(bundleIdentifier: $0)
+        } ?? XCUIApplication()
         app.applyTaptionTestDefaults()
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
@@ -98,6 +110,9 @@ final class BasicInteractionCoverageUITests: XCTestCase {
                 defaultValue: Self.defaultStagedSubtitleFilename
             )
             app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "0"
+            // WAVJMP1129: `Taption Tests` shows its console unless asked for
+            // the editor root (TaptionTestsApp.rootView).
+            app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
             app.launchEnvironment["TAPTION_XCUI_STAGED_FIXTURE"] = "1"
             app.launchEnvironment["TAPTION_XCUI_STAGED_MEDIA_FILENAME"] = mediaFilename
             app.launchEnvironment["TAPTION_XCUI_STAGED_SUBTITLE_FILENAME"] = subtitleFilename
@@ -1183,6 +1198,129 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             )
             assertLaneSyncCheckpoint(app, step: name)
         }
+    }
+
+    // MARK: - WAVJMP1129 클립 몸통 끌기 후 떼기
+
+    /// Owner 2026-11-29: dragging across a clip's waveform and releasing
+    /// threw the playhead back to the start. The clip body Button action ran
+    /// its seek-to-clip-start route on release. After the fix the playhead
+    /// stays where the drag left it.
+    @MainActor
+    func testPhysicalClipBodyDragReleaseKeepsPlayheadOffClipStart() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        seekGlobalCanvas(app, toNormalizedX: 0.25)
+
+        let screenMidX = app.windows.firstMatch.frame.midX
+        let clip = nleClipQuery(app).allElementsBoundByIndex
+            .filter { $0.exists && $0.frame.minX < screenMidX && $0.frame.maxX > screenMidX }
+            .max { $0.frame.width < $1.frame.width }
+        guard let clip else {
+            attachFailureContext(app, step: "clip-body-drag-release")
+            XCTFail("Harness precondition unmet — no clip under the playhead")
+            return
+        }
+        let beforeFrame = currentPlayheadFrame(app) ?? -1
+        XCTAssertGreaterThan(beforeFrame, 30, "Harness precondition unmet — seek did not leave the start")
+
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: screenMidX, dy: clip.frame.midY))
+        start.press(
+            forDuration: 0.05,
+            // WAVJMP1129 round 1: a 90 pt leftward drag released at frame 0
+            // because the waveform canvas scrub anchored on a stale layout
+            // (~0) and its commit won over the clip body pan.
+            thenDragTo: start.withOffset(CGVector(dx: -90, dy: 0)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.1
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        let afterFrame = currentPlayheadFrame(app) ?? -1
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "clip-body-drag-release"
+        shot.lifetime = .keepAlways
+        add(shot)
+        attachLaneSyncBracket(
+            TaptionLaneSyncBracket(step: "clip-body-drag-release", startFrame: beforeFrame),
+            endFrame: afterFrame,
+            extraLines: ["clip=\(clip.identifier)", "before=\(beforeFrame) after=\(afterFrame)"]
+        )
+        // A leftward drag moves the playhead back from `beforeFrame`, but only
+        // by the drag's own travel, never to the start.
+        XCTAssertLessThan(afterFrame, beforeFrame, "before=\(beforeFrame) after=\(afterFrame)")
+        XCTAssertGreaterThan(
+            afterFrame,
+            beforeFrame / 2,
+            "Releasing a clip body drag threw the playhead toward the start "
+                + "(before=\(beforeFrame) after=\(afterFrame))"
+        )
+    }
+
+    // MARK: - PLAYRT1129 재생 중 빠르게·느리게 버튼
+
+    /// Frames the playhead advances over `seconds` of wall time.
+    private func framesAdvanced(_ app: XCUIApplication, over seconds: TimeInterval) -> Int {
+        let start = currentPlayheadFrame(app) ?? 0
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+        return (currentPlayheadFrame(app) ?? 0) - start
+    }
+
+    @MainActor
+    func testPhysicalPlaybackRateButtonsShowWhilePlayingAndChangeSpeed() throws {
+        let app = launchFixture()
+        // Playback never idles; without this every tap waits 60 s and the
+        // 180 s fixture plays to its end before the rate buttons are tapped.
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        waitForEditorReady(app)
+        seekGlobalCanvas(app, toNormalizedX: 0.1)
+        let play = transportControl(app, "button.video.playPause")
+        let faster = transportControl(app, "button.video.rate.faster")
+        let slower = transportControl(app, "button.video.rate.slower")
+        XCTAssertTrue(play.waitForExistence(timeout: 10), "Missing play button")
+        XCTAssertFalse(faster.exists, "Faster button shows while paused")
+        XCTAssertFalse(slower.exists, "Slower button shows while paused")
+
+        play.tap()
+        XCTAssertTrue(faster.waitForExistence(timeout: 5), "Faster button missing while playing")
+        XCTAssertTrue(slower.exists, "Slower button missing while playing")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let normal = framesAdvanced(app, over: 2)
+
+        faster.tap()
+        let guide = app.descendants(matching: .any)["guide.video.playback_rate"].firstMatch
+        XCTAssertTrue(guide.waitForExistence(timeout: 3), "Rate guide missing at 1.5x")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let fast = framesAdvanced(app, over: 2)
+
+        faster.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let back = framesAdvanced(app, over: 2)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "playback-rate-buttons"
+        shot.lifetime = .keepAlways
+        add(shot)
+        let note = XCTAttachment(string: "normal=\(normal) fast=\(fast) back=\(back)")
+        note.name = "playback-rate-frames"
+        note.lifetime = .keepAlways
+        add(note)
+
+        XCTAssertGreaterThan(normal, 20, "Playback did not advance at 1x (\(normal) frames in 2 s)")
+        XCTAssertGreaterThan(
+            Double(fast), Double(normal) * 1.25,
+            "Faster did not speed playback up (1x=\(normal), 1.5x=\(fast) frames in 2 s)"
+        )
+        XCTAssertLessThan(
+            Double(back), Double(fast) * 0.85,
+            "Tapping faster again did not return to 1x (1.5x=\(fast), after=\(back))"
+        )
+        XCTAssertFalse(guide.exists, "Rate guide still shows at 1x")
+
+        play.tap()
+        XCTAssertTrue(
+            waitForHarnessCondition(timeout: 3) { !faster.exists }.satisfied,
+            "Faster button still shows after pausing"
+        )
     }
 
     // MARK: - 9. 좌우 빠른 왕복 드래그 (sync-verification lane)

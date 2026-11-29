@@ -560,7 +560,7 @@ struct HelpContentTests {
         #expect(!englishText.contains("yongyeon"))
         #expect(englishText.contains("support@bokkiyaw.com"))
         #expect(englishText.contains("previous 24 hours"))
-        #expect(englishText.contains("mail composer closes"))
+        #expect(englishText.contains("share sheet closes"))
         #expect(englishText.contains("first released publicly on the app store"))
         #expect(englishText.contains("offered worldwide"))
         #expect(englishText.contains("no separate public-facing business address"))
@@ -570,7 +570,7 @@ struct HelpContentTests {
         #expect(!koreanText.contains("Yongyeon"))
         #expect(koreanText.contains("support@bokkiyaw.com"))
         #expect(koreanText.contains("이전 24시간"))
-        #expect(koreanText.contains("Mail 작성 화면이 닫히면"))
+        #expect(koreanText.contains("공유 시트가 닫히면"))
     }
 
     @Test func helpOpenSourceNoticeBrowserIsScopedAndCanonical() async throws {

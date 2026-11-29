@@ -244,4 +244,41 @@ extension ContentViewModelTests {
         await model.subtitleAutosaveTask?.value
         #expect(ended.filter { $0 == second }.count == 1)
     }
+
+    /// REVFIX1128 #6: the only cross-await guard of the durable save was the
+    /// deletion generation. A save suspended in its video lookup while the
+    /// editor session was torn down resumed and published the emptied
+    /// session as a new generation of the old project.
+    @Test func aSaveSuspendedAcrossEditorExitDoesNotPublishTheEmptiedSession() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer {
+            FCPXMLSaveTestSeams.videoDidResolve = nil
+            try? FileManager.default.removeItem(
+                at: localProject.directory.deletingLastPathComponent()
+            )
+        }
+        let (model, subtitle) = makeAutosaveModel(
+            recorder: recorder, store: localProject.store, fixture: "revfix-save-across-exit"
+        )
+        model.updateSubtitleText(for: subtitle.id, to: "Saved before exit")
+        let firstSaved = await model.saveProjectAsFCPXML(
+            to: model.fcpxmlProjectSaveURL(), reason: "debounce", silent: true
+        )
+        #expect(firstSaved)
+        let projectURL = try #require(model.loadedAISSProjectURL)
+        let headBefore = try #require(FinalierProjectStore.lightHead(of: projectURL)?.generation)
+
+        model.updateSubtitleText(for: subtitle.id, to: "Edited again")
+        FCPXMLSaveTestSeams.videoDidResolve = { model in
+            FCPXMLSaveTestSeams.videoDidResolve = nil
+            model.exitEditorSession()
+        }
+        let saved = await model.saveProjectAsFCPXML(
+            to: projectURL, reason: "debounce", silent: true
+        )
+
+        #expect(!saved)
+        #expect(FinalierProjectStore.lightHead(of: projectURL)?.generation == headBefore)
+    }
 }

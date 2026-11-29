@@ -50,7 +50,8 @@ struct TaptionVideoOutputKitBoundaryTests {
 
         #expect(manifest.contains("name: \"TaptionVideoOutputKit\""))
         #expect(manifest.contains(".package(path: \"../TaptionSubtitlePolicy\")"))
-        #expect(manifest.contains("dependencies: [\"TaptionSubtitlePolicy\"]"))
+        #expect(manifest.contains("\"TaptionSubtitlePolicy\","))
+        #expect(manifest.contains(".product(name: \"BokkiEncoderCore\", package: \"bokki-encoder-kit\")"))
         #expect(!manifest.contains("TaptionCoreEngine"))
         #expect(project.contains("relativePath = Packages/TaptionVideoOutputKit;"))
         #expect(project.contains("productName = TaptionVideoOutputKit;"))

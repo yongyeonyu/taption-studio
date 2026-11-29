@@ -2436,6 +2436,45 @@
       "zho": "N/A"
     },
     {
+      "variable": "playbackRateFasterTitle",
+      "source": "Play faster",
+      "eng": "Play faster",
+      "kor": "빠르게 재생",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "playbackRateSlowerTitle",
+      "source": "Play slower",
+      "eng": "Play slower",
+      "kor": "느리게 재생",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "playbackRateGuideLabel",
+      "source": "Playback speed. Slide sideways on the trackpad to change it",
+      "eng": "Playback speed. Slide sideways on the trackpad to change it",
+      "kor": "재생 속도. 터치패드에서 옆으로 밀어 바꿉니다",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "clipTransitionSpecialButtonTitle",
       "source": "Edit selected clip transition",
       "eng": "Edit selected clip transition",

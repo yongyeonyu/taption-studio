@@ -454,6 +454,46 @@ position is reconciliation, with its existing fallback used before native mount.
   document owners. The trackpad package has no mutable project state or
   persistence and cannot commit a gesture more than once.
 
+## Playback rate boundary (`PLAYRT1129`)
+
+- `PlaybackRatePolicy` (`ios/Taption/UX/Release/PlaybackRatePolicy.swift`)
+  owns the UI-free rate rules: the faster band 1.25/1.5/1.75/2x (default
+  1.5x), the slower band 0.25/0.5/0.75x (default 0.5x), tapping the active
+  button again returns to 1x, and one trackpad step per 36 pt of slide that
+  never leaves the chosen band. `PlaybackRateButtonLayoutPolicy` owns where
+  the button stack and rate guide sit next to the transport pill.
+- `PlaybackRateStore.shared` (`ios/Taption/UI/Release/PlaybackRateStore.swift`)
+  owns the session rate. It is not persisted: a fresh launch starts at 1x,
+  like the playback search mode. It is not part of `ContentViewModel`.
+- `VideoPlaybackUXController` subscribes to the store and applies the rate to
+  the player at once (`defaultRate`, and the live `rate` while playing); every
+  player item uses `audioTimePitchAlgorithm = .timeDomain` so speech keeps its
+  pitch. Playback search modes stay scrub sensitivity only.
+- The main footer transport shows the icon-only faster (`hare.fill`) and
+  slower (`tortoise.fill`) buttons only while playing, on its
+  `shuttleGuidePlacement` side; edit-mode transports pass no placement and show
+  none. The play button's long press keeps cycling the search mode.
+- While playing at a rate other than 1x, `TimelineTrackpadView` latches a
+  one-finger horizontal slide at touch-down and routes it to the store instead
+  of the playhead; the guide updates on every input sample and the slide ends
+  on release.
+
+## Clip body release boundary (`WAVJMP1129`)
+
+- The clip body in `NLEClipStripView` is a `Button` with a high-priority tap
+  and a simultaneous body pan. `NLEClipBodyButtonActionPolicy` stops the Button
+  action from running its select-and-seek-to-clip-start route while a body pan
+  is active or within 0.5 s of its release; a plain activation (VoiceOver)
+  keeps it. Releasing a drag therefore leaves the playhead where the drag put
+  it.
+- One drag on a clip body has one frame owner. The waveform canvas scrub
+  (`.waveformDrag`) claims `NLEClipBodyDragOwnership` while it holds a touch;
+  a clip body pan that starts during that claim yields for its whole gesture.
+  A touch inside a clip exclusion rect never reaches the canvas, so the clip
+  pan owns it alone.
+- A `.waveformDrag` scrub anchors on the live model frame
+  (`liveScrubAnchorFrame`), never on the coordinator's last SwiftUI layout.
+
 ## Hidden-clip stored and drawn timeline boundary (`FEAT-027`)
 
 Hiding a clip never removes it. The clip keeps its stored frames and carries

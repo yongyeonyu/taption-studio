@@ -1402,7 +1402,7 @@
 "help.tutorial.core.welcome.title" = "Welcome to the editor";
 "help.tutorial.core.welcome.body" = "Clips and subtitles appear as blocks on the timeline. This short tour covers the core editing.";
 "help.tutorial.core.playback.title" = "Playback controls";
-"help.tutorial.core.playback.body" = "Play, frame stepping, jump, and slice buttons sit in this row. Long-press Play to cycle the search mode: normal, fast, then precise. The icon changes shape to show the mode.";
+"help.tutorial.core.playback.body" = "Play, frame stepping, jump, and slice buttons sit in this row. Long-press Play to cycle the search mode: normal, fast, then precise. The icon changes shape to show the mode. While playing, the hare and tortoise buttons next to Play speed playback up or slow it down; tap the lit one again for normal speed, or slide sideways on the trackpad to fine-tune the speed.";
 "help.tutorial.core.specialColumn.title" = "Special buttons";
 "help.tutorial.core.specialColumn.body" = "The column on the right holds the buttons for the current selection. The next steps cover each group.";
 "help.tutorial.core.zoomButtons.title" = "Zoom in and out";
@@ -5088,6 +5088,12 @@
 "Timeline Range" = "Timeline Range";
 "videoTransportEraserMenuTitle" = "Eraser";
 "Eraser" = "Eraser";
+"playbackRateFasterTitle" = "Play faster";
+"Play faster" = "Play faster";
+"playbackRateSlowerTitle" = "Play slower";
+"Play slower" = "Play slower";
+"playbackRateGuideLabel" = "Playback speed. Slide sideways on the trackpad to change it";
+"Playback speed. Slide sideways on the trackpad to change it" = "Playback speed. Slide sideways on the trackpad to change it";
 "clipTransitionSpecialButtonTitle" = "Edit selected clip transition";
 "Edit selected clip transition" = "Edit selected clip transition";
 "clipTransitionRevealTitle" = "Reveal";

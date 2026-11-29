@@ -61,10 +61,19 @@ physical-device test by device; this file keeps the outcomes and decisions.
   `FinalierProjectStoreTests`; schema in
   `docs/project_reference/boundaries/project-storage.md`). No legacy `.aissproj`
   compatibility, by owner decision.
-- Remaining: on a physical device, the last valid generation survives
-  interruption, low storage, a crash during publish and an iCloud conflict, and
-  a protected external bookmark relinks after the source volume returns.
-  Evidence goes to `ios/Reports/PKG015F504/`.
+- Device-proved on the iPad on 2026-11-25 (`ios/Reports/PKG015F504/result.md`,
+  Debug test host from `65238cbb0`):
+  - 8 of 8 SIGKILLs during publish reopened at the last committed generation,
+    with blob hashes verified, 0 quarantined and a further publish succeeding;
+  - forced-margin low-storage preflight refused and kept the head;
+  - no user path was lost.
+- Remaining:
+  - a real ENOSPC write (only the preflight was exercised);
+  - an iCloud conflict (two devices on one account);
+  - a protected external bookmark that relinks after the volume returns;
+  - the REVPERF117 force-quit after rapid edits;
+  - a candidate-build rerun of the kill cycles, or an owner decision to accept
+    the Debug-host run.
 
 ### RB-004 — Owner sign-off of the Korean public copy
 
