@@ -95,3 +95,48 @@ now also asserts that the copied row has no Locate button and keeps a
 already copied no longer skips; it goes straight to the Locate check.
 Negative check: make `canRelink` return true; the UI test fails on
 `XCTAssertFalse(locate.exists)`.
+
+## Device evidence (2026-11-29, manager run WIREDQ1128 batch 2)
+
+Build and run by the manager session at `a7fbba6fa` (contains 27023daf0 and
+4dae5a8c0), `-O` Debug, compile caching off, on iPad Pro 12.9 (6th gen)
+`00008112-000964980E45401E`, iPadOS 27.3 (24C5037i). This session read the
+xcresults directly with `xcresulttool`.
+
+- Unit (`WIREDQ1128/device-batch2/batch2-unit.xcresult`): 7 run, 7 passed, 0
+  failed, 0 skipped. All four MEDFIX1128 selectors were present and passed:
+  `relinkRefusesAnAudioOnlyFileForAVideoRecordWithoutPublishing()` (0.11 s;
+  AVFoundation on device reads the hand-written WAV as audio-only),
+  `relinkOfAManagedRecordWithAMissingCopyCopiesTheReplacementIntoThePackage()`,
+  `relinkRefusesAManagedRecordWhoseCopyIsStillInsideThePackage()`,
+  `mediaManagerHidesLocateOnlyWhileTheManagedCopyExists()`.
+- UI (`batch2-ui.xcresult`): 3 run, 2 passed, 1 failed.
+  `FinalierMediaManagerUITests/testMediaManagerListsTheMediaOfAnOpenProject()`
+  passed (6 min 24 s). The one failure is not MEDFIX1128:
+  `ProjectOpenVideoLoadUITests/testProjectBrowserRowTapOpensSavedLargeProject()`
+  ("Unexpected first project row: Open project: DJI_…0074_D.MP4").
+- Screenshots exported to `ios/Reports/MEDFIX1128/device-attachments/`
+  (see `manifest.json`), read by this session:
+  `media-manager-list` (10:05) shows `finalier_sample_intro.mp4` as
+  "Linked file" with "Locate…"; `media-manager-locate-hidden` (10:07) shows
+  the same row as "Inside project", the "Media copied into the project. The
+  project was reopened." banner, and no Locate button.
+- Simulator negative checks (manager): run25med passed; run26negloc
+  (`canRelink` forced true) failed `mediaManagerHidesLocate…`; source restored.
+- Side effect left by the UI run: `finalier_sample_intro_4.finalier` in the
+  iPad's Documents/project. Correction: an earlier note here guessed the test
+  host app; the 07:43 UTC read-only listing (`files-com.taption.studio.json`)
+  shows it in the real app `com.taption.studio`, next to earlier copies
+  `finalier_sample_intro.finalier` and `_1`..`_3` (only `_4` has `Media/`).
+  `devicectl` has no file delete. Owner decision (multiple choice): remove
+  `_1`..`_4`, keep `finalier_sample_intro`, and the owner deletes them in the
+  app's project browser later. Closed 2026-11-29 10:14 UTC: the owner deleted
+  them in the app; a read-only re-listing (`files-com.taption.studio-after.json`)
+  shows Documents/project at 87 entries (was 91), exactly `_1`..`_4` removed,
+  nothing added, `finalier_sample_intro.finalier` kept, and no other path under
+  Documents missing.
+
+Gates now closed: the four unit tests and the UI Locate check on the iPad.
+Still open: iPhone; the refusal messages for audio-only and copy-present
+relinks are not observed on screen (unit-level only); interrupted copy before
+publish; audio-record duration/FPS validation.
