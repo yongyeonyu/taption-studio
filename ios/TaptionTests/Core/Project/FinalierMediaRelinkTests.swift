@@ -367,4 +367,35 @@ extension FinalierMediaRelinkTests {
         let mediaDirectory = fixture.managedCopy.deletingLastPathComponent()
         #expect(try FileManager.default.contentsOfDirectory(atPath: mediaDirectory.path) == ["clip.mov"])
     }
+
+    /// Media Manager rows: Locate is hidden for a managed copy that is still
+    /// inside the project, and shown again once that copy is missing.
+    /// Negative check: make `FinalierMediaManagerItem.canRelink` return true.
+    @Test func mediaManagerHidesLocateOnlyWhileTheManagedCopyExists() throws {
+        let directory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(directory) }
+        let fixture = try Self.publishConsolidated(in: directory)
+        let id = fixture.mediaID.uuidString.lowercased()
+        func item() throws -> FinalierMediaManagerItem {
+            let opened = try FinalierProjectStore.open(url: fixture.package)
+            let record = try #require(opened.decoded.mediaCatalog.records.first)
+            return FinalierMediaManagerItem(record: record, isResolved: !opened.unresolvedMediaIDs.contains(id),
+                isReferenced: true, resolvedPath: opened.mediaURLByID[id]?.path)
+        }
+        let intact = try item()
+        #expect(intact.mode == .managed && intact.isResolved)
+        #expect(!intact.canRelink)
+
+        try FileManager.default.removeItem(at: fixture.managedCopy)
+        let missing = try item()
+        #expect(missing.mode == .managed && !missing.isResolved)
+        #expect(missing.canRelink)
+
+        let externalDirectory = try FinalierTestSupport.makeProjectDirectory()
+        defer { FinalierTestSupport.removeProjectDirectory(externalDirectory) }
+        let external = try Self.publishWithMissingMedia(in: externalDirectory)
+        let externalRecord = try #require(FinalierProjectStore.lightHead(of: external.package)?.catalog?.records.first)
+        #expect(FinalierMediaManagerItem(record: externalRecord, isResolved: true, isReferenced: true,
+            resolvedPath: nil).canRelink)
+    }
 }

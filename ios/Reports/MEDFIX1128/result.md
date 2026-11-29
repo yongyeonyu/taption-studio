@@ -71,5 +71,15 @@ Evidence so far: `swiftc -parse` on the five changed Swift files; localization
   `managedMediaDestinationExists` (generic message). Not cleaned automatically.
 - An audio record (no picture size) relinked to an audio-only file still skips
   duration/FPS validation, as before; no fixture covers an audio record.
-- Media Manager still shows Locate on intact managed rows; tapping it ends in
-  the new refusal message. On-screen behavior, iPhone, device: not checked.
+- On-screen behavior, iPhone, device: not checked.
+
+## Follow-up (owner, 2026-11-29): hide Locate on an intact managed copy
+
+- `FinalierMediaManagerState.swift`: `FinalierMediaManagerItem.canRelink`
+  (`mode != .managed || !isResolved`); `FinalierMediaManagerView.swift` shows
+  Locate only when it is true. The store refusal stays as the backstop.
+- Test (not run):
+  `-only-testing:'TaptionTests/FinalierMediaRelinkTests/mediaManagerHidesLocateOnlyWhileTheManagedCopyExists()'`
+  Negative check: make `canRelink` return true.
+- Evidence: `swiftc -parse` on the three changed files. No compile, no run;
+  the hidden button on screen is not observed.
