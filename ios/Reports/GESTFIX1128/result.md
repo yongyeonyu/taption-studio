@@ -12,8 +12,12 @@ the manager session's, recorded in `ios/Reports/REVFIX1128/`.
   suites (`run12merge.log`).
 - Simulator, negative check: with both fixes switched off (together with two
   unrelated WAVSLD fixes) both selectors failed (`run13neg.log`).
-- iPad: not run. The manager's device batch 2 is to include both selectors; no
-  xcresult yet.
+- iPad Pro 12.9 (6th generation), iPadOS 27.3, Debug with
+  `SWIFT_OPTIMIZATION_LEVEL=-O`, `a7fbba6fa` (contains `853a62632`): both
+  selectors passed. Manager's device batch 2,
+  `ios/Reports/WIREDQ1128/device-batch2/batch2-unit.xcresult` (7 of 7 passed,
+  none skipped), read back by this session. These are in-app unit tests, not
+  touch observations. No negative check ran on the device.
 
 ## Finding 16: interrupted boundary trim leaves the preview live
 
@@ -100,15 +104,15 @@ TimelineLaneSilenceAddHitTargetTests, TimelineRenderSpineTests
 ## Acceptance criteria
 
 - A trim handle reset without a release clears that handle's drag session and
-  preview, and no other session: manager-level test passed on the simulator;
-  not run on a device.
+  preview, and no other session: manager-level test passed on the simulator
+  and the iPad; not observed with real touch.
 - Removing the viewport gesture owner during a pinch clears pinch state:
-  test passed on the simulator; not run on a device.
+  test passed on the simulator and the iPad; not observed with real touch.
 
 ## Remaining gates (open)
 
-- [ ] iPad run of both selectors (manager's device batch 2). It does not close
-  the touch checks below.
+- [x] iPad run of both selectors (device batch 2). It does not close the touch
+  checks below.
 - [ ] Owner hand test: start a trim, put a second finger down. The preview must
   not stay on screen after the trim is cancelled.
 - [ ] Owner hand test: rotate the iPad in the middle of a pinch. Pinch, scroll
