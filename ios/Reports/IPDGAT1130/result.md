@@ -9,7 +9,11 @@ XCUITest attempt stopped at the iPad's "Enable UI Automation" passcode
 prompt, which only the owner may answer. Items 1–4 were not run by rule.
 Simulator fallback (owner's word, 2026-11-30): the item 1/3/4 unit selectors
 passed 27/27 on a simulator; the BUG-007 UI test failed at its own
-precondition in both hosts (stale selector after the edit-mode overlay).
+precondition in both hosts (stale selector) until the tree picked up the
+selector fix in `b2103b90a`; the rerun (`sim3`, owner's request 19:4x KST)
+passed the precondition and the keyboard did dismiss, but the subtitle
+editing surface stayed open after one Hide tap (`TaptionUITests.swift:8012`):
+**simulator FAIL on the product step**, first real BUG-007 observation.
 Nothing here closes a `test.md` box:
 `test.md` closes boxes with installed-candidate evidence, and this run uses the
 Debug `Taption Tests` host (com.taption.studio.tests).
@@ -235,9 +239,57 @@ gate; the device status above stands.
   after one system Hide tap?) has **no verdict** from this test as written,
   on any surface. A test update (accept the edit-mode overlay field) is
   needed before the iPad run can answer BUG-007; not changed here.
-- Cleanup: simulator `IPDGAT1130-iPad` deleted after the runs. `dd-sim` now
-  also holds the simulator `Taption Tests` build (shared lane, not deleted);
-  the work volume went from 6.8 to 5.2 GB free during these runs.
+- Cleanup (first pass): simulator `IPDGAT1130-iPad` deleted after the runs.
+  `dd-sim` now also holds the simulator `Taption Tests` build (shared lane,
+  not deleted); the work volume went from 6.8 to 5.2 GB free during these runs.
+
+### sim3: BUG-007 rerun after the selector fix (owner, 2026-11-30 evening: "stale 선택자 고쳐서 다시 돌려")
+
+- No test edit was needed: the predicate at `TaptionUITests.swift:7957-7965`
+  and `:8021-8030` already accepts `field.edit_mode_overlay_text.` in the
+  working tree. `git log` shows the change landed in HEAD `b2103b90a`
+  (2026-11-30 18:43 KST, "Cut 00.03.75 (381)"), after the 14:32 `sim2` run
+  (file mtime 15:50). `TaptionUITests.swift` is clean against HEAD.
+- New run-owned simulator `IPDGAT1130-iPad` `1A6378FE-E55B-4D79-8FB9-283B7DACD34C`
+  (iPad Pro 13-inch (M4), iOS 27.0); `sim3.sh` = `sim2.sh` with `sim3`
+  file names; lane `dd-sim`, build lock held; build-for-testing
+  `TaptionPhysicalUITests` 09:47–10:37Z (load 114–214; `sim3-build.log`,
+  TEST BUILD SUCCEEDED), `Taption Tests.app` installed, fixture
+  `no_audio_fallback_8s.mp4/.srt` staged into the com.taption.studio.tests
+  container, test 10:37–10:39Z.
+- `sim3-bug007.xcresult` / `sim3-bug007.log`: 1 test executed, **failed at
+  `TaptionUITests.swift:8012`** "One system hide-button tap must exit the
+  subtitle editing surface" (77.3 s). Steps before it passed:
+  - precondition (`:7997`): `keyboard_visible=true focused_subtitle_field=true
+    any_subtitle_field=field.edit_mode_overlay_text.1
+    keyboard_focused_element=field.edit_mode_overlay_text.1`
+    (`sim3-bug007-attachments/4F242872….txt`);
+  - hide button found and tapped (t≈67 s);
+  - `app.keyboards` gone within 3 s (`:8008` passed).
+  - Then `field.edit_mode_overlay_text.1` still existed 3 s later (`:8012`).
+    The post-failure hierarchy (`708EADB2….txt`, 10:39Z) lists the hidden
+    overlay text view (`{{inf, inf}, {0, 0}}`, "Keyboard Focused") and
+    `field.subtitle_timeline_text.1` "Fallback subtitle, Keyboard Focused,
+    Focused". Recording frames `sim3-before-hide-62s.png` (keyboard up,
+    caret in the segment) and `sim3-after-hide-72s.png` (keyboard gone,
+    caret still blinking in the timeline segment and in the subtitle list
+    row, Hide chrome gone) match: the keyboard went away, editing did not end.
+  - Not reached: `:8017` (keyboard must not reopen after 1.2 s) and `:8021`.
+    In the 72 s frame (≈5 s after the tap) no keyboard is visible, which
+    differs from the ACTION_ITEMS note that the simulator brings the keyboard
+    back within 1–5 s (that note was about `testBasicFlowEditModeTypeAndExit`).
+- Reading: simulator, Debug `Taption Tests` host, synthetic 8 s fixture,
+  software keyboard's own Hide key (not a Pencil, not the owner's project).
+  Within those limits this is a **product observation, not a harness one**:
+  one system Hide tap dismissed the keyboard but left the subtitle editing
+  session open. Whether `SubtitleEditingTerminalExitTrigger` fires on the
+  iPad with the Pencil is still the open device question (passcode sheet).
+  No product code was changed or investigated further (out of this task's
+  scope); the next step is a code owner reading the Hide → terminal-exit
+  path with this xcresult.
+- Cleanup (second pass): simulator `1A6378FE…` deleted after the run; lock
+  released; nothing else created on the volume beyond the `dd-sim`
+  increment.
 
 ## Proposed line changes (for the manager to apply; not edited here)
 
@@ -259,10 +311,18 @@ gate; the device status above stands.
 - `test.md` top note "The iPad is under repair" is stale: the iPad is wired
   and paired (this run and SILSHR1130 used it).
 - `ACTION_ITEMS.md` BUG-007 "Next:" line: add the 2026-11-30 attempt and the
-  passcode precondition, and that the test's precondition is stale
-  (`field.edit_mode_overlay_text.*` is the focused field now; simulator
-  `IPDGAT1130/sim2-bug007.xcresult`, same as DEVTRI1129): update the test
-  before the iPad rerun.
+  passcode precondition; the selector fix is committed (`b2103b90a`); add
+  "Simulator (Taption Tests host, software keyboard Hide key,
+  `IPDGAT1130/sim3-bug007.xcresult`, 2026-11-30): keyboard dismissed, but
+  `field.edit_mode_overlay_text.1` and the timeline field stayed focused 3 s
+  later (`TaptionUITests.swift:8012`); editing did not end. Device run still
+  needed to say whether the Pencil path matches."
+- `test.md` 2A **BUG-007** box: the phrases "stale selector is fixed
+  (2026-11-30, uncommitted)" and "the simulator cannot answer it (no
+  software keyboard …)" are stale: the fix is in `b2103b90a`, and the
+  `Taption Tests` host on the simulator does show a software keyboard
+  (`sim3`); the simulator answer is FAIL at `:8012` (editing persists after
+  Hide). Keep the box open for the device.
 - `test.md` W7 / `ACTION_ITEMS.md` BUG-008 property-suite lines (PROPTS1130):
   may cite `IPDGAT1130/sim-unit.xcresult` as a second simulator pass
   (27/27, 2026-11-30); device numbers still absent.
@@ -275,6 +335,9 @@ gate; the device status above stands.
 - Owner: enter the iPad passcode on the "Enable UI Automation" sheet (left
   on screen), then the four XCUITest runs above can go (about 15 min).
 - Owner: decide option A or a project change for the unit tests on the iPad.
+- Code owner: read the system-Hide → subtitle-editing-exit path against
+  `sim3-bug007.xcresult` (keyboard dismissed, editing session kept); not
+  investigated here.
 - Everything in `test.md` 2A stays open; this run closes nothing.
 - Left behind: `dd-dev-wired` now holds the 381 `Taption Tests` build (reused
   lane, not created or deleted by this run); nothing else was created on the

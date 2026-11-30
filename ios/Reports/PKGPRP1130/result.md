@@ -30,7 +30,18 @@ seeds by default (`PKGPRP1130_CASES`; the package publish property uses
 property that found nothing is a **search**, not a proof; the properties
 marked "enumeration" are proofs over the stated finite domain only.
 
-## Counterexamples found (package source unchanged; tests kept, wrapped in `withKnownIssue` so the package suites stay green — see "Why known issues")
+## Counterexamples found
+
+Update 2026-11-30 (owner request, this session): C1 and C2 are **fixed** in
+`SpeechCleanupCandidateDetector.swift` (commit b2103b90a, Cut 00.03.75):
+`complement` stops at the first range that starts at or past `bounds.end`
+(the clamp proposed below), and `detect` drops a filler cue or word whose
+clamped range is empty. The `withKnownIssue` markers on the four
+TaptionSpeechPolicy properties were removed; they now run as plain
+`#expect` regression tests. Verdict: see run5 in the commands table. C3
+(FinalierProjectFormatKit) is unchanged and still marked.
+
+The sections below record the counterexamples as found, before the fix.
 
 ### C1. `SpeechCleanupCandidateDetector.cutPlan` extends a cut up to a later locked range (TaptionSpeechPolicy) — **severity: high**
 
@@ -99,13 +110,13 @@ seeded random search (cases shown), found nothing unless a C-number is given.
 
 | Property | Domain | Kind / cases | Result |
 |---|---|---|---|
-| `candidatesLieInsideTheTimelineAndTheirCue` (+ sorted, unique ids, score ∈ [0,1], locked cues never named) | 0...8 cues (filler/mixed/content/locked/word-timed, some outside timeline), 0...6 VAD regions, random config | S 1,000 | **C2** (known issue) |
-| `cutSuggestedCandidatesAreNeverEmpty` | same | S 1,000 | **C2** (known issue) |
-| `fillerCueBeyondTheTimelineIsNotDropped` | 1 minimal case | deterministic | **C2** (known issue) |
+| `candidatesLieInsideTheTimelineAndTheirCue` (+ sorted, unique ids, score ∈ [0,1], locked cues never named) | 0...8 cues (filler/mixed/content/locked/word-timed, some outside timeline), 0...6 VAD regions, random config | S 1,000 | **C2**, fixed → pass (run5) |
+| `cutSuggestedCandidatesAreNeverEmpty` | same | S 1,000 | **C2**, fixed → pass (run5) |
+| `fillerCueBeyondTheTimelineIsNotDropped` | 1 minimal case | deterministic | **C2**, fixed → pass (run5) |
 | `longSilenceNeverOverlapsSpeechOrProtectedCues` (+ silences disjoint) | same | S 1,000 | pass |
 | `detectionIsDeterministicAndOrderIndependent` | same, shuffled inputs | S 1,000 | pass |
-| `cutPlanIsDisjointRespectsLocksAndCoversOnlyProposedFrames` | same + random minimum | S 1,000 | **C1** (known issue) |
-| `cutPlanWithALaterLockKeepsOnlyTheProposedFrames` | 1 minimal case | deterministic | **C1** (known issue) |
+| `cutPlanIsDisjointRespectsLocksAndCoversOnlyProposedFrames` | same + random minimum | S 1,000 | **C1**, fixed → pass (run5) |
+| `cutPlanWithALaterLockKeepsOnlyTheProposedFrames` | 1 minimal case | deterministic | **C1**, fixed → pass (run5) |
 | `sparseSpansAreNotRepeatedSilences` | same | S 1,000 | pass |
 | `scrubSelectionMatchesTheOverlapRule` | same + random scrub/minimum | S 1,000 | pass |
 
@@ -176,7 +187,8 @@ Toolchain: Apple Swift 6.4.2, Xcode at `/Applications/Xcode.app`, macOS host
 | Package | Run | Command (inside `run_pkg_tests.sh`) | Result line | Exit |
 |---|---|---|---|---|
 | TaptionCoreEngine | run3 (`run3-TaptionCoreEngine.log`) | `swift test --disable-sandbox --scratch-path /Volumes/QUEHDR1125/spm-pkgprp1130/TaptionCoreEngine` | `✘ Test run with 319 tests in 41 suites failed after 5.370 seconds with 1 issue.` — all 7 `PKGPRP1130` suites passed (17 tests); the one issue is the pre-existing timing test `NLEClipEditProjectionCacheTests/denseProjectionMaterializesInLinearTime()` (`p95 <= 8.333` ms) at load 90; it passed in run2 (load 20) and failed again solo in `run4-TaptionCoreEngine-projection-solo.log` at load 529. Environmental per `taption-validate-change`; not touched by this work. | 1 |
-| TaptionSpeechPolicy | run2 (`run2-TaptionSpeechPolicy.log`) | same with `.../TaptionSpeechPolicy` | `━ Test run with 49 tests in 8 suites passed after 0.534 seconds with 5 known issues.` (the 5 known issues are C1 ×2 and C2 ×3) | 0 |
+| TaptionSpeechPolicy | run5 after the C1/C2 fix (`run5-TaptionSpeechPolicy.log`) | `zsh ios/Reports/PKGPRP1130/run_pkg_tests.sh run5 TaptionSpeechPolicy` (same `swift test --disable-sandbox --scratch-path .../TaptionSpeechPolicy`) | `✔ Test run with 77 tests in 13 suites passed after 8.216 seconds.` — zero known issues; `cutPlanIsDisjointRespectsLocksAndCoversOnlyProposedFrames()`, `cutPlanWithALaterLockKeepsOnlyTheProposedFrames()`, `candidatesLieInsideTheTimelineAndTheirCue()`, `cutSuggestedCandidatesAreNeverEmpty()`, `fillerCueBeyondTheTimelineIsNotDropped()` all pass | 0 |
+| TaptionSpeechPolicy | run2 (`run2-TaptionSpeechPolicy.log`, before the fix) | same with `.../TaptionSpeechPolicy` | `━ Test run with 49 tests in 8 suites passed after 0.534 seconds with 5 known issues.` (the 5 known issues are C1 ×2 and C2 ×3) | 0 |
 | TaptionFileSupportKit | run3 (`run3-TaptionFileSupportKit.log`) | same with `.../TaptionFileSupportKit` | `✔ Test run with 19 tests in 7 suites passed after 9.169 seconds.` plus XCTest `Executed 10 tests, with 0 failures` | 0 |
 | FinalierProjectFormatKit (both targets) | run2 (`run2-FinalierProjectFormatKit.log`) | same with `.../FinalierProjectFormatKit` | `━ Test run with 69 tests in 8 suites passed after 2.457 seconds with 2 known issues.` (C3 ×2) and `✔ Test run with 30 tests in 2 suites passed after 236.063 seconds.`; stdout `PKGPRP1130 package property: cases=1000 faultless=968 committedUnderFault=116 rolledBack=884` | 0 |
 | TaptionVideoOutputKit | run2 (`run2-TaptionVideoOutputKit.log`) | same with `.../TaptionVideoOutputKit` | `✔ Test run with 25 tests in 7 suites passed after 0.207 seconds.` plus XCTest `Executed 7 tests, with 0 failures` | 0 |

@@ -151,15 +151,15 @@ struct SpeechCleanupCandidateDetectorPropertyTests {
             }
             return nil
         }
-        // Counterexample (PKGPRP1130, package source unchanged): a filler cue or
-        // filler word that lies entirely past `totalFrames` is clamped to the
-        // empty range `[totalFrames, totalFrames)` and still emitted, so it
-        // also fails the "inside the timeline" bound. See result.md.
+        // PKGPRP1130 C2 (fixed): a filler cue or word entirely past
+        // `totalFrames` used to be clamped to the empty range
+        // `[totalFrames, totalFrames)` and still emitted.
         #expect(failures.isEmpty, "\(failures)")
     }
 
-    /// Minimal deterministic counterexample for the issue above: one filler
-    /// cue at 944..<1104 on a 500-frame timeline yields a candidate 944..<944.
+    /// Minimal regression case for C2: one filler cue at 944..<1104 on a
+    /// 500-frame timeline must yield no filler candidate (before the fix it
+    /// yielded the empty candidate 944..<944).
     @Test func fillerCueBeyondTheTimelineIsNotDropped() {
         let cue = SpeechCleanupCue(id: UUID(), range: Self.range(944, 1_104), text: "음 어")
         let found = SpeechCleanupCandidateDetector.detect(cues: [cue], speechRegions: [], totalFrames: 500, configuration: SpeechCleanupConfiguration(framesPerSecond: 30))
@@ -176,7 +176,7 @@ struct SpeechCleanupCandidateDetectorPropertyTests {
             }
             return nil
         }
-        // Same counterexample as above (filler cue past `totalFrames`).
+        // PKGPRP1130 C2 (fixed): a filler cue past `totalFrames` is dropped.
         #expect(failures.isEmpty, "\(failures)")
     }
 
@@ -243,17 +243,16 @@ struct SpeechCleanupCandidateDetectorPropertyTests {
             }
             return nil
         }
-        // Counterexample (PKGPRP1130, package source unchanged): `complement`
-        // does not clamp a gap to `bounds.end`, so subtracting a locked range
-        // that starts AFTER a cut extends the cut up to that lock. The plan then
-        // cuts frames nobody proposed, overlaps its own ranges and can reach
-        // into speech. See result.md and the minimal case below.
+        // PKGPRP1130 C1 (fixed): `complement` once ran a gap on to a locked
+        // range that started after `bounds.end`, so a later lock extended the
+        // cut through un-proposed frames. The clamp in `complement` keeps this
+        // green; see the minimal case below.
         #expect(failures.isEmpty, "\(failures)")
     }
 
-    /// Minimal deterministic counterexample for the issue above: a single
-    /// long-silence candidate 10..<20 with a locked cue at 30..<40 must give
-    /// the plan [10..<20]; the package returns [10..<30].
+    /// Minimal regression case for C1: a single long-silence candidate
+    /// 10..<20 with a locked cue at 30..<40 must give the plan [10..<20]
+    /// (before the fix the package returned [10..<30]).
     @Test func cutPlanWithALaterLockKeepsOnlyTheProposedFrames() {
         let candidate = SpeechCleanupCandidate(kind: .longSilence, range: Self.range(10, 20), cueID: nil, matchedText: nil, score: 1)
         let plan = SpeechCleanupCandidateDetector.cutPlan(for: [candidate], excluding: [Self.range(30, 40)], minimumCutFrames: 2)
