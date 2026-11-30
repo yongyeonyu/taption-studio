@@ -72,5 +72,5 @@ unavailable", so a build without the URL keeps working on Whisper alone.
 
 Deepgram pre-recorded is billed per minute; at $0.0043/min a 20-minute video
 costs about $0.086 and a 1-minute video about $0.0043. The $25 month stop is
-therefore roughly 290 minutes of audio, or about 5,800 one-minute runs, and it
-is far below the granted $200 credit.
+about 5,800 minutes of audio (≈96 hours) — 12.5% of the granted $200 credit,
+which covers about 46,500 minutes.
