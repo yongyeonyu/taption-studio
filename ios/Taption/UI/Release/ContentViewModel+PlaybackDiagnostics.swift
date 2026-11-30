@@ -244,6 +244,18 @@ extension ContentViewModel {
         if let observedBitrate = event.observedBitrate {
             fields["observed_bitrate"] = .double(observedBitrate)
         }
+        if let progress = event.progress {
+            fields["progress_verdict"] = .string(progress.verdict.rawValue)
+            fields["progress_elapsed_ms"] = .double(progress.elapsedSeconds * 1_000)
+            fields["progress_player_advance_ms"] = .double(progress.playerAdvanceSeconds * 1_000)
+            fields["progress_rate"] = .double(Double(progress.rate))
+            fields["progress_item_status"] = .string(progress.itemStatus)
+            fields["progress_item_error"] = .string(progress.itemError)
+            fields["progress_waits_to_minimize_stalling"] = .bool(progress.waitsToMinimizeStalling)
+            fields["progress_delivered_time_updates"] = .int(progress.deliveredTimeUpdateCount)
+            fields["progress_has_refresh_lease"] = .bool(progress.hasRefreshLease)
+            if progress.verdict != .advancing { fields["status"] = .string("stalled") }
+        }
         logAutomation("video_playback_diagnostic", fields: fields)
     }
 

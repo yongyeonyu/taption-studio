@@ -295,6 +295,77 @@ enum SubtitleTimelineRows {
         return corrected
     }
 
+    /// SEGEDT1130 switch for the negative check of the stored-silence rules.
+    static let fitsStoredSilenceRows = true
+
+    /// SEGEDT1130: `updatingTiming(start:end:)` pads every row to 0.1 s. A
+    /// stored silence row an edit shrank below that would be padded back over
+    /// the subtitle beside it, so it is removed instead; the derived timeline
+    /// shows the remaining hole as silence.
+    static func storedSilenceRowSurvives(
+        _ row: SubtitleSegment,
+        startFrame: Int,
+        endFrame: Int,
+        fps: Double
+    ) -> Bool {
+        guard fitsStoredSilenceRows, row.isGap else { return true }
+        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+        return endFrame - startFrame >= minimumFrames
+    }
+
+    /// SEGEDT1130: keeps stored silence rows out of the subtitles around
+    /// them after an edit. Each silence row is clipped to the room between
+    /// the subtitles before and after it; one left under 0.1 s is removed.
+    /// Subtitles are never changed. `rows` must be ordered by start time.
+    /// Returns nil when no silence row had to give way.
+    static func fittingStoredSilenceRows(
+        in rows: [SubtitleSegment],
+        fps: Double
+    ) -> [SubtitleSegment]? {
+        guard fitsStoredSilenceRows, rows.contains(where: \.isGap) else { return nil }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let ranges = rows.map { FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS) }
+        // Start of the next subtitle after each offset.
+        var nextSubtitleStart = [Int](repeating: Int.max, count: rows.count)
+        var upcoming = Int.max
+        for offset in rows.indices.reversed() {
+            nextSubtitleStart[offset] = upcoming
+            if !rows[offset].isGap { upcoming = ranges[offset].lowerBound }
+        }
+        var result: [SubtitleSegment] = []
+        result.reserveCapacity(rows.count)
+        var previousSubtitleEnd = Int.min
+        var didChange = false
+        for (offset, row) in rows.enumerated() {
+            let range = ranges[offset]
+            guard row.isGap else {
+                previousSubtitleEnd = max(previousSubtitleEnd, range.upperBound)
+                result.append(row)
+                continue
+            }
+            let start = max(range.lowerBound, previousSubtitleEnd)
+            let end = min(range.upperBound, nextSubtitleStart[offset])
+            if start == range.lowerBound, end == range.upperBound {
+                result.append(row)
+                continue
+            }
+            didChange = true
+            guard storedSilenceRowSurvives(row, startFrame: start, endFrame: end, fps: normalizedFPS) else {
+                continue
+            }
+            result.append(row.updatingTiming(
+                start: FrameClockSync.time(for: start, fps: normalizedFPS),
+                end: FrameClockSync.time(for: end, fps: normalizedFPS)
+            ))
+        }
+        return didChange ? result : nil
+    }
+
+    /// SEGEDT1130: two rows that meet on the same frame can differ by a few
+    /// ulps (`start + 0.1` against a frame-grid time). That is contact, not
+    /// overlap; one microsecond is far below a frame at any supported rate.
+    static let overlapTolerance: TimeInterval = 0.000_001
+
     static func overlappingSegmentIDs(
         for segments: [SubtitleSegment],
         fps: Double? = nil,
@@ -346,7 +417,7 @@ enum SubtitleTimelineRows {
                 let segmentStart = startKey(for: segment.start, fps: normalizedFPS)
                 var activeWriteIndex = 0
                 for activeIndex in 0..<active.count {
-                    if active[activeIndex].end > segment.start {
+                    if active[activeIndex].end > segment.start + overlapTolerance {
                         active[activeWriteIndex] = active[activeIndex]
                         activeWriteIndex += 1
                     }
@@ -406,7 +477,7 @@ enum SubtitleTimelineRows {
                 : validSegments.sorted(by: sortedSubtitleSegmentsComparator)
             var activeWithGaps: [(id: UUID, end: TimeInterval, isGap: Bool)] = []
             for segment in orderedValidSegments {
-                activeWithGaps.removeAll { $0.end <= segment.start }
+                activeWithGaps.removeAll { $0.end <= segment.start + overlapTolerance }
                 for activeSegment in activeWithGaps
                 where segment.isGap || activeSegment.isGap {
                     overlappingIDs.insert(segment.id)
@@ -436,7 +507,7 @@ enum SubtitleTimelineRows {
                   segment.start.isFinite,
                   segment.end.isFinite,
                   segment.end > segment.start,
-                  previousEnd <= segment.start else {
+                  previousEnd <= segment.start + overlapTolerance else {
                 return false
             }
             previousEnd = segment.end

@@ -543,13 +543,31 @@ gates here.
     selects what it covers by 30%, one cut = one undo step, a stale plan is
     refused. Simulator: 41/41 selected tests pass. Physical iPad check open.
   - **Next, on-device only (no policy change)**: candidate stripes on the
-    timeline itself, the PENCIL1128 zigzag recognizer, a Help entry, and
-    Scribble candidate chips from the existing proofreading runtime.
+    timeline itself, the PENCIL1128 zigzag recognizer, and Scribble candidate
+    chips from the existing proofreading runtime. The Help entry is done
+    (`AUTORN1130`, `help-clip-cut-editing-slide-5`, source + simulator test,
+    uncommitted).
   - **Next, relay**: the new `finalier-ai-relay` Worker from the BOKKI
     `trip-relay` gate/Bedrock/pricing modules plus new App Attest
     verification, tested locally; deploy, secrets and real calls need the
     owner's direct approval. Then the relay transport (the only file naming
     the host), consent store, result store, policy/audit/privacy/Help updates.
+  - **Done 2026-11-30 (uncommitted, local tests only)**: `RELAY1130` —
+    `tools/finalier-ai-relay/` (gate order, App Attest assertion check,
+    context-check v1 contract, pinned BOKKI modules), `node --test` 109/109,
+    not deployed, no secret, no network. The App Attest registration
+    verifier follows Apple's "Verify the attestation" steps and has run only
+    against test-generated chains and Apple's documented sample. Open before
+    deploy: the Apple root certificate, Team ID, bundle ID, environment and
+    validation categories from the owner, a physical-device round trip,
+    the remaining primary-source checks, the design deviations listed in
+    `ios/Reports/RELAY1130/result.md`, and the owner's approval for D1,
+    secrets and deploy. `ZIGZAG1130` — `PencilStrokeClassificationPolicy`
+    (vertical cut, zigzag, unrecognized) and `scrubFrameRange` in
+    `TaptionSpeechPolicy`, 28 package tests (77 pass). Open: Pencil capture
+    view, timeline wiring to `candidates(_:coveredBy:)`, owner registration
+    in `FEATURE_BOUNDARIES.md`, iPad Pencil threshold proof
+    (`ios/Reports/ZIGZAG1130/result.md`).
   - **Gates**: provider data-retention terms and prices checked from primary
     sources before deploy; simulator and physical Pencil/Scribble proof;
     authored Korean copy.

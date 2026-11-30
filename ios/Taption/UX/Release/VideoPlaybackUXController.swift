@@ -27,6 +27,38 @@ struct VideoPlaybackDiagnosticEvent: Equatable, Sendable {
     let droppedVideoFrames: Int?
     let stallCount: Int?
     let observedBitrate: Double?
+    /// PLYSTT1129: set only on the `play_progress_check` event.
+    var progress: VideoPlaybackProgressCheck? = nil
+}
+
+/// PLYSTT1129: what the player did in the first second after a play request.
+/// An iPad log showed play requests after speech recognition that never moved
+/// the frame; the request-time diagnostic could not tell a player that did
+/// not start from time updates that were not delivered.
+nonisolated struct VideoPlaybackProgressCheck: Equatable, Sendable {
+    enum Verdict: String, Sendable {
+        case advancing
+        case playerNotAdvancing = "player_not_advancing"
+        case timeUpdatesNotDelivered = "time_updates_not_delivered"
+    }
+
+    let elapsedSeconds: Double
+    let playerAdvanceSeconds: Double
+    let rate: Float
+    let itemStatus: String
+    let itemError: String
+    let waitsToMinimizeStalling: Bool
+    let deliveredTimeUpdateCount: Int
+    let hasRefreshLease: Bool
+
+    /// A player that covered under a quarter of the expected distance did not
+    /// start. One that moved while the app received no time update is a
+    /// delivery fault.
+    var verdict: Verdict {
+        let expected = max(0, elapsedSeconds) * Double(max(0.1, rate == 0 ? 1 : rate))
+        guard playerAdvanceSeconds >= expected * 0.25 else { return .playerNotAdvancing }
+        return deliveredTimeUpdateCount > 0 ? .advancing : .timeUpdatesNotDelivered
+    }
 }
 
 private struct VideoPlaybackTimeUpdateSample: Equatable, Sendable {
@@ -98,6 +130,10 @@ final class VideoPlaybackUXController {
     private var timeUpdateRefreshCoordinator: SceneDisplayRefreshCoordinator?
     private var timeUpdateRefreshClient: VideoPlaybackRefreshClient?
     private var hasTimeUpdateRefreshLease = false
+    private var playProgressCheckGeneration = 0
+    private var deliveredTimeUpdateCountSincePlay = 0
+    /// Seconds between a play request and its progress check.
+    var playProgressCheckDelay: TimeInterval = 1
     private var lastDeliveredTimeUpdateSample: VideoPlaybackTimeUpdateSample?
     private var lastDeliveredTimeUpdateKey: VideoPlaybackTimeUpdateDeliveryKey?
     private var sourceFPS: Double?
@@ -113,7 +149,11 @@ final class VideoPlaybackUXController {
     ) {
         timeUpdateRefreshCoordinator = refreshCoordinator
         playbackRate = rateStore.rate
+        // The current rate is read above. Dropping the subscription's replay
+        // keeps a controller made off the main thread (tests, background
+        // preparation) from asserting main-actor isolation during init.
         playbackRateSubscription = rateStore.$rate
+            .dropFirst()
             .removeDuplicates()
             .sink { [weak self] rate in
                 MainActor.assumeIsolated { self?.applyPlaybackRate(rate) }
@@ -221,6 +261,45 @@ final class VideoPlaybackUXController {
         if emitsStartupDiagnostic {
             emitPlaybackDiagnostic(reason: "play_requested", includeAccessLog: false)
         }
+        schedulePlayProgressCheck(for: player)
+    }
+
+    /// PLYSTT1129: one check per play request, dropped if playback was paused
+    /// or the player was replaced before it fires.
+    private func schedulePlayProgressCheck(for player: AVPlayer) {
+        playProgressCheckGeneration += 1
+        let generation = playProgressCheckGeneration
+        deliveredTimeUpdateCountSincePlay = 0
+        let startTime = player.currentTime().seconds
+        let startUptime = ProcessInfo.processInfo.systemUptime
+        DispatchQueue.main.asyncAfter(deadline: .now() + playProgressCheckDelay) { [weak self, weak player] in
+            MainActor.assumeIsolated {
+                guard let self, let player,
+                      self.playProgressCheckGeneration == generation,
+                      self.isPlaying, self.player === player else { return }
+                let item = player.currentItem
+                let itemStatus: String
+                switch item?.status {
+                case .readyToPlay: itemStatus = "ready_to_play"
+                case .failed: itemStatus = "failed"
+                case .unknown: itemStatus = "unknown"
+                case nil: itemStatus = "no_item"
+                @unknown default: itemStatus = "unknown"
+                }
+                let now = player.currentTime().seconds
+                let check = VideoPlaybackProgressCheck(
+                    elapsedSeconds: ProcessInfo.processInfo.systemUptime - startUptime,
+                    playerAdvanceSeconds: now.isFinite && startTime.isFinite ? now - startTime : 0,
+                    rate: player.rate,
+                    itemStatus: itemStatus,
+                    itemError: item?.error.map { String(describing: $0) } ?? "none",
+                    waitsToMinimizeStalling: player.automaticallyWaitsToMinimizeStalling,
+                    deliveredTimeUpdateCount: self.deliveredTimeUpdateCountSincePlay,
+                    hasRefreshLease: self.hasTimeUpdateRefreshLease
+                )
+                self.emitPlaybackDiagnostic(reason: "play_progress_check", includeAccessLog: false, progress: check)
+            }
+        }
     }
 
     @discardableResult
@@ -232,6 +311,7 @@ final class VideoPlaybackUXController {
     }
 
     func pause() {
+        playProgressCheckGeneration += 1
         player?.pause()
         isPlaying = false
         drainTimeUpdateMailbox()
@@ -1251,6 +1331,7 @@ final class VideoPlaybackUXController {
             guard sample != lastDeliveredTimeUpdateSample else { return }
         }
         lastDeliveredTimeUpdateSample = sample
+        deliveredTimeUpdateCountSincePlay += 1
         NLEReactiveBodyInstrumentationPolicy.logPlaybackTick(source: "video_playback_ux_controller")
         NLEReactiveBodyInstrumentationPolicy.logPlaybackTickMainHop(
             source: "video_playback_ux_controller",
@@ -1261,7 +1342,11 @@ final class VideoPlaybackUXController {
         }
     }
 
-    private func emitPlaybackDiagnostic(reason: String, includeAccessLog: Bool = true) {
+    private func emitPlaybackDiagnostic(
+        reason: String,
+        includeAccessLog: Bool = true,
+        progress: VideoPlaybackProgressCheck? = nil
+    ) {
         guard let player,
               let onPlaybackDiagnostic else { return }
         let item = player.currentItem
@@ -1277,7 +1362,8 @@ final class VideoPlaybackUXController {
             observerFPS: PlaybackRefreshClock.observerFPS(forSourceFPS: sourceFPS),
             droppedVideoFrames: accessLogEvent?.numberOfDroppedVideoFrames,
             stallCount: accessLogEvent?.numberOfStalls,
-            observedBitrate: accessLogEvent?.observedBitrate
+            observedBitrate: accessLogEvent?.observedBitrate,
+            progress: progress
         )
         onPlaybackDiagnostic(event)
     }

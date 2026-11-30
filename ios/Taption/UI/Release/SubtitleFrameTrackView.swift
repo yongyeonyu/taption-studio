@@ -1563,6 +1563,16 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     )
                 }
+            // SILSHR1130: a silence row's own edge arrows stay reachable.
+            let silenceArrowPassThroughRects: [CGRect] = silenceAddTouchTargets.flatMap { target -> [CGRect] in
+                let visibility = boundaryArrowVisibility[target.id] ?? .hidden
+                return TimelineSubtitleSegmentTouchSelectionPolicy.gapArrowPassThroughRects(
+                    gapRect: target.gapRect,
+                    arrowTouchWidth: arrowSize.width + 16,
+                    showsStartArrow: visibility.showsStartArrow,
+                    showsEndArrow: visibility.showsEndArrow
+                )
+            }
             // Exactly the gaps whose every touch the lane overlay answers, so
             // the tile below and the dense hit-test overlay can stand down for
             // those ids instead of racing the same finger.
@@ -3001,6 +3011,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                 if !silenceAddTouchTargets.isEmpty {
                     TimelineSilenceAddTouchOverlay(
                         targets: silenceAddTouchTargets,
+                        arrowPassThroughRects: silenceArrowPassThroughRects,
                         isEnabled: laneOverlayOwnsGapTouches,
                         onAdd: { target in
                             guard let segment = visibleBlockLayouts.first(

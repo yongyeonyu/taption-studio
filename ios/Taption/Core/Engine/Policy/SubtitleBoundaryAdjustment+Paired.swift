@@ -349,13 +349,84 @@ extension SubtitleBoundaryAdjustment {
                 endFrame: adjustedFrame
             )
         }
+        resizeStoredSilenceRows(
+            besideDiamondAt: index,
+            edge: edge,
+            originalFrame: originalFrame,
+            adjustedFrame: adjustedFrame,
+            minimumSilenceFrames: minimumFrames,
+            rows: rows,
+            ranges: ranges,
+            delta: &delta
+        )
         return ResolvedFrameAdjustment(
             rows: rows,
             baseRanges: ranges,
             changedRanges: delta.changedRanges,
+            deletedIDs: delta.deletedIDs,
             didAdjust: delta.didAdjust
         )
     }
+
+    /// SEGEDT1130: recognition stores silence as real rows. A diamond that
+    /// travels through that silence keeps the rows in step: a silence row the
+    /// edge enters is trimmed (removed once nothing is left), and the silence
+    /// row that touched the edge follows it when the edge retreats. A silence
+    /// row left shorter than the 0.1 s row minimum is removed as well: the
+    /// seconds seam would pad it back to 0.1 s, over the subtitle. Other
+    /// subtitles are never touched.
+    static func resizeStoredSilenceRows(
+        besideDiamondAt index: Int,
+        edge: SubtitleBoundaryEdge,
+        originalFrame: Int,
+        adjustedFrame: Int,
+        minimumSilenceFrames: Int,
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        delta: inout SubtitleBoundaryFrameRangeDelta
+    ) {
+        guard diamondResizesStoredSilenceRows else { return }
+        switch edge {
+        case .end:
+            var isNearest = true
+            for row in rows[(index + 1)...] {
+                guard row.isGap, let range = ranges[row.id] else { break }
+                let touchedEdge = isNearest && abs(range.startFrame - originalFrame) <= 1
+                isNearest = false
+                let resizes = range.startFrame < adjustedFrame
+                    || (touchedEdge && adjustedFrame < range.startFrame)
+                if resizes, range.endFrame - adjustedFrame < minimumSilenceFrames {
+                    delta[row.id] = nil
+                } else if range.startFrame < adjustedFrame
+                            || (touchedEdge && adjustedFrame < range.startFrame) {
+                    delta[row.id] = SubtitleBoundaryFrameRange(
+                        startFrame: adjustedFrame,
+                        endFrame: range.endFrame
+                    )
+                }
+            }
+        case .start:
+            var isNearest = true
+            for row in rows[..<index].reversed() {
+                guard row.isGap, let range = ranges[row.id] else { break }
+                let touchedEdge = isNearest && abs(range.endFrame - originalFrame) <= 1
+                isNearest = false
+                let resizes = range.endFrame > adjustedFrame
+                    || (touchedEdge && adjustedFrame > range.endFrame)
+                if resizes, adjustedFrame - range.startFrame < minimumSilenceFrames {
+                    delta[row.id] = nil
+                } else if range.endFrame > adjustedFrame
+                            || (touchedEdge && adjustedFrame > range.endFrame) {
+                    delta[row.id] = SubtitleBoundaryFrameRange(
+                        startFrame: range.startFrame,
+                        endFrame: adjustedFrame
+                    )
+                }
+            }
+        }
+    }
+
+    static let diamondResizesStoredSilenceRows = true
 
     static func resolvedFrameMove(
         from subtitles: [SubtitleSegment],
@@ -677,10 +748,7 @@ extension SubtitleBoundaryAdjustment {
             guard let range = materializedRanges[segment.id] else {
                 return segment
             }
-            return segment.updatingTiming(
-                start: FrameClockSync.time(for: range.startFrame, fps: normalizedFPS),
-                end: FrameClockSync.time(for: range.endFrame, fps: normalizedFPS)
-            )
+            return segment.updatingTiming(startFrame: range.startFrame, endFrame: range.endFrame, fps: normalizedFPS)
         }
         return SubtitleTimelineRows.renumber(rows)
     }

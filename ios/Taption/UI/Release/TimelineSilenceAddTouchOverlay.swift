@@ -51,6 +51,10 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
     }
 
     var targets: [TimelineSilenceAddTarget] = []
+    /// SILSHR1130: the selected silence row's own edge arrows sit inside its
+    /// gap rect. Points in these rects are not claimed, so the arrow handle
+    /// below receives the press and can resize the row.
+    var arrowPassThroughRects: [CGRect] = []
     var isEnabled = true {
         didSet {
             guard oldValue, !isEnabled else { return }
@@ -132,7 +136,10 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
 
     /// The gap that owns this point, borders included.
     func target(at point: CGPoint) -> TimelineSilenceAddTarget? {
-        targets.first { $0.gapRect.contains(point) }
+        guard !arrowPassThroughRects.contains(where: { $0.contains(point) }) else {
+            return nil
+        }
+        return targets.first { $0.gapRect.contains(point) }
     }
 
     /// The gap whose painted "+" is under this point.
@@ -552,6 +559,7 @@ final class TimelineSilenceAddTouchOverlayView: UIView {
 
 struct TimelineSilenceAddTouchOverlay: UIViewRepresentable {
     let targets: [TimelineSilenceAddTarget]
+    var arrowPassThroughRects: [CGRect] = []
     let isEnabled: Bool
     let onAdd: (TimelineSilenceAddTarget) -> Void
     let onPanBegan: (CGPoint) -> Void
@@ -583,6 +591,7 @@ struct TimelineSilenceAddTouchOverlay: UIViewRepresentable {
             // belong on THIS edge, not on `layoutSubviews`.
             view.recordGeometryDiagnostic()
         }
+        view.arrowPassThroughRects = arrowPassThroughRects
         view.isEnabled = isEnabled
         view.onAdd = onAdd
         view.onPanBegan = onPanBegan

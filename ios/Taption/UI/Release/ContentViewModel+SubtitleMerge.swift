@@ -181,6 +181,12 @@ extension ContentViewModel {
                 replacing: primary.id,
                 removing: removedSegmentIDs
             )
+            if let fitted = SubtitleTimelineRows.fittingStoredSilenceRows(
+                in: previewRows,
+                fps: videoState.normalizedFPS
+            ) {
+                previewRows = fitted
+            }
             subtitles = preservingSubtitlePersistentIndices(previewRows, basedOn: before)
         } else {
             mergeSubtitleSegments(
@@ -361,7 +367,15 @@ extension ContentViewModel {
             replacing: selectedIDs,
             with: merged
         )
-        commitSubtitles(updated, replacingBeforeRange: beforeRange)
+        // SEGEDT1130: a stored silence row between the two subtitles is now
+        // inside the merged one and goes with them. It sits inside
+        // `beforeRange`, so the replacement script still describes the edit.
+        let fitted = SubtitleTimelineRows.fittingStoredSilenceRows(
+            in: updated,
+            fps: videoState.normalizedFPS
+        )
+        let committed = fitted ?? updated
+        commitSubtitles(committed, replacingBeforeRange: beforeRange)
         selectedSubtitleID = merged.id
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = merged.id
@@ -369,7 +383,7 @@ extension ContentViewModel {
         registerSubtitleEdit(
             before: before,
             beforeRange: beforeRange,
-            afterRange: lowerOffset..<(lowerOffset + beforeRange.count - 1)
+            afterRange: lowerOffset..<(lowerOffset + beforeRange.count - (before.count - committed.count))
         )
         statusMessage = AppUIStrings.subtitleSegmentsMergedMessage
         var fields: [String: AutomationLogValue] = [

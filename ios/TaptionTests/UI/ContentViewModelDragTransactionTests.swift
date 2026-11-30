@@ -189,6 +189,90 @@ struct ContentViewModelDragTransactionTests {
         #expect(model.subtitles == [left, right])
     }
 
+    /// SEGEDT1130: a detached diamond dragged into a stored silence row must
+    /// not leave the subtitle overlapping that row.
+    @Test func diamondMoveIntoStoredSilenceRowLeavesNoOverlap() throws {
+        let model = ContentViewModel(previewMode: false)
+        let speech = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Speech")
+        let silence = SubtitleSegment(
+            index: 2,
+            start: 1.0,
+            end: 3.0,
+            text: "",
+            isGap: true,
+            source: "WhisperKit Progressive Silence"
+        )
+        let next = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Next")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "diamond-into-silence.mp4"
+        )
+        model.subtitles = [speech, silence, next]
+
+        model.beginSubtitleBoundaryDrag(segmentID: speech.id, edge: .end, behavior: .diamondMove)
+        model.finishSubtitleBoundaryDrag(segmentID: speech.id, edge: .end, behavior: .diamondMove, targetFrame: 45)
+
+        let movedSpeech = try #require(model.subtitles.first { $0.id == speech.id })
+        #expect(FrameClockSync.segmentFrameRange(for: movedSpeech, fps: 30).upperBound == 45)
+        let speechEnd = FrameClockSync.segmentFrameRange(for: movedSpeech, fps: 30).upperBound
+        for row in model.subtitles where row.id != speech.id {
+            let range = FrameClockSync.segmentFrameRange(for: row, fps: 30)
+            #expect(range.lowerBound >= speechEnd, "row \(row.index) isGap=\(row.isGap) starts at \(range.lowerBound)")
+        }
+        #expect(model.overlappingSubtitleIDs.isEmpty)
+    }
+
+    /// SEGEDT1130: the silence row that touched the edge follows it back, and
+    /// a silence row the edge swallows whole is removed.
+    @Test func diamondMoveKeepsStoredSilenceContiguousAndRemovesASwallowedRow() throws {
+        func makeModel() -> (ContentViewModel, SubtitleSegment, SubtitleSegment, SubtitleSegment) {
+            let model = ContentViewModel(previewMode: false)
+            let speech = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Speech")
+            let silence = SubtitleSegment(
+                index: 2, start: 1.0, end: 3.0, text: "", isGap: true,
+                source: "WhisperKit Progressive Silence"
+            )
+            let next = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Next")
+            model.videoState = VideoPresentationState(
+                currentTime: 0, duration: 5, currentFrame: 0, totalFrames: 150,
+                fps: 30, resolution: .zero, sourceName: "diamond-silence.mp4"
+            )
+            model.subtitles = [speech, silence, next]
+            return (model, speech, silence, next)
+        }
+
+        let (retreat, speech, silence, next) = makeModel()
+        retreat.beginSubtitleBoundaryDrag(segmentID: speech.id, edge: .end, behavior: .diamondMove)
+        retreat.finishSubtitleBoundaryDrag(segmentID: speech.id, edge: .end, behavior: .diamondMove, targetFrame: 20)
+        let grownSilence = try #require(retreat.subtitles.first { $0.id == silence.id })
+        #expect(FrameClockSync.segmentFrameRange(for: grownSilence, fps: 30) == 20...90)
+        #expect(retreat.subtitles.first { $0.id == next.id } == next)
+
+        let (swallow, speech2, silence2, next2) = makeModel()
+        swallow.beginSubtitleBoundaryDrag(segmentID: speech2.id, edge: .end, behavior: .diamondMove)
+        swallow.finishSubtitleBoundaryDrag(segmentID: speech2.id, edge: .end, behavior: .diamondMove, targetFrame: 90)
+        let grownSpeech = try #require(swallow.subtitles.first { $0.id == speech2.id })
+        #expect(FrameClockSync.segmentFrameRange(for: grownSpeech, fps: 30).upperBound == 90)
+        #expect(!swallow.subtitles.contains { $0.id == silence2.id })
+        #expect(swallow.subtitles.first { $0.id == next2.id }?.start == next2.start)
+        #expect(swallow.overlappingSubtitleIDs.isEmpty)
+        swallow.undoSubtitleEdit()
+        #expect(swallow.subtitles.map(\.id) == [speech2.id, silence2.id, next2.id])
+
+        let (startEdge, speech3, silence3, next3) = makeModel()
+        startEdge.beginSubtitleBoundaryDrag(segmentID: next3.id, edge: .start, behavior: .diamondMove)
+        startEdge.finishSubtitleBoundaryDrag(segmentID: next3.id, edge: .start, behavior: .diamondMove, targetFrame: 60)
+        let trimmed = try #require(startEdge.subtitles.first { $0.id == silence3.id })
+        #expect(FrameClockSync.segmentFrameRange(for: trimmed, fps: 30) == 30...60)
+        #expect(startEdge.subtitles.first { $0.id == speech3.id } == speech3)
+        #expect(startEdge.overlappingSubtitleIDs.isEmpty)
+    }
+
     @Test func segmentMoveKeepsDocumentStableUntilReleaseAndCommitsOneUndoStep() {
         let model = ContentViewModel(previewMode: false)
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")

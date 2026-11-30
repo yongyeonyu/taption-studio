@@ -357,6 +357,22 @@ final class BatchCaptionQueueCoordinator: ObservableObject {
     var isPanelVisible: Bool {
         !isPanelDismissed && (hasItems || pendingExtensionSelection != nil)
     }
+    /// Editor truth for `isPanelPresentedInEditor`; without an editor (tests,
+    /// before the adapter is attached) the queue is treated as on the home screen.
+    var isEditorHomeScreenResolver: (@MainActor () -> Bool)?
+    /// QUEPRJ1129: `isPanelVisible` narrowed to the queue's own work. Panel
+    /// mounts and the Auto Caption command routing use this; queue execution,
+    /// import and recovery keep using `isPanelVisible`.
+    var isPanelPresentedInEditor: Bool {
+        BatchCaptionQueuePanelPresentationPolicy.presentsInEditor(
+            isPanelVisible: isPanelVisible,
+            isHomeScreen: isEditorHomeScreenResolver?() ?? true,
+            presentation: resolvedForegroundPresentation,
+            isForegroundOpening: isForegroundOpening,
+            hasPendingPrompt: isImporting || pendingExtensionSelection != nil
+                || pendingDuplicateAddition != nil,
+            isExecuting: isRunning || isStopping || task != nil || outputRun.phase == .processing)
+    }
     var isRunning: Bool { task != nil && job.phase == .running }
     var isDocumentLocked: Bool {
         isStopping || isForegroundOpening || job.phase == .running || job.phase == .paused

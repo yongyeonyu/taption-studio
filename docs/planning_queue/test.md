@@ -19,8 +19,8 @@ Rules for this file:
 - Candidate state at the time of writing: TestFlight 00.03.66 (372) is VALID.
   `e23ee35d9` (BUG-008 fixes) is on `main` but **not** in 372; it ships with the
   next cut and needs the Release stack gate (`check_release_stack.sh`).
-- The iPad is under repair. Nothing under "iPad" below can start until it is
-  back; first-paid-release review submission waits for it (`RB-002`).
+- The iPad is back and wired (2026-11-30). XCUITest on it needs the owner to
+  enter the passcode on the "Enable UI Automation" sheet once (`IPDGAT1130`).
 
 ## 1. Work that is not a device test
 
@@ -64,6 +64,20 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   add/resize/remove, normal ↔ edit transitions, software and hardware keyboard,
   save/reopen with exact frames, clip order and subtitle timing; one commit on
   release.
+- [ ] **QUEPRJ1129 group queue panel** (Debug 00.03.75 (381)). With a group
+  queue that has items, open another project: the queue list is not in the
+  trackpad widget and 자막 생성 runs on the open project. Reopen the group:
+  the list is back. Evidence `ios/Reports/QUEPRJ1129/`.
+- [ ] **PLYSTT1129 play after recognition** (Debug 00.03.75 (381)). Run 자막
+  생성 on a clip, then press play. If the video does not move, leave the app
+  as it is and report: the log's `play_progress_check` names the cause.
+  Cause not found yet (`ios/Reports/PLYSTT1129/result.md`).
+- [ ] **SEGEDT1130 subtitles and silence** (Debug 00.03.75 (381)). After 자막
+  생성: drag a subtitle's end into the silence after it and its start into the
+  silence before it; merge two subtitles that have silence between them and
+  undo; type a later end time in the time popup. The silence gives way each
+  time and no "타이밍이 겹칩니다" appears. Evidence
+  `ios/Reports/SEGEDT1130/result.md`.
 - [ ] **WAVJMP1129 clip drag release.** Drag across the first clip's waveform
   and release over the clip (10×, slow and fast): the playhead stays where the
   drag left it and never jumps to the start. iPad UI test evidence in
@@ -182,7 +196,9 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   round trip with BOKKI Editor (hide → save → reopen → undo).
 - [ ] **BUG-007 keyboard after Hide.** Run
   `testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce` on the owner's
-  iPad with the pencil; confirm whether editing really ends.
+  iPad with the pencil; confirm whether editing really ends. The test's stale
+  selector is fixed (2026-11-30, uncommitted); the simulator cannot answer it
+  (no software keyboard, `ios/Reports/PROPTS1130/result.md`).
 - [ ] **BUG-003 video-info diagnostics.** Compare visible rows with the single
   `video_info_metadata_reconciled` event; dismiss during a read.
 - [ ] **BUG-004 unified Learning popup.** Geometry, rotation, scroll to last
@@ -224,3 +240,12 @@ Exact SHA and dirty state · device ID/model/OS · version and build readback ·
 selector and xcresult counts (match every requested selector) · log path ·
 recording path · observed behavior, with automation and owner-finger evidence
 kept apart. Report each surface separately.
+- [x] DMGREP1130 (Debug 00.03.75 381 + fix, owner confirmed 2026-11-30 "복구 된다"): 자막 손상 감지 창에서 복구를 누르면 창이 닫히고 겹침이 고쳐지는지, 나중에도 닫히는지 확인. Report `ios/Reports/DMGREP1130/result.md`.
+- [ ] SILSHR1130 (Debug 00.03.75 381 + fix): 무음 세그먼트의 화살표를 안쪽으로 끌면 무음만 줄고 옆 자막은 그대로이며, 생긴 빈 공간에 새 무음이 생기는지 양쪽 끝 모두 확인. 실행 취소 확인. Report `ios/Reports/SILSHR1130/result.md`.
+- [ ] AUTORN1130: 영상이 떠 있는 편집 화면에서 프로젝트 목록, 내보내기 창, 미디어 다시 연결 창, 챕터 메모 창을 영상 위에 겹치게 띄우고 버튼이 눌리는지(영상이 재생/정지되지 않는지) 확인. Report `ios/Reports/AUTORN1130/result.md`.
+- [ ] BYOA1130P1 (브랜치 `claude/byoa-phase1-257db0`, main에 미병합): 병합 후 `ContentView` 한 줄 추가, Release 빌드와 스택 검사, AI 설정 연결 섹션 화면 확인, 실제 Claude API 키로 연결 확인, iPad·iPhone iCloud 키체인 동기화 확인. Report `ios/Reports/BYOA1130P1/result.md`(브랜치 안).
+- [ ] PROPTS1130 (미커밋, 시뮬레이터만: 전체 단위 테스트 통과, Release 스택 검사 통과): (1) 0.1초보다 짧은 자막의 끝을 끌어 더 줄이거나 옆으로 옮겼을 때 옆 자막과 겹치지 않는지, (2) 59.94fps 영상에서 자막 길이를 바꾼 뒤 겹침 경고가 뜨지 않는지, (3) 자막 생성 뒤 자막 여러 개를 길게 눌러 묶어 옮겼을 때 무음과 겹치지 않고 "타이밍이 겹칩니다"가 뜨지 않는지 확인. Report `ios/Reports/PROPTS1130/result.md`.
+- [ ] IPDGAT1130: 아이패드 자동 점검 0건 실행. (1) UI 테스트는 아이패드의 "UI 자동화 활성화" 암호 창에 대표님이 암호를 넣어야 시작됨, (2) 단위 테스트는 FINALiER 자리에 Debug 빌드를 덮어 설치해야 해서 백업과 승인 필요. Report `ios/Reports/IPDGAT1130/result.md`.
+- [ ] PKGPRP1130: finalier-kit의 JSON 숫자 표현(`.double(2)` → `.int(2)`)을 문서화할지 고칠지 결정. (`denseProjectionMaterializesInLinearTime()`은 2026-11-30 부하 2.3에서 단독 통과, p95 2.88 ms.) Report `ios/Reports/PKGPRP1130/result.md`.
+- [ ] RELAY1130 (미커밋, 배포 안 함): `tools/finalier-ai-relay/` 로컬 테스트 109개 통과. App Attest 기기 등록 검증은 Apple 문서 단계대로 구현(테스트용 인증서와 Apple 문서 예제로만 확인). 배포 전 필요: Apple 루트 인증서·Team ID·번들 ID·환경 값 입력, 실제 기기 등록 왕복 확인, 가격·보관 약관 1차 자료 확인, D1·비밀값·배포에 대한 대표님 승인, `wrangler dev`와 실제 D1 마이그레이션 실행. Report `ios/Reports/RELAY1130/result.md`.
+- [ ] ZIGZAG1130 (미커밋, 패키지 테스트만): 연필 획 분류 정책. 남은 것: 터치 입력 연결, 앱 연결, 아이패드 연필 확인.

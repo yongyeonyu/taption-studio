@@ -12,7 +12,7 @@ struct BatchCaptionQueueStatusLogView<Fallback: View>: View {
     @Environment(\.editorInterfaceSettings) private var settings
 
     var body: some View {
-        if let activity = queue.activity, queue.isPanelVisible,
+        if let activity = queue.activity, queue.isPanelPresentedInEditor,
            queue.isRunning || queue.isStopping || queue.job.phase == .paused {
             GeometryReader { proxy in
                 VStack(spacing: layout.lineSpacing) {

@@ -193,6 +193,8 @@ public enum SpeechCleanupCandidateDetector {
             if lexicon.isFillerOnly(cue.text) {
                 fillerCueIDs.insert(cue.id)
                 let allHesitation = tokens(in: cue.text).allSatisfy(lexicon.isHesitation)
+                // PKGPRP1130: a cue wholly outside the timeline has nothing to cut.
+                guard !clamp(cue.range, to: timeline).isEmpty else { continue }
                 candidates.append(SpeechCleanupCandidate(
                     kind: .fillerCue,
                     range: clamp(cue.range, to: timeline),
@@ -205,6 +207,7 @@ public enum SpeechCleanupCandidateDetector {
             for word in cue.words where !word.range.isEmpty {
                 let wordTokens = tokens(in: word.text)
                 guard wordTokens.count == 1, lexicon.isHesitation(wordTokens[0]) else { continue }
+                guard !clamp(word.range, to: timeline).isEmpty else { continue }
                 candidates.append(SpeechCleanupCandidate(
                     kind: .fillerWord,
                     range: clamp(word.range, to: timeline),
@@ -319,6 +322,9 @@ public enum SpeechCleanupCandidateDetector {
         var gaps: [SpeechCleanupFrameRange] = []
         var cursor = bounds.start
         for range in sortedUnion {
+            // PKGPRP1130: a range that starts at or past the end of `bounds`
+            // takes nothing away; without this stop the gap ran on to it.
+            guard range.start < bounds.end else { break }
             if range.start > cursor { gaps.append(SpeechCleanupFrameRange(start: cursor, end: range.start)) }
             cursor = max(cursor, range.end)
         }

@@ -1322,7 +1322,9 @@ struct SubtitleTimelineRowsTests {
         #expect(FrameClockSync.segmentFrameRange(for: adjusted[2], fps: 30) == 75...105)
     }
 
-    @Test func silenceRightBoundaryRipplesEveryLaterRowAndPreservesRealDurations() {
+    /// SILSHR1130 (owner 2026-11-30): a shrink trims the silence row only;
+    /// the later rows keep their frames.
+    @Test func silenceRightBoundaryShrinkTrimsOnlyTheSilenceRow() {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "A")
         let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)
         let last = SubtitleSegment(index: 3, start: 2, end: 3, text: "B")
@@ -1340,7 +1342,7 @@ struct SubtitleTimelineRowsTests {
 
         #expect(FrameClockSync.segmentFrameRange(for: adjusted[0], fps: 30) == 0...30)
         #expect(FrameClockSync.segmentFrameRange(for: adjusted[1], fps: 30) == 30...45)
-        #expect(FrameClockSync.segmentFrameRange(for: adjusted[2], fps: 30) == 45...75)
+        #expect(FrameClockSync.segmentFrameRange(for: adjusted[2], fps: 30) == 60...90)
     }
 
     @Test func leadingSilenceShrinkKeepsFollowingRowsAndExposesRemainingSilence() {

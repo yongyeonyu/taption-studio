@@ -96,6 +96,28 @@ nonisolated enum TimelineSubtitleSegmentTouchSelectionPolicy {
         return min(resolvedWidth, gapAddHitTargetPreferredWidth)
     }
 
+    /// SILSHR1130: the strips of a silence tile where its own edge arrows are
+    /// drawn. The lane's gap overlay does not claim them, so the arrow handle
+    /// underneath gets the press. A tile too narrow to keep a middle third for
+    /// the "+" and the pan gets no strip.
+    nonisolated static func gapArrowPassThroughRects(
+        gapRect: CGRect,
+        arrowTouchWidth: CGFloat,
+        showsStartArrow: Bool,
+        showsEndArrow: Bool
+    ) -> [CGRect] {
+        let width = min(max(0, arrowTouchWidth), gapRect.width / 3)
+        guard width >= 12 else { return [] }
+        var rects: [CGRect] = []
+        if showsStartArrow {
+            rects.append(CGRect(x: gapRect.minX, y: gapRect.minY, width: width, height: gapRect.height))
+        }
+        if showsEndArrow {
+            rects.append(CGRect(x: gapRect.maxX - width, y: gapRect.minY, width: width, height: gapRect.height))
+        }
+        return rects
+    }
+
     nonisolated static func segmentIDForFrame(
         _ targetFrame: Int,
         blocks: [FrameBlock]

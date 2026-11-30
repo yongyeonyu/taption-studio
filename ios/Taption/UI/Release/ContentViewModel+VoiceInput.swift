@@ -942,6 +942,20 @@ extension ContentViewModel {
 
         for offset in (anchorIndex + 1)..<segments.count {
             let candidate = segments[offset]
+            // PROPTS1130: a shift keeps a row's length. The seconds seam
+            // below pads a row shorter than 0.1 s back to 0.1 s, over the row
+            // after it, so a short row moves on the frame grid instead.
+            if candidate.end - candidate.start < 0.1 - 0.000_001 {
+                let fps = canvasVideoState.normalizedFPS
+                let range = FrameClockSync.segmentFrameRange(for: candidate, fps: fps)
+                let startFrame = max(0, FrameClockSync.frame(for: candidate.start + delta, fps: fps, mode: .nearest))
+                segments[offset] = candidate.updatingTiming(
+                    startFrame: startFrame,
+                    endFrame: startFrame + max(1, range.upperBound - range.lowerBound),
+                    fps: fps
+                )
+                continue
+            }
             segments[offset] = candidate.updatingTiming(
                 start: candidate.start + delta,
                 end: candidate.end + delta

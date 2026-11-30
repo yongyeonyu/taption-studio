@@ -437,14 +437,26 @@ enum SubtitleBoundaryAdjustment {
             guard let range = materializedRanges[segment.id] else {
                 return segment
             }
-            return segment.updatingTiming(
-                start: FrameClockSync.time(for: range.startFrame, fps: normalizedFPS),
-                end: FrameClockSync.time(for: range.endFrame, fps: normalizedFPS)
-            )
+            guard SubtitleTimelineRows.storedSilenceRowSurvives(
+                segment,
+                startFrame: range.startFrame,
+                endFrame: range.endFrame,
+                fps: normalizedFPS
+            ) else {
+                return nil
+            }
+            return segment.updatingTiming(startFrame: range.startFrame, endFrame: range.endFrame, fps: normalizedFPS)
         }
+        // SEGEDT1130: a release that squeezes subtitles may leave a stored
+        // silence row under one of them; the silence row gives way.
+        let ordered = SubtitleTimelineRows.ordered(rows)
+        let fitted = SubtitleTimelineRows.fittingStoredSilenceRows(
+            in: ordered,
+            fps: normalizedFPS
+        ) ?? ordered
         return renumberResult
-            ? SubtitleTimelineRows.renumber(rows)
-            : SubtitleTimelineRows.ordered(rows)
+            ? SubtitleTimelineRows.renumber(fitted)
+            : fitted
     }
 
     static func movedFrameRanges(
@@ -527,10 +539,7 @@ enum SubtitleBoundaryAdjustment {
             guard let range = materializedRanges[segment.id] else {
                 return segment
             }
-            return segment.updatingTiming(
-                start: FrameClockSync.time(for: range.startFrame, fps: normalizedFPS),
-                end: FrameClockSync.time(for: range.endFrame, fps: normalizedFPS)
-            )
+            return segment.updatingTiming(startFrame: range.startFrame, endFrame: range.endFrame, fps: normalizedFPS)
         }
         return SubtitleTimelineRows.renumber(rows)
     }
@@ -631,12 +640,57 @@ enum SubtitleBoundaryAdjustment {
             guard let range = materializedRanges[segment.id] else {
                 return segment
             }
-            return segment.updatingTiming(
-                start: FrameClockSync.time(for: range.startFrame, fps: normalizedFPS),
-                end: FrameClockSync.time(for: range.endFrame, fps: normalizedFPS)
-            )
+            return segment.updatingTiming(startFrame: range.startFrame, endFrame: range.endFrame, fps: normalizedFPS)
         }
-        return SubtitleTimelineRows.renumber(rows)
+        // PROPTS1130: the move places subtitles only. A stored silence row
+        // that was not selected stays where it was, so the block or a pushed
+        // subtitle can land on it; it gives way like after any other edit
+        // (SEGEDT1130).
+        let ordered = rows.enumerated().sorted { lhs, rhs in
+            lhs.element.start == rhs.element.start
+                ? lhs.offset < rhs.offset
+                : lhs.element.start < rhs.element.start
+        }.map(\.element)
+        // A selected silence row travels with the block and is as solid as a
+        // subtitle here; only the silence rows left behind give way.
+        let selectedIDs = Set(selection.selectedSegmentIDs)
+        func yields(_ row: SubtitleSegment) -> Bool { row.isGap && !selectedIDs.contains(row.id) }
+        guard SubtitleTimelineRows.fitsStoredSilenceRows, ordered.contains(where: yields) else {
+            return SubtitleTimelineRows.renumber(rows)
+        }
+        let frames = ordered.map { FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS) }
+        var nextSolidStart = [Int](repeating: Int.max, count: ordered.count)
+        var upcoming = Int.max
+        for offset in ordered.indices.reversed() {
+            nextSolidStart[offset] = upcoming
+            if !yields(ordered[offset]) { upcoming = frames[offset].lowerBound }
+        }
+        var fitted: [SubtitleSegment] = []
+        fitted.reserveCapacity(ordered.count)
+        var previousEnd = Int.min
+        var didChange = false
+        for (offset, row) in ordered.enumerated() {
+            let range = frames[offset]
+            guard yields(row) else {
+                previousEnd = max(previousEnd, range.upperBound)
+                fitted.append(row)
+                continue
+            }
+            let start = max(range.lowerBound, previousEnd)
+            let end = min(range.upperBound, nextSolidStart[offset])
+            if start == range.lowerBound, end == range.upperBound {
+                previousEnd = max(previousEnd, end)
+                fitted.append(row)
+                continue
+            }
+            didChange = true
+            guard SubtitleTimelineRows.storedSilenceRowSurvives(
+                row, startFrame: start, endFrame: end, fps: normalizedFPS
+            ) else { continue }
+            previousEnd = max(previousEnd, end)
+            fitted.append(row.updatingTiming(startFrame: start, endFrame: end, fps: normalizedFPS))
+        }
+        return SubtitleTimelineRows.renumber(didChange ? fitted : rows)
     }
 }
 

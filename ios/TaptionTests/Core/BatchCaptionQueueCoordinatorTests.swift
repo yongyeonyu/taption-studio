@@ -875,6 +875,29 @@ struct BatchCaptionQueueCoordinatorTests {
         )
     }
 
+    /// QUEPRJ1129: with another project in the editor the idle queue keeps its
+    /// items but no longer presents its panel or takes the Auto Caption start.
+    @Test func idleQueueIsNotPresentedWhileAnotherProjectIsInTheEditor() async throws {
+        let fixture = try await Fixture.make(itemCount: 1)
+        let c = fixture.coordinator
+        let itemID = try #require(c.job.items.first?.id)
+        #expect(c.isPanelVisible)
+        #expect(c.isPanelPresentedInEditor, "No editor attached counts as the home screen")
+
+        c.isEditorHomeScreenResolver = { false }
+        c.foregroundPresentationResolver = { _ in .none }
+        #expect(c.isPanelVisible)
+        #expect(!c.isPanelPresentedInEditor)
+
+        c.foregroundPresentationResolver = { _ in .item(itemID) }
+        #expect(c.isPanelPresentedInEditor)
+
+        c.foregroundPresentationResolver = { _ in .none }
+        c.isEditorHomeScreenResolver = { true }
+        #expect(c.isPanelPresentedInEditor)
+        await fixture.cleanup()
+    }
+
     @Test func choosingNewExtensionKeepsExistingCardAndRejectsQueuedOnlyChoice() async throws {
         let fixture = try await Fixture.make(itemCount: 1)
         let c = fixture.coordinator

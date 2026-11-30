@@ -322,6 +322,17 @@ struct HelpContentTests {
         #expect(text.contains("불러오는 즉시"))
     }
 
+    /// AUTORN1130 (FEAT-031 "Help entry"): Help says where the on-device
+    /// filler and silence cleanup is, what it needs, and that one undo
+    /// restores the cut.
+    @Test func helpClipCutEditingExplainsFillerAndSilenceCleanup() async throws {
+        let text = topicText("help-clip-cut-editing")
+        #expect(text.contains("군말·무음 정리"))
+        #expect(text.contains("음성 감지"))
+        #expect(text.contains("후보 띠"))
+        #expect(text.contains("실행 취소 한 번"))
+    }
+
     @Test func helpSpeechAnalysisMentionsSttVadAndPrecision() async throws {
         let text = topicText("help-speech-analysis")
         #expect(text.contains("자동 자막") || text.contains("모델"))

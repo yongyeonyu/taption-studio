@@ -1,0 +1,44 @@
+# finalier-ai-relay (RELAY1130). Placeholders only: this file holds no account ID, database ID, host name or secret.
+# Nothing here has been deployed. Deploy, secret entry and real calls need the owner's approval
+# (ios/Reports/RELAY1130/result.md).
+name = "finalier-ai-relay"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+preview_urls = false
+
+# Request logs stay off: subtitle text must not reach Workers Logs.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "RELAY_DB"
+database_name = "finalier-ai-relay"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# The relay answers 503 not_configured while any REPLACE_ value below is left in place.
+[vars]
+APP_ATTEST_APP_ID = "REPLACE_WITH_TEAMID_DOT_BUNDLEID"
+APP_BUNDLE_ID = "REPLACE_WITH_BUNDLE_ID"
+PRO_PRODUCT_IDS = "REPLACE_WITH_PRO_SUBSCRIPTION_PRODUCT_IDS"
+BEDROCK_MONTH_CAP_USD = "REPLACE_WITH_MONTH_CAP_USD"
+ALLOW_SANDBOX_TRANSACTIONS = "false"
+# App Attest (src/attestation.js). "production" or "development": must match the app's App Attest environment.
+APP_ATTEST_ENVIRONMENT = "REPLACE_WITH_PRODUCTION_OR_DEVELOPMENT"
+# Launch validation categories this relay accepts, comma separated (Apple's table: 2 TestFlight,
+# 3 development signing, 4 App Store, 5 enterprise/ad hoc, 6 Developer ID, 1 OS executable, 10 other).
+APP_ATTEST_VALIDATION_CATEGORIES = "REPLACE_WITH_ALLOWED_VALIDATION_CATEGORIES"
+# "true": an attestation or assertion without the validation-category / bundle-version extensions is refused.
+# "false" admits OS versions that do not send them (which versions do is not confirmed; see the report).
+APP_ATTEST_REQUIRE_EXTENSIONS = "true"
+# Optional: APP_ATTEST_MIN_BUNDLE_VERSION = "1.0" refuses app versions below it.
+# Apple's App Attest root certificate, PEM or base64 DER, taken by the owner from Apple's private
+# certificate authority page (address in ios/Reports/RELAY1130/result.md). It is not stored in this repository.
+# /v1/attest answers 503 attestation_unavailable while this is a placeholder.
+APP_ATTEST_ROOT_CA_PEM = "REPLACE_WITH_APPLE_APP_ATTEST_ROOT_CA_PEM"
+AWS_REGION = "REPLACE_WITH_AWS_REGION"
+AWS_BEDROCK_MODEL_ID = "REPLACE_WITH_BEDROCK_MODEL_ID"
+
+# Secrets are never written here. The owner enters them with `wrangler secret put`:
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (optional AWS_SESSION_TOKEN)

@@ -1,17 +1,32 @@
-# Taption 00.03.73 (379)
+# Taption 00.03.75 (381)
 
-- Release app version: `00.03.73`
-- Document version: `00.03.73-ios`
-- App build number: `379`
-- Candidate source: the commit that carries this note, on top of `54092c371`.
-  It holds the merged work since 378, the Release main-stack fix
-  (`STKOVL1129`) and this version cut. Later source changes need the next cut.
+- Release app version: `00.03.75`
+- Document version: `00.03.75-ios`
+- App build number: `381`
+- Candidate source: `fd890129b` (379, uploaded to TestFlight) plus the
+  uncommitted `QUEPRJ1129`, `PLYSTT1129` and `SEGEDT1130` changes and this
+  version cut, installed as an owner-requested iPad Debug build before the
+  commit. 380 was an iPad Debug install only. Later source changes need the
+  next cut.
 
 ## Changes
 
-378은 iPad Debug 설치만 했고 업로드 증거 파일이 없습니다. 이 후보가 대체합니다.
+379는 TestFlight에 올렸습니다(Apple 판정 VALID). 아래는 379 이후 추가된 변경입니다.
 
-378 이후 추가된 변경:
+- **수정**: 자막 편집 뒤 자막이 무음 구간과 겹치던 문제를 고쳤습니다. (`SEGEDT1130`, 381)
+  - 자막 끝을 무음 안으로 끌면 무음이 함께 줄고, 반대로 끌면 따라 늘어납니다.
+  - 편집으로 0.1초 미만이 된 무음 구간은 지웁니다. 전에는 0.1초로 다시 늘어나 옆 자막을 덮었습니다(붙은 경계를 멀리 끌 때, 무음 구간 끝을 끌 때).
+  - 무음을 사이에 둔 두 자막을 병합하면 그 무음도 함께 없어지고, 실행 취소로 돌아옵니다.
+  - 시간 입력 팝업에서 무음을 침범하는 시간을 넣으면 무음이 물러납니다. 다른 자막을 침범하면 전처럼 입력한 대로 적용하고 경고합니다.
+  - 0.1초 자막이 옆 행과 맞닿기만 해도 "타이밍이 겹칩니다"가 뜨던 가짜 경고를 없앴습니다.
+- **수정**: 그룹 대기열 패널이 다른 프로젝트를 열어도 터치패드 위젯에 남고, 거기서 자막 생성을 누르면 그룹 대기열이 실행되던 문제를 고쳤습니다. (`QUEPRJ1129`)
+  - 패널은 홈 화면과, 그 그룹의 항목이 편집기에 열려 있을 때만 나옵니다. 다른 프로젝트에서는 숨고, 자막 생성·음성 구간·컷 분석·번역 버튼은 열려 있는 프로젝트에서 실행됩니다.
+  - 그룹 대기열이 실제로 실행 중(인식 중, 정지 중, 내보내는 중)일 때는 다른 프로젝트에서도 패널이 남습니다. 음성 모델을 쓰는 인식이 두 개 겹치지 않게 하고, 진행을 보고 멈출 수 있게 하기 위해서입니다.
+  - 다른 프로젝트에서 저장한 자막 생성 설정이 그룹 대기열 설정으로 들어가지 않습니다.
+- **진단**: 재생을 누른 1초 뒤 플레이어가 실제로 움직였는지 기록합니다(`video_playback_diagnostic`, `reason=play_progress_check`). 음성 인식 뒤 재생이 시작되지 않는 문제(iPad, 378)의 원인을 가리기 위한 것이며, 그 문제 자체는 아직 고치지 못했습니다. (`PLYSTT1129`)
+- **수정**: 재생 제어기를 메인 스레드 밖에서 만들면 배속 구독이 앱을 멈추던 문제를 고쳤습니다(테스트에서 발견, 379의 `PLAYRT1129` 코드). (`PLYSTT1129`)
+
+379까지의 변경(378 대비. 378은 iPad Debug 설치만 했고 업로드 증거 파일이 없습니다):
 
 - **새 기능**: 재생 중에 재생 버튼 위아래로 빠르게·느리게 버튼이 나옵니다. (`PLAYRT1129`)
   - 빠르게는 1.5배(1.25–2배), 느리게는 0.5배(0.25–0.75배)로 시작하고, 켜진 버튼을 다시 누르면 1배로 돌아옵니다.
@@ -90,17 +105,18 @@
 ## Evidence status
 
 - 근거는 각 `ios/Reports/<ID>/result.md`에 있습니다.
-- 이 후보 소스(스택 수정 포함, 버전 올리기 전) 시뮬레이터 Debug: 82개 묶음 2034개 테스트 통과 (`ios/Reports/REVFIX1128/run38stack.xcresult`).
-- Release 스택 게이트(시뮬레이터, `ios/Reports/STKOVL1129/result.md`): 수정 전 896 KB에서 멈춤, 수정 후 896 KB 통과. 832 KB와 768 KB에서는 수정 후에도 멈춥니다.
-- 실제 iPad(Debug 빌드, 후보 아님, Taption Tests 호스트):
-  - `WAVJMP1129`: 수정을 끄면 1350 → 0으로 실패, 켜면 1350 → 1145로 통과.
-  - `PLAYRT1129`: 2초 동안 프레임 수 1배 62, 1.5배 93.
-  - `AIASST1128`, `ART1125A01`, `MEDFIX1128`, `GESTFIX1128`: 각 보고서의 iPad 실행 기록.
-- 업로드 결과는 파이프라인 증거(`ios/Reports/TestFlight/`)에 기록합니다.
+- `QUEPRJ1129`: 정책 5개와 대기열 조정자 테스트 통과. 규칙을 끄면 2개가 실패합니다(`ios/Reports/PLYSTT1129/sim5neg.log`).
+- `PLYSTT1129`: 재생 제어기 묶음 24개 통과. 시뮬레이터에서는 인식 뒤의 미리 준비 호출만으로 재생이 막히지 않았습니다.
+- 전체 시뮬레이터 묶음 결과는 `ios/Reports/QUEPRJ1129/result.md`에 적습니다.
+- 379의 근거: 82개 묶음 2034개 통과, Release 스택 게이트 896 KB 통과, TestFlight build=VALID import=VALID (`ios/Reports/TestFlight/00.03.73-379.json`). 380은 Release 스택 게이트를 돌리지 않았습니다.
 - 378까지의 근거는 `0f47160e5`의 `RELEASE_v00.03.72.md`에 있습니다.
 
 ## Candidate-specific unproved gates
 
+- 380에서 새로 열린 실기 항목:
+  - 다른 프로젝트에서 그룹 대기열 패널이 숨고 자막 생성이 그 프로젝트에서 실행되는지, 그룹을 다시 열면 패널이 돌아오는지 (`QUEPRJ1129`).
+  - 음성 인식 뒤 재생: 다시 생기면 로그의 `play_progress_check`로 원인 가리기 (`PLYSTT1129`).
+  - TestFlight로 받은 379의 설치와 실행.
 - 379에서 새로 열린 실기 항목:
   - 클립 파형을 끌다 떼기 손 확인 (`WAVJMP1129`).
   - 배속 재생 소리(0.5·1.5·2배)와 터치패드 밀기 느낌 (`PLAYRT1129`).

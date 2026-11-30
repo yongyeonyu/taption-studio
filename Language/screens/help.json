@@ -880,8 +880,8 @@
     {
       "variable": "help-clip-cut-editing-slide-5.description",
       "source": "Cut boundaries are magnetic snap targets, so playhead scrubs and subtitle-boundary drags stick to them. Imported subtitles align immediately to existing cuts, and Subtitle Auto Snap realigns and displays them as each new cut is confirmed.",
-      "eng": "Cut boundaries are magnetic snap targets, so playhead scrubs and subtitle-boundary drags stick to them. Imported subtitles align immediately to existing cuts, and Subtitle Auto Snap realigns and displays them as each new cut is confirmed.",
-      "kor": "컷 경계는 자석 스냅 대상이라 플레이헤드 스크럽과 자막 경계 드래그가 자동으로 달라붙습니다. 기존 컷이 있으면 자막을 불러오는 즉시 정렬되고, 자막 자동 스냅은 새 컷이 확정될 때마다 자막을 다시 정렬해 화면에 표시합니다.",
+      "eng": "Cut boundaries are magnetic snap targets, so playhead scrubs and subtitle-boundary drags stick to them. Imported subtitles align immediately to existing cuts, and Subtitle Auto Snap realigns and displays them as each new cut is confirmed. Fillers and Silences in the Project menu lists the filler lines, filler words and long silences found on this device after speech detection (VAD). Select the ones to remove, or drag across the candidate strip, then Cut selected ranges removes them in one step that a single undo restores.",
+      "kor": "컷 경계는 자석 스냅 대상이라 플레이헤드 스크럽과 자막 경계 드래그가 자동으로 달라붙습니다. 기존 컷이 있으면 자막을 불러오는 즉시 정렬되고, 자막 자동 스냅은 새 컷이 확정될 때마다 자막을 다시 정렬해 화면에 표시합니다. 프로젝트 메뉴의 군말·무음 정리는 음성 감지(VAD) 뒤에 이 기기에서 찾은 군말 자막, 군말 단어, 긴 무음을 보여 줍니다. 지울 후보를 고르거나 후보 띠를 가로질러 문지른 다음 고른 구간 자르기를 누르면 한 번에 잘리고, 실행 취소 한 번으로 되돌아갑니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

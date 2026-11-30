@@ -7957,9 +7957,10 @@ final class TaptionUITests: XCTestCase {
         let subtitleFieldQuery = app.textViews
             .matching(
                 NSPredicate(
-                    format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                    format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
                     "field.subtitle_timeline_text.",
-                    "field.subtitle_segment_text."
+                    "field.subtitle_segment_text.",
+                    "field.edit_mode_overlay_text."
                 )
             )
         let focusedSubtitleField = subtitleFieldQuery
@@ -8021,9 +8022,10 @@ final class TaptionUITests: XCTestCase {
             app.textViews
                 .matching(
                     NSPredicate(
-                        format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                        format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
                         "field.subtitle_timeline_text.",
-                        "field.subtitle_segment_text."
+                        "field.subtitle_segment_text.",
+                        "field.edit_mode_overlay_text."
                     )
                 )
                 .firstMatch

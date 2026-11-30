@@ -411,7 +411,19 @@ extension ContentViewModel {
             )
             return
         }
-        let updated = resolution.subtitles
+        // SEGEDT1130: a typed time may reach into a stored silence row; the
+        // silence row gives way. An overlap with another subtitle is still
+        // committed as typed and warned about.
+        let updated: [SubtitleSegment]
+        if let fitted = SubtitleTimelineRows.fittingStoredSilenceRows(
+            in: resolution.subtitles,
+            fps: videoState.normalizedFPS
+        ) {
+            updated = fitted
+        } else {
+            updated = resolution.subtitles
+        }
+        let editedRow = updated.first(where: { $0.id == segmentID }) ?? subtitles[index]
         guard updated != subtitles else {
             subtitleTimingPreviewTimelineCache = nil
             subtitleTimingPreviewPresentation = nil
@@ -507,11 +519,11 @@ extension ContentViewModel {
                 "segment_id": .string(segmentID.uuidString),
                 "index": .int(before[index].index),
                 "start_frame": .int(SubtitleTimeEditing.signedFrame(
-                    for: updated[index].start,
+                    for: editedRow.start,
                     fps: videoState.normalizedFPS
                 )),
                 "end_frame": .int(SubtitleTimeEditing.signedFrame(
-                    for: updated[index].end,
+                    for: editedRow.end,
                     fps: videoState.normalizedFPS
                 )),
                 "ripple_shift_applied": .bool(resolution.shiftsFollowingSegments),
@@ -906,14 +918,27 @@ extension ContentViewModel {
             minimumDuration,
             newDuration.isFinite ? newDuration : minimumDuration
         )
-        let currentDuration = max(minimumDuration, current.end - current.start)
-        let delta = resolvedDuration - currentDuration
-        guard abs(delta) > 0.0001 else { return false }
+        // PROPTS1130: the edit is made in whole frames. In seconds, 0.1 s is
+        // not a frame multiple at 59.94/29.97/23.976 fps, so the rows after
+        // this one left the frame grid and were reported as overlapping; and
+        // a row already shorter than 0.1 s pushed the rows after it by less
+        // than it grew.
+        let fps = canvasVideoState.normalizedFPS
+        let currentRange = FrameClockSync.segmentFrameRange(for: current, fps: fps)
+        let minimumFrames = max(1, FrameClockSync.frame(for: minimumDuration, fps: fps, mode: .ceil))
+        let resolvedFrames = max(
+            minimumFrames,
+            FrameClockSync.frame(for: resolvedDuration, fps: fps, mode: .nearest)
+        )
+        let deltaFrames = resolvedFrames - (currentRange.upperBound - currentRange.lowerBound)
+        guard deltaFrames != 0 else { return false }
+        let delta = FrameClockSync.time(for: abs(deltaFrames), fps: fps) * (deltaFrames < 0 ? -1 : 1)
 
         let before = subtitles
         let updatedCurrent = current.updatingTiming(
-            start: current.start,
-            end: current.start + resolvedDuration
+            startFrame: currentRange.lowerBound,
+            endFrame: currentRange.lowerBound + resolvedFrames,
+            fps: fps
         )
         var updated = subtitles
         updated[index] = updatedCurrent

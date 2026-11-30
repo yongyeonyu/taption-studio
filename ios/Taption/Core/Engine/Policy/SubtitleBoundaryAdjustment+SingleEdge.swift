@@ -3,6 +3,12 @@ import Foundation
 extension SubtitleBoundaryAdjustment {
     private static let gapAttachMagnetThresholdFrames = 5
 
+    /// SILSHR1130 (owner 2026-11-30): shrinking a silence row by one edge is a
+    /// local trim. The neighbours stay where they are and the freed frames
+    /// show as a new silence row (the timeline derives one for empty space).
+    /// Negative-check switch: false restores the ripple on shrink.
+    static let silenceShrinkIsLocalTrim = true
+
     /// A silence row is a first-class frame interval. Dragging one edge changes
     /// that interval and ripples the complete prefix/suffix rigidly, preserving
     /// every real subtitle duration. Adjacent silence rows share the seam and
@@ -52,6 +58,15 @@ extension SubtitleBoundaryAdjustment {
                 assignSilenceRange(
                     segmentID: rows[index].id,
                     startFrame: seam,
+                    endFrame: currentRange.endFrame,
+                    delta: &delta
+                )
+            } else if silenceShrinkIsLocalTrim,
+                      targetFrame > currentRange.startFrame,
+                      targetFrame < currentRange.endFrame {
+                assignSilenceRange(
+                    segmentID: rows[index].id,
+                    startFrame: targetFrame,
                     endFrame: currentRange.endFrame,
                     delta: &delta
                 )
@@ -109,7 +124,7 @@ extension SubtitleBoundaryAdjustment {
             let hasAdjacentNextGap = index + 1 < rows.count
                 && rows[index + 1].isGap
                 && ranges[rows[index + 1].id]?.startFrame == currentRange.endFrame
-            if currentRange.startFrame == 0,
+            if silenceShrinkIsLocalTrim || currentRange.startFrame == 0,
                !hasAdjacentNextGap,
                targetFrame > currentRange.startFrame,
                targetFrame < currentRange.endFrame {

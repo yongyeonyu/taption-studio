@@ -93,6 +93,28 @@ nonisolated enum BatchCaptionQueueEditLockPolicy {
     }
 }
 
+/// QUEPRJ1129 (owner rule 2026-11-29): the queue panel, and the Auto Caption
+/// commands it takes over, belong to the queue's own work. They show on the
+/// home screen, while the editor holds one of the queue's items (a card the
+/// user opened or the worker's live preview) and while the queue is opening an
+/// item or waiting on its own prompt. With any other document in the editor
+/// the panel is hidden and the commands act on that document.
+///
+/// A queue that is executing (running, stopping or writing output) stays
+/// presented everywhere: its recognition holds the speech models, so a second
+/// run on another document must not start beside it, and the user needs the
+/// panel to see and stop it.
+nonisolated enum BatchCaptionQueuePanelPresentationPolicy {
+    static func presentsInEditor(isPanelVisible: Bool, isHomeScreen: Bool,
+                                 presentation: BatchCaptionQueueForegroundPresentation,
+                                 isForegroundOpening: Bool, hasPendingPrompt: Bool,
+                                 isExecuting: Bool) -> Bool {
+        guard isPanelVisible else { return false }
+        if isHomeScreen || isForegroundOpening || hasPendingPrompt || isExecuting { return true }
+        return presentation != .none
+    }
+}
+
 nonisolated enum BatchCaptionQueueSystemPauseReason: String, Sendable {
     case memoryPressure, thermalCritical, backgroundContinuationExpired, backgroundWithoutGPU, stageBlocked
 }

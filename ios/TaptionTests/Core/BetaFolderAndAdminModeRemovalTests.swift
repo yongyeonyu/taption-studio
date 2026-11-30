@@ -74,7 +74,8 @@ struct BetaFolderAndAdminModeRemovalTests {
         #expect(renderer.contains("HardwareVideoEncoder"))
         #expect(renderer.contains("HardwareVideoCompositor"))
         #expect(encoder.contains("VTCompressionSessionCreate"))
-        #expect(encoder.contains("#if !targetEnvironment(simulator)"))
+        // 33e84560c: the simulator guard is the shared encoder core's call.
+        #expect(encoder.contains("EncoderPerformanceHints.canPrioritizeSpeed"))
         #expect(encoder.contains("required hardware encoder pipeline is full"))
         #expect(!renderer.contains("AVAssetExportSession"))
     }

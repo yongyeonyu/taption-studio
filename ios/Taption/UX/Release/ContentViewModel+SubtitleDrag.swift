@@ -1024,16 +1024,17 @@ extension ContentViewModel {
                 return nil
             }
             let segment = updated[offset]
-            updated[offset] = segment.updatingTiming(
-                start: FrameClockSync.time(
-                    for: range.startFrame,
-                    fps: context.normalizedFPS
-                ),
-                end: FrameClockSync.time(
-                    for: range.endFrame,
-                    fps: context.normalizedFPS
-                )
-            )
+            // SEGEDT1130: a silence row shrunk under the row minimum is
+            // removed by the full path, not padded here.
+            guard SubtitleTimelineRows.storedSilenceRowSurvives(
+                segment,
+                startFrame: range.startFrame,
+                endFrame: range.endFrame,
+                fps: context.normalizedFPS
+            ) else {
+                return nil
+            }
+            updated[offset] = segment.updatingTiming(startFrame: range.startFrame, endFrame: range.endFrame, fps: context.normalizedFPS)
             changedOffsets.append(offset)
         }
         guard let lowerOffset = changedOffsets.min(),
@@ -1137,10 +1138,15 @@ extension ContentViewModel {
             guard let range = adjustment.changedRanges[row.id] else {
                 return row
             }
-            return row.updatingTiming(
-                start: FrameClockSync.time(for: range.startFrame, fps: fps),
-                end: FrameClockSync.time(for: range.endFrame, fps: fps)
-            )
+            // PROPTS1130: same rule as a boundary release (SEGEDT1130): a
+            // silence row the move left under 0.1 s is removed.
+            guard SubtitleTimelineRows.storedSilenceRowSurvives(
+                row,
+                startFrame: range.startFrame,
+                endFrame: range.endFrame,
+                fps: fps
+            ) else { return nil }
+            return row.updatingTiming(startFrame: range.startFrame, endFrame: range.endFrame, fps: fps)
         }
         return SubtitleTimelineRows.renumber(rows)
     }
@@ -1391,16 +1397,17 @@ extension ContentViewModel {
                 return nil
             }
             let segment = updated[offset]
-            updated[offset] = segment.updatingTiming(
-                start: FrameClockSync.time(
-                    for: range.startFrame,
-                    fps: context.normalizedFPS
-                ),
-                end: FrameClockSync.time(
-                    for: range.endFrame,
-                    fps: context.normalizedFPS
-                )
-            )
+            // SEGEDT1130: a silence row shrunk under the row minimum is
+            // removed by the full path, not padded here.
+            guard SubtitleTimelineRows.storedSilenceRowSurvives(
+                segment,
+                startFrame: range.startFrame,
+                endFrame: range.endFrame,
+                fps: context.normalizedFPS
+            ) else {
+                return nil
+            }
+            updated[offset] = segment.updatingTiming(startFrame: range.startFrame, endFrame: range.endFrame, fps: context.normalizedFPS)
             changedOffsets.append(offset)
         }
         guard let lowerOffset = changedOffsets.min(),

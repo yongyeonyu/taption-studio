@@ -422,6 +422,27 @@ position is reconciliation, with its existing fallback used before native mount.
   toggles playback). The manager publishes each preview immediately and
   routes one existing subtitle-move commit on release; no transport-hold state
   is persisted independently.
+- Stored silence gives way to subtitles (SEGEDT1130). A subtitle edit never
+  leaves a stored silence row under a subtitle: the silence row is trimmed to
+  the room between its neighbouring subtitles and removed when less than
+  0.1 s is left (`updatingTiming(start:end:)` would pad it back over the
+  subtitle); the derived timeline shows the hole as silence.
+  `SubtitleTimelineRows.fittingStoredSilenceRows` and
+  `storedSilenceRowSurvives` own the rule. Callers: boundary release
+  (`SubtitleBoundaryAdjustment.adjustedRows`; the direct commit paths in
+  `ContentViewModel+SubtitleDrag.swift` return nil so the full path runs), the
+  detached diamond (`resizeStoredSilenceRows`, which also lets the touching
+  silence row follow a retreating edge), merge and the time popup. A typed time
+  that reaches into another subtitle is still committed as typed and warned.
+  Overlap detection ignores contact under `SubtitleTimelineRows.overlapTolerance`
+  (1 µs). Proof: `SubtitleBasicEditInvariantSweepTests`.
+- Silence row shrink is a local trim (SILSHR1130, owner 2026-11-30). Dragging a
+  silence row's edge inward trims that row only; neighbours keep their frames
+  and the derived timeline shows the freed frames as a new silence row.
+  Expansion still ripples and two adjacent silence rows still share their seam
+  (`resolvedSilenceBoundaryAdjustment`, `silenceShrinkIsLocalTrim`). The lane's
+  gap overlay leaves the strips under a silence row's arrows unclaimed
+  (`gapArrowPassThroughRects`). Proof: `SilenceRowShrinkLocalTrimTests`.
 - `AISSProjectTimelineFrameSidecarStore` owns native-project persistence of
   silence UUID, order and frame range. Canonical SRT/FCPXML remains real-cue
   truth and therefore omits silence rows while retaining the moved cue timing.

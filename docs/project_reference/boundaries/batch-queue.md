@@ -243,6 +243,13 @@
   finish asynchronously. iPad/iPhone panel adapters use
   `isPanelVisible`, and a dismissed queue does not own the Auto Caption menu.
   Explicit import, successful group reopen or admitted execution redisplays it.
+  `BatchCaptionQueuePanelPresentationPolicy` (`QUEPRJ1129`) narrows that to the
+  queue's own work for panel mounts, the status log, saved-menu-settings
+  adoption and the Auto Caption/VAD/cut/translation command routing
+  (`isPanelPresentedInEditor`): home screen, a queue item or the worker's live
+  preview in the editor, a foreground open, a pending queue prompt, or an
+  executing queue. With another document in the editor an idle queue is not
+  presented and the commands act on that document.
   Pending and completed project/output data survive dismissal.
   A hidden queue releases the foreground editor/menu lock immediately while
   execution, import and foreground-open cleanup still block queue mutation and

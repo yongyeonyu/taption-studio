@@ -194,6 +194,7 @@ final class BatchCaptionQueueProcessingAdapter {
         queue.foregroundPresentationResolver = { [weak self] stored in
             self?.resolveForegroundPresentation(stored) ?? stored
         }
+        queue.isEditorHomeScreenResolver = { [weak self] in self?.editorModel.isHomeScreen ?? true }
         // Delivered synchronously by the main-actor Save (no scheduler hop).
         menuSettingsSavedSubscription = NotificationCenter.default
             .publisher(for: .taptionAutoCaptionMenuSettingsSaved, object: model)
@@ -205,7 +206,7 @@ final class BatchCaptionQueueProcessingAdapter {
     /// QSET019: the editor's saved Auto Caption menu settings become the
     /// visible queue's settings snapshot in the same main-actor turn.
     static func adoptSavedMenuSettings(into queue: BatchCaptionQueueCoordinator?) {
-        guard let queue, queue.isPanelVisible, let settings = queue.latestSettings?() else { return }
+        guard let queue, queue.isPanelPresentedInEditor, let settings = queue.latestSettings?() else { return }
         queue.adoptMenuSettings(settings)
     }
 
