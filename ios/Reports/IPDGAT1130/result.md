@@ -342,3 +342,32 @@ gate; the device status above stands.
 - Left behind: `dd-dev-wired` now holds the 381 `Taption Tests` build (reused
   lane, not created or deleted by this run); nothing else was created on the
   volume. Nothing committed.
+
+## Run 2 (2026-11-30 12:27-12:50Z, merged tree of `22867e344`)
+
+- Build: `run.sh build` → `** TEST BUILD SUCCEEDED **` (source state in
+  `build-source-state.txt`: `b2103b90a` plus the staged BYOA merge, the tree
+  later committed as `22867e344`).
+- `bug007`, `playrt`, `kbf`, `wavjmp`: each `test-without-building` stopped with
+  "The test runner failed to initialize for UI testing (Timed out while enabling
+  automation mode)"; 0 tests executed in every xcresult.
+- Readback after the runs: FINALiER 00.03.75 (381) and Taption Tests 00.03.72
+  (378) unchanged; nothing installed, the owner's app was not launched.
+- Classification: unmet precondition (the owner must enter the iPad passcode
+  on the Enable UI Automation sheet), not a product verdict.
+
+## Run 3 (2026-11-30 13:32-13:40Z, owner entered the passcode)
+
+Same built products as Run 2 (tree of `22867e344`); the runner installed the
+host over the old one. Readback after the runs: Taption Tests 00.03.75 (381),
+FINALiER 00.03.75 (381) unchanged and never launched.
+
+| run | selector | xcresult | verdict |
+|---|---|---|---|
+| `bug007b` | `TaptionUITests/testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce` | 1 executed, passed (20.2 s) | product PASS on the iPad (software keyboard, no hardware keyboard): one Hide ends editing and the keyboard stays down |
+| `playrtb` | `BasicInteractionCoverageUITests/testPhysicalPlaybackRateButtonsShowWhilePlayingAndChangeSpeed` | 1 executed, passed (39.1 s) | automated PASS; listening check stays with the owner |
+| `kbfb` | `TaptionUITests/testPhysicalDeviceKeyboardToolbarFloatsSnapsAndPersists` | 1 executed, passed (56.4 s) | automated PASS |
+| `wavjmpb` | `BasicInteractionCoverageUITests/testPhysicalClipBodyDragReleaseKeepsPlayheadOffClipStart` | 1 executed, failed at :1221 "Harness precondition unmet — no clip under the playhead" | harness: the app never reported idle (two 60 s waits), and none of the 3 clip buttons spanned the screen centre after the seek; no product verdict |
+
+BUG-007: the iPad pass confirms the simulator failure was the
+hardware-keyboard minimize path (`ios/Reports/HIDEXT1130/result.md`).

@@ -199,3 +199,13 @@ Passed: `BasicFlowSmokeUITests/testBasicFlowLoadPlaybackSeekMoveSplitAndAutoCapt
   passed" (49 before). No app wiring.
 - Not this run's file: `ios/Packages/TaptionVideoOutputKit/Package.resolved`
   is untracked (written by a package test run); do not commit it.
+
+## Merged BYOA state (merge2/merge3, 2026-11-30)
+
+- `merge2` (`-only-testing:TaptionTests`, tree of merge commit `22867e344`):
+  XCTest 673 executed, 27 skipped, 0 failures; Swift Testing 694 tests, 1
+  failure: `thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip()`
+  p95 above 4.167 ms (`NLESubtitleTrimSyncTests.swift:766`) at load ~517.
+- `merge3` (that selector alone, same tree, load ~230-280): 1 test passed.
+- Verdict: load-induced timing failure, not a regression; the merge touches no
+  NLE/timeline source.

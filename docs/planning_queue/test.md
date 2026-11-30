@@ -81,12 +81,18 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
 - [ ] **WAVJMP1129 clip drag release.** Drag across the first clip's waveform
   and release over the clip (10×, slow and fast): the playhead stays where the
   drag left it and never jumps to the start. iPad UI test evidence in
-  `ios/Reports/WAVJMP1129/`; this box is the owner's hand check.
+  `ios/Reports/WAVJMP1129/`; this box is the owner's hand check. The 2026-11-30
+  rerun (IPDGAT1130 Run 3) stopped on a harness precondition (no clip under
+  the playhead), no verdict.
+- [ ] **SPLFST1130 launch logo.** Cold-start FINALiER: the logo passes in a
+  blink (about 0.035 s) and Home appears without the old 3.5 s wait
+  (`ios/Reports/SPLFST1130/result.md`).
 - [ ] **PLAYRT1129 playback speed buttons.** While playing, the hare and
   tortoise buttons appear next to Play and disappear on pause; 0.5x, 1.5x and
   2x keep the voice pitch (listen); sliding sideways on the trackpad at 1.5x
   steps through 1.25–2x without moving the playhead; Play's long press still
-  cycles the search mode. Evidence `ios/Reports/PLAYRT1129/`.
+  cycles the search mode. Evidence `ios/Reports/PLAYRT1129/`; automated part
+  passed again on iPad 2026-11-30 at `22867e344` (IPDGAT1130 Run 3).
 - [ ] **PLHPRB1126 deferred playhead write.** Play, then seek far by tapping
   the ruler or a clip (20×), and pause then jump by keyboard (20×); keep the
   recording and the log. No `timeline_deferred_playhead_write_reordered`
@@ -128,7 +134,8 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   Save/reopen keeps it; export SRT (ㅍ→표→푷… cumulative) and burned video; the
   project's own SRT stays one cue per line (`ios/Reports/JAM1125A01/result.md`).
 - [ ] **KBF1127A01 floating keyboard toolbar** (build with the keyboard-edge
-  fix). Automated on iPad 2026-11-29: hold-drag without typing, stop above the
+  fix). Automated on iPad 2026-11-29 and again 2026-11-30 at `22867e344`
+  (IPDGAT1130 Run 3): hold-drag without typing, stop above the
   keyboard, bottom-right clamp, relaunch restore and snap back passed. Left, by
   hand: rotate and hide/show the keyboard → still above it; floating keyboard;
   open the smiley picker with the toolbar at the keyboard edge → panel fully
@@ -196,9 +203,13 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   round trip with BOKKI Editor (hide → save → reopen → undo).
 - [ ] **BUG-007 keyboard after Hide.** Run
   `testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce` on the owner's
-  iPad with the pencil; confirm whether editing really ends. The test's stale
-  selector is fixed (2026-11-30, uncommitted); the simulator cannot answer it
-  (no software keyboard, `ios/Reports/PROPTS1130/result.md`).
+  iPad with the pencil; confirm whether editing really ends. The selector is
+  fixed (`b2103b90a`). The simulator fails at `TaptionUITests.swift:8012`, but
+  its logs show a hardware keyboard attached: Hide only shrinks the keyboard to
+  a 69 pt bar and never resigns the text view, so it is not the iPad path
+  (`ios/Reports/HIDEXT1130/result.md`). iPad run 2026-11-30 13:33Z: 1
+  executed, passed (`ios/Reports/IPDGAT1130/result.md` Run 3); the owner's
+  Pencil hand check is what remains.
 - [ ] **BUG-003 video-info diagnostics.** Compare visible rows with the single
   `video_info_metadata_reconciled` event; dismiss during a read.
 - [ ] **BUG-004 unified Learning popup.** Geometry, rotation, scroll to last

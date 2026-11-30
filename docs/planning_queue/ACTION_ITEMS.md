@@ -264,6 +264,12 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 - Next: run `testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce` on a
   device and confirm whether editing really ends
   (`SubtitleEditingTerminalExitTrigger`).
+- 2026-11-30 (`HIDEXT1130`): the simulator run fails because it has a
+  hardware keyboard attached; Hide minimizes to the 69 pt bar and the text view
+  never resigns, so the app gets no Hide intent. Not the owner's iPad path.
+  Owner decision 2026-11-30: no; when a hardware keyboard is attached and Hide
+  only minimizes the keyboard, editing stays (`KEYBOARD_INPUT_SCENES.md`).
+  Still open: the iPad run of the test (Enable UI Automation passcode).
 
 ### BUG-008 — Open findings from the 00.03.65/66 code review
 

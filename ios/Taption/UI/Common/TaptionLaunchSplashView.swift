@@ -34,7 +34,9 @@ struct TaptionLaunchSplashView: View {
         let reduceMotion = reduceMotion
         TimelineView(.animation(minimumInterval: nil, paused: isFadingOut)) { timeline in
             Canvas { context, size in
-                let elapsed = startDate.map { timeline.date.timeIntervalSince($0) } ?? 0
+                let elapsed = startDate.map {
+                    timeline.date.timeIntervalSince($0) * Timing.playbackSpeed
+                } ?? 0
                 let time = reduceMotion ? Timing.end : min(max(elapsed, 0), Timing.end)
                 Self.draw(
                     in: &context,
@@ -55,14 +57,24 @@ struct TaptionLaunchSplashView: View {
         .onAppear(perform: runSequence)
     }
 
+    /// Wall-clock seconds from appearance to the start of the fade-out.
+    static func visibleSeconds(reduceMotion: Bool) -> Double {
+        (reduceMotion ? Timing.reducedMotionHold : Timing.end + Timing.hold)
+            / Timing.playbackSpeed
+    }
+
+    /// Wall-clock seconds of the fade-out.
+    static var fadeOutSeconds: Double { Timing.fadeOut / Timing.playbackSpeed }
+
     private func runSequence() {
         startDate = Date()
-        let visible = reduceMotion ? Timing.reducedMotionHold : Timing.end + Timing.hold
+        let visible = Self.visibleSeconds(reduceMotion: reduceMotion)
+        let fadeOut = Self.fadeOutSeconds
         DispatchQueue.main.asyncAfter(deadline: .now() + visible) {
-            withAnimation(.easeIn(duration: Timing.fadeOut)) {
+            withAnimation(.easeIn(duration: fadeOut)) {
                 isFadingOut = true
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + Timing.fadeOut) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + fadeOut) {
                 onFinished()
             }
         }
@@ -72,6 +84,10 @@ struct TaptionLaunchSplashView: View {
 // MARK: - Timing
 
 private enum Timing {
+    /// Owner 2026-11-30 (SPLFST1130): the splash runs 100x faster. The
+    /// authored timeline below stays in its original seconds; wall-clock time
+    /// is authored time divided by this factor.
+    static let playbackSpeed: Double = 100
     static let drop: Double = 0.42
     static let stagger: Double = 0.18
     static let tilt: ClosedRange<Double> = 0.95...1.30
