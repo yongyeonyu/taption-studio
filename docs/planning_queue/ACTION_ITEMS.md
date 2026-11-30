@@ -500,6 +500,8 @@ gates here.
       `UI/Release/Features/ExternalAI/`. Registry: Claude enabled; ChatGPT,
       Gemini, Muse, Pickle listed but disabled. The policy audit allows only
       the Claude transport file to name its host. Sends no subtitle text.
+    - **Owner decision 2026-11-30**: the AI tab opens in the release batch,
+      once review materials, privacy answers and Help are ready, not before.
     - **Open**: the AI tab stays closed in Release (DEBUG-only
       `-FinalierExternalAIConnectionPreview` reopens it); `ContentView` must
       pass the saved project package (`externalAIProjectURL`); a real-key check
