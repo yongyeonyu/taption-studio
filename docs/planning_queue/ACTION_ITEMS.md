@@ -503,8 +503,9 @@ gates here.
     - **Open**: the AI tab stays closed in Release (DEBUG-only
       `-FinalierExternalAIConnectionPreview` reopens it); `ContentView` must
       pass the saved project package (`externalAIProjectURL`); a real-key check
-      and iCloud Keychain sync on two devices by the owner; App Review, privacy
-      answers, Help and review notes belong to the batch that ships it.
+      and iCloud Keychain sync on two devices by the owner; on-screen check of
+      the section and a Release build/stack check; App Review, privacy answers,
+      Help and review notes belong to the batch that ships it.
   - **Phase 2 — batch subtitle polish**: after local Whisper finishes, send the
     whole subtitle text and apply chunked results in order; error, line-break
     and misrecognition fixes plus the punctuation rule (drop periods, restore
