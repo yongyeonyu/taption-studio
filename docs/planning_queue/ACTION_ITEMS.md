@@ -492,6 +492,19 @@ gates here.
     settings tab, provider IDs in the registry, user-entered Claude API key
     stored on the device, per-project opt-in and a connection check. Relay/MCP path (Claude Code, Pickle) follows
     inside this phase only after the direct path is proven.
+    - **Done (source + simulator tests, branch `claude/byoa-phase1-257db0`,
+      `ios/Reports/BYOA1130P1/result.md`)**: `Core/Release/ExternalAI/`
+      (shared `ExternalAITransport`, Claude user-key transport with a free
+      `GET /v1/models/claude-opus-5-5` check, synchronizable Keychain store,
+      per-project consent off by default) and the Providers-tab section in
+      `UI/Release/Features/ExternalAI/`. Registry: Claude enabled; ChatGPT,
+      Gemini, Muse, Pickle listed but disabled. The policy audit allows only
+      the Claude transport file to name its host. Sends no subtitle text.
+    - **Open**: the AI tab stays closed in Release (DEBUG-only
+      `-FinalierExternalAIConnectionPreview` reopens it); `ContentView` must
+      pass the saved project package (`externalAIProjectURL`); a real-key check
+      and iCloud Keychain sync on two devices by the owner; App Review, privacy
+      answers, Help and review notes belong to the batch that ships it.
   - **Phase 2 — batch subtitle polish**: after local Whisper finishes, send the
     whole subtitle text and apply chunked results in order; error, line-break
     and misrecognition fixes plus the punctuation rule (drop periods, restore

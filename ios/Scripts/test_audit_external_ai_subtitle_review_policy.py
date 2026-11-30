@@ -108,6 +108,59 @@ class ExternalAISubtitleReviewPolicyAuditTests(unittest.TestCase):
         result = json.loads(completed.stdout)
         self.assertFalse(result["gates"]["no_external_ai_runtime_api_surface"])
 
+    CLAUDE_TRANSPORT = "ios/Taption/Core/Release/ExternalAI/ExternalAIClaudeTransport.swift"
+
+    def write_source(self, root: Path, relative: str, text: str) -> None:
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_claude_transport_owner_may_name_its_own_host(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            self.write_source(
+                root,
+                self.CLAUDE_TRANSPORT,
+                'static let baseURL = URL(string: "https://api.anthropic.com")!',
+            )
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 0, completed.stdout)
+
+    def test_claude_host_outside_its_transport_owner_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(
+                root,
+                runtime_source='let url = "https://api.anthropic.com/v1/messages"',
+            )
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertIn("ios/Taption/Feature.swift", result["facts"]["runtime_hits"])
+
+    def test_claude_transport_owner_may_not_name_another_provider(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            self.write_source(
+                root,
+                self.CLAUDE_TRANSPORT,
+                'let a = "https://api.anthropic.com"\nlet b = "https://api.openai.com"\n'
+                'let k = "ANTHROPIC_API_KEY"',
+            )
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        hits = json.loads(completed.stdout)["facts"]["runtime_hits"][self.CLAUDE_TRANSPORT]
+        self.assertEqual(hits["provider_api_url"], [r"api\.openai\.com"])
+        self.assertIn("provider_api_key_literal", hits)
+
     def test_runtime_provider_key_literal_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

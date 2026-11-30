@@ -1,6 +1,8 @@
 # External AI Connection Design (BYOA)
 
-Design for `FEAT-028`. Nothing here is shipped or implemented. The gate is
+Design for `FEAT-028`. Nothing here is shipped. Phase 1 (connection only) is
+implemented on a branch (`BYOA1130P1`, see "Phase 1 implementation" below);
+no subtitle text is sent and the AI tab stays closed in Release. The gate is
 [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md):
 the owner approved the user-owned-key direction on 2026-11-25, and each
 implementation batch still has to meet that policy's release requirements.
@@ -266,6 +268,25 @@ Run states: `idle`, `consentRequired`, `confirming`, `running(progress)`,
   privacy copy, review notes and Help must say so; a synchronizable item
   cannot be device-only. Verify sync behaviour on two devices in Phase 1.
 - To revisit: a package when the Mac daemon arrives.
+
+## Phase 1 implementation (`BYOA1130P1`)
+
+- Owners as in "Components": `ExternalAITransport` (shared protocol),
+  `ExternalAIClaudeTransport`, `ExternalAICredentialStore`,
+  `ExternalAIConsentStore` and the `ExternalAIConnectionCoordinator`/section
+  view; registered in `boundaries/speech-analysis.md`.
+- Connection check: one `GET https://api.anthropic.com/v1/models/claude-opus-5-5`
+  with `x-api-key` and `anthropic-version: 2026-10-21`. It proves the key and
+  model access without generating tokens, so the check costs the user nothing.
+  Provider errors map by error type, then status code, to a typed failure; the
+  provider's message text is never read into the app.
+- Registry: `claude` (user key enabled, no capability), `chatgpt-openai`,
+  `gemini`, `muse`, `pickle` (listed, disabled). `future-approved` stays.
+- The policy audit allows exactly `ExternalAIClaudeTransport.swift` to name
+  `api.anthropic.com` and nothing else.
+- Not yet: the relay transport, task envelopes, sending text, the per-send
+  summary (Phase 2), Help/privacy/review copy, and the `ContentView` hookup of
+  the saved project's ID.
 
 ## Plan
 

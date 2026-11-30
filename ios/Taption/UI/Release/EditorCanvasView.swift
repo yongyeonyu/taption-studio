@@ -181,6 +181,9 @@ struct EditorCanvasView: View {
     var onInstallTranslationLocalModel: () -> Void = {}
     var onCancelTranslationLocalModelDownload: () -> Void = {}
     var onDeleteTranslationLocalModel: () -> Void = {}
+    /// Saved project package for the external AI opt-in (`FEAT-028`). The
+    /// composition root passes it; `nil` keeps the opt-in unavailable.
+    var externalAIProjectURL: URL? = nil
     var onPrepareExternalAIRequest: () -> Void = {}
     var onCopyExternalAIRequest: () -> Void = {}
     var onImportExternalAIResult: () -> Void = {}

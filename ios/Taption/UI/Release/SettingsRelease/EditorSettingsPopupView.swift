@@ -115,6 +115,9 @@ struct EditorSettingsPopupView: View {
     var onSubtitleLearningDraftChanged: (Bool) -> Void = { _ in }
     var onCommitSubtitleLearningDraft: () -> Bool = { true }
     var onDiscardSubtitleLearningDraft: () -> Void = {}
+    /// Current saved project package for the external AI opt-in (`FEAT-028`);
+    /// `nil` when no saved project is open.
+    var externalAIProjectURL: URL?
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
@@ -155,7 +158,12 @@ struct EditorSettingsPopupView: View {
         // First paid release (2026-11-16): the AI tab only said "Coming soon", so
         // it is left out of the selector. `.ai`, `aiComingSoonContent` and
         // `aiCategoryContent` stay in the source for when it reopens.
-        let categories = SettingsCategory.allCases.filter { $0 != .ai }
+        // DEBUG-only `FEAT-028` preview: `-FinalierExternalAIConnectionPreview`
+        // shows it again so the connection section can be checked in a
+        // simulator build. Release builds keep it closed.
+        let categories = SettingsCategory.allCases.filter {
+            $0 != .ai || Self.showsExternalAIConnectionPreview
+        }
         if showsVoiceSettings {
             return categories
         } else {
@@ -217,7 +225,7 @@ struct EditorSettingsPopupView: View {
                             "button.settings.category.\($0.rawValue)"
                         },
                         // Owner 2026-11-07: the AI tab reads as unavailable and opens "Coming soon".
-                        isDimmed: { $0 == .ai },
+                        isDimmed: { $0 == .ai && !Self.showsExternalAIConnectionPreview },
                         onSelect: { selectedCategory = $0 }
                     )
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -233,7 +241,11 @@ struct EditorSettingsPopupView: View {
                             case .ai:
                                 // Owner 2026-11-06: the AI tab is closed for now and shows
                                 // only "Coming soon"; `aiCategoryContent` stays in the source.
-                                aiComingSoonContent
+                                if Self.showsExternalAIConnectionPreview {
+                                    aiCategoryContent
+                                } else {
+                                    aiComingSoonContent
+                                }
                             case .system:
                                 systemCategoryContent
                         }
