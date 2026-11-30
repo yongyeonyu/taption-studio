@@ -88,6 +88,15 @@ extension ContentViewModel {
 
     func finishWhisperRecognitionRequest(_ requestID: UUID) {
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+        // Owner 2026-11-30 20:02: a failed engine may have a second engine to
+        // run. This is the last moment the failed run is still current, so the
+        // fallback starts here: it opens a new request id, which turns the
+        // cleanup below into a no-op and keeps the combined run's canonical
+        // terminal waiter open for the engine that actually publishes.
+        if applySTTEngineFallbackIfNeeded(failedRequestID: requestID) {
+            return
+        }
+        sttEngineRunPlan = nil
         // A combined run may be waiting for a canonical terminal result. A
         // nil result closes the waiter on failure/cancellation; successful
         // canonical publication already consumed it below.

@@ -1429,6 +1429,14 @@ final class ContentViewModel: ObservableObject {
             owner: wordCorrectionPriorityOwnerID, kind: "recognition") }
     }
     var whisperRecognitionRequestID: UUID?
+    /// Owner 2026-11-30 20:02: the plan of the Auto Caption run in flight. It
+    /// lets a failed engine announce and continue on the other engine exactly
+    /// once per run, and is cleared when the run ends.
+    var sttEngineRunPlan: STTEngineRunPlan?
+    var sttEngineFallbackStarted = false
+    var sttEngineNotice: STTEngineNotice?
+    var sttEngineConsentRequest: STTEngineConsentRequest?
+    var sttEngineConsentContinuation: CheckedContinuation<Bool, Never>?
     var autoCaptionContinuedAnalysisLease: ContinuedAnalysisTaskLease?
     var whisperModelDownloadTask: Task<Void, Never>?
     var whisperModelDownloadModelID: WhisperRecognitionModelID?

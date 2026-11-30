@@ -789,20 +789,36 @@ extension ContentViewModel {
             )
 
         case .autoCaption:
-            guard STTRecognitionPopupInteractionPolicy.startTap(
-                state: whisperRecognitionMenuState
-            ) == .startRecognition else {
-                return .failed(.unavailable, whisperRecognitionMenuState.detailText)
+            // Owner 2026-11-30 20:02: the Settings engine choice decides the
+            // route. Deepgram does not need a local model, so the Whisper model
+            // gate only applies when the on-device engine is first.
+            let enginePlan = currentSTTEngineRunPlan()
+            if enginePlan.primary == .whisper {
+                guard STTRecognitionPopupInteractionPolicy.startTap(
+                    state: whisperRecognitionMenuState
+                ) == .startRecognition else {
+                    return .failed(.unavailable, whisperRecognitionMenuState.detailText)
+                }
             }
             let canonicalTerminalTask = prepareCombinedAutoCaptionMenuCanonicalTerminalWaiter()
-            startWhisperRecognition(powerAuthorization: powerAuthorization)
+            let engineOutcome = startSelectedSTTEngineRecognition(
+                powerAuthorization: powerAuthorization,
+                origin: .combinedRun
+            )
+            guard case .started(let engineTask) = engineOutcome else {
+                cancelCombinedAutoCaptionMenuCanonicalTerminalWaiter()
+                if case .rejected(let message) = engineOutcome {
+                    return .failed(.unavailable, message)
+                }
+                return .failed(.unavailable, whisperRecognitionMenuState.detailText)
+            }
             guard whisperRecognitionMenuState.isRecognitionRunning
                     || whisperUserRecognitionTask != nil else {
                 cancelCombinedAutoCaptionMenuCanonicalTerminalWaiter()
                 return .failed(.unavailable, whisperRecognitionMenuState.detailText)
             }
             guard let requestID = whisperRecognitionRequestID,
-                  let recognitionTask = whisperUserRecognitionTask else {
+                  let recognitionTask = engineTask ?? whisperUserRecognitionTask else {
                 cancelCombinedAutoCaptionMenuCanonicalTerminalWaiter()
                 return .failed(.failed, whisperRecognitionMenuState.detailText)
             }
@@ -829,13 +845,15 @@ extension ContentViewModel {
             guard combinedAutoCaptionMenuRunGenerationID == request.generationID else {
                 return .failed(.cancelled, nil)
             }
-            guard let canonicalTerminal,
-                  canonicalTerminal.requestID == request.requestID else {
+            guard let canonicalTerminal else {
                 return .failed(
                     whisperRecognitionMenuState.phase == .cancelled ? .cancelled : .failed,
                     whisperRecognitionMenuState.detailText
                 )
             }
+            // An automatic engine fallback publishes under its own request id,
+            // so the terminal is matched to this run generation (checked above)
+            // rather than to the id the first engine was started with.
             guard whisperRecognitionMenuState.phase == .installed else {
                 return .failed(
                     whisperRecognitionMenuState.phase == .cancelled ? .cancelled : .failed,

@@ -1754,6 +1754,54 @@ enum AppUIStrings {
     static func autoCaptionRetrying(model: String) -> String {
         autoCaptionRetryingTemplate.replacingOccurrences(of: "{model}", with: model)
     }
+    // Owner 2026-11-30 20:02: Speech recognition engine choice (자동/Whisper/Deepgram).
+    // Every line states only what is verified: where the engine runs, whether it
+    // needs a network, and that the server engine asks before each send. No speed
+    // or accuracy number appears until a measured comparison exists.
+    static let sttEngineSettingsTitle = "Speech Recognition Engine"
+    static let sttEngineSettingsDetail =
+        "Choose the engine that turns the video's speech into subtitles. Whisper runs on this device; Deepgram runs on the server and sends extracted audio after a confirmation for each send."
+    static let sttEngineOptionAutoTitle = "Auto"
+    static let sttEngineOptionAutoDetail =
+        "Runs Whisper on this device first and continues with Deepgram only if Whisper fails."
+    static let sttEngineOptionWhisperTitle = "Whisper"
+    static let sttEngineOptionWhisperDetail =
+        "Runs on this device. Works offline and uses no server or credit."
+    static let sttEngineOptionDeepgramTitle = "Deepgram"
+    static let sttEngineOptionDeepgramDetail =
+        "Runs on the server and handles Korean and English in one recording. Needs a network connection and a confirmation for every send."
+    static let sttEngineOptionDeepgramUnavailableDetail =
+        "Runs on the server. This build has no relay, so it cannot run yet."
+    static let sttEngineUnavailableTitle = "Deepgram unavailable"
+    static let sttEngineUnavailableMessage =
+        "This build has no AI relay, so the on-device Whisper engine will run instead."
+    static let sttEngineFallbackTitle = "Switching to {engine}"
+    static let sttEngineFallbackMessage =
+        "{failed} did not finish. {engine} will continue on this project."
+    static let sttEngineMissingVideoMessage =
+        "Open a video before starting Auto Caption."
+    static let sttEnginePreparingAudioMessage = "Preparing audio"
+    static let sttEnginePreparingUploadMessage = "Preparing the audio upload"
+    static let sttEngineBuildingSubtitlesMessage = "Building subtitles"
+    static let sttEngineCompleteMessage = "Auto Caption complete"
+    static let sttEngineDeepgramStartingMessage = "Deepgram Auto Caption starting"
+    static let sttEngineDeepgramTranscribingMessage = "Deepgram transcribing"
+    static let sttEngineDeepgramFailedMessage = "Deepgram recognition failed."
+    static let sttEngineDeepgramBudgetPausedMessage =
+        "The relay paused Deepgram for this month. Nothing was charged."
+    static let sttEngineDeepgramRateLimitedMessage =
+        "The relay is limiting Deepgram requests. Try again shortly."
+    static let sttEngineDeepgramNotAuthorizedMessage =
+        "The relay could not verify this device."
+    static let sttEngineSendDeclinedMessage =
+        "Audio was not sent. Deepgram did not run."
+    static let sttEngineSendConsentTitle = "Send audio to Deepgram?"
+    static let sttEngineSendConsentMessage =
+        "Extracted audio ({duration}, {size}) from this project goes through FINALiER's relay to Deepgram. Video is never sent, and the relay stores no audio."
+    static let sttEngineSendConsentConfirmTitle = "Send"
+    static let sttEngineDurationSecondsTemplate = "{seconds} s"
+    static let sttEngineDurationMinutesTemplate = "{minutes} min {seconds} s"
+    static let sttEngineMegabyteTemplate = "{size} MB"
     static let autoCaptionProgressTemplate = "Auto Caption {percent}% · {count} draft rows"
     static func autoCaptionProgress(percent: Int, rowCount: Int) -> String {
         autoCaptionProgressTemplate

@@ -1159,6 +1159,55 @@ struct ContentView: View {
                 } message: {
                     Text(appUILocalization.text(AppUIStrings.lumaExportConfirmMessage))
                 }
+                // Owner 2026-11-30 20:02: an automatic engine fallback and a
+                // pinned engine this build cannot run are both announced in
+                // the app rather than changing the engine silently.
+                .alert(
+                    model.sttEngineNotice.map {
+                        appUILocalization.text($0.titleSource)
+                    } ?? "",
+                    isPresented: Binding(
+                        get: { model.sttEngineNotice != nil },
+                        set: { if !$0 { model.dismissSTTEngineNotice() } }
+                    ),
+                    presenting: model.sttEngineNotice
+                ) { _ in
+                    Button(appUILocalization.text(AppUIStrings.commonOKTitle)) {
+                        model.dismissSTTEngineNotice()
+                    }
+                } message: { notice in
+                    Text(
+                        appUILocalization.text(
+                            notice.messageSource,
+                            replacements: notice.replacements
+                        )
+                    )
+                }
+                // The external AI policy's per-send summary: the user sees the
+                // actual duration and size of this send before any audio
+                // leaves the device.
+                .alert(
+                    appUILocalization.text(AppUIStrings.sttEngineSendConsentTitle),
+                    isPresented: Binding(
+                        get: { model.sttEngineConsentRequest != nil },
+                        set: {
+                            if !$0 {
+                                model.resolveSTTEngineSendConsent(false)
+                            }
+                        }
+                    )
+                ) {
+                    Button(appUILocalization.text(AppUIStrings.sttEngineSendConsentConfirmTitle)) {
+                        model.resolveSTTEngineSendConsent(true)
+                    }
+                    Button(appUILocalization.text(AppUIStrings.commonCancelTitle), role: .cancel) {
+                        model.resolveSTTEngineSendConsent(false)
+                    }
+                } message: {
+                    if let request = model.sttEngineConsentRequest {
+                        Text(sttEngineConsentMessage(request))
+                    }
+                }
                 .alert(
                     appUILocalization.text(AppUIStrings.clipReorderTransitionRemovalTitle),
                     isPresented: Binding(
@@ -2805,7 +2854,12 @@ struct ContentView: View {
             },
             onStartWhisperRecognition: { authorization in
                 guard !batchCaptionQueue.isPanelVisible && !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                model.startWhisperRecognition(powerAuthorization: authorization)
+                // Owner 2026-11-30 20:02: the Settings engine choice decides
+                // which recognition engine this start runs.
+                model.startSelectedSTTEngineRecognition(
+                    powerAuthorization: authorization,
+                    origin: .manualStart
+                )
             },
             // The menu's 정지 stops every lane the run started, so the
             // recognition-only stop is reached through it.
@@ -3743,6 +3797,43 @@ private struct StackDeferredOverlay: View {
 
     var body: some View {
         content()
+    }
+}
+
+private extension ContentView {
+    /// The per-send summary the user confirms: actual duration, actual upload
+    /// size and the media the audio came from. No estimate, no other project.
+    func sttEngineConsentMessage(_ request: STTEngineConsentRequest) -> String {
+        let totalSeconds = max(0, Int(request.durationSeconds.rounded()))
+        let minutes = totalSeconds / 60
+        let seconds = totalSeconds % 60
+        let duration: String
+        if minutes > 0 {
+            duration = appUILocalization.text(
+                AppUIStrings.sttEngineDurationMinutesTemplate,
+                replacements: [
+                    "{minutes}": String(minutes),
+                    "{seconds}": String(seconds)
+                ]
+            )
+        } else {
+            duration = appUILocalization.text(
+                AppUIStrings.sttEngineDurationSecondsTemplate,
+                replacements: ["{seconds}": String(seconds)]
+            )
+        }
+        let megabytes = Double(request.byteCount) / 1_048_576
+        let size = appUILocalization.text(
+            AppUIStrings.sttEngineMegabyteTemplate,
+            replacements: ["{size}": String(format: "%.1f", megabytes)]
+        )
+        return appUILocalization.text(
+            AppUIStrings.sttEngineSendConsentMessage,
+            replacements: [
+                "{duration}": duration,
+                "{size}": size
+            ]
+        )
     }
 }
 

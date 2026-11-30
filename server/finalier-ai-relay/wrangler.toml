@@ -1,0 +1,23 @@
+name = "finalier-ai-relay"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Every paid route is blocked until this KV namespace exists, because the month
+# budget stop and the device counters live here.
+[[kv_namespaces]]
+binding = "RELAY_KV"
+id = "<KV_NAMESPACE_ID>"
+
+[vars]
+# The production Worker must say "production"; the App Attest verifier refuses
+# everything else, and "dev" is only for a local or throwaway Worker.
+ENVIRONMENT = "production"
+APP_TEAM_ID = "<APPLE_TEAM_ID>"
+APP_BUNDLE_ID = "com.taption.studio"
+# Caps; the Worker clamps anything the app asks for.
+STT_MAX_AUDIO_SECONDS = "1800"
+STT_DEVICE_DAILY_CALLS = "6"
+STT_MONTHLY_BUDGET_USD = "25"
+
+# Secrets (never in this file):
+#   wrangler secret put DEEPGRAM_API_KEY

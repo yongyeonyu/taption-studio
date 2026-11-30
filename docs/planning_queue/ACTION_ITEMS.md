@@ -553,6 +553,23 @@ gates here.
   - **Gates**: provider data-retention terms and prices checked from primary
     sources before deploy; simulator and physical Pencil/Scribble proof;
     authored Korean copy.
+  - **Done (source, `STTENG1130A01`, owner 2026-11-30 20:02)**: Settings →
+    Speech engine menu (자동 / Whisper / Deepgram, no AssemblyAI), persisted
+    choice, `STTEngineRoutingPolicy`, the Deepgram route through
+    `finalier-ai-relay` with the per-send confirmation, automatic fallback with
+    an announcement, and the relay Worker (Deepgram route, budget/limit gates,
+    App Attest gate). Tests: `STTEngineRoutingPolicyTests`,
+    `DeepgramSTTChunkBuilderTests`,
+    `EditorInterfaceSettingsSpeechRecognitionEngineTests`; localization check
+    and the external AI policy audit pass.
+  - **Open for this slice**: the App Attest verifier in
+    `server/finalier-ai-relay/src/verify.js` fails closed
+    (`attest_verifier_missing`), the Worker is not deployed, no
+    `DEEPGRAM_API_KEY` is injected, and no simulator/device run or real
+    Whisper-vs-Deepgram measurement has been made. `FINALIER_AI_RELAY_BASE_URL`
+    is empty in the shipping build, so Deepgram reports unavailable and Whisper
+    runs. Help copy for the engine menu lands with the release batch that ships
+    the cloud route.
 
 ### Not started — caption motion
 

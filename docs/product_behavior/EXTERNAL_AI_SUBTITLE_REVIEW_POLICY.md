@@ -22,6 +22,16 @@ provider_sdk_in_release=false
 
 ## Current Decision
 
+- Owner decision 2026-11-30 20:02 (speech engine menu): the user picks the
+  speech recognition engine in Settings — 자동, Whisper or Deepgram — and the
+  app does not replace one engine with another on its own. `auto` runs the
+  on-device Whisper route first and continues with Deepgram only after Whisper
+  fails; a pinned engine stays pinned, and its failure is announced before the
+  automatic fallback runs. AssemblyAI is not part of the menu (owner excluded
+  it on 2026-11-30) and its name appears nowhere in the app or the comparison.
+  The Deepgram route still sends only consented extracted audio, and a pinned
+  engine that this build cannot run (no relay) announces that and runs the
+  on-device engine instead of failing.
 - Owner decision 2026-11-29 (`AIASST1128`): the default external AI path is an
   app-owned relay (`finalier-ai-relay`, a Cloudflare Worker) that holds the
   provider keys and the app's provider credits (AWS Bedrock, Deepgram,

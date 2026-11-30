@@ -298,6 +298,31 @@ claim is admitted by this boundary alone.
   and log requested/effective precision plus the actual power route. This gate
   does not clamp the stored preference or mutate existing canonical boundaries.
 
+## Speech recognition engine selection boundary (owner 2026-11-30 20:02)
+
+- Settings → Speech owns exactly three choices: 자동, Whisper, Deepgram.
+  `EditorInterfaceSettings.SpeechRecognitionEngine` is the persisted value
+  (device-scoped, default `auto`). AssemblyAI is not an option and must not be
+  added: the owner excluded it on 2026-11-30.
+- `Core/Release/Speech/STTEngine/STTEngineRoutingPolicy.swift` is the UI-free
+  route rule: `auto` runs Whisper first and continues with Deepgram only after
+  a failure; a pinned engine stays pinned; a pinned engine that cannot run (no
+  relay in this build) announces that and runs the on-device engine instead.
+- `ContentViewModel+STTEngineRouting.swift` is the only start path for both the
+  manual start and the combined 자동 자막 stage. It returns a task covering the
+  primary engine and its automatic fallback, so the combined stage's canonical
+  terminal wait ends on the engine that actually publishes.
+- A failure announces the fallback before it starts (`STTEngineNotice`); it is
+  never a silent engine switch. The declined send confirmation ends the run.
+- `ContentViewModel+DeepgramRecognition.swift` mirrors the Apple
+  SpeechTranscriber route: same extractor, same caption mapper, same
+  publication and editable track. Only the middle differs (relay upload).
+- Extracted audio leaves the device only after the per-send summary
+  confirmation required by [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](../../product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md);
+  no automatic upload exists.
+- Offline behaviour is unchanged: Whisper stays the on-device engine and the
+  only route that works with no network or relay.
+
 ## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, `DFNOUT0903`, `VAD908D001`)
 
 The Noise Filter/Clear Voice slice owns a separate project audio derivative;
