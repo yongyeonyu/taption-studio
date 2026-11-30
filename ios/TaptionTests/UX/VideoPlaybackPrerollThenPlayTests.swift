@@ -97,6 +97,19 @@ import Testing
         #expect(box.events.allSatisfy { $0.reason != "play_progress_check" })
     }
 
+    /// A seek back during the window would read as "not advancing".
+    @Test func seekAfterPlayDropsTheProgressCheck() async throws {
+        let box = DiagnosticBox()
+        let (controller, _) = try await preparedController(diagnostics: box)
+        controller.playProgressCheckDelay = 0.5
+        controller.play()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        controller.seek(to: .zero, tolerance: .zero)
+        try await Task.sleep(nanoseconds: 900_000_000)
+        controller.pause()
+        #expect(box.events.allSatisfy { $0.reason != "play_progress_check" })
+    }
+
     @Test func verdictSeparatesAStuckPlayerFromUndeliveredTimeUpdates() {
         func check(advance: Double, delivered: Int, rate: Float = 1) -> VideoPlaybackProgressCheck.Verdict {
             VideoPlaybackProgressCheck(

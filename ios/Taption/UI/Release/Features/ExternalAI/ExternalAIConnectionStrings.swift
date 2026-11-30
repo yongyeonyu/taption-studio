@@ -71,6 +71,7 @@ extension ExternalAIKeyMessage {
         case .invalidKey: return AppUIStrings.settingsAIConnectionInvalidKeyMessage
         case .saveFailed: return AppUIStrings.settingsAIConnectionSaveFailedMessage
         case .deleteFailed: return AppUIStrings.settingsAIConnectionDeleteFailedMessage
+        case .readFailed: return AppUIStrings.settingsAIConnectionFailureUnreadableKeyMessage
         }
     }
 }

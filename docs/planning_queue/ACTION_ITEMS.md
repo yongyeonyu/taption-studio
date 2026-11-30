@@ -309,28 +309,30 @@ Review of `4e810452e..71bf06696`; the fixes are in `main`
 
 ### BUG-009 — Open findings from the 2026-11-30 code review
 
-Two findings are fixed with tests (entitlement no longer zeroed on an
-unverifiable payload; the relay lock release is owner-scoped;
-`ios/Reports/RELAY1130/result.md`). Open:
+Fixed with tests: an unverifiable entitlement payload no longer zeroes a paid
+entitlement; the relay lock release is owner-scoped
+(`ios/Reports/RELAY1130/result.md`); a seek after Play drops the pending
+`play_progress_check` instead of logging a false "not advancing"; a Keychain
+read error is reported in the connection section instead of shown as "no
+key". Two first claims were wrong: a concurrency refusal counting in the
+per-minute quota is the tested design (`test/gate.test.mjs` "a refusal costs
+nothing"), and the progress check is already dropped at the end of the media.
+Open:
 
 - Relay: unauthenticated `/v1/challenge` writes D1 rows without a bound. Needs
   a rate-limit rule or a stateless HMAC challenge; owner input before deploy.
-- Relay: a request refused for concurrency still consumes the per-minute
-  quota; the month budget check and its update can race.
+- Relay: the month budget check and its update can race, so spend can pass
+  the cap by the calls in flight (one per device, output capped). Decide
+  whether that bound is acceptable or a reservation is needed.
 - `ExternalAIClaudeTransport.outcome` requires the returned model id to equal
   the requested one exactly; confirm against a real API response before
   loosening or keeping it.
-- `VideoPlaybackUXController.schedulePlayProgressCheck` can report "stalled"
-  after a seek or at the end of the media (diagnostic only).
-- `ExternalAICredentialStore.hasKey(for:)` shows a Keychain read error as "no
-  key".
 
 ### BUG-010 — Play does nothing after recognition (`PLYSTT1129`)
 
 - Cause not found; the simulator does not reproduce it. The diagnostic
   `play_progress_check` names the cause in the log when it happens again on
-  the iPad (`ios/Reports/PLYSTT1129/result.md`; see `BUG-009` for the
-  diagnostic's false "stalled" cases).
+  the iPad (`ios/Reports/PLYSTT1129/result.md`).
 
 ### BUG-011 — JSON number form in finalier-kit (`PKGPRP1130`)
 
@@ -520,7 +522,7 @@ gates here.
       `-FinalierExternalAIConnectionPreview` reopens it).
     - **Open**: a real-key check and iCloud Keychain sync on two devices by
       the owner; an on-screen check of the section; a Release build and stack
-      check; the two transport and Keychain findings in `BUG-009`; App Review,
+      check; the model-id finding in `BUG-009`; App Review,
       privacy answers, Help and review notes for the batch that ships it.
   - **Phase 2 — batch subtitle polish**: after local Whisper finishes, send the
     whole subtitle text and apply chunked results in order; error, line-break
