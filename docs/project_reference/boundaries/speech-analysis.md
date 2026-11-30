@@ -44,9 +44,12 @@ install/delete actions while unsupported remote execution stays fail-closed:
 
 - `ios/Taption/Core/Release/AI/AIProviderCapabilityRegistry.swift` is UI-free.
   It declares provider-neutral capabilities and truthful availability for Apple
-  Foundation Models, a downloaded local LLM, ChatGPT/OpenAI, Gemini and later
-  approved providers; it does not execute a provider, download a model, hold
-  credentials or send network requests.
+  Foundation Models, a downloaded local LLM, Claude, ChatGPT/OpenAI, Gemini,
+  Muse, Pickle and later approved providers, plus each provider's connection
+  admission (Claude user key enabled, the other external providers listed but
+  disabled) and the one `AIProviderID` to `SubtitleTranslationProviderID`
+  mapping; it does not execute a provider, download a model, hold credentials
+  or send network requests.
 - `ios/Taption/UI/Release/Features/AISettings/AISettingsState.swift` and
   `AISettingsCoordinator.swift` own immutable provider rows and ephemeral
   presentation state. `AISettingsModelPresentation.swift` and
@@ -62,17 +65,18 @@ install/delete actions while unsupported remote execution stays fail-closed:
 - `Packages/TaptionSpeechRuntimeKit/LocalLLM/` owns approved artifact metadata,
   checksum verification, install/delete state, MLX model execution and memory
   release. `Core/Release/AI/LocalLLMTranslationRuntime.swift` is only the
-  subtitle request/result adapter. No secret store or AI-owned
-  `ContentViewModel` state machine is introduced.
+  subtitle request/result adapter. AI Settings introduces no secret
+  store (the External AI credential store below is the only one) and no
+  AI-owned `ContentViewModel` state machine.
 
 This boundary composes the existing translation-track and subtitle-proofreading
 owners. Local Qwen inference and explicit user-driven stable-ID JSON exchange
 are admitted; credentials, embedded web sessions, automatic remote requests and
 media transfer remain prohibited inside this boundary. A user-owned provider
-key and its requests belong to the planned External AI owners below, never to
-AI Settings.
+key and its requests belong to the External AI owners below, never to AI
+Settings; AI Settings only hosts their section.
 
-## External AI connection boundary (`FEAT-028`, planned, no source yet)
+## External AI connection boundary (`FEAT-028`, Phase 1 connection only)
 
 Owner decision 2026-11-29: the app-owned relay (`FEAT-031`, "AI assist policy
 boundary") is the default path; the user-key owners below are its later second
@@ -80,9 +84,31 @@ transport and share its transport protocol.
 
 Owners, rules and the decision record are in
 [`EXTERNAL_AI_CONNECTION_DESIGN.md`](../../product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md)
-"Architecture"; the gate is `EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`. Until
-Phase 1 lands nothing under `Core/Release/ExternalAI/` or
-`UI/Release/Features/ExternalAI/` exists.
+"Architecture"; the gate is `EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`. Phase 1
+(`BYOA1130P1`) owns only the connection; it sends no subtitle text. Envelope,
+chunk planner, validator and run coordinator do not exist yet.
+
+- `Core/Release/ExternalAI/ExternalAITransport.swift`: the shared
+  `ExternalAITransport` protocol (relay and user key are two implementations),
+  the typed `ExternalAITransportFailure` set, the injectable
+  `ExternalAIHTTPClient` seam and the ephemeral `URLSession` client (no cache,
+  cookies or credential storage).
+- `Core/Release/ExternalAI/ExternalAIClaudeTransport.swift`: the Claude user-key
+  transport and the only app file the policy audit lets name a provider host.
+  Its connection check is one `GET /v1/models/{model}` (no tokens generated).
+- `Core/Release/ExternalAI/ExternalAICredentialStore.swift`: one synchronizable
+  Keychain generic-password item per provider, accessible when unlocked.
+- `Core/Release/ExternalAI/ExternalAIConsentStore.swift`: per-project opt-in in
+  app preferences keyed by project ID, off by default, never in the package.
+- `UI/Release/Features/ExternalAI/`: `ExternalAIConnectionCoordinator` (key
+  draft, save/replace/delete, user-started check, project opt-in; the key is
+  kept only as the draft) and `ExternalAIConnectionSectionView`, shown in the
+  AI settings Providers tab. The AI tab stays closed in Release; a DEBUG-only
+  `-FinalierExternalAIConnectionPreview` argument reopens it for simulator
+  checks. `EditorCanvasView.externalAIProjectURL` carries the saved project package;
+  the composition root (`ContentView`) does not pass it yet.
+- Focused proof: `ios/TaptionTests/Core/ExternalAI/ExternalAIConnectionTests.swift`
+  and `ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`.
 
 - Credential, transport, envelope, chunk planning, validation, consent and the
   run state machine are separate UI-free owners; none is `ContentViewModel`

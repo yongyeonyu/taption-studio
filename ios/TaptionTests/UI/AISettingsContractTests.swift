@@ -51,8 +51,11 @@ struct AISettingsContractTests {
             registry.providers.map(\.id) == [
                 .appleFoundationModels,
                 .downloadedLocalLLM,
+                .claude,
                 .chatGPTOpenAI,
                 .gemini,
+                .muse,
+                .pickle,
                 .futureApproved
             ]
         )
@@ -62,7 +65,11 @@ struct AISettingsContractTests {
                 provider.id == .appleFoundationModels ? .unavailable : .notAdmitted
             #expect(provider.availability == expectedAvailability)
             for capability in AIProviderCapability.allCases {
-                #expect(provider.availability(for: capability) == expectedAvailability)
+                // A provider without the capability reports `.unavailable`.
+                let expected = provider.capabilities.contains(capability)
+                    ? expectedAvailability
+                    : .unavailable
+                #expect(provider.availability(for: capability) == expected)
             }
         }
     }

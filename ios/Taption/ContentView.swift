@@ -2743,6 +2743,7 @@ struct ContentView: View {
             onInstallTranslationLocalModel: { aiTranslationProviderCoordinator.installSelectedModel() },
             onCancelTranslationLocalModelDownload: { aiTranslationProviderCoordinator.cancelModelDownload() },
             onDeleteTranslationLocalModel: { aiTranslationProviderCoordinator.deleteSelectedModel() },
+            externalAIProjectURL: model.loadedAISSProjectURL,
             onPrepareExternalAIRequest: {
                 guard let request = model.subtitleTranslationRunRequest() else { return }
                 aiTranslationProviderCoordinator.prepareExternalRequest(request)

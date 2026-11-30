@@ -67,6 +67,15 @@ FORBIDDEN_RUNTIME_PATTERNS = {
     ],
 }
 
+# The release requirements allow exactly each provider transport owner to name
+# its own provider host (FEAT-028 Phase 1). The allowance is per file and per
+# pattern: the file may not name any other provider host, key literal or SDK.
+PROVIDER_HOST_ALLOWLIST = {
+    "ios/Taption/Core/Release/ExternalAI/ExternalAIClaudeTransport.swift": {
+        "provider_api_url": [r"api\.anthropic\.com"],
+    },
+}
+
 # Owner decision 2026-11-29 (AIASST1128): an app-owned relay is the default
 # path; a user-owned key (AIX1125P00) stays a later second path. No provider
 # key or provider SDK ships in the app bundle.
@@ -146,8 +155,14 @@ def scan_runtime_surface(repo_root: Path) -> dict[str, dict[str, list[str]]]:
     for source_root in APP_SOURCE_ROOTS:
         for path in iter_source_files(repo_root / source_root):
             text = read_text(path)
+            relative = path.relative_to(repo_root).as_posix()
+            allowed = PROVIDER_HOST_ALLOWLIST.get(relative, {})
             file_hits = {
-                category: pattern_hits(text, patterns)
+                category: [
+                    hit
+                    for hit in pattern_hits(text, patterns)
+                    if hit not in allowed.get(category, [])
+                ]
                 for category, patterns in FORBIDDEN_RUNTIME_PATTERNS.items()
             }
             file_hits = {
@@ -225,6 +240,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "policy_path": str(POLICY_PATH),
             "package_surface_paths": [str(path) for path in PACKAGE_SURFACE_PATHS],
             "app_source_roots": [str(path) for path in APP_SOURCE_ROOTS],
+            "provider_host_allowlist": PROVIDER_HOST_ALLOWLIST,
             "package_hits": package_hits,
             "runtime_hits": runtime_hits,
             "policy_flags": policy_flags,

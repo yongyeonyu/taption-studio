@@ -1,6 +1,17 @@
 import SwiftUI
 
 extension EditorSettingsPopupView {
+    /// DEBUG-only reopening of the closed AI tab and its Providers tab so the
+    /// `FEAT-028` connection section can be checked in a simulator build.
+    /// Always `false` in Release; reopening it for users is an owner decision.
+    static var showsExternalAIConnectionPreview: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-FinalierExternalAIConnectionPreview")
+        #else
+        false
+        #endif
+    }
+
     /// The AI tab's only content while the AI settings are closed.
     var aiComingSoonContent: some View {
         Text(appUILocalization.text(AppUIStrings.settingsAIComingSoonMessage))
@@ -25,7 +36,8 @@ extension EditorSettingsPopupView {
             onSelectLocalModel: onSelectSubtitleLearningLocalModel,
             onInstallLocalModel: onInstallSubtitleLearningLocalModel,
             onCancelLocalModelDownload: onCancelSubtitleLearningLocalModelDownload,
-            onDeleteLocalModel: onDeleteSubtitleLearningLocalModel
+            onDeleteLocalModel: onDeleteSubtitleLearningLocalModel,
+            externalAIProjectURL: externalAIProjectURL
         )
     }
 }
@@ -45,7 +57,9 @@ private struct AISettingsCategoryView: View {
     let onInstallLocalModel: () -> Void
     let onCancelLocalModelDownload: () -> Void
     let onDeleteLocalModel: () -> Void
+    let externalAIProjectURL: URL?
     @StateObject private var coordinator = AISettingsCoordinator()
+    @StateObject private var externalAIConnection: ExternalAIConnectionCoordinator
     @State private var selectedTab: AISettingsTab = .correctionNotes
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -66,7 +80,8 @@ private struct AISettingsCategoryView: View {
         onSelectLocalModel: @escaping (String) -> Void = { _ in },
         onInstallLocalModel: @escaping () -> Void = {},
         onCancelLocalModelDownload: @escaping () -> Void = {},
-        onDeleteLocalModel: @escaping () -> Void = {}
+        onDeleteLocalModel: @escaping () -> Void = {},
+        externalAIProjectURL: URL? = nil
     ) {
         self.captions = captions
         self.sourceRevision = sourceRevision
@@ -82,6 +97,13 @@ private struct AISettingsCategoryView: View {
         self.onInstallLocalModel = onInstallLocalModel
         self.onCancelLocalModelDownload = onCancelLocalModelDownload
         self.onDeleteLocalModel = onDeleteLocalModel
+        self.externalAIProjectURL = externalAIProjectURL
+        // Autoclosure: the manifest is read once, not on every body pass.
+        _externalAIConnection = StateObject(
+            wrappedValue: ExternalAIConnectionCoordinator(
+                projectID: externalAIProjectURL.map(FinalierProjectPaths.projectID(for:))
+            )
+        )
     }
 
     var body: some View {
@@ -94,7 +116,10 @@ private struct AISettingsCategoryView: View {
                 accessibilityIdentifier: { tab in
                     "button.settings.ai.tab.\(tab.rawValue)"
                 },
-                isEnabled: { $0 == .correctionNotes },
+                isEnabled: { tab in
+                    tab == .correctionNotes
+                        || (tab == .providers && EditorSettingsPopupView.showsExternalAIConnectionPreview)
+                },
                 onSelect: { selectedTab = $0 }
             )
 
@@ -128,10 +153,15 @@ private struct AISettingsCategoryView: View {
         .onChange(of: correctionNoteModel.hasUnsavedChanges) { _, value in
             onDraftChanged(value)
         }
+        .onChange(of: externalAIProjectURL) { _, url in
+            externalAIConnection.updateProject(url.map(FinalierProjectPaths.projectID(for:)))
+        }
     }
 
     private var providerContent: some View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
+            ExternalAIConnectionSectionView(coordinator: externalAIConnection)
+
             SettingsPopupCard {
                 VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                     SettingsPopupSectionLabel(
@@ -262,10 +292,16 @@ private struct AISettingsProviderRowView: View {
             return AppUIStrings.settingsAIProviderAppleFoundationModelsTitle
         case .downloadedLocalLLM:
             return AppUIStrings.settingsAIProviderDownloadedLocalLLMTitle
+        case .claude:
+            return AppUIStrings.settingsAIProviderClaudeTitle
         case .chatGPTOpenAI:
             return AppUIStrings.settingsAIProviderChatGPTOpenAITitle
         case .gemini:
             return AppUIStrings.settingsAIProviderGeminiTitle
+        case .muse:
+            return AppUIStrings.settingsAIProviderMuseTitle
+        case .pickle:
+            return AppUIStrings.settingsAIProviderPickleTitle
         case .futureApproved:
             return AppUIStrings.settingsAIProviderFutureApprovedTitle
         }
@@ -277,10 +313,14 @@ private struct AISettingsProviderRowView: View {
             return AppUIStrings.settingsAIProviderAppleFoundationModelsDetail
         case .downloadedLocalLLM:
             return AppUIStrings.settingsAIProviderDownloadedLocalLLMDetail
+        case .claude:
+            return AppUIStrings.settingsAIProviderClaudeDetail
         case .chatGPTOpenAI:
             return AppUIStrings.settingsAIProviderChatGPTOpenAIDetail
         case .gemini:
             return AppUIStrings.settingsAIProviderGeminiDetail
+        case .muse, .pickle:
+            return AppUIStrings.settingsAIProviderPlannedDetail
         case .futureApproved:
             return AppUIStrings.settingsAIProviderFutureApprovedDetail
         }

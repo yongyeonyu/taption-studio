@@ -1632,6 +1632,7 @@ extension EditorCanvasView {
                     onCancelSubtitleLearningLocalModelDownload:
                         onCancelTranslationLocalModelDownload,
                     onDeleteSubtitleLearningLocalModel: onDeleteTranslationLocalModel,
+                    externalAIProjectURL: externalAIProjectURL,
                     onDismiss: {
                         isEditorSettingsPopupPresented = false
                         editorSettingsInitialCategory = .control
