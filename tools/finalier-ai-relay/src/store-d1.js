@@ -82,15 +82,20 @@ export class D1Store {
     )) != null;
   }
 
-  /** Takes the device's in-flight lock unless a live one exists. */
+  /**
+   * Takes the device's in-flight lock unless a live one exists. Returns the lock's `expires_at` as its
+   * owner token, or null when it is taken.
+   */
   async claimLock(keyId, feature, now, ttlMs) {
-    return (await this.first(
+    const row = await this.first(
       "INSERT INTO locks(key_id, feature, expires_at) VALUES(?, ?, ?) ON CONFLICT(key_id, feature) DO UPDATE SET expires_at = excluded.expires_at WHERE locks.expires_at <= ? RETURNING expires_at",
       keyId, feature, now + ttlMs, now,
-    )) != null;
+    );
+    return row == null ? null : Number(row.expires_at);
   }
 
-  async releaseLock(keyId, feature) {
-    await this.run("DELETE FROM locks WHERE key_id = ? AND feature = ?", keyId, feature);
+  /** Releases the lock only while it is still the one `token` claimed; a later owner's lock stays. */
+  async releaseLock(keyId, feature, token) {
+    await this.run("DELETE FROM locks WHERE key_id = ? AND feature = ? AND expires_at = ?", keyId, feature, token);
   }
 }

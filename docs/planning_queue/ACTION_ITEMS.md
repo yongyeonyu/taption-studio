@@ -24,31 +24,28 @@ physical-device test by device; this file keeps the outcomes and decisions.
 - Release plan (owner, 2026-11-16): the first paid release is **iPad-only at
   US$14.99, one-time (paid upfront)**. iPhone ships in a later release, and the
   price becomes **US$19.99** when it does.
-- Done at 00.03.63 (369): the app target is iPad-only (`TARGETED_DEVICE_FAMILY
-  = 2`); the `Taption Tests` host keeps `"1,2"` for iPhone measurement. 369 is
-  on TestFlight (`ios/Reports/TestFlight/00.03.63-369.json`). The four
+- The app target is iPad-only (`TARGETED_DEVICE_FAMILY = 2`); the
+  `Taption Tests` host keeps `"1,2"` for iPhone measurement. iPhone source
+  stays in `main`; project data stays lossless across both devices. The four
   iPhone-era audit scripts (`audit_device_surface_release_scope.py`,
   `audit_paid_public_release_surface.py`,
   `write_app_store_text_submission_packet.py`,
   `write_app_store_support_page_artifact.py`) still expect "iPad and iPhone"
   and stay as they are until the iPhone release (owner, 2026-11-16).
-- Owner decisions 2026-11-16: fix the REL1116ALL follow-ups before review in
-  the next build (00.03.64), including the two deferred file splits
-  (`TimelineWaveformGPUScene.swift`, `SharedEditorBottomMenuViews.swift`) with
-  their source-pin tests; an unsaved background export result is offered for
-  saving or deletion when a new export starts; a clip move refused because of a
-  hidden clip shows a short status message. Review submission waits until the
-  iPad is repaired and the candidate is checked on it. Those follow-ups are in
-  00.03.64 (370) (`ios/Reports/REL0364FUP/result.md`); the default Whisper
-  model checksum pin is held (no authoritative manifest hash, download not
-  pinned to an upstream revision). 00.03.65 (371) carries the REVPERF117
-  review fixes (`ios/Reports/REVPERF117/result.md`) and pins the Small download
-  to a verified revision; 00.03.66 (372) pins the Small checksum and byte count
-  and moves the storage fixture to Turbo (`ios/Reports/WSPSUM1117/result.md`).
-  Korean App Store
-  description and keywords: draft for the owner first, then enter and save.
-  iPhone source stays in `main`; project data stays lossless across both
-  devices.
+- Candidate state 2026-11-30: `AppVersion.current` is 00.03.75 (381), cut in
+  `b2103b90a` and not uploaded. The last TestFlight build is 00.03.73 (379)
+  (`ios/Reports/TestFlight/00.03.73-379.json`); its install from TestFlight on
+  the iPad is unchecked. `main` is ahead of the 381 cut (BYOA merge
+  `22867e344`, launch logo `eda7c5a9c`).
+- Before the next upload: run the full unit suite to completion on the final
+  tree (not rerun to the end since the BYOA merge; the XCTest part showed 673
+  executed, 0 failures) and the Release stack gate
+  (`ios/Scripts/check_release_stack.sh`).
+- Review submission waits until the candidate is checked on the iPad. Korean
+  App Store description, keywords and subtitle: the draft is
+  `ios/Reports/REL1116ALL/appstore_ko_draft.md`; enter and save only after
+  the owner logs in and says so. Paid-app agreement, tax, bank, price, build
+  selection and review notes need the owner's word.
 - Freeze the source scope only after the release blockers close, reconcile
   active worktrees, then cut once immediately before the requested physical
   install, archive or TestFlight cycle. Every piece of evidence must name the
@@ -78,18 +75,11 @@ physical-device test by device; this file keeps the outcomes and decisions.
 ### RB-004 — Owner sign-off of the Korean public copy
 
 - Every Korean shipping entry is authored (`build_localization.py report`, 0
-  N/A) and two mechanical/linguistic passes are done on `Language/screens/`.
-- Remaining: one owner read of the Korean on shipping UI, Help, recovery/error,
-  model lifecycle, privacy/consent and accessibility surfaces, including the
-  tutorial, welcome and chapter copy in `Language/screens/help_tutorial_core.json`
-  (never owner-read), then a same-candidate zero-missing report.
-- Owner-read packet (2026-11-26): `ios/Reports/KORRD1126A/` (part 1 tutorial,
-  227 rows; part 2 all other screens, 3,074 rows).
-- Owner approved fixes for both parts: part 1 is committed (`130ba3e73`); part 2
-  is applied and committed on 2026-11-28. Part 2 covers 150 reviewed
-  rows, plus every export use of 출력 changed to 내보내기 and 일시 정지 spacing
-  made consistent. Korean is 0 missing. Remaining: seeing the copy on the
-  installed candidate.
+  N/A). The owner read both packets in `ios/Reports/KORRD1126A/` and the
+  approved fixes are in `main`.
+- Remaining: seeing the copy on the installed candidate (shipping UI, Help
+  and tutorial, recovery/error, model lifecycle, privacy/consent,
+  accessibility), then a same-candidate zero-missing report.
 
 ## Physical verification
 
@@ -125,6 +115,10 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   first/middle/last caption text and timing, linked media, clip order, in/out.
 - Native LumaFusion compatibility stays unclaimed (`FEAT-003`). Repeat the
   burned-subtitle lane on iPhone hardware before iPhone ships.
+- Never seen on a device (`ios/Reports/REL1116ALL/result.md`): a portrait and
+  a variable-frame-rate export, a pause while the result is being saved to
+  Photos, and the unsaved background result offered for save or delete when a
+  new export starts.
 
 ### PV-004 — Distribution and account closeout
 
@@ -137,6 +131,15 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   (drafts: `ios/Reports/HLPTUT1106/web/`) and entered in App Store Connect
   before the old `github.io` pages retire. The page still has no app screens;
   take them from a candidate with the bundled sample only.
+- Problem reports go to PostHog (`BGXPOS1126`): change the App Store privacy
+  label to "diagnostics collected, not linked", align the public privacy page
+  with Help slide 8, and decide PostHog "Anonymize IPs" and the
+  screen-recording guidance wording (owner).
+- Legacy name in files the user sees (`ios/Reports/DEVTRI1129/result.md`):
+  the diagnostics export names (`TaptionLogs` folder, `TaptionLogs-*.txt`,
+  `TaptionSupport-`, `TaptionFinalCutExport-`) and two Settings sentences.
+  Renaming touches about 50 references and existing iCloud folders; owner
+  choice.
 - App Store image/video refresh `ASOGEN1115` is paused until December 2026;
   check the generation credits before resuming (`ios/Reports/ASOGEN1115/`).
 
@@ -179,7 +182,9 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 - Source done and partly proved on iPad Pro (`ios/Reports/CUTGAP1112/result.md`).
 - Open, unit-tested only: cancelling a run after an edit, a trim and a reorder
   during the run, redo after the undos, a timeline that already had hidden
-  clips at the start.
+  clips at the start; also backgrounding during a run and resuming, and the
+  hidden-clip edits (split, join, trim, reorder, undo, silence cut) from
+  `ios/Reports/REL1116ALL/result.md`.
 - Decide: a cut inside a clip hidden during the run is not applied (restoring
   the clip leaves it uncut); cancelling a split-resetting run after an edit
   does not bring earlier splits back without further undo.
@@ -208,6 +213,24 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   one project with a hidden clip opened in BOKKI Editor and back on a physical
   device (same display duration and visible frames, hide → save → reopen → undo).
 
+### PV-011 — Hand checks of the 00.03.70–00.03.75 fixes
+
+- Source and simulator evidence exist, and several have an automated iPad
+  pass; each still needs the owner's hand, eye or ear on the iPad. The boxes
+  and steps are in [`test.md`](test.md) 2A; evidence is in
+  `ios/Reports/<ID>/result.md`.
+- IDs: `QUEPRJ1129`, `SEGEDT1130`, `SILSHR1130`, `PROPTS1130`, `WAVJMP1129`,
+  `SPLFST1130`, `PLAYRT1129`, `SOLGAP1127`, `LAYJMP1127`, `KAO1125A01`,
+  `ART1125A01`, `SPKLAN1128`, `JAM1125A01`, `KBF1127A01`, `REVFIX1128`,
+  `AUTORN1130`, `BGXPOS1126`, `AIASST1128` (Fillers and Silences popup).
+- `VADCAN1128` (handoff 2026-11-30): a speech analysis that started before an
+  edit can still apply after it, and the progress indicator disappears; the
+  cancel fix has no device run and no Photos-reattach overlap check.
+- `DEVTRI1129`: a synthesized one-finger drag on `trackpad.timeline` moves no
+  frame on the iPad (3 UI tests). Not decided between a rejected synthetic
+  touch, a clamp at frame 0 and a product defect; next measurement is a drag
+  that starts mid-timeline.
+
 ## Bug
 
 ### BUG-002 — Similar-speaker A/B quality on a device
@@ -233,108 +256,87 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 
 ### BUG-006 — Launch and lifecycle suspicions, measure before changing
 
-- Measured, no change warranted: `TaptionApp.init` 15–51 ms; the
-  `betaDeviceTest*` probes have no shipping writer (`ios/Reports/BUG006/result.md`).
-- Measured 2026-11-26 (`ios/Reports/BUG6ME1126/result.md`, simulator and
-  source):
-  - Deferred E5RT purge: ~0.4 s on the main thread in `TaptionApp.init`
-    (248 files / 750 MB, Mac disk), once after Clear cache. Fixed in source
-    (owner chose to move it): launch renames the cache aside and deletes it
-    off the main thread, falling back to the in-place purge; simulator 40/40.
-    iPad launch timing not measured.
-  - Batch worker model: no leak (one per app by design, shared decoder;
-    release test passes).
-  - The 16 `Task` properties not cancelled in `deinit` are all weak, bounded
-    or aliased; no change.
+- Measured, no change warranted (`ios/Reports/BUG006/result.md`,
+  `ios/Reports/BUG6ME1126/result.md`): `TaptionApp.init`, the `betaDeviceTest*`
+  probes, the batch worker model and the `Task` properties not cancelled in
+  `deinit`.
+- Fixed in source: the deferred E5RT purge after Clear cache runs off the
+  main thread. Open: iPad launch timing after Clear cache.
 - Open: the unordered main-queue write of `localPlayheadFrame` in
   `TimelineViewportCanvas` is a plausible stale materialization window after a
-  stop+seek in one turn. Diagnostic added (owner approved, `PLHPRB1126`):
-  `timeline_deferred_playhead_write_reordered` logs a deferred refresh that
-  lands after a newer committed write, writes unchanged; simulator 444/444
-  timeline tests. Device stop+seek run pending; a naive guard risks the
+  stop+seek in one turn. The diagnostic
+  `timeline_deferred_playhead_write_reordered` (`PLHPRB1126`) is in source;
+  the device stop+seek run is pending. A naive guard risks the
   frozen-initial-window bug.
 - Accepted: a run in flight outlives the editor model
   (`ContentViewModelReleasedModelRunTests`, `withKnownIssue`).
 
 ### BUG-007 — Keyboard does not return after Hide on the owner's iPad
 
-- `BasicFlowSmokeUITests/testBasicFlowEditModeTypeAndExit` fails after its Hide
-  keyboard tap (`ios/Reports/RTNKEY1104/`). The simulator brings the keyboard
-  back within 1–5 s; the owner's iPad through the pencil does not.
-- Next: run `testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce` on a
-  device and confirm whether editing really ends
-  (`SubtitleEditingTerminalExitTrigger`).
-- 2026-11-30 (`HIDEXT1130`): the simulator run fails because it has a
-  hardware keyboard attached; Hide minimizes to the 69 pt bar and the text view
-  never resigns, so the app gets no Hide intent. Not the owner's iPad path.
-  Owner decision 2026-11-30: no; when a hardware keyboard is attached and Hide
-  only minimizes the keyboard, editing stays (`KEYBOARD_INPUT_SCENES.md`).
-  Still open: the iPad run of the test (Enable UI Automation passcode).
+- Owner report: after Hide, the keyboard does not return on the owner's iPad
+  with the pencil (`ios/Reports/RTNKEY1104/`).
+- 2026-11-30: `testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce`
+  passed on the iPad with the software keyboard (`ios/Reports/IPDGAT1130/`
+  Run 3). The simulator failure is the hardware-keyboard path: Hide only
+  minimizes the keyboard and editing stays, by owner decision
+  (`KEYBOARD_INPUT_SCENES.md`, `ios/Reports/HIDEXT1130/result.md`).
+- Open: the owner's Pencil hand check.
 
 ### BUG-008 — Open findings from the 00.03.65/66 code review
 
-Review of `4e810452e..71bf06696` (2026-11-18); the fixes are in `e23ee35d9`
-(`ios/Reports/BUGFIX1118/result.md`), not in 00.03.66 (372); they ship with the
-next cut and need the Release stack gate.
+Review of `4e810452e..71bf06696`; the fixes are in `main`
+(`ios/Reports/BUGFIX1118/result.md`). Measurements and their limits:
+`ios/Reports/PRF1125B08/result.md`.
 
-- Fixed, focused tests pass: unreadable manifest is `unavailable`, not
-  `invalidManifest` (`loadActiveJob` only removes decode/schema/containment
-  failures; an unreadable manifest was never an active-job candidate, so the
-  risk was a read failing between the two reads); a drifted pinned model is not
-  reused by the download path or `verifiedWhisperMenuModelInstallInfo`; the
-  ruler marker recovers on `.onDisappear`; smart-cut audio formats compare by
-  rate and channel count only.
 - Open, device: the playhead handle's `.onDisappear` ends a scrub early if the
   view is rebuilt mid-scrub; judge it with the cancel scenarios
   (`taption-device-handoff`).
 - Open, negligible: `FinalierProjectStore.publishQueues` keeps one queue per
   package path for the process lifetime.
-- Deferred performance work, measured on Mac/simulator 2026-11-25
-  (`ios/Reports/PRF1125B08/result.md`; estimates, not device evidence):
-  autosave backup identity read 0.3–1 ms (negligible); unchanged-blob re-hash
-  +250 ms per save at 350 MB, off the main actor, now fixed in source
-  (`BLB1125H02`: the app's publish reuses a `.file` blob hash while the
-  source's device/inode/size/mtime/ctime stamp is unchanged; package tests
-  pass, the core test fails without the fix; no device timing);
-  queue checkpoint ~290–450 ms
-  per save at 50 items (base cost, not n²; `QCP1125S03` breakdown: ~7 ms per
-  item of path containment and proof-stamp checks in the group publication,
-  many small calls rather than one hot spot, measured at load 77–220; a
-  containment-resolution change gave no measurable gain and was reverted;
-  on iPad Pro 12.9 (6th gen, Debug `-O`, 2026-11-26) a no-change save of a
-  50-item queue takes ~690 ms, ~14 ms per item, almost all in the group
-  publication's per-item containment/proof checks; off the main actor; fixed
-  in source (`QUESAV1126`, owner chose B): a checkpoint verified in this
-  session is reused while every verified file's change stamp is unchanged;
-  simulator 50-item save 15–18 ms (fresh verification 176–212 ms), 73/73
-  queue tests pass; iPad timing pending; on that iPad, checkpoint capture right after a
-  project publish threw `sourceChanged` on `generation.json` (run 1 failed on
-  it; run 2 needed 2 retries in 50 captures), which could fail a queue item;
-  cause found (`CAP1126S01`): renaming a folder makes iOS add
-  `com.apple.dataprotection.policy.exception-applied-by` to its files and bump
-  their ctime once 3–66 ms later, and publish commits by such a rename;
-  fixed (owner chose A, 2026-11-26): `TaptionFileIntegrity.proof`
-  and `TaptionFileProofMemo` re-read a ctime-only move up to twice (50/100 ms);
-  iPad capture right after publish 0/300 failures (3/300 before the
-  final-check race fix); the device-only failure of
-  `BatchCaptionQueueStoreTests/missingRequiredManifestReportsExactPath()`
-  predates the fix (baseline run without it fails the same way); cause found and fixed in
-  source (`MRMANI1126`: a missing file's `/private/var` spelling failed the
-  containment key check before its path diagnostic; simulator 32/32, iPad
-  rerun pending)); smart-cut peak +500–680 MB on the
-  simulator, not tied to re-encoded frames; the iPhone 11 Pro attempt
-  (2026-11-25) produced no number: fixture writing stalled at 0 KB for ~7 h,
-  likely because the test host was not foreground for the hardware encoder,
-  and was stopped; still needs a device measurement;
-  full-clip preparation takes ~3.3 s on a 10-minute clip, but reordering
-  `detectLanguage` gains nothing on the menu/queue path: the prepared audio
-  feeds VAD, the detection range needs VAD speech ranges, and recognition
-  needs the prepared audio anyway (2026-11-25 source read). Fixes wait for the
-  owner's choice.
-- UI test `testModelStorageDeleteUnusedForcedFixture` passed on the
-  simulator with the 8 s repository fixture (`MDLSTR1126`, 2026-11-26).
+- Fixed in source, iPad timing or rerun pending:
+  - unchanged-blob re-hash on save (`BLB1125H02`);
+  - queue checkpoint reuse (`QUESAV1126`; before the fix the iPad took
+    ~690 ms per no-change save of a 50-item queue);
+  - `missingRequiredManifestReportsExactPath()` on the device (`MRMANI1126`).
+- `CAP1126S01` (fixed, iPad 0/300 failures): the ctime-only retry can block
+  the calling thread for 50–150 ms right after a folder rename; whether any
+  caller runs on the main actor was not audited.
+- Smart-cut peak memory is +500–680 MB on the simulator; no device number (the
+  iPhone 11 Pro attempt stalled in fixture writing).
 - Not run: the `BetaDeviceTestRunner` model-storage assertions (iPad Test
-  Console), an in-app Small download at the pinned revision.
+  Console, touches real model folders); an in-app Small download at the
+  pinned revision.
+
+### BUG-009 — Open findings from the 2026-11-30 code review
+
+Two findings are fixed with tests (entitlement no longer zeroed on an
+unverifiable payload; the relay lock release is owner-scoped;
+`ios/Reports/RELAY1130/result.md`). Open:
+
+- Relay: unauthenticated `/v1/challenge` writes D1 rows without a bound. Needs
+  a rate-limit rule or a stateless HMAC challenge; owner input before deploy.
+- Relay: a request refused for concurrency still consumes the per-minute
+  quota; the month budget check and its update can race.
+- `ExternalAIClaudeTransport.outcome` requires the returned model id to equal
+  the requested one exactly; confirm against a real API response before
+  loosening or keeping it.
+- `VideoPlaybackUXController.schedulePlayProgressCheck` can report "stalled"
+  after a seek or at the end of the media (diagnostic only).
+- `ExternalAICredentialStore.hasKey(for:)` shows a Keychain read error as "no
+  key".
+
+### BUG-010 — Play does nothing after recognition (`PLYSTT1129`)
+
+- Cause not found; the simulator does not reproduce it. The diagnostic
+  `play_progress_check` names the cause in the log when it happens again on
+  the iPad (`ios/Reports/PLYSTT1129/result.md`; see `BUG-009` for the
+  diagnostic's false "stalled" cases).
+
+### BUG-011 — JSON number form in finalier-kit (`PKGPRP1130`)
+
+- A whole-number double round-trips as an integer (`.double(2)` → `.int(2)`).
+  Owner decision open: document it or fix it
+  (`ios/Reports/PKGPRP1130/result.md`).
 
 ## Performance
 
@@ -370,8 +372,9 @@ gates here.
   `PhoneSurfaceScreenshotUITests`/`PhonePopupInventoryUITests` can fail a
   relaunch with "start-ch2 never became ready". Later: subtitle list as a
   three-detent sheet, direct timeline pinch, other iPhone sizes, and a reviewed
-  iPad/iPhone role matrix before hiding any advanced surface. Not part of the
-  first paid release (`RB-002`).
+  iPad/iPhone role matrix before hiding any advanced surface; items B and C of
+  `ios/Reports/CUTGAP1112/iphone_ui_audit.md`. Not part of the first paid
+  release (`RB-002`).
 - **FEAT-002H Help tutorial** (`HelpTourCatalog`; `HLPLND1103`, `HLPTUT1106`):
   hands-on iPad pass of the first start, every chapter and the Help popup in
   light theme, plus VoiceOver; nine shortcut-practice steps need a physical
@@ -380,13 +383,16 @@ gates here.
   hidden before changing it.
 - **FEAT-009 Media Manager** (`ios/Reports/MEDMGR1104/`): managed-blob removal
   (no package API), proxy copy as a user action, Photos relink, external SSD
-  proof, byte-level copy progress. `MEDFIX1128` (in source, app tests not
-  run): an audio-only file is refused for a video record, and a managed record
-  is copied back into the project on relink (refused while its copy exists).
+  proof, byte-level copy progress. `MEDFIX1128` (in source; unit tests and the
+  Locate check passed on the iPad): open are the on-screen refusal messages
+  for an audio-only file and for a record whose copy exists, a copy
+  interrupted before publish, duration/FPS validation of an audio record, and
+  everything on iPhone.
 - **FEAT-012 Support diagnostics export** (`SUPDGN1104`, `BGXPOS1126`): the
   report now sends to PostHog (owner, 2026-11-26); email route removed, iCloud
   Upload hidden, Share File kept. Open: physical Send read back in PostHog,
-  share proof, App Store privacy label and privacy page (`test.md` W13).
+  share proof, the failure alert in airplane mode; the privacy label and page
+  are in `PV-004`.
   Deletion is by the report ID shown after sending.
 - **FEAT-014 Style Presets and Brand Kit** (`ios/Reports/STYPRS1104/result.md`):
   listen to the preset messages in the VoiceOver pass; Word Motion defaults
@@ -413,7 +419,9 @@ gates here.
   `KaomojiLibrary.json` v2 (452 single-line items, 10 categories) by category
   and Korean tag, insert at the subtitle cursor; plain subtitle text that
   survives SRT export/import; CC BY 4.0 attribution in the third-party notices.
-  Started 2026-11-28 (`ios/Reports/KAO1125A01/result.md`).
+  In source (`ios/Reports/KAO1125A01/result.md`). Open: the iPad box, an
+  owner or legal read of the dataset's folk-tradition position, tag chips
+  only (Korean tags in an English UI), no picker with a hardware keyboard.
 - **FEAT-030 Feature-phone multi-line text art** (`ART1125A01`, bridge
   `pickle-bridge/inbox/2026-11-25-1028-featurephone-art.md`): an art tab in the
   FEAT-029 picker over `FeaturePhoneArt.json` (26 items); the line switches to a
@@ -470,7 +478,7 @@ gates here.
   contrast, a stated Dynamic Type range, Reduce Motion, and accessibility
   elements for Canvas/Metal surfaces.
 
-### Not started — external AI (BYOA)
+### External AI (BYOA) — Phase 1 in source, later phases not started
 
 - **FEAT-028 External AI connection (Bring Your Own AI)**: owner decision
   2026-11-29 made the app-owned relay (`FEAT-031`) the default path; this
@@ -498,22 +506,22 @@ gates here.
     settings tab, provider IDs in the registry, user-entered Claude API key
     stored on the device, per-project opt-in and a connection check. Relay/MCP path (Claude Code, Pickle) follows
     inside this phase only after the direct path is proven.
-    - **Done (source + simulator tests, branch `claude/byoa-phase1-257db0`,
+    - **In `main` (`22867e344`, source + simulator tests,
       `ios/Reports/BYOA1130P1/result.md`)**: `Core/Release/ExternalAI/`
       (shared `ExternalAITransport`, Claude user-key transport with a free
-      `GET /v1/models/claude-opus-5-5` check, synchronizable Keychain store,
-      per-project consent off by default) and the Providers-tab section in
-      `UI/Release/Features/ExternalAI/`. Registry: Claude enabled; ChatGPT,
-      Gemini, Muse, Pickle listed but disabled. The policy audit allows only
-      the Claude transport file to name its host. Sends no subtitle text.
+      model-lookup check, synchronizable Keychain store, per-project consent
+      off by default), the Providers-tab section in
+      `UI/Release/Features/ExternalAI/` and the `ContentView` hookup of the
+      saved project package. Registry: Claude enabled; ChatGPT, Gemini, Muse,
+      Pickle listed but disabled. Sends no subtitle text.
     - **Owner decision 2026-11-30**: the AI tab opens in the release batch,
       once review materials, privacy answers and Help are ready, not before.
-    - **Open**: the AI tab stays closed in Release (DEBUG-only
-      `-FinalierExternalAIConnectionPreview` reopens it); `ContentView` must
-      pass the saved project package (`externalAIProjectURL`); a real-key check
-      and iCloud Keychain sync on two devices by the owner; on-screen check of
-      the section and a Release build/stack check; App Review, privacy answers,
-      Help and review notes belong to the batch that ships it.
+      Until then it stays closed in Release (DEBUG-only
+      `-FinalierExternalAIConnectionPreview` reopens it).
+    - **Open**: a real-key check and iCloud Keychain sync on two devices by
+      the owner; an on-screen check of the section; a Release build and stack
+      check; the two transport and Keychain findings in `BUG-009`; App Review,
+      privacy answers, Help and review notes for the batch that ships it.
   - **Phase 2 — batch subtitle polish**: after local Whisper finishes, send the
     whole subtitle text and apply chunked results in order; error, line-break
     and misrecognition fixes plus the punctuation rule (drop periods, restore
@@ -558,38 +566,38 @@ gates here.
     first paid release); Deepgram receives only consented extracted audio
     after a per-send summary; the relay is a new FINALiER-only
     `finalier-ai-relay` Worker with the BOKKI modules copied and pinned.
-  - **Done (source + simulator tests, branch `wired/spcleanup`)**: Project
+  - **Done (source + simulator tests)**: Project
     menu → Fillers and Silences popup (`UI/Release/Features/AIAssist/`,
     bridge `ContentViewModel+SpeechCleanup.swift`). Candidates from VAD and
     captions, preselected cut candidates, a drag across the candidate strip
     selects what it covers by 30%, one cut = one undo step, a stale plan is
-    refused. Simulator: 41/41 selected tests pass. Physical iPad check open.
+    refused. In `main`; simulator tests pass. Physical iPad check open
+    (`PV-011`).
   - **Next, on-device only (no policy change)**: candidate stripes on the
-    timeline itself, the PENCIL1128 zigzag recognizer, and Scribble candidate
-    chips from the existing proofreading runtime. The Help entry is done
-    (`AUTORN1130`, `help-clip-cut-editing-slide-5`, source + simulator test,
-    uncommitted).
-  - **Next, relay**: the new `finalier-ai-relay` Worker from the BOKKI
-    `trip-relay` gate/Bedrock/pricing modules plus new App Attest
-    verification, tested locally; deploy, secrets and real calls need the
-    owner's direct approval. Then the relay transport (the only file naming
-    the host), consent store, result store, policy/audit/privacy/Help updates.
-  - **Done 2026-11-30 (uncommitted, local tests only)**: `RELAY1130` —
-    `tools/finalier-ai-relay/` (gate order, App Attest assertion check,
-    context-check v1 contract, pinned BOKKI modules), `node --test` 109/109,
-    not deployed, no secret, no network. The App Attest registration
-    verifier follows Apple's "Verify the attestation" steps and has run only
-    against test-generated chains and Apple's documented sample. Open before
-    deploy: the Apple root certificate, Team ID, bundle ID, environment and
-    validation categories from the owner, a physical-device round trip,
-    the remaining primary-source checks, the design deviations listed in
-    `ios/Reports/RELAY1130/result.md`, and the owner's approval for D1,
-    secrets and deploy. `ZIGZAG1130` — `PencilStrokeClassificationPolicy`
-    (vertical cut, zigzag, unrecognized) and `scrubFrameRange` in
-    `TaptionSpeechPolicy`, 28 package tests (77 pass). Open: Pencil capture
-    view, timeline wiring to `candidates(_:coveredBy:)`, owner registration
-    in `FEATURE_BOUNDARIES.md`, iPad Pencil threshold proof
+    timeline itself and Scribble candidate chips from the existing
+    proofreading runtime. The Help entry is in `main`
+    (`help-clip-cut-editing-slide-5`).
+  - **Pencil zigzag (`ZIGZAG1130`, policy in `main`, package tests only)**:
+    `PencilStrokeClassificationPolicy` and `scrubFrameRange`. Open: the
+    Pencil capture view, timeline wiring to `candidates(_:coveredBy:)` with
+    one commit and one undo on lift, owner registration in
+    `FEATURE_BOUNDARIES.md`/`CODEMAP.md`, the default zigzag action (owner),
+    threshold proof with a real Pencil, the remaining stroke intents
     (`ios/Reports/ZIGZAG1130/result.md`).
+  - **Relay (`RELAY1130`, `tools/finalier-ai-relay/` in `main`, local tests
+    only)**: gate order, App Attest assertion check, context-check v1
+    contract, pinned BOKKI modules; `node --test` 111/111 with the 2026-11-30
+    review fixes. Not deployed, no secret, no network. The App Attest
+    registration verifier has run only against test-generated chains and
+    Apple's documented sample. Open before deploy: the Apple root
+    certificate, Team ID, bundle ID, environment and validation categories
+    from the owner; a physical-device round trip; `wrangler dev` and a real D1
+    migration; the remaining primary-source checks and design deviations in
+    `ios/Reports/RELAY1130/result.md`; the relay findings in `BUG-009`; the
+    owner's approval for D1, secrets and deploy.
+  - **Then, in the app**: the relay transport (the only file naming the
+    host), consent store, result store, and the policy/audit/privacy/Help
+    updates.
   - **Gates**: provider data-retention terms and prices checked from primary
     sources before deploy; simulator and physical Pencil/Scribble proof;
     authored Korean copy.
@@ -664,6 +672,16 @@ needs representative device evidence before any merge decision.
   the lifecycle first. No AGPL/GPL source, Python runtime, PyTorch pickle or
   GPL FFmpeg enters the app; each engine needs its own license and device
   proof.
+
+## Housekeeping
+
+- Every local branch is merged into `main` as of 2026-11-30
+  (`claude/byoa-phase1-257db0`, `claude/priceless-rhodes-69ccb8`, eight
+  `wired/*`), and nine worktrees remain (two under `.claude/worktrees/`,
+  seven on the work volume). Removal waits for the owner's explicit request
+  (`AGENTS.md` "Git"); recheck with `git branch --merged main` first.
+- `ios/Packages/TaptionVideoOutputKit/Package.resolved` is untracked and must
+  not be committed.
 
 ## Documentation drift
 

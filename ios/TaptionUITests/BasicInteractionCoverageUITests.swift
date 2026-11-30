@@ -1209,12 +1209,16 @@ final class BasicInteractionCoverageUITests: XCTestCase {
     @MainActor
     func testPhysicalClipBodyDragReleaseKeepsPlayheadOffClipStart() throws {
         let app = launchFixture()
+        // The editor never reports idle here; without this each step waits 60 s.
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         waitForEditorReady(app)
         seekGlobalCanvas(app, toNormalizedX: 0.25)
 
         let screenMidX = app.windows.firstMatch.frame.midX
+        // Half-open containment: a clip whose leading edge sits exactly at the
+        // centre (IPDGAT1130 run 3: 683..1366 on a 1366 pt window) is under it.
         let clip = nleClipQuery(app).allElementsBoundByIndex
-            .filter { $0.exists && $0.frame.minX < screenMidX && $0.frame.maxX > screenMidX }
+            .filter { $0.exists && $0.frame.minX <= screenMidX && $0.frame.maxX > screenMidX }
             .max { $0.frame.width < $1.frame.width }
         guard let clip else {
             attachFailureContext(app, step: "clip-body-drag-release")

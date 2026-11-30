@@ -73,7 +73,7 @@ export async function openGate({ store, now, keyId, device, feature, monthCapUsd
   const limits = FEATURE_LIMITS[feature];
   if (!limits) return { refusal: refuse("feature", 404, "unknown_feature") };
   const c = { store, now, keyId, device, feature, limits, monthCapUsd, inputCharacters, locked: false };
-  const release = () => store.releaseLock(keyId, feature).catch(() => {});
+  const release = () => store.releaseLock(keyId, feature, c.locked).catch(() => {});
   for (const step of STEPS) {
     const refusal = await step(c);
     if (refusal) {

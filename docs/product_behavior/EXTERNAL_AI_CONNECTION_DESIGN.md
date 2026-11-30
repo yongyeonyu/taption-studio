@@ -284,9 +284,11 @@ Run states: `idle`, `consentRequired`, `confirming`, `running(progress)`,
   `gemini`, `muse`, `pickle` (listed, disabled). `future-approved` stays.
 - The policy audit allows exactly `ExternalAIClaudeTransport.swift` to name
   `api.anthropic.com` and nothing else.
+- In `main` since `22867e344`, including the `ContentView` hookup of the
+  saved project package (`externalAIProjectURL`).
 - Not yet: the relay transport, task envelopes, sending text, the per-send
-  summary (Phase 2), Help/privacy/review copy, and the `ContentView` hookup of
-  the saved project's ID.
+  summary (Phase 2) and Help/privacy/review copy. Open gates are in
+  `FEAT-028` and `BUG-009` of `ACTION_ITEMS.md`.
 
 ## Plan
 

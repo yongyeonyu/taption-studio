@@ -223,3 +223,16 @@ test("an answer that cannot be used is not charged to the device, but its billed
   assert.deepEqual(await w.store.monthSpend(monthKey(NOW)), { micros: 17, unknown: 0 });
   assert.equal(w.d1.count("locks"), 0);
 });
+
+test("a lock that expired and was claimed again is not released by its first owner", async () => {
+  const w = await makeWorld();
+  const first = await w.store.claimLock(w.device.keyId, FEATURE, NOW, RELAY_RATE.lockMs);
+  assert.ok(first);
+  const later = NOW + RELAY_RATE.lockMs + 1;
+  const second = await w.store.claimLock(w.device.keyId, FEATURE, later, RELAY_RATE.lockMs);
+  assert.ok(second, "the expired lock is claimed again");
+  await w.store.releaseLock(w.device.keyId, FEATURE, first);
+  assert.equal(await w.store.claimLock(w.device.keyId, FEATURE, later + 1, RELAY_RATE.lockMs), null, "the second owner still holds it");
+  await w.store.releaseLock(w.device.keyId, FEATURE, second);
+  assert.ok(await w.store.claimLock(w.device.keyId, FEATURE, later + 2, RELAY_RATE.lockMs), "released by its owner");
+});

@@ -70,3 +70,22 @@ test("the entitlement route needs the device assertion and a transaction", async
   assert.equal((await w.send("/v1/entitlement", { signedTransaction: await jws(made, subscription()) })).status, 403, "without the injected test root the chain is not Apple's");
   assert.equal((await w.store.getDevice(w.device.keyId)).entitledUntil, 0);
 });
+
+test("a payload that cannot be verified leaves a live entitlement in place", async () => {
+  const w = await makeWorld({ entitled: false });
+  const made = await chain();
+  const deps = { rootSha256: made.rootSha256 };
+  assert.equal((await w.send("/v1/entitlement", { signedTransaction: await jws(made, subscription()) }, { deps })).status, 200);
+  const until = (await w.store.getDevice(w.device.keyId)).entitledUntil;
+  const other = await chain();
+  for (const [unverifiable, why] of [
+    ["a.b", "malformed"],
+    [await jws(made, subscription(), { signWith: other.leaf }), "bad signature"],
+    [await jws(other, subscription()), "foreign root"],
+  ]) {
+    const refused = await w.send("/v1/entitlement", { signedTransaction: unverifiable }, { deps });
+    assert.equal(refused.status, 403, why);
+    assert.equal((await w.store.getDevice(w.device.keyId)).entitledUntil, until, why);
+  }
+  assert.equal((await w.check()).status, 200, "still entitled");
+});

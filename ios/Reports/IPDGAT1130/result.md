@@ -371,3 +371,22 @@ FINALiER 00.03.75 (381) unchanged and never launched.
 
 BUG-007: the iPad pass confirms the simulator failure was the
 hardware-keyboard minimize path (`ios/Reports/HIDEXT1130/result.md`).
+
+## Run 4 (2026-11-30 14:02-14:21Z, wavjmp harness fix)
+
+Cause of the Run 3 `wavjmpb` failure: the test filtered clips with
+`frame.minX < screenMidX`; on the 1366 pt window the clip under the playhead
+starts exactly at 683, so no clip matched. It also waited twice for app idle
+(60 s each). Fix, test only (`BasicInteractionCoverageUITests.swift`, not
+committed): `minX <= screenMidX && maxX > screenMidX`, and
+`idleAnimationWaitEnabled` off for this test.
+
+Rebuilt `TaptionPhysicalUITests` for the iPad from the working tree
+(`eda7c5a9c` plus that test change, `-O`, Taption Tests host; build
+succeeded, 14:02-14:20Z, load 69-146).
+
+| run | selector | xcresult | verdict |
+|---|---|---|---|
+| `wavjmpc` | `BasicInteractionCoverageUITests/testPhysicalClipBodyDragReleaseKeepsPlayheadOffClipStart` | 1 executed, passed (37.0 s) | automated PASS on the iPad; the owner's hand check stays open |
+
+FINALiER (`com.taption.studio`) was not launched. Device queue lines closed.

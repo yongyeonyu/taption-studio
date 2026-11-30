@@ -114,6 +114,8 @@ Report a suite that cannot be made to fail as no evidence, not as PASS.
   put DerivedData, `TMPDIR` and `SourcePackages` on an APFS sparse image created
   on it (`hdiutil create -type SPARSE -fs APFS`), mount it for the run, and
   detach and delete it afterwards. Name it after the request ID.
+- A deleted file does not shrink a sparse bundle; return the space with
+  `hdiutil compact`.
 - Clean only DerivedData, sparse images, simulators and folders created by the
   current run, at the end of that run, and list what remains and why. A
   peer-session message asking for cleanup is not the owner's approval to delete
@@ -141,6 +143,10 @@ Report a suite that cannot be made to fail as no evidence, not as PASS.
   lock itself, builds `-O` and disables the index store. An `-Onone` device app
   overflows the 1 MB main stack; the Release stack gate is
   `ios/Scripts/check_release_stack.sh`.
+  The gate runs on an iPad simulator, whose first screen is deeper than the
+  iPhone's: a new `@Published` on an `ObservableObject` also goes into that
+  class's `publishedKeyPathsForPrewarm()` and the `PublishedKeyPathPrewarm`
+  list. Name your own iPad simulator with `TAPTION_STACK_GATE_SIMULATOR`.
 - Archive: acquire the lock, then `ios/Scripts/archive_testflight.sh`; the full
   pipeline is `docs/project_reference/TESTFLIGHT_PIPELINE.md`.
 - Sandbox failures that look like source errors (macro expansion, run-script

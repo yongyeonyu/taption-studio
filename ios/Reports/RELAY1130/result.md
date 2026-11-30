@@ -247,3 +247,19 @@ Apple App Attest 루트 인증서는 내려받지도 넣지도 않았습니다. 
 - 실기기 App Attest 왕복(등록, assertion, 재전송 거부): 실기기 게이트. 위 1~5번이 여기서 확인됩니다.
 - `wrangler dev`(workerd)에서 등록 경로 실행: 미실행.
 - receipt 검증·저장: 미구현, 필요 여부 결정 필요.
+
+## Code review fixes (2026-11-30)
+
+- Entitlement: a payload that cannot be verified (malformed, bad signature,
+  foreign root) no longer zeroes a stored entitlement; only a transaction Apple
+  signed that is not a live subscription does (`src/index.js`).
+- In-flight lock: `claimLock` returns its `expires_at` as an owner token and
+  `releaseLock` deletes only that lock, so a request that outlived its lock
+  cannot release a later owner's lock (`src/store-d1.js`, `src/ai-gate.js`).
+- Tests: `node --test` 111/111 (2 new). With the two fixes undone, exactly the
+  2 new tests fail.
+- Open (owner): `/v1/challenge` is unauthenticated and writes one D1 row per
+  call; needs a Cloudflare rate-limit rule or a stateless HMAC challenge (new
+  secret). The connection check's strict model-id equality in
+  `ExternalAIClaudeTransport` needs the real `GET /v1/models/{id}` response
+  confirmed.

@@ -132,7 +132,10 @@ async function entitlementRoute(request, ctx) {
     now: ctx.now, bundleId: ctx.config.bundleId, productIds: ctx.config.productIds, allowSandbox: ctx.config.allowSandbox, rootSha256: ctx.rootSha256,
   });
   if (!verified.ok) {
-    await ctx.store.setEntitlement(auth.keyId, 0);
+    // Only a transaction Apple signed that is not a live subscription (refund, expiry, other product)
+    // takes access away. A payload that cannot be verified says nothing about the subscription, so a
+    // malformed, foreign or transiently unverifiable one leaves the stored entitlement as it is.
+    if (verified.error === "not_entitled") await ctx.store.setEntitlement(auth.keyId, 0);
     return error("not_entitled", 403, { fallback: "on_device" });
   }
   await ctx.store.setEntitlement(auth.keyId, verified.until);
