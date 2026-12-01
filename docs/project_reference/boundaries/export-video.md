@@ -302,6 +302,16 @@ Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. 
   depth/bitrate/color or audio path, and it has no project persistence or UI
   state. Transparent HEVC-alpha subtitle output remains on the existing
   quality-preserving mode.
+- `CANVENC1201`: final HEVC output takes its rate control from
+  `TaptionVideoOutputKit` `BokkiHEVCWriterEngine.swift`, a provenance-pinned
+  copy of the BOKKI Encoder (`yongyeonyu/taption-encoder` `8034ef7`) HEVC
+  writer rule: `max(2 Mbps, width × height × fps × 0.25)` as the base rate
+  (the source-scaled floor and 120 Mbps cap stay), and a one-second maximum
+  keyframe interval set on the
+  VideoToolbox session. Only the encode decision is copied; BOKKI Encoder's
+  file-to-file reader, FFmpeg/libVLC fallback and ads/Stars gates are not.
+  H.264 output and transparent HEVC-alpha output keep their existing rule.
+  ADR: `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`.
 - Focused proof starts with overlay ordering/activation and canvas tests,
   adaptive mixed-source policy tests, required-hardware failure tests and
   subtitle preview/export parity, followed by physical H.264, HEVC and

@@ -2151,8 +2151,8 @@ extension ContentViewModelTests {
                 linkedScale: 1.1,
                 scaleX: 0.95,
                 scaleY: 1.05,
-                positionX: 18,
-                positionY: -6
+                positionX: 0.18,
+                positionY: -0.06
             )
         )
 
@@ -2175,8 +2175,8 @@ extension ContentViewModelTests {
         #expect(loaded.settings.videoCanvasDisplaySettings.aspectRatioPreset == .ratio9x16)
         #expect(loaded.settings.videoCanvasDisplaySettings.fitMethod == .custom)
         #expect(loaded.settings.videoCanvasDisplaySettings.linkedScale == 1.1)
-        #expect(loaded.settings.videoCanvasDisplaySettings.positionX == 18)
-        #expect(loaded.settings.videoCanvasDisplaySettings.positionY == -6)
+        #expect(loaded.settings.videoCanvasDisplaySettings.positionX == 0.18)
+        #expect(loaded.settings.videoCanvasDisplaySettings.positionY == -0.06)
 
         let reopened = ContentViewModel(
             previewMode: false,

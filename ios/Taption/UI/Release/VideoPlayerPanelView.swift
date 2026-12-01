@@ -3193,9 +3193,9 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                         source: "video_canvas_adjust_drag"
                     )
                     dragEntrySettings = liveSettings
-                    dragStartPosition = liveSettings.effectivePosition
+                    dragStartPosition = screenOffset(of: liveSettings)
                 }
-                let basePosition = dragStartPosition ?? liveSettings.effectivePosition
+                let basePosition = dragStartPosition ?? screenOffset(of: liveSettings)
                 let lockedAxis = axis(for: value.translation)
                 let snap = snapResult(for: value.translation, from: basePosition, axis: lockedAxis)
                 let next = updatedCustom { applyClampedPosition(snap.position, to: &$0) }
@@ -3213,7 +3213,7 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                         source: "video_canvas_adjust_drag"
                     )
                 }
-                let basePosition = dragStartPosition ?? liveSettings.effectivePosition
+                let basePosition = dragStartPosition ?? screenOffset(of: liveSettings)
                 let lockedAxis = axis(for: value.translation)
                 let snap = snapResult(for: value.translation, from: basePosition, axis: lockedAxis)
                 let next = updatedCustom { applyClampedPosition(snap.position, to: &$0) }
@@ -3342,8 +3342,22 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
             guideRect: guideRect(for: liveSettings),
             settings: settings
         )
-        settings.positionX = VideoCanvasDisplaySettings.clampedPosition(Double(clamped.x))
-        settings.positionY = VideoCanvasDisplaySettings.clampedPosition(Double(clamped.y))
+        // CANVENC1201: the finger moves in on-screen points; the project
+        // stores the canvas fraction that the export applies in pixels.
+        let fraction = VideoCanvasDisplayLayout.positionFraction(
+            offset: clamped,
+            frameSize: guideRect(for: liveSettings).size
+        )
+        settings.positionX = VideoCanvasDisplaySettings.clampedPosition(Double(fraction.x))
+        settings.positionY = VideoCanvasDisplaySettings.clampedPosition(Double(fraction.y))
+    }
+
+    /// The stored canvas fraction as an offset in this preview's guide points.
+    private func screenOffset(of settings: VideoCanvasDisplaySettings) -> CGPoint {
+        VideoCanvasDisplayLayout.positionOffset(
+            settings: settings,
+            frameSize: guideRect(for: settings).size
+        )
     }
 
     private func guideRect(for settings: VideoCanvasDisplaySettings) -> CGRect {

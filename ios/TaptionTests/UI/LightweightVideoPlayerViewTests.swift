@@ -54,8 +54,8 @@ struct LightweightVideoPlayerViewTests {
                 linkedScale: 1.2,
                 scaleX: 1.1,
                 scaleY: 0.9,
-                positionX: 12,
-                positionY: -8
+                positionX: 0.0625,
+                positionY: -0.0625
             )
         )
         #expect(view.playerLayer.videoGravity == .resizeAspect)
@@ -79,8 +79,8 @@ struct LightweightVideoPlayerViewTests {
                 linkedScale: 1.2,
                 scaleX: 1.1,
                 scaleY: 0.9,
-                positionX: 12,
-                positionY: -8
+                positionX: 0.0625,
+                positionY: -0.0625
             )
         )
 
@@ -90,7 +90,7 @@ struct LightweightVideoPlayerViewTests {
         #expect(view.transform == .identity)
         #expect(
             view.playerLayer.affineTransform()
-                == CGAffineTransform(translationX: 12, y: -8)
+                == CGAffineTransform(translationX: 20, y: -11.25)
                     .scaledBy(x: 1.32, y: 1.08)
         )
     }
@@ -206,8 +206,8 @@ struct LightweightVideoPlayerViewTests {
             displaySettings: VideoCanvasDisplaySettings(
                 fitMethod: .custom,
                 linkedScale: 1.2,
-                positionX: 14,
-                positionY: -9
+                positionX: 0.05,
+                positionY: -0.04
             ),
             renderTargetRect: previewRect
         )

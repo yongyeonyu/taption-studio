@@ -2032,6 +2032,8 @@
 "Rendering Video with Subtitles" = "Rendering Video with Subtitles";
 "smartCutExportPreparingMessage" = "Exporting cut video.";
 "Exporting cut video." = "Exporting cut video.";
+"smartCutExportCanvasNotAppliedMessage" = "Speed Cut Export copies the original video, so canvas size, ratio and position changes are not applied. Exporting cut video.";
+"Speed Cut Export copies the original video, so canvas size, ratio and position changes are not applied. Exporting cut video." = "Speed Cut Export copies the original video, so canvas size, ratio and position changes are not applied. Exporting cut video.";
 "smartCutExportProgressTitle" = "Exporting Cut Video";
 "Exporting Cut Video" = "Exporting Cut Video";
 "smartCutExportProgressDetail" = "Only the frames at each cut are re-encoded; everything else is copied from the original. Subtitles are added as a track you can turn on or off.";

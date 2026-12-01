@@ -266,6 +266,10 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
     public private(set) var encoderID: String?
     public private(set) var usingHardware = false
     public private(set) var prioritizeEncodingSpeedOverQualityApplied = false
+    /// CANVENC1201: the keyframe interval the session reported back after
+    /// `maxKeyFrameInterval` was set; `nil` when none was requested.
+    public private(set) var maxKeyFrameIntervalReadback: Int?
+    private let maxKeyFrameInterval: Int?
     public private(set) var formatDescription: CMFormatDescription?
 
     public var diagnosticsSnapshot: HardwareVideoEncoderDiagnostics {
@@ -302,7 +306,8 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
         pixelFormat: OSType = kCVPixelFormatType_32BGRA,
         preservesAlpha: Bool = false,
         sourceFrameCount: Int? = nil,
-        maximumQueuedFrameCount: Int = HardwareVideoPipelinePolicy.maximumQueuedFrameCount
+        maximumQueuedFrameCount: Int = HardwareVideoPipelinePolicy.maximumQueuedFrameCount,
+        maxKeyFrameInterval: Int? = nil
     ) throws {
         self.codec = codec
         self.width = width
@@ -317,6 +322,7 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
         self.preservesAlpha = preservesAlpha
         self.sourceFrameCount = sourceFrameCount.flatMap { $0 > 0 ? $0 : nil }
         self.maximumQueuedFrameCount = max(1, maximumQueuedFrameCount)
+        self.maxKeyFrameInterval = maxKeyFrameInterval.flatMap { $0 > 0 ? $0 : nil }
         callbackBox = HardwareVideoEncoderCallbackBox()
         var createdSession: VTCompressionSession?
         let status = VTCompressionSessionCreate(
@@ -560,6 +566,18 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
         try setRequiredProperty(kVTCompressionPropertyKey_AverageBitRate, value: averageBitRate as CFNumber, name: "bit-rate")
         try setRequiredProperty(kVTCompressionPropertyKey_ExpectedFrameRate, value: frameRate as CFNumber, name: "frame-rate")
         try setRequiredProperty(kVTCompressionPropertyKey_ProfileLevel, value: profileLevel as CFString, name: "profile")
+        if let maxKeyFrameInterval {
+            // BOKKI Encoder writer rule (BokkiHEVCWriterEngine): one keyframe
+            // per second of source.
+            try setRequiredProperty(
+                kVTCompressionPropertyKey_MaxKeyFrameInterval,
+                value: maxKeyFrameInterval as CFNumber,
+                name: "max-keyframe-interval"
+            )
+            maxKeyFrameIntervalReadback = (copySessionProperty(
+                kVTCompressionPropertyKey_MaxKeyFrameInterval
+            ).value as? NSNumber)?.intValue
+        }
         // Whether these may be asked for is the shared encoder core's call (never on the simulator).
         if EncoderPerformanceHints.canPrioritizeSpeed {
             if performanceMode.prioritizesEncodingSpeedOverQuality {

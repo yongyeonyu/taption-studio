@@ -1221,6 +1221,8 @@ enum AppUIStrings {
         "This export requires hardware video encoding, but this device cannot preserve the selected codec or quality. No output was created."
     static let videoWithSubtitlesExportProgressTitle = "Rendering Video with Subtitles"
     static let smartCutExportPreparingMessage = "Exporting cut video."
+    static let smartCutExportCanvasNotAppliedMessage =
+        "Speed Cut Export copies the original video, so canvas size, ratio and position changes are not applied. Exporting cut video."
     static let smartCutExportProgressTitle = "Exporting Cut Video"
     static let smartCutExportProgressDetail =
         "Only the frames at each cut are re-encoded; everything else is copied from the original. Subtitles are added as a track you can turn on or off."

@@ -133,8 +133,8 @@
     "linkedScale": 1,
     "scaleX": 1,
     "scaleY": 1,
-    "positionX": 0,
-    "positionY": 0
+    "positionXRatio": 0,
+    "positionYRatio": 0
   },
   "clip_analysis_precision_step": 0,
   "auto_cut_boundary_during_vad_enabled": true,

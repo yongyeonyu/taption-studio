@@ -182,7 +182,7 @@ extension ContentViewModelTests {
         let firstID = model.subtitles[0].id
         let initial = model.videoCanvasDisplaySettings
         var updated = initial
-        updated.positionX = 18
+        updated.positionX = 0.18  // canvas fraction (CANVENC1201)
         model.commitVideoCanvasDisplaySettingsFromMenu(updated)
         #expect(model.subtitleUndoCount == 1)
         model.subtitleEditHistory = try JSONDecoder().decode(SubtitleEditHistory.self,
@@ -197,7 +197,7 @@ extension ContentViewModelTests {
         model.seek(toFrame: 1500)
         #expect(model.redoSubtitleEdit())
         expectHistoryPosition(model, frame: 90)
-        #expect(model.videoCanvasDisplaySettings.positionX == 18)
+        #expect(model.videoCanvasDisplaySettings.positionX == 0.18)
     }
 
     @Test func emptyHistoryDoesNotMoveThePlayheadOrCreateEntries() {

@@ -2032,6 +2032,8 @@
 "Rendering Video with Subtitles" = "자막 입힌 영상 렌더링";
 "smartCutExportPreparingMessage" = "컷 편집 영상을 내보내는 중입니다.";
 "Exporting cut video." = "컷 편집 영상을 내보내는 중입니다.";
+"smartCutExportCanvasNotAppliedMessage" = "스피드 컷 내보내기는 원본 영상을 그대로 복사하므로 캔버스의 크기, 비율, 위치 변경은 적용되지 않습니다. 컷 편집 영상을 내보내는 중입니다.";
+"Speed Cut Export copies the original video, so canvas size, ratio and position changes are not applied. Exporting cut video." = "스피드 컷 내보내기는 원본 영상을 그대로 복사하므로 캔버스의 크기, 비율, 위치 변경은 적용되지 않습니다. 컷 편집 영상을 내보내는 중입니다.";
 "smartCutExportProgressTitle" = "컷 편집 영상 내보내는 중";
 "Exporting Cut Video" = "컷 편집 영상 내보내는 중";
 "smartCutExportProgressDetail" = "컷 지점의 프레임만 다시 인코딩하고 나머지는 원본을 그대로 복사합니다. 자막은 켜고 끌 수 있는 트랙으로 들어갑니다.";

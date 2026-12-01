@@ -177,9 +177,19 @@ public nonisolated enum TaptionVideoOutputQualityResolver {
             let scale = min(1, Double(outputPixels) / Double(sourcePixels))
             return Int((Double(max(bitrate, 1)) * scale).rounded(.up))
         }.max() ?? 0
+        // CANVENC1201: HEVC output takes the BOKKI Encoder writer bitrate as
+        // its base; the source-scaled floor still keeps a high-bitrate source
+        // from being encoded below its own rate. H.264 keeps the policy base.
+        let baseBitRate = codec == .hevc
+            ? BokkiHEVCWriterEngine.targetBitrate(
+                width: renderWidth,
+                height: renderHeight,
+                frameRate: fps
+            )
+            : base.averageBitRateBitsPerSecond
         let averageBitRate = min(
             120_000_000,
-            max(base.averageBitRateBitsPerSecond, scaledSourceBitrate)
+            max(baseBitRate, scaledSourceBitrate)
         )
         let profileLevel: String
         switch codec {

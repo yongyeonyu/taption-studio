@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "da8484a0e2cf1003ec8bd3d5",
+  "signature": "9b39cf1be4ea25fc1073c546",
   "languageFields": [
     "eng",
     "kor",
@@ -20719,6 +20719,20 @@
       "source": "Exporting cut video.",
       "eng": "Exporting cut video.",
       "kor": "컷 편집 영상을 내보내는 중입니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "import_export"
+    },
+    {
+      "variable": "smartCutExportCanvasNotAppliedMessage",
+      "source": "Speed Cut Export copies the original video, so canvas size, ratio and position changes are not applied. Exporting cut video.",
+      "eng": "Speed Cut Export copies the original video, so canvas size, ratio and position changes are not applied. Exporting cut video.",
+      "kor": "스피드 컷 내보내기는 원본 영상을 그대로 복사하므로 캔버스의 크기, 비율, 위치 변경은 적용되지 않습니다. 컷 편집 영상을 내보내는 중입니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

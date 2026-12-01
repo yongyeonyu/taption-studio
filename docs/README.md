@@ -34,6 +34,7 @@ owner document needed for the task.
 | [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md) | What may leave the device for external AI subtitle review |
 | [`EXTERNAL_AI_CONNECTION_DESIGN.md`](product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md) | Unshipped external-AI design decisions: BYOA record for `FEAT-028` and the 2026-11-29 switch to the app-owned relay default (`FEAT-031`) |
 | [`PERSONALIZATION_AI_DESIGN.md`](product_behavior/PERSONALIZATION_AI_DESIGN.md) | Unshipped personalization-AI architecture for `PERS1201A01` (`FEAT-032`): owners, stage order, risks, owner choices |
+| [`CANVAS_EXPORT_ENCODER_DESIGN.md`](product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md) | ADR `CANVENC1201` (accepted): canvas-to-export parity and the BOKKI Encoder HEVC engine in FINALiER |
 | [`MONETIZATION_AND_HELP_POLICY.md`](product_behavior/MONETIZATION_AND_HELP_POLICY.md) | Launch-free pricing, no-ads/no-IAP policy and the Help copy source rule |
 
 Repository procedures, research gates and legal reference material live in the

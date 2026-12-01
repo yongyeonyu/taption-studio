@@ -779,7 +779,12 @@ final class LightweightPlayerLayerView: UIView {
         case .fill, .custom:
             let scaleX = displaySettings.effectiveScaleX
             let scaleY = displaySettings.effectiveScaleY
-            let position = displaySettings.effectivePosition
+            // CANVENC1201: the stored canvas fraction, in this host's points
+            // (the host is framed to the canvas guide).
+            let position = VideoCanvasDisplayLayout.positionOffset(
+                settings: displaySettings,
+                frameSize: bounds.size
+            )
             playerLayer.setAffineTransform(CGAffineTransform(
                 translationX: position.x,
                 y: position.y

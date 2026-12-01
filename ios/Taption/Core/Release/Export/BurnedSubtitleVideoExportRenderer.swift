@@ -1864,7 +1864,11 @@ enum BurnedSubtitleVideoExportRenderer {
                 sourceFrameCount: max(
                     1,
                     Int((plan.duration * max(plan.fps, 1)).rounded(.up))
-                )
+                ),
+                // CANVENC1201: BOKKI Encoder HEVC writer rule.
+                maxKeyFrameInterval: plan.outputCodec == .hevc
+                    ? BokkiHEVCWriterEngine.maxKeyFrameInterval(frameRate: plan.fps)
+                    : nil
             )
             try candidate.prepareFormatHint(
                 width: width,
@@ -4221,7 +4225,7 @@ enum BurnedSubtitleVideoExportRenderer {
     /// Normalizes the decoded source into the selected canvas. This is applied
     /// once at the final composed asset, so a project containing multiple clips
     /// receives exactly the same aspect/fit policy for every clip.
-    private nonisolated static func transformedSourceFrame(
+    nonisolated static func transformedSourceFrame(
         _ source: CIImage,
         renderSize: CGSize,
         settings: VideoCanvasDisplaySettings
@@ -4250,18 +4254,28 @@ enum BurnedSubtitleVideoExportRenderer {
             )
         }
 
+        // CANVENC1201: scale into the destination size first, then move to
+        // its origin. Translating first scaled the letterbox offset too, so a
+        // fit or fill picture on a canvas of another aspect sat off-centre.
         let baseTransform = CGAffineTransform(
-            translationX: destination.minX,
-            y: destination.minY
+            scaleX: destination.width / sourceSize.width,
+            y: destination.height / sourceSize.height
         ).concatenating(
             CGAffineTransform(
-                scaleX: destination.width / sourceSize.width,
-                y: destination.height / sourceSize.height
+                translationX: destination.minX,
+                y: destination.minY
             )
         )
         let adjustedTransform: CGAffineTransform
         if settings.appliesCustomSourceTransform {
             let center = CGPoint(x: target.midX, y: target.midY)
+            // CANVENC1201: the stored canvas fraction in render pixels, the
+            // same conversion the preview uses. Core Image's origin is the
+            // bottom-left, so the canvas's +Y (down) becomes -Y here.
+            let offset = VideoCanvasDisplayLayout.positionOffset(
+                settings: settings,
+                frameSize: renderSize
+            )
             adjustedTransform = baseTransform
                 .concatenating(CGAffineTransform(
                     translationX: -center.x,
@@ -4272,8 +4286,8 @@ enum BurnedSubtitleVideoExportRenderer {
                     y: settings.effectiveScaleY
                 ))
                 .concatenating(CGAffineTransform(
-                    translationX: center.x + settings.effectivePosition.x,
-                    y: center.y + settings.effectivePosition.y
+                    translationX: center.x + offset.x,
+                    y: center.y - offset.y
                 ))
         } else {
             adjustedTransform = baseTransform

@@ -372,6 +372,16 @@ position is reconciliation, with its existing fallback used before native mount.
   setting set together, while legacy history records decode without them.
   Reset is one atomic input that selects source resolution, source aspect ratio
   and fit, clears conflicting custom values and records one Undo entry.
+- `CANVENC1201`: `positionX`/`positionY` are fractions of the canvas frame
+  (+Y down), stored as `position_x_ratio`/`position_y_ratio` and the
+  `positionXRatio`/`positionYRatio` Codable keys, so the same project places
+  the picture identically on iPad, iPhone and in the exported file.
+  `VideoCanvasDisplayLayout.positionOffset` is the one conversion; the preview
+  drag converts finger points through it and
+  `BurnedSubtitleVideoExportRenderer.transformedSourceFrame` applies it in
+  render pixels, flipping Y only at the Core Image boundary. Positions saved by
+  earlier builds (container points under the old keys) decode as centred;
+  scale, fit, size and aspect keep their values.
 
 ## Undo/Redo navigation boundary
 

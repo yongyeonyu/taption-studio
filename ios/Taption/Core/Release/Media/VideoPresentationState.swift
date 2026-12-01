@@ -277,10 +277,43 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
     var linkedScale: Double
     var scaleX: Double
     var scaleY: Double
+    /// Picture offset as a fraction of the canvas frame width (+ right).
+    /// CANVENC1201: one unit for iPad, iPhone and the exported file.
     var positionX: Double
+    /// Picture offset as a fraction of the canvas frame height (+ down).
     var positionY: Double
 
     static let `default` = VideoCanvasDisplaySettings()
+
+    /// Position keys carry `Ratio` so values written by earlier builds, which
+    /// stored container points under `positionX`/`positionY`, are not read as
+    /// fractions; those decode as centred (owner decision, CANVENC1201).
+    private enum CodingKeys: String, CodingKey {
+        case resolutionPreset, aspectRatioPreset, fitMethod
+        case customWidth, customHeight, customAspectWidth, customAspectHeight
+        case linkedScale, scaleX, scaleY
+        case positionX = "positionXRatio"
+        case positionY = "positionYRatio"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let fallback = VideoCanvasDisplaySettings()
+        self.init(
+            resolutionPreset: try container.decodeIfPresent(VideoCanvasResolutionPreset.self, forKey: .resolutionPreset) ?? fallback.resolutionPreset,
+            aspectRatioPreset: try container.decodeIfPresent(VideoCanvasAspectRatioPreset.self, forKey: .aspectRatioPreset) ?? fallback.aspectRatioPreset,
+            fitMethod: try container.decodeIfPresent(VideoCanvasFitMethod.self, forKey: .fitMethod) ?? fallback.fitMethod,
+            customWidth: try container.decodeIfPresent(Int.self, forKey: .customWidth) ?? fallback.customWidth,
+            customHeight: try container.decodeIfPresent(Int.self, forKey: .customHeight) ?? fallback.customHeight,
+            customAspectWidth: try container.decodeIfPresent(Int.self, forKey: .customAspectWidth) ?? fallback.customAspectWidth,
+            customAspectHeight: try container.decodeIfPresent(Int.self, forKey: .customAspectHeight) ?? fallback.customAspectHeight,
+            linkedScale: try container.decodeIfPresent(Double.self, forKey: .linkedScale) ?? fallback.linkedScale,
+            scaleX: try container.decodeIfPresent(Double.self, forKey: .scaleX) ?? fallback.scaleX,
+            scaleY: try container.decodeIfPresent(Double.self, forKey: .scaleY) ?? fallback.scaleY,
+            positionX: try container.decodeIfPresent(Double.self, forKey: .positionX) ?? 0,
+            positionY: try container.decodeIfPresent(Double.self, forKey: .positionY) ?? 0
+        )
+    }
 
     init(
         resolutionPreset: VideoCanvasResolutionPreset = .source,
@@ -322,8 +355,10 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
             linkedScale: Self.double(dictionary["linked_scale"], default: 1),
             scaleX: Self.double(dictionary["scale_x"], default: 1),
             scaleY: Self.double(dictionary["scale_y"], default: 1),
-            positionX: Self.double(dictionary["position_x"], default: 0),
-            positionY: Self.double(dictionary["position_y"], default: 0)
+            // Earlier builds wrote container points under `position_x`; only
+            // the canvas-fraction keys are read, so those projects centre.
+            positionX: Self.double(dictionary["position_x_ratio"], default: 0),
+            positionY: Self.double(dictionary["position_y_ratio"], default: 0)
         )
     }
 
@@ -339,13 +374,19 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
             "linked_scale": linkedScale,
             "scale_x": scaleX,
             "scale_y": scaleY,
-            "position_x": positionX,
-            "position_y": positionY
+            "position_x_ratio": positionX,
+            "position_y_ratio": positionY
         ]
     }
 
     @MainActor var summaryText: String {
         "\(resolutionPreset.title) / \(aspectRatioPreset.title) / \(fitMethod.title)"
+    }
+
+    /// True when the canvas shows the source as it is: source resolution,
+    /// source aspect and fit. Anything else changes the rendered output.
+    nonisolated var isSourcePresentation: Bool {
+        resolutionPreset == .source && aspectRatioPreset == .source && fitMethod == .fit
     }
 
     nonisolated var appliesCustomSourceTransform: Bool {
@@ -434,9 +475,11 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
         return min(4, max(0.1, (value * 100).rounded() / 100))
     }
 
+    /// Canvas fractions, at most two canvas frames either way, kept to
+    /// 1/10,000 so a stored project reproduces the same pixel on any device.
     static func clampedPosition(_ value: Double) -> Double {
         guard value.isFinite else { return 0 }
-        return min(2000, max(-2000, (value * 10).rounded() / 10))
+        return min(2, max(-2, (value * 10_000).rounded() / 10_000))
     }
 
     private static func string(_ value: Any?) -> String {
@@ -459,6 +502,29 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
 }
 
 enum VideoCanvasDisplayLayout {
+    /// CANVENC1201: the one conversion from the stored canvas fraction to an
+    /// offset inside a canvas frame of `frameSize` (+Y down). The preview
+    /// passes its on-screen guide; the export passes its render size.
+    nonisolated static func positionOffset(
+        settings: VideoCanvasDisplaySettings,
+        frameSize: CGSize
+    ) -> CGPoint {
+        let fraction = settings.effectivePosition
+        guard frameSize.width.isFinite, frameSize.height.isFinite else { return .zero }
+        return CGPoint(x: fraction.x * frameSize.width, y: fraction.y * frameSize.height)
+    }
+
+    /// Inverse of `positionOffset`: an on-screen offset back to the stored
+    /// canvas fraction.
+    nonisolated static func positionFraction(
+        offset: CGPoint,
+        frameSize: CGSize
+    ) -> CGPoint {
+        guard frameSize.width > 0, frameSize.height > 0,
+              frameSize.width.isFinite, frameSize.height.isFinite else { return .zero }
+        return CGPoint(x: offset.x / frameSize.width, y: offset.y / frameSize.height)
+    }
+
     nonisolated static func guideRect(
         sourceSize: CGSize,
         containerRect: CGRect,
@@ -490,9 +556,10 @@ enum VideoCanvasDisplayLayout {
         let scaleX = settings.effectiveScaleX
         let scaleY = settings.effectiveScaleY
         let scaledSize = CGSize(width: baseRect.width * scaleX, height: baseRect.height * scaleY)
+        let offset = positionOffset(settings: settings, frameSize: guideRect.size)
         return CGRect(
-            x: baseRect.midX - scaledSize.width / 2 + settings.effectivePosition.x,
-            y: baseRect.midY - scaledSize.height / 2 + settings.effectivePosition.y,
+            x: baseRect.midX - scaledSize.width / 2 + offset.x,
+            y: baseRect.midY - scaledSize.height / 2 + offset.y,
             width: scaledSize.width,
             height: scaledSize.height
         )
@@ -518,9 +585,11 @@ enum VideoCanvasDisplayLayout {
         let scaleX = settings.effectiveScaleX
         let scaleY = settings.effectiveScaleY
         let scaledSize = CGSize(width: baseRect.width * scaleX, height: baseRect.height * scaleY)
+        let canvasFrame = SubtitleOverlayPresentationMetrics.aspectFitRect(contentSize: canvasSize, in: containerRect)
+        let offset = positionOffset(settings: settings, frameSize: canvasFrame.size)
         return CGRect(
-            x: baseRect.midX - scaledSize.width / 2 + settings.effectivePosition.x,
-            y: baseRect.midY - scaledSize.height / 2 + settings.effectivePosition.y,
+            x: baseRect.midX - scaledSize.width / 2 + offset.x,
+            y: baseRect.midY - scaledSize.height / 2 + offset.y,
             width: scaledSize.width,
             height: scaledSize.height
         )

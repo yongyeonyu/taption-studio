@@ -739,6 +739,11 @@ gates here.
 
 ### In source, open gates only
 
+- **CANVENC1201 canvas export and BOKKI HEVC settings** (ADR
+  `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`,
+  `ios/Reports/CANVENC1201/`): physical export proof (checklist below);
+  Final Cut/third-party transform mapping not verified.
+
 - **FEAT-001 Theme and chrome polish** (`ios/Reports/THMPOL1104/`): owner
   visual review on a device. Default-theme cool surfaces, transport per-leaf
   hues and bottom-menu weight were measured and left as authored.
@@ -1357,6 +1362,13 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   review package; avatar-pack import/reopen/export/memory/accessibility.
 - [ ] **COL003F295.** Frame correspondence of the owner's 21 LRF/MP4 pairs;
   final-video return from LumaFusion/Final Cut.
+- [ ] **CANVENC1201 canvas in the exported video.** On a 1:1 or 9:16 canvas
+  with Custom scale and a dragged position, export the burned video and
+  compare one exported frame with the canvas preview (left/right and up/down
+  match); frame count, FPS and subtitle timing equal the source; the file is
+  HEVC with a keyframe every second (`ffprobe`). Speed Cut with the same
+  canvas shows the not-applied notice and exports the original picture.
+  Reopen the project on the iPhone: same placement.
 
 #### 2B. iPhone (not in the first public release; do before iPhone ships)
 

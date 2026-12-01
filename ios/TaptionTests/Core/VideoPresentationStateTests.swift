@@ -44,8 +44,8 @@ struct VideoPresentationStateTests {
             linkedScale: 1.7,
             scaleX: 1.2,
             scaleY: 0.8,
-            positionX: 84,
-            positionY: -42
+            positionX: 0.25,
+            positionY: -0.125
         )
 
         settings.resetToSourcePresentation()
@@ -121,11 +121,12 @@ struct VideoPresentationStateTests {
             settings: VideoCanvasDisplaySettings(
                 fitMethod: .custom,
                 linkedScale: 1.2,
-                positionX: 10,
-                positionY: -5
+                positionX: 0.0625,
+                positionY: -0.0625
             )
         )
-        #expect(customRect == CGRect(x: -20, y: 43.75, width: 360, height: 202.5))
+        // Position is a fraction of the 300 × 168.75 canvas frame.
+        #expect(customRect == CGRect(x: -11.25, y: 38.203125, width: 360, height: 202.5))
         #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: fillRect, containerRect: bounds))
         #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: customRect, containerRect: bounds))
         #expect(!VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: fitRect, containerRect: bounds))
@@ -138,8 +139,8 @@ struct VideoPresentationStateTests {
             aspectRatioPreset: .ratio9x16,
             fitMethod: .custom,
             linkedScale: 1.4,
-            positionX: 24,
-            positionY: -18
+            positionX: 0.125,
+            positionY: -0.0625
         )
         let identityVerticalCanvas = VideoCanvasDisplaySettings(
             aspectRatioPreset: .ratio9x16,
@@ -170,8 +171,9 @@ struct VideoPresentationStateTests {
         #expect(adjustedGuide == identityGuide)
         #expect(adjustedGuide == CGRect(x: 65.625, y: 0, width: 168.75, height: 300))
         #expect(adjustedSource != identitySource)
-        #expect(adjustedSource.midX == identitySource.midX + 24)
-        #expect(adjustedSource.midY == identitySource.midY - 18)
+        // Fractions of the 168.75 × 300 guide.
+        #expect(adjustedSource.midX == identitySource.midX + 21.09375)
+        #expect(adjustedSource.midY == identitySource.midY - 18.75)
         #expect(adjustedSource.width == identitySource.width * 1.4)
         #expect(adjustedSource.height == identitySource.height * 1.4)
         #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: adjustedSource, containerRect: adjustedGuide))
@@ -183,8 +185,8 @@ struct VideoPresentationStateTests {
         let adjustedFill = VideoCanvasDisplaySettings(
             fitMethod: .fill,
             linkedScale: 1.2,
-            positionX: -14,
-            positionY: 9
+            positionX: -0.0625,
+            positionY: 0.0625
         )
         let identityFill = VideoCanvasDisplaySettings(fitMethod: .fill)
 
@@ -211,8 +213,9 @@ struct VideoPresentationStateTests {
 
         #expect(adjustedGuide == identityGuide)
         #expect(adjustedSource != identitySource)
-        #expect(adjustedSource.midX == identitySource.midX - 14)
-        #expect(adjustedSource.midY == identitySource.midY + 9)
+        // Fractions of the 300 × 168.75 guide.
+        #expect(adjustedSource.midX == identitySource.midX - 18.75)
+        #expect(adjustedSource.midY == identitySource.midY + 10.546875)
         #expect(adjustedSource.width == identitySource.width * 1.2)
         #expect(adjustedSource.height == identitySource.height * 1.2)
         #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: adjustedSource, containerRect: adjustedGuide))

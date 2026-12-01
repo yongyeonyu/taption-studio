@@ -49,8 +49,8 @@ extension ContentViewModel {
                     "linked_scale": .double(settings.linkedScale),
                     "scale_x": .double(settings.scaleX),
                     "scale_y": .double(settings.scaleY),
-                    "position_x": .double(settings.positionX),
-                    "position_y": .double(settings.positionY),
+                    "position_x_ratio": .double(settings.positionX),
+                    "position_y_ratio": .double(settings.positionY),
                     "status": .string("ok")
                 ]
             )
@@ -74,8 +74,8 @@ extension ContentViewModel {
                 fields: [
                     "fit_method": .string(settings.fitMethod.rawValue),
                     "linked_scale": .double(settings.linkedScale),
-                    "position_x": .double(settings.positionX),
-                    "position_y": .double(settings.positionY),
+                    "position_x_ratio": .double(settings.positionX),
+                    "position_y_ratio": .double(settings.positionY),
                     "source": .string("adjust_gesture"),
                     "status": .string("ok")
                 ]
@@ -118,8 +118,8 @@ extension ContentViewModel {
                     "linked_scale": .double(settings.linkedScale),
                     "scale_x": .double(settings.scaleX),
                     "scale_y": .double(settings.scaleY),
-                    "position_x": .double(settings.positionX),
-                    "position_y": .double(settings.positionY),
+                    "position_x_ratio": .double(settings.positionX),
+                    "position_y_ratio": .double(settings.positionY),
                     "clip_count": .int(max(1, nleTimelineClips.count)),
                     "status": .string("ok")
                 ]

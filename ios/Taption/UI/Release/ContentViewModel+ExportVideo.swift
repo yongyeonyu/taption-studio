@@ -788,13 +788,19 @@ extension ContentViewModel {
         isSubtitleVideoExportInProgress = true
         subtitleVideoExportOperation = .smartCutVideo
         subtitleVideoExportProgress = 0
-        statusMessage = AppUIStrings.smartCutExportPreparingMessage
+        // CANVENC1201: Speed Cut copies source samples, so a canvas change
+        // cannot reach its output. Say so, then export (owner decision).
+        let canvasNotApplied = !videoCanvasDisplaySettings.isSourcePresentation
+        statusMessage = canvasNotApplied
+            ? AppUIStrings.smartCutExportCanvasNotAppliedMessage
+            : AppUIStrings.smartCutExportPreparingMessage
         logAutomation(
             "smart_cut_export_requested",
             fields: [
                 "status": .string("started"),
                 "clip_count": .int(clips.count),
-                "cue_count": .int(cues.count)
+                "cue_count": .int(cues.count),
+                "canvas_not_applied": .bool(canvasNotApplied)
             ]
         )
 
