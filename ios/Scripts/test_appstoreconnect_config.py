@@ -355,5 +355,22 @@ class ProjectSettingsTests(unittest.TestCase):
         )
 
 
+class CommittedExportOptionsTests(unittest.TestCase):
+    """The pipeline's export must produce a build App Review can accept.
+
+    FREREL1201: with testFlightInternalTestingOnly=true every build (370-383)
+    became INTERNAL_ONLY and App Store Connect refused to attach 383 to the
+    App Store version (409 ENTITY_ERROR.RELATIONSHIP.INVALID).
+    """
+
+    def test_export_is_not_testflight_internal_only(self):
+        repo_ios = Path(__file__).resolve().parents[1]
+        config = json.loads((repo_ios / "Config/AppStoreConnect.json").read_text())
+        with (repo_ios / config["exportOptionsPlist"]).open("rb") as handle:
+            options = plistlib.load(handle)
+        self.assertEqual(options.get("method"), "app-store-connect")
+        self.assertFalse(options.get("testFlightInternalTestingOnly", False))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

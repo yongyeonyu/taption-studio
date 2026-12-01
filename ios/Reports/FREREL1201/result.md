@@ -68,6 +68,56 @@ review notes, `MONETIZATION_AND_HELP_POLICY.md`, `ACTION_ITEMS.md` RB-002.
   launched to the home screen with the owner's recent projects intact
   (`launch383.png`). This is not the TestFlight binary.
 
+## App Store submission attempt (owner: "383 심사 ㄱㄱ", 2026-12-01)
+
+Read through the App Store Connect API (`asc.py`, committed key; JSON in this
+folder):
+
+- App 6797375445 FINALiER; App Store version `1.0` in PREPARE_FOR_SUBMISSION,
+  no build attached; build 383 is VALID (`builds.json`, `versions.json`).
+- 18 version localizations with description, keywords, URLs; screenshots for
+  en-US and ko (5 × iPad 12.9", COMPLETE); app-info privacy URL present in all
+  18 locales; category Photo & Video; encryption exempt.
+- **Price changed to Free**: manual prices were US$14.99 and ₩22,000; now one
+  manual price, USA $0.0 base, applied everywhere (`price_before.json`,
+  `price_set.json` 201, `price_after.json`).
+
+Not done, and why:
+
+- Age rating questionnaire (all answers empty): the PATCH with "none / no"
+  answers was refused by the session's permission classifier as a declaration
+  in the owner's name. Not retried.
+- Blockers that need the owner:
+  - Version string: ASC says `1.0`, the build says `00.03.77`; Apple attaches
+    only a build whose version matches. `validate_version.sh` enforces
+    `NN.NN.NN`.
+  - App Review contact (name, phone, email): empty.
+  - Availability: no `appAvailabilities` resource yet, so no territory.
+  - Content rights declaration: unset.
+  - App Privacy: web form only (no API). 383 sends anonymous problem reports to
+    PostHog (no media, no distinct person) and can run a user-key connection
+    check to Anthropic that carries no project content.
+- Review notes to enter (corrects the email line in `AppStoreProductPageCopy`):
+  "Diagnostics stay on the device unless the user sends a problem report; a
+  report carries app/device diagnostics only (no media, subtitle text or
+  identity) to our diagnostics service. An optional own-key AI connection check
+  in Settings sends no project content."
+
+### 383 cannot be submitted (found 2026-12-01)
+
+- ASC version string changed `1.0` → `00.03.77` (`version_set.json`, 200).
+- Attaching build 383 failed twice: 409 `ENTITY_ERROR.RELATIONSHIP.INVALID`
+  "The specified pre-release build could not be added" (`build_attach.json`).
+- Cause: build 383 has `buildAudienceType: INTERNAL_ONLY`, because
+  `ios/Config/ExportOptions.AppStoreConnect.plist` sets
+  `testFlightInternalTestingOnly = true`. Apple never lets an internal-only
+  build go to App Review; every build from this pipeline (370–383) is the same.
+- Fix needs a new build number: export with that key `false` (or absent), cut
+  build 384, upload, attach. That is a new upload and needs the owner's go.
+- Source fix (not committed, not uploaded): the plist key is now `false`;
+  new `CommittedExportOptionsTests` in `test_appstoreconnect_config.py` failed
+  before the change and passes after (28/28, `exportoptions_test.log`).
+
 ## Remaining gates
 
 - Internal tester visibility in TestFlight and install/launch on the iPad through
