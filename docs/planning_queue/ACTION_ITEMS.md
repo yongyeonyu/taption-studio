@@ -34,11 +34,11 @@ physical-device test by device; this file keeps the outcomes and decisions.
   `write_app_store_text_submission_packet.py`,
   `write_app_store_support_page_artifact.py`) still expect "iPad and iPhone"
   and stay as they are until the iPhone release (owner, 2026-11-16).
-- Candidate state 2026-11-30: `AppVersion.current` is 00.03.75 (381), cut in
-  `b2103b90a` and not uploaded. The last TestFlight build is 00.03.73 (379)
-  (`ios/Reports/TestFlight/00.03.73-379.json`); its install from TestFlight on
-  the iPad is unchecked. `main` is ahead of the 381 cut (BYOA merge
-  `22867e344`, launch logo `eda7c5a9c`).
+- Candidate state 2026-12-01: 00.03.77 (383), cut in `157c384b4`, uploaded
+  to TestFlight and verified VALID/VALID
+  (`ios/Reports/TestFlight/00.03.77-383.json`, `FREREL1201`). Its install
+  from TestFlight on the iPad is unchecked. Full unit suite and the Release
+  stack gate passed on this tree.
 - Before the next upload, on the final tree: the full unit suite and the
   Release stack gate (`ios/Scripts/check_release_stack.sh`). On `327bd125f`
   (2026-12-01) both ran: 8556 Swift Testing passed; XCTest 673 with 3 codec

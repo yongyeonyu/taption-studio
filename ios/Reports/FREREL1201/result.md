@@ -1,0 +1,65 @@
+# FREREL1201 — First public release ships free (launch promotion)
+
+Owner, 2026-12-01: "이번주에 일단 무료로 출시하자". Choices (multiple choice):
+all features free; copy says "출시 기념 무료" / "free as a launch promotion";
+cut a new candidate and upload it to TestFlight (`build_testflight.sh --authorized`).
+
+## Cause
+
+The source and docs described a paid-upfront release (US$14.99): Help privacy
+slide 7, `AppStoreSubmissionMetadata.priceTier`, the App Store description and
+review notes, `MONETIZATION_AND_HELP_POLICY.md`, `ACTION_ITEMS.md` RB-002.
+
+## Solution (`98f0d92ac`)
+
+- Help slide `help-privacy-policy-slide-7` (eng/kor, `Language/screens/help.json`
+  plus the `HelpContent.swift` fallback):
+  - en: "FINALiER is free as a launch promotion. This release has no in-app
+    purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow."
+  - ko: "FINALiER는 출시 기념으로 무료입니다. 이 릴리스에는 인앱 구매, 구독, 광고,
+    광고 SDK 또는 ATT·광고 동의 흐름이 없습니다."
+- `AppStoreProductPageCopy`: price tier `Free (launch promotion)`, description and
+  review notes say "free as a launch promotion"; Auto Caption "included at no
+  charge". Tests assert the new wording and that "paid" no longer appears.
+- Not changed, on purpose:
+  - `PaidPublicReleasePolicy.isPaidUpfrontApp = true`: it feeds
+    `isPremiumActive` (`ContentView.swift`), so `false` would lock features.
+  - Unreachable strings: Luma "paid beta" message (Luma is always enabled) and
+    the internal-build plan switch.
+  - The four iPhone-era audit/packet scripts (`audit_paid_public_release_surface.py`
+    and friends) stay as they are until the iPhone release (owner 2026-11-16);
+    they still expect paid wording and "iPad and iPhone".
+- `build_localization.py check`: catalog and generated resources match.
+
+## Owner-only steps in App Store Connect
+
+1. Pricing and Availability → price **Free** (USD 0), all countries you want.
+   No paid-apps agreement, tax or bank form is needed for a free app.
+2. Select the uploaded build (00.03.77 (383) once it is VALID).
+3. Korean/English description: the App Store text is in
+   `ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift`; it now says
+   free as a launch promotion.
+4. Privacy label: the source still says `Data Not Collected`, but problem
+   reports now go to PostHog (`BGXPOS1126`) → choose "Diagnostics, collected,
+   not linked to identity" (`test.md` W7). The review notes still mention email
+   problem reports; correct that line when entering it.
+5. Screenshots, support/privacy URLs (`PV-004`), then Submit for Review.
+
+## Evidence
+
+- Full unit suite on `98f0d92ac` (simulator E71E995E, `run_full.sh`): Swift
+  Testing 8559 tests in 679 suites passed (1 known issue); XCTest 673 executed,
+  27 skipped, 0 failures (`full1.log`).
+- Cut `157c384b4` 00.03.77 (383); `validate_version.sh` OK.
+- `build_testflight.sh --authorized` (`testflight.log`): pre-flight 9/9,
+  Release stack gate passed at 896 KB, archive and IPA readback
+  com.taption.studio 00.03.77 (383), upload accepted, BUILD-STATUS VALID and
+  IMPORT-STATUS VALID (`ios/Reports/TestFlight/00.03.77-383.json`). Archive
+  and IPA: `/Volumes/TaptionScratch2/FREREL1201/`.
+
+## Remaining gates
+
+- Internal tester visibility in TestFlight and install/launch on the iPad.
+- Install from TestFlight on the iPad and the open physical gates (`RB-001`,
+  `RB-003`, `RB-004`, `PV-*`): the owner decides which to accept for a free
+  launch this week.

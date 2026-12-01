@@ -124,7 +124,7 @@
 
 - 383 후보 트리(`98f0d92ac`, 버전 컷 전): 시뮬레이터 전체 단위 테스트 Swift Testing 8559개(679 묶음, 알려진 문제 1건) 통과, XCTest 673개 실패 0(27개 건너뜀) (`ios/Reports/FREREL1201/full1.log`).
 - `STRIPE1201`: 관련 묶음 617개 통과, 수정을 끄면 줄무늬 테스트 실패 (`ios/Reports/STRIPE1201/result.md`).
-- Release 스택 게이트, 아카이브, TestFlight 판정은 `ios/Reports/TestFlight/00.03.77-383.json`에 남습니다.
+- 383: Release 스택 게이트 896 KB 통과, TestFlight 업로드 build=VALID import=VALID (`ios/Reports/TestFlight/00.03.77-383.json`, `ios/Reports/FREREL1201/testflight.log`).
 - `DESIGNREF1130` (branch, 디자인 변경 전): ThemeKit 46개, 앱 단위 10개 묶음 135개 통과. 기본·라이트·다크 테마 1개씩 시뮬레이터 전후 스크린샷. 이 병합 후보 자체의 빌드와 테스트 결과는 `ios/Reports/DESIGNREF1130/result.md`에 적습니다.
 - 381 이후 main 변경의 근거: `ios/Reports/PROPTS1130/` (Swift Testing 8556 통과, full4), `BYOA1130P1`, `SPLFST1130`.
 - 근거는 각 `ios/Reports/<ID>/result.md`에 있습니다.
