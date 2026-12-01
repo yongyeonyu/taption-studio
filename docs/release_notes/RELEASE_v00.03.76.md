@@ -1,15 +1,26 @@
-# Taption 00.03.75 (381)
+# Taption 00.03.76 (382)
 
-- Release app version: `00.03.75`
-- Document version: `00.03.75-ios`
-- App build number: `381`
-- Candidate source: `fd890129b` (379, uploaded to TestFlight) plus the
-  uncommitted `QUEPRJ1129`, `PLYSTT1129` and `SEGEDT1130` changes and this
-  version cut, installed as an owner-requested iPad Debug build before the
-  commit. 380 was an iPad Debug install only. Later source changes need the
-  next cut.
+- Release app version: `00.03.76`
+- Document version: `00.03.76-ios`
+- App build number: `382`
+- Candidate source: the merge of `main` (`740cb184d`) and `claude/design-ref-34fcea`
+  (`DESIGNREF1130`) plus this version cut, for an owner-requested physical iPad
+  check of the design change (2026-12-01). Later source changes need the next cut.
 
 ## Changes
+
+381 이후 추가된 변경:
+
+- **디자인**: Linear DESIGN.md(MIT)를 참고해 모서리와 기본 테마를 다듬었습니다. (`DESIGNREF1130`)
+  - 버튼·팝업 섹션 모서리 10→8, 카드 12(전 14).
+  - 기본 blue 테마의 배경 회색 단계를 더 어둡고 무채색에 가깝게 바꿨습니다(앱 배경 #0F1012, 패널 #16171A, 팝업 #1E2024). 플레이헤드 꼬리는 #F0EFED입니다.
+  - 다크 모드 카드 테두리를 조금 또렷하게, 그림자를 약하게 했습니다.
+  - 골드·틸, 글자색, 다른 테마 35개의 색, 라이트 모드 색, 레이아웃과 기능은 그대로입니다.
+- **새 기능(숨김)**: 사용자 본인의 Claude 키로 외부 AI에 연결하는 설정 구역을 넣었습니다. 프로젝트마다 켜야 하며 기본은 꺼짐이고, 자막 글자는 보내지 않습니다. Release에서는 AI 탭이 닫혀 있습니다. (`BYOA1130P1`)
+- **변경**: 앱 시작 로고 애니메이션을 100배 빠르게 재생합니다(3.5초→0.035초). (`SPLFST1130`)
+- **수정**: 재생 위치를 옮긴 뒤 "재생이 진행되지 않음" 진단 기록이 잘못 남던 문제, 키체인을 읽지 못할 때 "저장된 키 없음"처럼 보이던 문제를 고쳤습니다. (`327bd125f`)
+
+381까지의 변경:
 
 379는 TestFlight에 올렸습니다(Apple 판정 VALID). 아래는 379 이후 추가된 변경입니다.
 
@@ -104,6 +115,8 @@
 
 ## Evidence status
 
+- `DESIGNREF1130` (branch, 디자인 변경 전): ThemeKit 46개, 앱 단위 10개 묶음 135개 통과. 기본·라이트·다크 테마 1개씩 시뮬레이터 전후 스크린샷. 이 병합 후보 자체의 빌드와 테스트 결과는 `ios/Reports/DESIGNREF1130/result.md`에 적습니다.
+- 381 이후 main 변경의 근거: `ios/Reports/PROPTS1130/` (Swift Testing 8556 통과, full4), `BYOA1130P1`, `SPLFST1130`.
 - 근거는 각 `ios/Reports/<ID>/result.md`에 있습니다.
 - `QUEPRJ1129`: 정책 5개와 대기열 조정자 테스트 통과. 규칙을 끄면 2개가 실패합니다(`ios/Reports/PLYSTT1129/sim5neg.log`).
 - `PLYSTT1129`: 재생 제어기 묶음 24개 통과. 시뮬레이터에서는 인식 뒤의 미리 준비 호출만으로 재생이 막히지 않았습니다.
@@ -113,6 +126,10 @@
 
 ## Candidate-specific unproved gates
 
+- 382에서 새로 열린 실기 항목:
+  - 기본 테마의 새 회색 단계 밝기, 카드 테두리가 보이는지, 줄어든 모서리 (`DESIGNREF1130`).
+  - 앱 시작 로고가 거의 바로 지나가는지 (`SPLFST1130`).
+  - Release 스택 게이트를 이 후보로 아직 돌리지 않았습니다.
 - 380에서 새로 열린 실기 항목:
   - 다른 프로젝트에서 그룹 대기열 패널이 숨고 자막 생성이 그 프로젝트에서 실행되는지, 그룹을 다시 열면 패널이 돌아오는지 (`QUEPRJ1129`).
   - 음성 인식 뒤 재생: 다시 생기면 로그의 `play_progress_check`로 원인 가리기 (`PLYSTT1129`).
