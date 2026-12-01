@@ -93,9 +93,9 @@ struct EditorThemePreviewScene: View {
         }
         .padding(TaptionDesignMetrics.snugSpacing)
         .background(palette.panelBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous)
                 .stroke(palette.border, lineWidth: 1)
         )
     }
@@ -156,7 +156,7 @@ struct EditorThemePreviewScene: View {
         .frame(maxWidth: .infinity)
         .clipped()
         .background(palette.surfaceRecessed)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(previewText(AppUIStrings.settingsAccentThemePreviewAccessibilityLabel))
         .accessibilityValue(

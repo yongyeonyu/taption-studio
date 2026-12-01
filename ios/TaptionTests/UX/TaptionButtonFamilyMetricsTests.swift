@@ -18,7 +18,7 @@ struct TaptionButtonFamilyMetricsTests {
         let popupPrimary = TaptionButtonFamily.popupPrimary.metrics
         #expect(popupPrimary.visibleHeight == 44)
         #expect(popupPrimary.fontSize == 14)
-        #expect(popupPrimary.fontWeight == .semibold)
+        #expect(popupPrimary.fontWeight == .medium)
         #expect(popupPrimary.horizontalPadding == 24)
         #expect(popupPrimary.cornerRadius == 8)
 

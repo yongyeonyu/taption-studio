@@ -48,7 +48,7 @@ struct TaptionDesignTokenCatalogTests {
         #expect(tokens.typography.metadataFontSize == 11)
         #expect(tokens.typography.timecodeFontSize == 12)
         #expect(tokens.typography.regularWeight == .regular)
-        #expect(tokens.typography.emphasisWeight == .semibold)
+        #expect(tokens.typography.emphasisWeight == .medium)
 
         #expect(tokens.spacing.micro == 4)
         #expect(tokens.spacing.compact == 8)
@@ -65,10 +65,10 @@ struct TaptionDesignTokenCatalogTests {
         #expect(tokens.spacing.large == 24)
         #expect(tokens.radius.micro == 6)
         #expect(tokens.radius.control == 8)
-        #expect(tokens.radius.card == 12)
-        #expect(tokens.radius.sheet == 22)
-        #expect(tokens.elevation.cardShadowRadius == 4)
-        #expect(tokens.elevation.cardShadowOffsetY == 1)
+        #expect(tokens.radius.card == 10)
+        #expect(tokens.radius.sheet == 16)
+        #expect(tokens.elevation.cardShadowRadius == 0)
+        #expect(tokens.elevation.cardShadowOffsetY == 0)
         #expect(tokens.size.minimumTouchTarget == 44)
         #expect(tokens.border.standardWidth == 1)
     }
@@ -80,7 +80,7 @@ struct TaptionDesignTokenCatalogTests {
             let button = components.button(role)
             #expect(button.minimumHitHeight == 44)
             #expect(button.visibleHeight <= button.minimumHitHeight)
-            #expect(button.fontWeight == .semibold)
+            #expect(button.fontWeight == .medium)
             #expect(button.cornerRadius == 8)
         }
 
@@ -98,11 +98,11 @@ struct TaptionDesignTokenCatalogTests {
         #expect(components.toggle.animationDuration == 0.16)
         #expect(components.toggle.selectedThumbOpacity == 0.94)
 
-        #expect(components.popup.cardCornerRadius == 12)
+        #expect(components.popup.cardCornerRadius == 10)
         #expect(components.popup.sectionCornerRadius == 8)
         #expect(components.popup.borderWidth == 1)
-        #expect(components.popup.shadowRadius == 4)
-        #expect(components.popup.shadowOffsetY == 1)
+        #expect(components.popup.shadowRadius == 0)
+        #expect(components.popup.shadowOffsetY == 0)
     }
 
     @Test func responsiveTokensKeepCompactAndRegularModesExplicit() {
