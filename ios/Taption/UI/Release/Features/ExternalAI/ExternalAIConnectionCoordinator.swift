@@ -17,6 +17,9 @@ nonisolated enum ExternalAIKeyMessage: Equatable, Sendable {
     case invalidKey
     case saveFailed
     case deleteFailed
+    /// The Keychain could not be read (for example a locked device), so
+    /// whether a key is stored is unknown.
+    case readFailed
 }
 
 /// Presentation owner for the AI settings connection section (`FEAT-028`
@@ -61,7 +64,13 @@ final class ExternalAIConnectionCoordinator: ObservableObject {
         self.consent = consent
         self.transport = resolvedTransport
         self.projectID = projectID
-        self.hasStoredKey = credentials.hasKey(for: resolvedTransport.provider)
+        do {
+            self.hasStoredKey = try credentials.readKey(for: resolvedTransport.provider) != nil
+        } catch {
+            // A read error is not "no key": say so instead of inviting a re-entry.
+            self.hasStoredKey = false
+            self.keyMessage = .readFailed
+        }
         self.isProjectConsentGranted = projectID.map { consent.isConsentGranted(projectID: $0) } ?? false
     }
 

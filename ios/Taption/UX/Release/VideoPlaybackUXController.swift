@@ -330,6 +330,9 @@ final class VideoPlaybackUXController {
         // AVPlayer seek after this release-time exact seek.
         resetScrubSeekCoalescing()
         scrubSeekQueue.sync {}
+        // A seek moves the player on its own, so the distance since Play no
+        // longer says whether playback started: drop the pending check.
+        playProgressCheckGeneration += 1
         if cancelsPendingSeeks {
             player?.currentItem?.cancelPendingSeeks()
         }
@@ -1104,6 +1107,7 @@ final class VideoPlaybackUXController {
 
     func seekForLoop(to time: CMTime, tolerance: CMTime, cancelsPendingSeeks: Bool = true) {
         guard let player else { return }
+        playProgressCheckGeneration += 1
         if cancelsPendingSeeks {
             player.currentItem?.cancelPendingSeeks()
         }

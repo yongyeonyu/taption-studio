@@ -85,3 +85,7 @@ Verdict:
 
 - The device run above.
 - Not committed.
+
+## 2026-12-01 — iPad UI-test evidence (IPDGAT1130 `plhprb2`)
+
+- 20 rounds of Play → far global-canvas seek (stop and seek in one turn): 0 reordered deferred writes, every seek landed on its target half. Canvas path clear. Open: keyboard jump after pause, and ruler/clip tap by hand.

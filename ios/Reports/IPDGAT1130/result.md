@@ -390,3 +390,34 @@ succeeded, 14:02-14:20Z, load 69-146).
 | `wavjmpc` | `BasicInteractionCoverageUITests/testPhysicalClipBodyDragReleaseKeepsPlayheadOffClipStart` | 1 executed, passed (37.0 s) | automated PASS on the iPad; the owner's hand check stays open |
 
 FINALiER (`com.taption.studio`) was not launched. Device queue lines closed.
+
+## 2026-12-01 00:10–00:22Z — trackpad direction rerun and PLHPRB1126 probe (Taption Tests host, -O)
+
+- trkA `testPhysicalDeviceTrackpadDragKeepsMovedFrameAfterRelease`: passed (28.3 s).
+- trkB `testPhysicalDevicePlaybackAndTrackpadMovePlayheadInRealTime`: passed (19.9 s).
+- trkC `testPhysicalDeviceTimelineTouchKeyboardEditProof`: failed at `TaptionUITests.swift:8815`, frame stayed `F 0 / 5400`. Same cause: a rightward trackpad drag from frame 0 clamps under natural scrolling. Drag reversed (0.75→0.45, same lane); rebuild and rerun `trkC2` queued after MRMANI1126.
+- plhprb `testPhysicalFarSeeksWhilePlayingKeepThePlayheadOnTheSeekTarget`: passed (147 s); `timeline_deferred_playhead_write_reordered` = 0 in `plhprb-automation/latest.jsonl` (3906 lines). **Not a verdict on PLHPRB1126:** the log shows `video_playback_paused_for_timeline_interaction` once and 21 `paused_seek_stale_time_update_suppressed`, so the global-canvas seeks paused playback and the later seeks ran paused. The reorder path needs seeks that do not pause playback (e.g. trackpad or keyboard seek during play); left open.
+
+## 2026-12-01 00:33–00:45Z — trkC (`testPhysicalDeviceTimelineTouchKeyboardEditProof`) is not the drag-direction cause
+
+| Run | Drag (trackpad, after `one_frame_scale`, keyboard up) | Route | Scrub target | Result |
+|---|---|---|---|---|
+| trkC | 0.45→0.75 rightward, 0.35 s hold | none logged | none | fail, `F 0 / 5400` |
+| trkC2 | 0.75→0.45 leftward, 0.35 s hold | `precise_scrub` (forced playhead mode) | 0 | fail |
+| trkC3 | 0.75→0.45 leftward, 0.05 s press | `precise_scrub` (forced) | 0 | fail |
+
+- In keyboard editing the trackpad always resolves to `precise_scrub` (`force_playhead_movement_mode=true`), so the press length is irrelevant.
+- trkA's precise scrub from frame 0, leftward 62 % of the pad, scrubbed to 42 (matches ~14 pt finger per frame). The same leftward precise scrub here, at 30 % after `one_frame_scale`, scrubbed to 0, where the mapping predicts ~20 frames. Rightward produced no scrub event.
+- Verdict: unexplained; a product suspect in precise scrub during keyboard editing at the one-frame scale (or the forced-mode route), not proved. Both test edits reverted; the test is unchanged. Next cheapest measurement: the same drag without the `one_frame_scale` tap, or a simulator unit test of the forced-mode precise-scrub mapping at zoom 22.5.
+
+## 2026-12-01 01:02–01:05Z — PLHPRB1126 stop-plus-far-seek (`plhprb2`)
+
+- Test changed: each of 20 rounds taps Play, waits 0.6 s, then seeks the global canvas far (0.75 / 0.2); a canvas seek pauses first, so every round is a stop plus a far seek in the same turn. New assertion: every seek lands on its target's half.
+- Result: passed (176 s). This run's log: 20 `video_playback_toggled`, 20 `video_playback_paused_for_timeline_interaction`, 21 `timeline_drag_seek_performed`, **0 `timeline_deferred_playhead_write_reordered`**; no seek landed on the wrong half.
+- Covers the canvas-seek path only. The keyboard jump after pause is not exercised by this test.
+
+## 2026-12-01 00:55–01:10Z — trkC cause found (`trkC4` diagnostic, `trkC5` pass)
+
+- `trkC4` attached the geometry: pad `(0, 258.5, 1366, 242.5)`, `isHittable=false`, start at x 0.45 (614 pt). In keyboard editing the floating text-navigation toolbar (⌫ ← ↵ → ␣ ☺) and the transport row cover about 0.35–0.66 of the pad, so the drag started on the toolbar; the precise scrub committed the anchor frame 0. (A first reading of the squeezed screen recording as an orientation mismatch was wrong: the recording stores the landscape UI in a portrait-sized frame.)
+- Fix (test only): start right of those controls, 0.70 → 0.88. `trkC5` passed (115 s), scrub to frame 12, keyboard kept. The temporary diagnostic was removed.
+- All three DEVTRI1129 trackpad tests now pass on the iPad: trkA, trkB (drag direction under natural scrolling) and trkC (start point under the floating toolbar). Harness causes, no product defect.

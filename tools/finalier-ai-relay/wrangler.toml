@@ -42,3 +42,4 @@ AWS_BEDROCK_MODEL_ID = "REPLACE_WITH_BEDROCK_MODEL_ID"
 
 # Secrets are never written here. The owner enters them with `wrangler secret put`:
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (optional AWS_SESSION_TOKEN)
+#   CHALLENGE_SECRET (at least 32 random characters; signs the App Attest challenges)

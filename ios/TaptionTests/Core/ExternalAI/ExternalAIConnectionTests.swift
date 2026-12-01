@@ -314,6 +314,16 @@ struct ExternalAIConnectionCoordinatorTests {
         #expect(coordinator.keyMessage == nil)
     }
 
+    @Test func unreadableKeychainIsReportedInsteadOfShownAsNoKey() {
+        let store = InMemoryCredentialStore()
+        store.failRead = true
+        let (coordinator, _, _) = makeCoordinator(credentials: store)
+        #expect(coordinator.keyMessage == .readFailed)
+        #expect(!coordinator.canCheckConnection)
+        #expect(ExternalAIKeyMessage.readFailed.settingsMessageSource
+            == AppUIStrings.settingsAIConnectionFailureUnreadableKeyMessage)
+    }
+
     @Test func invalidOrFailedSaveKeepsTheStoreUnchangedAndReportsIt() throws {
         let (coordinator, store, _) = makeCoordinator()
         coordinator.keyDraft = "has space"
@@ -450,7 +460,7 @@ struct ExternalAIConnectionCatalogTests {
             uniquingKeysWith: { first, _ in first }
         )
         let sources = ExternalAITransportFailure.allCases.map(\.settingsMessageSource)
-            + [ExternalAIKeyMessage.invalidKey, .saveFailed, .deleteFailed].map(\.settingsMessageSource)
+            + [ExternalAIKeyMessage.invalidKey, .saveFailed, .deleteFailed, .readFailed].map(\.settingsMessageSource)
             + [
                 AppUIStrings.settingsAIProviderClaudeDetail,
                 AppUIStrings.settingsAIProviderPlannedDetail,

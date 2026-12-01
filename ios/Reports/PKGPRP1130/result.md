@@ -219,3 +219,10 @@ run 2.
 - `FinalierPackage` managed media, snapshot and conflict-head paths: covered by the existing scenario tests only; the property exercises publish/open/readBlob.
 - Disk-backed properties use 250 or 1,000 scenarios (stated per row); they are searches on the Mac's APFS, not on iOS.
 - Nothing here is device, simulator or App Store evidence.
+
+## 2026-12-01 — BUG-011 closed as documented (owner choice "1 1 1", item 3)
+
+- Decision: a whole-valued `.double` decodes as `.int` with the same value; this is the contract, not a bug. Documented on `TaptionFinalierJSONValue` (`TaptionFinalierPackageLayout.swift`).
+- Tests: `withKnownIssue` removed; `documentsRoundTripThroughDeterministicBytes()` compares against the canonical number form; `wholeValuedDoubleDecodesAsTheSameIntegerValue()` pins the rule.
+- Evidence: `bug011.log`, `swift test --filter PKGPRP1130FormatPropertyTests` exit 0, 11 tests in 3 suites passed.
+- Note: the package lives in the finalier-kit repository (symlinked); its commit is separate from the app repo. Not committed.

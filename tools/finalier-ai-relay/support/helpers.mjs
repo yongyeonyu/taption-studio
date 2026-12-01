@@ -115,9 +115,11 @@ export const validBody = (extra = {}) => ({
   ...extra,
 });
 
+export const CHALLENGE_SECRET = "test-challenge-secret-0123456789abcdef";
+
 export function makeEnv(d1, extra = {}) {
   return {
-    RELAY_DB: d1,
+    RELAY_DB: d1, CHALLENGE_SECRET,
     APP_ATTEST_APP_ID: APP_ID, APP_BUNDLE_ID: BUNDLE_ID, PRO_PRODUCT_IDS: PRODUCT_ID, BEDROCK_MONTH_CAP_USD: String(MONTH_CAP_USD),
     APP_ATTEST_ENVIRONMENT: "production", APP_ATTEST_VALIDATION_CATEGORIES: "2,4", APP_ATTEST_REQUIRE_EXTENSIONS: "false",
     AWS_ACCESS_KEY_ID: "TESTKEYID0000000", AWS_SECRET_ACCESS_KEY: "test-secret-not-a-real-key", AWS_REGION: "us-east-1", AWS_BEDROCK_MODEL_ID: MODEL_ID,
@@ -133,8 +135,8 @@ export async function makeWorld({ entitled = true, env = {}, bedrock = fakeBedro
   await store.putDevice(device.keyId, b64url(device.publicKey), NOW);
   if (entitled) await store.setEntitlement(device.keyId, NOW + 3_600_000);
   const world = {
-    d1, store, device, bedrock, now: NOW, env: makeEnv(d1, env),
-    async newChallenge() { return (await issueChallenge({ store, now: world.now })).challenge; },
+    d1, store, device, bedrock, now: NOW, env: makeEnv(d1, env), secret: CHALLENGE_SECRET,
+    async newChallenge() { return (await issueChallenge({ secret: CHALLENGE_SECRET, now: world.now })).challenge; },
     /** Builds the signed request the app would send. Options override single parts to test one failure at a time. */
     async request(path, body, opts = {}) {
       const bytes = body instanceof Uint8Array ? body : enc(typeof body === "string" ? body : JSON.stringify(body));

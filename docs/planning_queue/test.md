@@ -19,7 +19,9 @@ Rules for this file:
 - Candidate state 2026-11-30: `AppVersion.current` is 00.03.75 (381), cut in
   `b2103b90a` and not uploaded; the last TestFlight build is 00.03.73 (379).
   The iPad carries Debug 00.03.75 (381) and the `Taption Tests` host built
-  from `22867e344`.
+  from `22867e344`. 2026-12-01: FINALiER on the iPad is now the Debug unit
+  test host built from `327bd125f` plus the working tree (`MRMANI1126`); the
+  owner's data is backed up at `/Volumes/TaptionScratch2/FINBAK1201`.
 - The iPad is wired. XCUITest on it needs the owner to enter the passcode on
   the "Enable UI Automation" sheet once per pairing (`IPDGAT1130`). Unit
   tests on the device load only inside FINALiER itself, so they need a backup
@@ -37,9 +39,8 @@ Rules for this file:
 | W6 | Decide when to measure timeline performance | — | Mac load average must be low; 50–100 makes timings meaningless |
 | W7 | Privacy label "diagnostics collected, not linked", privacy page, PostHog "Anonymize IPs", screen-recording wording | `PV-004`, `BGXPOS1126` | Owner |
 | W8 | Rename the legacy `Taption…` names of exported diagnostics files, or keep them | `PV-004`, `DEVTRI1129` | Owner choice |
-| W9 | Relay deploy inputs: Apple root certificate, Team ID, bundle ID, environment, validation categories; approval for D1, secrets and deploy; challenge rate limit | `FEAT-031`, `BUG-009`, `RELAY1130` | Owner |
+| W9 | Relay deploy inputs: Apple root certificate, Team ID, bundle ID, environment, validation categories; approval for D1, secrets (including `CHALLENGE_SECRET`) and deploy | `FEAT-031`, `BUG-009`, `RELAY1130` | Owner |
 | W10 | BYOA: real Claude key check, iCloud Keychain sync on two devices, review notes, privacy answers and Help for the batch that opens the AI tab | `FEAT-028` | Owner (key entry is the owner's) |
-| W11 | Decide: document or fix the finalier-kit JSON number form | `BUG-011` | Owner choice |
 | W12 | Decide the default Pencil zigzag action | `FEAT-031`, `ZIGZAG1130` | Owner choice |
 | W13 | Jamo typing effect: Help topic copy, close-restore payload | `JAM1125A01` | Owner: Help wording |
 | W14 | Remove the merged worktrees and branches | `ACTION_ITEMS.md` "Housekeeping" | Owner request |
@@ -120,7 +121,9 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   the ruler or a clip (20×), and pause then jump by keyboard (20×); keep the
   recording and the log. No `timeline_deferred_playhead_write_reordered`
   closes BUG-006 item 4; events with a blank lane need a fix
-  (`ios/Reports/PLHPRB1126/result.md`).
+  (`ios/Reports/PLHPRB1126/result.md`). 2026-12-01 UI test `plhprb2`: 20
+  Play → far canvas seeks (stop plus seek each), 0 events, all on target.
+  Left: the ruler/clip tap and the keyboard jump after pause.
 - [ ] **SOLGAP1127 whole-video "+"** (Debug 00.03.70 (376)). Load a video with
   no captions: the subtitle lane shows one gap with "+" just right of the
   playhead and the editor row "+" is bright; tap either → one caption from 0 to
@@ -176,10 +179,7 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   rebuilds (rotate, popup open/close, selection change): scrub must not end early;
   repeat with the cancel scenarios. Also the ruler marker after an interrupted
   drag stays selectable (`TimelineHandleGestureInterruptionPolicy`).
-- [ ] **BUG-008 / BUG-006 device timings.** Save time of a 50-item queue with
-  no change (`QUESAV1126`), save time with an unchanged 350 MB blob
-  (`BLB1125H02`), `missingRequiredManifestReportsExactPath()` rerun
-  (`MRMANI1126`), smart-cut peak memory, first launch after Clear cache
+- [ ] **BUG-006 device timings.** First launch after Clear cache
   (`BUG6ME1126`), and the `BetaDeviceTestRunner` model-storage assertions in
   the Test Console (touches real model folders).
 - [ ] **RB-003 `.finalier` durability.** Kill during publish passed 8/8 and the
@@ -234,9 +234,6 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   2026-11-30 (`ios/Reports/IPDGAT1130/result.md` Run 3). Left: with the
   Pencil, tap Hide while editing a subtitle and confirm the keyboard comes
   back on the next edit.
-- [ ] **DEVTRI1129 trackpad drag tests.** Rerun the three trackpad UI tests
-  with the drag starting mid-timeline and read the "F n / m" label, to tell
-  a rejected synthetic touch from a clamp at frame 0 or a defect.
 - [ ] **VADCAN1128 cancelled analysis.** Start a speech analysis, edit the
   timeline, cancel: the old result must not apply after the edit and the
   progress indicator stays until the run ends.

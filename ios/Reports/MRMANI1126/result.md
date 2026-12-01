@@ -63,3 +63,10 @@ device's `/private/var` on any file system.
 - The iPad run of `missingRequiredManifestReportsExactPath()` and the new
   alias test, after the iPad is unlocked and connected.
 - Not committed.
+
+## 2026-12-01 — iPad run (closes the device gate)
+
+- Backup first: `/Volumes/TaptionScratch2/FINBAK1201` (12556 files, 3.08 GB, sizes match, `FINBAK1201.sha256`); models and caches excluded as regenerable.
+- `run_device.sh` (Debug -O, `-onlyUsePackageVersionsFromResolvedFile`, installed over FINALiER): build exit 0; `device2.log` — `missingRequiredManifestReportsExactPath()` and `missingRequiredManifestUnderAliasedRootReportsExactPath()` passed on the iPad (2/2).
+- Readback after the run: all 12556 backed-up user files still present with the same sizes (2 new files).
+- Side effect: the owner's FINALiER slot now holds the Debug test host build; reinstall the TestFlight build before the owner's own hand checks.

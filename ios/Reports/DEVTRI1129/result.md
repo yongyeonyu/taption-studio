@@ -57,3 +57,27 @@ TaptionVideoOutputKitBoundaryTests); the four selectors appear as passed.
 - WAVJMP1129: iPad pair passed in round 4 (`ios/Reports/WAVJMP1129/result.md`); owner hand check open.
 - Trackpad drag triage measurement above.
 - Commit on request.
+
+## Trackpad drag triage, 2026-12-01 (source reading)
+
+- The trackpad uses natural scrolling:
+  `TouchWidgetTrackpadPanPolicy.viewportTranslation` returns `-translationX`,
+  so a rightward finger moves the playhead earlier.
+- `testPhysicalDeviceTrackpadDragKeepsMovedFrameAfterRelease` drags
+  rightward (0.20 -> 0.82) from the staged start frame, so the playhead
+  clamps at frame 0 and the label cannot change. Every passing trackpad test
+  drags leftward (0.58 -> 0.18, 0.88 -> 0.18).
+- `testPhysicalDevicePlaybackAndTrackpadMovePlayheadInRealTime` makes the
+  same rightward drag after about one second of playback from an early
+  rewind point.
+- Change (tests only): both drags now go leftward (0.82 -> 0.20). Device
+  runs `trkA`/`trkB`/`trkC` in `ios/Reports/IPDGAT1130/` decide it; the
+  `TimelineTouchKeyboardEditProof` test is rerun unchanged to see whether it
+  still fails.
+
+
+## 2026-12-01 — device verdict
+
+- With the drag reversed, trkA and trkB pass on the iPad (IPDGAT1130). The failures were the test's drag direction under natural scrolling, not an app regression. trkC had the same rightward drag; fixed, rerun pending (`trkC2`).
+- Correction (00:45Z): trkC is **not** the direction cause. Leftward and rightward both fail; in keyboard editing the pad is forced to `precise_scrub` and the leftward scrub commits frame 0 (IPDGAT1130 table). The trkC edit was reverted; trkC stays an open, unexplained product suspect.
+- Final (01:10Z): trkC's cause was the start point under the floating text-navigation toolbar; moved to 0.70→0.88, trkC5 passed. All three tests pass; DEVTRI1129 closed as test harness.
