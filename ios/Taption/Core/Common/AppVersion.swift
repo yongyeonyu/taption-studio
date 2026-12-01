@@ -4,7 +4,7 @@ enum AppVersion {
     static let current = "00.03.77"
     static let releaseTag = "v\(current)"
     static let documentVersion = "\(current)-ios"
-    static let initialBuildNumber = "383"
+    static let initialBuildNumber = "384"
 
     static var bundleShortVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? current

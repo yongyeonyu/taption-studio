@@ -1,8 +1,8 @@
-# Taption 00.03.77 (383)
+# Taption 00.03.77 (384)
 
 - Release app version: `00.03.77`
 - Document version: `00.03.77-ios`
-- App build number: `383`
+- App build number: `384`
 - Candidate source: `main` at `98f0d92ac` plus this version cut. First public
   App Store candidate, iPad-only, free as a launch promotion (owner 2026-12-01,
   `FREREL1201`); TestFlight upload authorized. Later source changes need the
@@ -133,6 +133,8 @@
 - 전체 시뮬레이터 묶음 결과는 `ios/Reports/QUEPRJ1129/result.md`에 적습니다.
 - 379의 근거: 82개 묶음 2034개 통과, Release 스택 게이트 896 KB 통과, TestFlight build=VALID import=VALID (`ios/Reports/TestFlight/00.03.73-379.json`). 380은 Release 스택 게이트를 돌리지 않았습니다.
 - 378까지의 근거는 `0f47160e5`의 `RELEASE_v00.03.72.md`에 있습니다.
+
+- 384: 383과 같은 앱 소스입니다. 내보내기 설정 `testFlightInternalTestingOnly`를 `false`로 바꿔 App Store 심사에 붙일 수 있는 빌드로 다시 올립니다. 383은 내부 테스트 전용이라 심사 버전에 붙지 않았습니다(409, `ios/Reports/FREREL1201/result.md`).
 
 ## Candidate-specific unproved gates
 
