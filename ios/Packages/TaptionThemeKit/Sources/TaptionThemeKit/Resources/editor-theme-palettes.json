@@ -156,14 +156,14 @@
       "splitArrangement": null,
       "colorGroups": {
         "surface": {
-          "app": "#141519",
-          "panel": "#1B1D22",
-          "elevated": "#24272E",
-          "recessed": "#0C0D10",
-          "toolbar": "#17191E",
-          "topRail": "#101116",
-          "scroll": "#1B1D22",
-          "touchWidget": "#14161B"
+          "app": "#0F1012",
+          "panel": "#16171A",
+          "elevated": "#1E2024",
+          "recessed": "#08090B",
+          "toolbar": "#121316",
+          "topRail": "#0B0C0E",
+          "scroll": "#16171A",
+          "touchWidget": "#0F1013"
         },
         "ink": {
           "primary": "#F6F4EE",
@@ -371,7 +371,7 @@
         "playhead": {
           "tail": {
             "onLight": "#0D0F13",
-            "onDark": "#EBEAE6"
+            "onDark": "#F0EFED"
           },
           "frontKnob": {
             "onLight": "#B32632",
@@ -379,11 +379,11 @@
           },
           "rearKnob": {
             "onLight": "#0D0F13",
-            "onDark": "#EBEAE6"
+            "onDark": "#F0EFED"
           }
         },
         "globalCanvas": {
-          "background": "#0C0D10",
+          "background": "#08090B",
           "clipSegment": {
             "onLight": "#C9A227",
             "onDark": "#C9A227"

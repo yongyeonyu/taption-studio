@@ -20,30 +20,30 @@ struct TaptionButtonFamilyMetricsTests {
         #expect(popupPrimary.fontSize == 14)
         #expect(popupPrimary.fontWeight == .semibold)
         #expect(popupPrimary.horizontalPadding == 24)
-        #expect(popupPrimary.cornerRadius == 10)
+        #expect(popupPrimary.cornerRadius == 8)
 
         let popupSecondary = TaptionButtonFamily.popupSecondary.metrics
         #expect(popupSecondary.visibleHeight == 44)
         #expect(popupSecondary.fontSize == 14)
         #expect(popupSecondary.horizontalPadding == 20)
-        #expect(popupSecondary.cornerRadius == 10)
+        #expect(popupSecondary.cornerRadius == 8)
 
         let touchWidget = TaptionButtonFamily.touchWidgetAction.metrics
         #expect(touchWidget.visibleHeight == 36)
         #expect(touchWidget.fontSize == 14)
         #expect(touchWidget.horizontalPadding == 16)
-        #expect(touchWidget.cornerRadius == 10)
+        #expect(touchWidget.cornerRadius == 8)
 
         let listRow = TaptionButtonFamily.listRowAction.metrics
         #expect(listRow.visibleHeight == 44)
         #expect(listRow.fontSize == 14)
         #expect(listRow.horizontalPadding == 12)
-        #expect(listRow.cornerRadius == 10)
+        #expect(listRow.cornerRadius == 8)
 
         let menuBar = TaptionButtonFamily.menuBarItem.metrics
         #expect(menuBar.visibleHeight == 34)
         #expect(menuBar.fontSize == 16)
-        #expect(menuBar.cornerRadius == 10)
+        #expect(menuBar.cornerRadius == 8)
 
         let compactStep = TaptionButtonFamily.compactStep.metrics
         #expect(compactStep.visibleHeight == 36)

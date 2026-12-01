@@ -64,8 +64,8 @@ struct TaptionDesignTokenCatalogTests {
         #expect(tokens.spacing.roomy == 18)
         #expect(tokens.spacing.large == 24)
         #expect(tokens.radius.micro == 6)
-        #expect(tokens.radius.control == 10)
-        #expect(tokens.radius.card == 14)
+        #expect(tokens.radius.control == 8)
+        #expect(tokens.radius.card == 12)
         #expect(tokens.radius.sheet == 22)
         #expect(tokens.elevation.cardShadowRadius == 4)
         #expect(tokens.elevation.cardShadowOffsetY == 1)
@@ -81,7 +81,7 @@ struct TaptionDesignTokenCatalogTests {
             #expect(button.minimumHitHeight == 44)
             #expect(button.visibleHeight <= button.minimumHitHeight)
             #expect(button.fontWeight == .semibold)
-            #expect(button.cornerRadius == 10)
+            #expect(button.cornerRadius == 8)
         }
 
         #expect(components.button(.popupPrimary).horizontalPadding == 24)
@@ -98,8 +98,8 @@ struct TaptionDesignTokenCatalogTests {
         #expect(components.toggle.animationDuration == 0.16)
         #expect(components.toggle.selectedThumbOpacity == 0.94)
 
-        #expect(components.popup.cardCornerRadius == 14)
-        #expect(components.popup.sectionCornerRadius == 10)
+        #expect(components.popup.cardCornerRadius == 12)
+        #expect(components.popup.sectionCornerRadius == 8)
         #expect(components.popup.borderWidth == 1)
         #expect(components.popup.shadowRadius == 4)
         #expect(components.popup.shadowOffsetY == 1)

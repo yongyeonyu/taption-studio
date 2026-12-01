@@ -17,8 +17,8 @@ struct TaptionStudioSoftVisualSystemTests {
         #expect(TaptionTypographyMetrics.timecodeFontSize == 12)
 
         #expect(TaptionDesignMetrics.microCornerRadius == 6)
-        #expect(TaptionDesignMetrics.controlCornerRadius == 10)
-        #expect(TaptionDesignMetrics.cardCornerRadius == 14)
+        #expect(TaptionDesignMetrics.controlCornerRadius == 8)
+        #expect(TaptionDesignMetrics.cardCornerRadius == 12)
         #expect(TaptionDesignMetrics.modalScrimOpacity == 0.26)
         #expect(TaptionControlMetrics.minimumTouchTargetHeight == 44)
         #expect(

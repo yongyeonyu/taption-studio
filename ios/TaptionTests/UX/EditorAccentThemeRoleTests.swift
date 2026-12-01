@@ -25,7 +25,7 @@ struct EditorAccentThemeRoleTests {
         #expect(blue.menuSelectionAccent == blue.accentA)
         #expect(blue.subtitlePreviewAccent == Color(red: 240.0 / 255.0, green: 207.0 / 255.0, blue: 120.0 / 255.0))
         #expect(blue.clipPlayheadAccent == blue.accentA)
-        #expect(blue.playheadRestingAccent == Color(red: 235.0 / 255.0, green: 234.0 / 255.0, blue: 230.0 / 255.0))
+        #expect(blue.playheadRestingAccent == Color(red: 240.0 / 255.0, green: 239.0 / 255.0, blue: 237.0 / 255.0))
     }
 
     @Test func everyThemeUsesAForEmphasisAndBForSupport() {

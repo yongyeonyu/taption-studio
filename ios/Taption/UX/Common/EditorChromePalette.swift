@@ -1569,10 +1569,13 @@ struct EditorChromePalette: Equatable {
     /// not lines — the hairline alpha is stepped down (0.10 → 0.08/0.06) so
     /// the surface ramp does the separating. Decorative token; exempt from
     /// WCAG 1.4.11 (see EditorChromePaletteWhiteModeContrastTests).
+    /// DESIGNREF1130 (Linear reference): dark cards carry a visible 1pt
+    /// hairline (0.06 → 0.08) so the hairline, not the drop shadow, lifts
+    /// the card off the darker surface ladder.
     var cardBorder: Color {
         isWhiteModeEnabled
             ? Color.black.opacity(0.08)
-            : Color.white.opacity(0.06)
+            : Color.white.opacity(0.08)
     }
 
     /// Decorative separator for cards and control islands. Timeline boundaries
@@ -1649,8 +1652,11 @@ struct EditorChromePalette: Equatable {
         popupBackground.opacity(0.70)
     }
 
+    /// DESIGNREF1130 (Linear reference): on dark surfaces depth comes from
+    /// the surface step plus `cardBorder`, so the card shadow is quieter
+    /// (0.30 → 0.16). Light surfaces keep their shadow.
     var floatingCardShadow: Color {
-        Color.black.opacity(isWhiteModeEnabled ? 0.12 : 0.30)
+        Color.black.opacity(isWhiteModeEnabled ? 0.12 : 0.16)
     }
 
     // MARK: - Legacy white-on-dark chrome
