@@ -1,0 +1,19 @@
+{
+ "status": 200,
+ "body": {
+  "data": {
+   "type": "builds",
+   "id": "b8a1821a-8a54-46a7-b460-b5eb94f99ee7",
+   "attributes": {
+    "version": "384",
+    "buildAudienceType": "APP_STORE_ELIGIBLE"
+   },
+   "links": {
+    "self": "https://api.appstoreconnect.apple.com/v1/builds/b8a1821a-8a54-46a7-b460-b5eb94f99ee7"
+   }
+  },
+  "links": {
+   "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/f131e20c-a362-475d-88b9-c603f524d271/build?fields%5Bbuilds%5D=buildAudienceType%2Cversion"
+  }
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "status": 409,
+ "body": {
+  "errors": [
+   {
+    "id": "bcc71481-0c09-472a-aa23-6e30588426c9",
+    "status": "409",
+    "code": "ENTITY_ERROR.RELATIONSHIP.INVALID",
+    "title": "The provided entity includes a relationship with an invalid value",
+    "detail": "The specified pre-release build could not be added.",
+    "source": {
+     "pointer": "/data/relationships/build"
+    }
+   }
+  ]
+ }
+}

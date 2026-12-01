@@ -38,7 +38,13 @@ physical-device test by device; this file keeps the outcomes and decisions.
   to TestFlight and verified VALID/VALID
   (`ios/Reports/TestFlight/00.03.77-383.json`, `FREREL1201`). Its install
   from TestFlight on the iPad is unchecked. Full unit suite and the Release
-  stack gate passed on this tree.
+  stack gate passed on this tree. 383 was exported TestFlight-internal-only
+  and App Store Connect refused it for review (409), so 00.03.77 (384), same
+  app source, was cut in `8fb903cf0` with the export fixed, stack gate passed
+  at 896 KB, uploaded VALID/VALID (`00.03.77-384.json`) and attached to the
+  App Store version 00.03.77 (price Free). Submission waits on the owner's
+  App Store Connect entries: age rating, review contact, territories, content
+  rights, App Privacy.
 - Before the next upload, on the final tree: the full unit suite and the
   Release stack gate (`ios/Scripts/check_release_stack.sh`). On `327bd125f`
   (2026-12-01) both ran: 8556 Swift Testing passed; XCTest 673 with 3 codec

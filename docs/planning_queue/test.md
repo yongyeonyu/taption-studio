@@ -24,7 +24,8 @@ Rules for this file:
   owner's data is backed up at `/Volumes/TaptionScratch2/FINBAK1201`.
   Later the same day: Debug `-O` 00.03.77 (383) from the cut source
   (`FREREL1201`), so STRIPE1201 and the free-launch Help copy can be checked
-  by hand. 383 is also on TestFlight (VALID).
+  by hand. 383 is also on TestFlight (VALID). 384 (same app source,
+  App Store eligible) is on TestFlight and attached to the 00.03.77 version.
 - The iPad is wired. XCUITest on it needs the owner to enter the passcode on
   the "Enable UI Automation" sheet once per pairing (`IPDGAT1130`). Unit
   tests on the device load only inside FINALiER itself, so they need a backup

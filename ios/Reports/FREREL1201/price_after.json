@@ -1,0 +1,64 @@
+{
+ "status": 200,
+ "body": {
+  "data": [
+   {
+    "type": "appPrices",
+    "id": "eyJzIjoiNjc5NzM3NTQ0NSIsInQiOiJVU0EiLCJwIjoiMTAwMDAiLCJzZCI6MC4wLCJlZCI6MC4wfQ",
+    "attributes": {
+     "manual": true,
+     "startDate": null,
+     "endDate": null
+    },
+    "relationships": {
+     "appPricePoint": {
+      "data": {
+       "type": "appPricePoints",
+       "id": "eyJzIjoiNjc5NzM3NTQ0NSIsInQiOiJVU0EiLCJwIjoiMTAwMDAifQ"
+      }
+     },
+     "territory": {
+      "data": {
+       "type": "territories",
+       "id": "USA"
+      }
+     }
+    },
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v2/appPrices/eyJzIjoiNjc5NzM3NTQ0NSIsInQiOiJVU0EiLCJwIjoiMTAwMDAiLCJzZCI6MC4wLCJlZCI6MC4wfQ"
+    }
+   }
+  ],
+  "included": [
+   {
+    "type": "appPricePoints",
+    "id": "eyJzIjoiNjc5NzM3NTQ0NSIsInQiOiJVU0EiLCJwIjoiMTAwMDAifQ",
+    "attributes": {
+     "customerPrice": "0.0"
+    },
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v3/appPricePoints/eyJzIjoiNjc5NzM3NTQ0NSIsInQiOiJVU0EiLCJwIjoiMTAwMDAifQ"
+    }
+   },
+   {
+    "type": "territories",
+    "id": "USA",
+    "attributes": {
+     "currency": "USD"
+    },
+    "links": {
+     "self": "https://api.appstoreconnect.apple.com/v1/territories/USA"
+    }
+   }
+  ],
+  "links": {
+   "self": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/6797375445/manualPrices?fields%5BappPricePoints%5D=customerPrice&include=appPricePoint%2Cterritory"
+  },
+  "meta": {
+   "paging": {
+    "total": 1,
+    "limit": 50
+   }
+  }
+ }
+}

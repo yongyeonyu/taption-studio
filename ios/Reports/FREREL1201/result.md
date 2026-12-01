@@ -118,6 +118,23 @@ Not done, and why:
   new `CommittedExportOptionsTests` in `test_appstoreconnect_config.py` failed
   before the change and passes after (28/28, `exportoptions_test.log`).
 
+### 384 uploaded and attached
+
+- Owner chose "1" (cut 384 and upload). Export fix `1c4c60809`, cut
+  `8fb903cf0` (build 383 → 384, version 00.03.77).
+- `build_testflight.sh --authorized` (`testflight384.log`): first three runs
+  stopped before archiving (no simulator named "iPad…", stack-gate
+  DerivedData unset, then a corrupt module cache in `dd-relstack`); the fourth,
+  with `TAPTION_STACK_GATE_SIMULATOR=E71E995E…` and a fresh
+  `/Volumes/TaptionScratch2/FREREL1201b/dd-stack`, passed the stack gate at
+  896 KB, archived, read back the IPA as 00.03.77 (384), uploaded, and reported
+  build=VALID import=VALID (`ios/Reports/TestFlight/00.03.77-384.json`).
+- ASC: build 384 `buildAudienceType: APP_STORE_ELIGIBLE` (`build384.json`);
+  attached to App Store version 00.03.77 (204), read back 384
+  (`build384_readback.json`).
+- Still owner-only before Submit: age rating, App Review contact, territories,
+  content rights, App Privacy, review notes text above.
+
 ## Remaining gates
 
 - Internal tester visibility in TestFlight and install/launch on the iPad through

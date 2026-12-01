@@ -1,0 +1,58 @@
+
+== pre-flight
+TestFlight pre-flight — /Users/u_mo_c/Documents/taption studio
+
+[1/9] credentials declaration and key
+  ok    config + key (AGB82JKGT3, key at /Users/u_mo_c/.appstoreconnect/private_keys/AuthKey_AGB82JKGT3.p8)
+[2/9] project identity
+  ok    bundle id com.taption.studio
+  ok    team id 4FWG8XXYM7
+[3/9] candidate version
+  ok    version 00.03.77
+  ok    build 384
+[4/9] Scripts/validate_version.sh
+  ok    validate_version.sh
+[5/9] working tree
+  ok    no tracked changes
+[6/9] build not already delivered
+  ok    00.03.77 (384) has no delivery evidence yet
+[7/9] IPA readback
+  skip  (no --ipa)
+[8/9] Apple authentication
+[9/9] app visibility
+  ok    Apple accepted the pair (9 apps visible)
+  ok    com.taption.studio is visible to this key
+
+pre-flight PASSED — 00.03.77 (384), com.taption.studio, Issuer 229c124e-7477-462c-b3f0-3180eb81ff25
+
+== Release stack gate
+Release stack gate: 896 KB on simulator E71E995E-2FB2-4962-B819-04BAB4362268
+Release stack gate passed: 1 test(s) at 896 KB.
+
+== build lock
+lock acquired (pid 65427)
+
+== archive 00.03.77 (384)
+xcodebuild succeeded: /Users/u_mo_c/Documents/taption studio/ios/Reports/Logs/testflight-archive.log
+Archive saved: /Volumes/TaptionScratch2/FREREL1201b/Taption.xcarchive
+
+== export IPA
+xcodebuild succeeded: /Users/u_mo_c/Documents/taption studio/ios/Reports/Logs/testflight-export.log
+IPA export directory: /Volumes/TaptionScratch2/FREREL1201b/export
+
+== IPA readback
+IPA verified: com.taption.studio 00.03.77 (384)
+lock released
+
+== upload 00.03.77 (384) to TestFlight
+upload accepted by Apple
+
+== verify delivery
+build status: valid — build=VALID import=VALID (read from the upload log)
+evidence: /tmp/asc-verify.json
+
+== evidence
+wrote /Users/u_mo_c/Documents/taption studio/ios/Reports/TestFlight/00.03.77-384.json
+
+TestFlight delivery VERIFIED — 00.03.77 (384), com.taption.studio
+exit 0
