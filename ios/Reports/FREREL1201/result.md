@@ -57,9 +57,15 @@ review notes, `MONETIZATION_AND_HELP_POLICY.md`, `ACTION_ITEMS.md` RB-002.
   IMPORT-STATUS VALID (`ios/Reports/TestFlight/00.03.77-383.json`). Archive
   and IPA: `/Volumes/TaptionScratch2/FREREL1201/`.
 
+- Direct install of the exported App Store IPA on the iPad (`install.log`,
+  2026-12-01): refused with `ApplicationVerificationFailed` (App Store
+  distribution signing installs only through TestFlight/App Store). The iPad
+  still runs 00.03.76 (382) (`readback.log`); it was only launched.
+
 ## Remaining gates
 
-- Internal tester visibility in TestFlight and install/launch on the iPad.
+- Internal tester visibility in TestFlight and install/launch on the iPad through
+  the TestFlight app (owner's hands; a cable install cannot do it).
 - Install from TestFlight on the iPad and the open physical gates (`RB-001`,
   `RB-003`, `RB-004`, `PV-*`): the owner decides which to accept for a free
   launch this week.
