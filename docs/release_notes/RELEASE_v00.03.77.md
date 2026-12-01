@@ -1,15 +1,22 @@
-# Taption 00.03.76 (382)
+# Taption 00.03.77 (383)
 
-- Release app version: `00.03.76`
-- Document version: `00.03.76-ios`
-- App build number: `382`
-- Candidate source: the merge of `main` (`740cb184d`) and `claude/design-ref-34fcea`
-  (`DESIGNREF1130`) plus this version cut, for an owner-requested physical iPad
-  check of the design change (2026-12-01). Later source changes need the next cut.
+- Release app version: `00.03.77`
+- Document version: `00.03.77-ios`
+- App build number: `383`
+- Candidate source: `main` at `98f0d92ac` plus this version cut. First public
+  App Store candidate, iPad-only, free as a launch promotion (owner 2026-12-01,
+  `FREREL1201`); TestFlight upload authorized. Later source changes need the
+  next cut.
 
 ## Changes
 
-381 이후 추가된 변경:
+382 이후 추가된 변경:
+
+- **변경**: 첫 공개 출시는 출시 기념 무료입니다. 도움말 개인정보 안내와 App Store 설명·심사 메모를 "출시 기념 무료"로 바꿨습니다. 기능 제한, 인앱 구매, 광고는 없습니다. (`FREREL1201`)
+- **새 기능**: 군말·무음 팝업을 자르지 않고 닫으면 고른 자르기 후보가 파형 위 빨간 줄무늬로 남습니다. 타임라인을 편집하면 사라지고, 팝업을 다시 열면 새 결과로 바뀝니다. (`STRIPE1201`)
+- 문서: 릴레이 월 예산 경합 상한을 받아들이기로 기록했습니다(`BUG-009`). 스마트 컷 최대 메모리를 iPad에서 쟀습니다(`SMCMEM1201`).
+
+382의 변경(381 이후):
 
 - **디자인**: Linear DESIGN.md(MIT)를 참고해 모서리와 기본 테마를 다듬었습니다. (`DESIGNREF1130`)
   - 버튼·팝업 섹션 모서리 10→8, 카드 12(전 14).
@@ -115,6 +122,9 @@
 
 ## Evidence status
 
+- 383 후보 트리(`98f0d92ac`, 버전 컷 전): 시뮬레이터 전체 단위 테스트 Swift Testing 8559개(679 묶음, 알려진 문제 1건) 통과, XCTest 673개 실패 0(27개 건너뜀) (`ios/Reports/FREREL1201/full1.log`).
+- `STRIPE1201`: 관련 묶음 617개 통과, 수정을 끄면 줄무늬 테스트 실패 (`ios/Reports/STRIPE1201/result.md`).
+- Release 스택 게이트, 아카이브, TestFlight 판정은 `ios/Reports/TestFlight/00.03.77-383.json`에 남습니다.
 - `DESIGNREF1130` (branch, 디자인 변경 전): ThemeKit 46개, 앱 단위 10개 묶음 135개 통과. 기본·라이트·다크 테마 1개씩 시뮬레이터 전후 스크린샷. 이 병합 후보 자체의 빌드와 테스트 결과는 `ios/Reports/DESIGNREF1130/result.md`에 적습니다.
 - 381 이후 main 변경의 근거: `ios/Reports/PROPTS1130/` (Swift Testing 8556 통과, full4), `BYOA1130P1`, `SPLFST1130`.
 - 근거는 각 `ios/Reports/<ID>/result.md`에 있습니다.
@@ -126,6 +136,10 @@
 
 ## Candidate-specific unproved gates
 
+- 383에서 새로 열린 실기 항목:
+  - 군말·무음 팝업을 닫은 뒤 줄무늬가 파형과 함께 움직이고 편집 뒤 사라지는지 (`STRIPE1201`).
+  - 도움말 개인정보 7번째 장의 "출시 기념 무료" 문구.
+  - App Store Connect 가격 무료, 개인정보 표시(진단 데이터 수집, 신원과 연결 안 됨), 심사 메모의 문제 신고 문장(대표님).
 - 382에서 새로 열린 실기 항목:
   - 기본 테마의 새 회색 단계 밝기, 카드 테두리가 보이는지, 줄어든 모서리 (`DESIGNREF1130`).
   - 앱 시작 로고가 거의 바로 지나가는지 (`SPLFST1130`).
