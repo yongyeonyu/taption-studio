@@ -209,3 +209,33 @@ Passed: `BasicFlowSmokeUITests/testBasicFlowLoadPlaybackSeekMoveSplitAndAutoCapt
 - `merge3` (that selector alone, same tree, load ~230-280): 1 test passed.
 - Verdict: load-induced timing failure, not a regression; the merge touches no
   NLE/timeline source.
+
+## Full rerun after the BYOA merge (`full4`, 2026-11-30 23:24 - 12-01 00:15)
+
+Tree `fc2f8baae` plus the play-progress and Keychain fixes (committed next as
+`327bd125f`). Simulator `SPKLAN1128-iPad`, load average 100-250.
+
+- Swift Testing: 8556 tests in 679 suites passed, 1 known issue. The two new
+  tests (`seekAfterPlayDropsTheProgressCheck()`,
+  `unreadableKeychainIsReportedInsteadOfShownAsNoKey()`) are among them.
+- XCTest: 673 executed, 27 skipped, 3 failed, all in
+  `PermissiveCodecIntegrationTests` (AV1/VP8/VP9 WebM to HEVC):
+  - `testDav1dTranscodesBundledAV1VideoToHEVC`: "Timed out waiting for the
+    H.265 writer." (`AV1Dav1dVideoOnlyHEVCTranscoder`, 15 s wait for
+    `isReadyForMoreMediaData`).
+  - the two WebM-with-audio tests: Cocoa error 4 (file missing) on the
+    `webm-video-*.mp4` intermediate, which the mux opens after the video-only
+    pass; consistent with the same writer stall leaving no file.
+  - Classification: load-induced (software HEVC writer on the simulator at
+    load ~250), not tied to the changes. Not yet proved by a low-load rerun:
+    `codec1` lost the work volume (Mac restart unmounted `QUEHDR1125`),
+    `codec2` was stopped to free the build lock for the iPad passcode run.
+
+### Codec rerun at low load (`codec3`, 2026-12-01 00:36–00:39Z)
+
+- `run_codec3.sh`, `-only-testing:TaptionTests/PermissiveCodecIntegrationTests`, same simulator and tree as `full4` plus the working tree. Load 8 at start.
+- All 10 tests passed, including the three that failed in `full4` (`testDav1dTranscodesBundledAV1VideoToHEVC` 2.7 s, AV1 WebM with AAC 2.6 s, VP8/VP9 with AAC 10.4 s). The `full4` failures were load-induced; classification confirmed.
+
+### Release stack gate (2026-12-01)
+
+- `ios/Scripts/check_release_stack.sh` on `327bd125f` plus the working tree (test, relay and report edits only; no app source change since that commit), simulator `SPKLAN1128-iPad`, DerivedData `/Volumes/TaptionScratch2/dd-relstack`: "Release stack gate passed: 1 test(s) at 896 KB". Log copy `relstack-test.log`.

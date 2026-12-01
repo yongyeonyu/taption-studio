@@ -93,3 +93,8 @@ All changes are in `Taption/Core/Release/BatchCaptionQueue/`:
 
 - iPad: the 50-item steady save after the change. It was ~690 ms before.
 - Not committed.
+
+## 2026-12-01 — iPad timing (closes the device gate)
+
+- Temporary Swift test `QUESAV1126DeviceTimingTemp/fiftyItemSteadySaveTiming()` (50 items with published projects and SRTs; two warm saves, then five timed saves), run on the iPad Pro inside the Debug FINALiER test host (`run_device.sh`, backup FINBAK1201). Deleted after the run.
+- Result (`device.log`): first save 4195 ms (publishes every checkpoint), **steady no-change save 25, 26, 25, 25, 25 ms**, checkpoint reuse 250/250. Before the fix the iPad took ~690 ms per steady save.

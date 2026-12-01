@@ -1,12 +1,12 @@
 // finalier-ai-relay: FINALiER's own AI relay Worker (RELAY1130; design ios/Reports/AIASST1128/result.md).
-//   POST /v1/challenge               one-time challenge for an attestation or an assertion
+//   POST /v1/challenge               signed one-time challenge for an attestation or an assertion (no storage)
 //   POST /v1/attest                  register a device key (refused while the App Attest root certificate is not configured)
 //   POST /v1/entitlement             present the StoreKit signed transaction for the Pro subscription
 //   POST /v1/subtitle/context-check  feature 1: context correction proposals (Bedrock Converse)
 // Every route but /v1/challenge and /v1/attest needs an App Attest assertion over the exact body.
 // Nothing is logged: no body, key, token or upstream answer. Provider keys are Worker secrets only.
 import { dayKey, openGate, settleFailure, settleSuccess } from "./ai-gate.js";
-import { BUNDLE_VERSION, VALIDATION_CATEGORIES, fromBase64, issueChallenge, toBase64Url, verifyAssertion, webCrypto } from "./app-attest.js";
+import { BUNDLE_VERSION, MIN_CHALLENGE_SECRET_LENGTH, VALIDATION_CATEGORIES, fromBase64, issueChallenge, openChallenge, toBase64Url, verifyAssertion, webCrypto } from "./app-attest.js";
 import { attestationVerifierFor } from "./attestation.js";
 import { PAYLOAD_LIMITS, buildConverseRequest, readFindings, validateRequest } from "./context-check.js";
 import { verifyEntitlement } from "./entitlement.js";
@@ -55,11 +55,14 @@ export function relayConfig(env) {
   const bedrock = bedrockConfig(env);
   const attest = attestConfig(value);
   if (!attest) return null;
+  // Worker secret that signs challenges (`wrangler secret put CHALLENGE_SECRET`).
+  const challengeSecret = value("CHALLENGE_SECRET");
+  if (!challengeSecret || challengeSecret.length < MIN_CHALLENGE_SECRET_LENGTH) return null;
   if (!env.RELAY_DB || !appId || !bundleId || productIds.length === 0 || !(monthCapUsd > 0) || !bedrock) return null;
   // A model without a price cannot be budgeted, so it is not called at all.
   if (!AI_PRICING[bedrock.modelId]) return null;
   return {
-    appId, bundleId, productIds, monthCapUsd, bedrock, attest,
+    appId, bundleId, productIds, monthCapUsd, bedrock, attest, challengeSecret,
     maxOutputTokens: Number.isInteger(maxOutputTokens) ? maxOutputTokens : null,
     allowSandbox: value("ALLOW_SANDBOX_TRANSACTIONS") === "true",
   };
@@ -84,14 +87,14 @@ async function authenticate(request, body, ctx) {
   const assertion = fromBase64(request.headers.get("x-finalier-assertion") ?? "");
   if (!KEY_ID.test(keyId) || !assertion) return { response: error("attestation_required", 401) };
   const checked = await verifyAssertion({
-    store: ctx.store, cryptoImpl: ctx.cryptoImpl, now: ctx.now, appId: ctx.config.appId, keyId, challenge, assertion, body,
+    store: ctx.store, secret: ctx.config.challengeSecret, cryptoImpl: ctx.cryptoImpl, now: ctx.now, appId: ctx.config.appId, keyId, challenge, assertion, body,
     extensionPolicy: ctx.config.attest.policy,
   });
   return checked.ok ? { keyId, device: checked.device } : { response: error("attestation_rejected", 401, { reason: checked.error }) };
 }
 
 async function challengeRoute(ctx) {
-  return json(await issueChallenge({ store: ctx.store, now: ctx.now, cryptoImpl: ctx.cryptoImpl }));
+  return json(await issueChallenge({ secret: ctx.config.challengeSecret, now: ctx.now, cryptoImpl: ctx.cryptoImpl }));
 }
 
 /**
@@ -107,7 +110,9 @@ async function attestRoute(request, ctx) {
   if (!body || typeof body.keyId !== "string" || !KEY_ID.test(body.keyId) || !attestation || attestation.length > MAX_ATTESTATION_BYTES) {
     return error("invalid_payload", 422);
   }
-  if (!(await ctx.store.consumeChallenge(String(body.challenge ?? ""), ctx.now))) return error("attestation_rejected", 401, { reason: "challenge_invalid" });
+  const challenge = String(body.challenge ?? "");
+  const opened = await openChallenge(challenge, { secret: ctx.config.challengeSecret, now: ctx.now, cryptoImpl: ctx.cryptoImpl });
+  if (!opened.ok) return error("attestation_rejected", 401, { reason: "challenge_invalid" });
   let verified;
   try {
     verified = await ctx.attestationVerifier({ keyId: body.keyId, attestation, challenge: body.challenge, appId: ctx.config.appId, now: ctx.now });
@@ -117,6 +122,8 @@ async function attestRoute(request, ctx) {
   if (!verified?.ok || !(verified.publicKey instanceof Uint8Array) || verified.publicKey.length !== 65) {
     return error("attestation_rejected", 401, { reason: "bad_attestation", ...(typeof verified?.error === "string" ? { step: verified.error } : {}) });
   }
+  // Written only after Apple's chain checked out, so an unauthenticated caller cannot add rows.
+  if (!(await ctx.store.spendChallenge(opened.key, opened.expiresAt, ctx.now))) return error("attestation_rejected", 401, { reason: "challenge_invalid" });
   if (!(await ctx.store.putDevice(body.keyId, toBase64Url(verified.publicKey), ctx.now))) return error("already_registered", 409);
   return json({ registered: true });
 }

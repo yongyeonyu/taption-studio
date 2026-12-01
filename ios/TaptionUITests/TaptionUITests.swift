@@ -3335,8 +3335,11 @@ final class TaptionUITests: XCTestCase {
         playPauseButton.tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         let beforeDragPosition = positionLabel.label
-        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.50))
-        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.50))
+        // Natural scrolling: a leftward finger moves the playhead later. A
+        // rightward drag from an early frame clamps at frame 0 and changes
+        // nothing (DEVTRI1129).
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.50))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.50))
         dragStart.press(
             forDuration: 0.05,
             thenDragTo: dragEnd,
@@ -3398,8 +3401,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(trackpad.waitForExistence(timeout: 30), "Missing timeline trackpad")
         let beforeDragPosition = positionLabel.label
 
-        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.50))
-        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.50))
+        // Natural scrolling: a leftward finger moves the playhead later. A
+        // rightward drag from an early frame clamps at frame 0 and changes
+        // nothing (DEVTRI1129).
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.50))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.50))
         dragStart.press(
             forDuration: 0.05,
             thenDragTo: dragEnd,
@@ -8800,8 +8806,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(activeTrackpad.waitForExistence(timeout: 3), "Missing timeline trackpad before keyboard-preserving drag")
         // Stay inside the uncovered lane between the editing rows and the
         // right-side control column so the trackpad owns the physical touch.
-        let dragStart = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
-        let dragEnd = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+        // The floating text-navigation toolbar and the transport row now sit
+        // over 0.35–0.66 of the pad while editing, so start right of them
+        // (IPDGAT1130 trkC4: a start at 0.45 landed on the toolbar).
+        let dragStart = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.5))
+        let dragEnd = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5))
         dragStart.press(forDuration: 0.35, thenDragTo: dragEnd)
 
         let movedPredicate = NSPredicate(format: "label != %@", startFrameValue)

@@ -263,3 +263,13 @@ Apple App Attest 루트 인증서는 내려받지도 넣지도 않았습니다. 
   secret). The connection check's strict model-id equality in
   `ExternalAIClaudeTransport` needs the real `GET /v1/models/{id}` response
   confirmed.
+
+## 2026-12-01 — Stateless signed challenge (owner choice "1 1 1", item 2)
+
+- Cause: `/v1/challenge` needed no authentication and wrote one D1 row per call, so anyone could fill the table.
+- Solution: the challenge is 32 bytes = nonce(8) | expiresAt(8, big-endian ms) | HMAC-SHA256(`CHALLENGE_SECRET`, "finalier-challenge-v1" | nonce | expiresAt)[0..16]. Issuing writes nothing. `openChallenge` checks the MAC in constant time and the expiry. `store.spendChallenge` (INSERT … ON CONFLICT DO NOTHING RETURNING) runs only after the attestation or assertion passes, so a failed check stores nothing and a replay is refused.
+- Config: `relayConfig` requires `CHALLENGE_SECRET` (≥ 32 chars). Deploy must set it (`wrangler secret put CHALLENGE_SECRET`) — needs owner approval, not done.
+- Evidence: `node --test` 112/112. Moving the spend before the signature check fails exactly "a failed check stores nothing"; order restored.
+- Remaining: deploy and secret (owner), model-id equality check (BUG-009). The month-budget race bound (calls in flight, one per device, capped output) was accepted by the owner 2026-12-01; no reservation step.
+- SQL check (no wrangler installed; SQLite 3.51 locally, D1 is SQLite): `0001_init.sql` applies; `spendChallenge`'s INSERT … ON CONFLICT DO NOTHING RETURNING returns the value on first spend and nothing on replay; the expiry DELETE empties the table. A deleted expired row cannot be replayed because `openChallenge` rejects expired challenges before the store is touched. `wrangler dev` and a real D1 migration remain open.
+- Self-review fix (2026-12-01): the spend was keyed by the request's challenge text, but `fromBase64` also accepts padded and standard-alphabet spellings of the same bytes, and the signature covers the bytes. A re-spelled spent challenge was therefore accepted once more (the counter check still stopped a replayed assertion; a fresh device signature passed). `openChallenge` now returns the canonical base64url `key` and both `verifyAssertion` and `/v1/attest` spend that. Test "a spent challenge stays spent when its text is re-encoded" fails without the fix (ok: true) and passes with it. `node --test` 113/113.

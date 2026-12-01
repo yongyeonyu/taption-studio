@@ -61,3 +61,9 @@ request). The manager runs the tests.
 
 ## Remaining gates
 Test run and negative check; device behavior; Photos reattach overlap.
+
+## 2026-12-01 — test run and negative check (simulator)
+
+- With the fix: `full4` (PROPTS1130) ran `DeferredSpeechRegionStartCancelTests`; all passed (`cancelledDeferredStartNeverRunsAndSettlesTheLane`, `cancelledSleepDoesNotFallThroughToTheStart`, `peaksReloadCancelKeepsThePendingStart`, …).
+- Negative A (`run_negA.sh`, scheduling file restored from `d32d08c81` under the build lock): exactly the two expected tests fail (`starts.count == 0` at `ContentViewModelTests+DeferredVADCancel.swift:35`); the other three pass. File restored, `git diff` clean. Log `negA.log`.
+- Negative B not run. Remaining: device behavior and the Photos-reattach overlap.

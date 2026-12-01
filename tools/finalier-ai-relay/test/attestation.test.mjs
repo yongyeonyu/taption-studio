@@ -260,7 +260,7 @@ test("with the root configured, the relay registers an attested key and then acc
 
     const challenge = await w.newChallenge(), requestBody = enc("{}");
     const assertion = await makeAssertion({ device: made.device, body: requestBody, challenge, counter: 1, extensions: assertionExtensions() });
-    const checked = await verifyAssertion({ store: w.store, now: NOW, appId: APP_ID, keyId: made.keyId, challenge, assertion, body: requestBody, extensionPolicy: POLICY });
+    const checked = await verifyAssertion({ store: w.store, secret: w.secret, now: NOW, appId: APP_ID, keyId: made.keyId, challenge, assertion, body: requestBody, extensionPolicy: POLICY });
     assert.equal(checked.ok, true);
   }
 });
@@ -333,5 +333,5 @@ test("assertion steps 7-8: called without a policy, an assertion that carries ex
   const w = await makeWorld();
   const challenge = await w.newChallenge(), body = enc("{}");
   const assertion = await makeAssertion({ device: w.device, body, challenge, counter: 1, extensions: assertionExtensions() });
-  assert.equal((await verifyAssertion({ store: w.store, now: NOW, appId: APP_ID, keyId: w.device.keyId, challenge, assertion, body })).error, "validation_category");
+  assert.equal((await verifyAssertion({ store: w.store, secret: w.secret, now: NOW, appId: APP_ID, keyId: w.device.keyId, challenge, assertion, body })).error, "validation_category");
 });

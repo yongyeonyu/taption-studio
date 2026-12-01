@@ -37,10 +37,11 @@ physical-device test by device; this file keeps the outcomes and decisions.
   (`ios/Reports/TestFlight/00.03.73-379.json`); its install from TestFlight on
   the iPad is unchecked. `main` is ahead of the 381 cut (BYOA merge
   `22867e344`, launch logo `eda7c5a9c`).
-- Before the next upload: run the full unit suite to completion on the final
-  tree (not rerun to the end since the BYOA merge; the XCTest part showed 673
-  executed, 0 failures) and the Release stack gate
-  (`ios/Scripts/check_release_stack.sh`).
+- Before the next upload, on the final tree: the full unit suite and the
+  Release stack gate (`ios/Scripts/check_release_stack.sh`). On `327bd125f`
+  (2026-12-01) both ran: 8556 Swift Testing passed; XCTest 673 with 3 codec
+  failures that pass on a quiet Mac (`codec3`); the stack gate passed at
+  896 KB (`ios/Reports/PROPTS1130/result.md`). Rerun on the cut tree.
 - Review submission waits until the candidate is checked on the iPad. Korean
   App Store description, keywords and subtitle: the draft is
   `ios/Reports/REL1116ALL/appstore_ko_draft.md`; enter and save only after
@@ -225,11 +226,11 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   `AUTORN1130`, `BGXPOS1126`, `AIASST1128` (Fillers and Silences popup).
 - `VADCAN1128` (handoff 2026-11-30): a speech analysis that started before an
   edit can still apply after it, and the progress indicator disappears; the
-  cancel fix has no device run and no Photos-reattach overlap check.
-- `DEVTRI1129`: a synthesized one-finger drag on `trackpad.timeline` moves no
-  frame on the iPad (3 UI tests). Not decided between a rejected synthetic
-  touch, a clamp at frame 0 and a product defect; next measurement is a drag
-  that starts mid-timeline.
+  cancel fix passed its simulator tests and the negative check 2026-12-01;
+  no device run and no Photos-reattach overlap check yet.
+- `DEVTRI1129` closed 2026-12-01: all three trackpad UI tests pass on the
+  iPad; the failures were test harness (drag direction, a start point under
+  the floating text toolbar), not the app (`ios/Reports/IPDGAT1130/result.md`).
 
 ## Bug
 
@@ -266,8 +267,10 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   `TimelineViewportCanvas` is a plausible stale materialization window after a
   stop+seek in one turn. The diagnostic
   `timeline_deferred_playhead_write_reordered` (`PLHPRB1126`) is in source;
-  the device stop+seek run is pending. A naive guard risks the
-  frozen-initial-window bug.
+  on the iPad 2026-12-01, 20 Play → far canvas seeks (stop plus seek each)
+  logged 0 reorders and every seek landed on target (IPDGAT1130 `plhprb2`).
+  Ruler/clip taps and the keyboard jump are still a hand check. A naive guard
+  risks the frozen-initial-window bug.
 - Accepted: a run in flight outlives the editor model
   (`ContentViewModelReleasedModelRunTests`, `withKnownIssue`).
 
@@ -290,19 +293,28 @@ Review of `4e810452e..71bf06696`; the fixes are in `main`
 
 - Open, device: the playhead handle's `.onDisappear` ends a scrub early if the
   view is rebuilt mid-scrub; judge it with the cancel scenarios
-  (`taption-device-handoff`).
+  (`taption-device-handoff`). Source read 2026-12-01: the playhead is
+  fixed at the viewport centre (`FixedCenterPlayheadScrollPolicy`), so a
+  handle drag never carries it out of view (a first claim that a drag past
+  the panel edge unmounts it was wrong). The handle unmounts only when the
+  whole overlay does: `EditorCanvasView+Widgets.swift` mounts it only while
+  the waveform and subtitle widget frames are known, so a layout change
+  mid-drag (rotation, keyboard, panel resize) is the trigger. The gesture is
+  gone then anyway, and the recovery commits the last scrub frame
+  (`playhead_handle_drag_interrupted reason=disappeared`). No such row in any
+  device log so far.
 - Open, negligible: `FinalierProjectStore.publishQueues` keeps one queue per
   package path for the process lifetime.
-- Fixed in source, iPad timing or rerun pending:
-  - unchanged-blob re-hash on save (`BLB1125H02`);
-  - queue checkpoint reuse (`QUESAV1126`; before the fix the iPad took
-    ~690 ms per no-change save of a 50-item queue);
-  - `missingRequiredManifestReportsExactPath()` on the device (`MRMANI1126`).
-- `CAP1126S01` (fixed, iPad 0/300 failures): the ctime-only retry can block
-  the calling thread for 50–150 ms right after a folder rename; whether any
-  caller runs on the main actor was not audited.
-- Smart-cut peak memory is +500–680 MB on the simulator; no device number (the
-  iPhone 11 Pro attempt stalled in fixture writing).
+- `BLB1125H02` on the iPad 2026-12-01: republishing an unchanged 350 MB blob
+  takes 51–63 ms with the hash memo, 262–301 ms without.
+- `MRMANI1126` passed on the iPad 2026-12-01 (2/2).
+- `QUESAV1126` on the iPad 2026-12-01: a no-change save of a 50-item queue
+  takes 25 ms (was ~690 ms).
+- `CAP1126S01` (fixed, iPad 0/300 failures): its 50–150 ms ctime retry runs
+  only off the main actor (audit 2026-12-01).
+- Smart-cut peak memory on the iPad 2026-12-01: +8 MB (145 → 153 MB), 0.8 s,
+  for the keyint-30 fixture and +66 MB, 3 s, for keyint-300 (450 re-encoded
+  frames) (`SMCMEM1201`); the simulator's +680 MB was its software codec.
 - Not run: the `BetaDeviceTestRunner` model-storage assertions (iPad Test
   Console, touches real model folders); an in-app Small download at the
   pinned revision.
@@ -314,16 +326,17 @@ entitlement; the relay lock release is owner-scoped
 (`ios/Reports/RELAY1130/result.md`); a seek after Play drops the pending
 `play_progress_check` instead of logging a false "not advancing"; a Keychain
 read error is reported in the connection section instead of shown as "no
-key". Two first claims were wrong: a concurrency refusal counting in the
+key"; `/v1/challenge` is a stateless signed challenge that writes nothing
+(owner choice 2026-12-01; the Worker needs a `CHALLENGE_SECRET` secret at
+deploy). Two first claims were wrong: a concurrency refusal counting in the
 per-minute quota is the tested design (`test/gate.test.mjs` "a refusal costs
 nothing"), and the progress check is already dropped at the end of the media.
+Accepted (owner 2026-12-01): the relay month budget check and its update can
+race, so spend can pass the cap by at most the calls in flight (one per device,
+each with capped output). No reservation step is added; revisit if the cap
+becomes a hard billing limit.
 Open:
 
-- Relay: unauthenticated `/v1/challenge` writes D1 rows without a bound. Needs
-  a rate-limit rule or a stateless HMAC challenge; owner input before deploy.
-- Relay: the month budget check and its update can race, so spend can pass
-  the cap by the calls in flight (one per device, output capped). Decide
-  whether that bound is acceptable or a reservation is needed.
 - `ExternalAIClaudeTransport.outcome` requires the returned model id to equal
   the requested one exactly; confirm against a real API response before
   loosening or keeping it.
@@ -333,12 +346,6 @@ Open:
 - Cause not found; the simulator does not reproduce it. The diagnostic
   `play_progress_check` names the cause in the log when it happens again on
   the iPad (`ios/Reports/PLYSTT1129/result.md`).
-
-### BUG-011 — JSON number form in finalier-kit (`PKGPRP1130`)
-
-- A whole-number double round-trips as an integer (`.double(2)` → `.int(2)`).
-  Owner decision open: document it or fix it
-  (`ios/Reports/PKGPRP1130/result.md`).
 
 ## Performance
 
@@ -588,8 +595,8 @@ gates here.
     (`ios/Reports/ZIGZAG1130/result.md`).
   - **Relay (`RELAY1130`, `tools/finalier-ai-relay/` in `main`, local tests
     only)**: gate order, App Attest assertion check, context-check v1
-    contract, pinned BOKKI modules; `node --test` 111/111 with the 2026-11-30
-    review fixes. Not deployed, no secret, no network. The App Attest
+    contract, pinned BOKKI modules; `node --test` 113/113 with the 2026-11-30
+  review fixes and the stateless signed `/v1/challenge` (2026-12-01). Not deployed, no secret, no network. The App Attest
     registration verifier has run only against test-generated chains and
     Apple's documented sample. Open before deploy: the Apple root
     certificate, Team ID, bundle ID, environment and validation categories

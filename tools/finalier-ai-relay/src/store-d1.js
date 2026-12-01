@@ -12,14 +12,15 @@ export class D1Store {
 
   // MARK: App Attest
 
-  async putChallenge(value, expiresAt, now) {
+  /**
+   * Records a signed challenge as used. True exactly once per value; the row is kept until the challenge
+   * would have expired anyway, so the table holds at most the challenges used in the last TTL window.
+   */
+  async spendChallenge(value, expiresAt, now) {
     await this.run("DELETE FROM challenges WHERE expires_at <= ?", now);
-    await this.run("INSERT INTO challenges(value, expires_at) VALUES(?, ?)", value, expiresAt);
-  }
-
-  /** True exactly once per live challenge. */
-  async consumeChallenge(value, now) {
-    return (await this.first("DELETE FROM challenges WHERE value = ? AND expires_at > ? RETURNING value", value, now)) != null;
+    return (await this.first(
+      "INSERT INTO challenges(value, expires_at) VALUES(?, ?) ON CONFLICT(value) DO NOTHING RETURNING value", value, expiresAt,
+    )) != null;
   }
 
   async getDevice(keyId) {

@@ -1327,6 +1327,53 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         )
     }
 
+    /// PLHPRB1126 (BUG-006): far seeks while playing. The verdict is the
+    /// host log: any `timeline_deferred_playhead_write_reordered` event is a
+    /// deferred playhead write that landed after a newer committed one. The
+    /// test itself only proves the seeks land and playback keeps running.
+    @MainActor
+    func testPhysicalFarSeeksWhilePlayingKeepThePlayheadOnTheSeekTarget() throws {
+        let app = launchFixture()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        waitForEditorReady(app)
+        seekGlobalCanvas(app, toNormalizedX: 0.1)
+        let play = transportControl(app, "button.video.playPause")
+        XCTAssertTrue(play.waitForExistence(timeout: 10), "Missing play button")
+        // A canvas seek pauses playback first (`video_playback_paused_for_
+        // timeline_interaction`), so each round plays again before seeking:
+        // every seek is then a stop plus a far seek in the same turn, the
+        // PLHPRB1126 reorder window.
+        var landed: [String] = []
+        var wrongHalf: [String] = []
+        for index in 0..<20 {
+            play.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            let target: CGFloat = index.isMultiple(of: 2) ? 0.75 : 0.2
+            seekGlobalCanvas(app, toNormalizedX: target)
+            let pair = playheadFramePair(app)
+            let entry = "\(index):\(target)->\(pair.map { "\($0.current)/\($0.total)" } ?? "nil")"
+            landed.append(entry)
+            if let pair, (Double(pair.current) < Double(pair.total) * 0.5) != (target < 0.5) {
+                wrongHalf.append(entry)
+            }
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(wrongHalf.isEmpty, "Seeks landed on the wrong half: \(wrongHalf)")
+        let note = XCTAttachment(string: landed.joined(separator: "\n"))
+        note.name = "far-seeks-while-playing"
+        note.lifetime = .keepAlways
+        add(note)
+
+        // The last seek went to 0.2 of the timeline: the playhead must sit in
+        // the first half, not at a stale far frame.
+        let final = try XCTUnwrap(playheadFramePair(app), "Playhead frame label unavailable")
+        XCTAssertLessThan(
+            Double(final.current), Double(final.total) * 0.5,
+            "Playhead stayed far from the last seek target (\(final.current)/\(final.total))"
+        )
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
     // MARK: - 9. 좌우 빠른 왕복 드래그 (sync-verification lane)
 
     /// Budget ≤ 70s. Four fast alternating drags (3 direction reversals) on

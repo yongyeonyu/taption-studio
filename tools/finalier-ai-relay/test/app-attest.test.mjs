@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CHALLENGE_TTL_MS, decodeAssertion, issueChallenge, verifyAssertion, webCrypto } from "../src/app-attest.js";
-import { APP_ID, NOW, authenticatorData, b64, cborAssertion, enc, makeAssertion, makeDevice, makeWorld, validBody } from "../support/helpers.mjs";
+import { APP_ID, CHALLENGE_SECRET, NOW, authenticatorData, b64, cborAssertion, enc, makeAssertion, makeDevice, makeWorld, validBody } from "../support/helpers.mjs";
 
 const BODY = enc("{\"hello\":1}");
 
@@ -14,20 +14,35 @@ async function check(w, overrides = {}) {
   const counter = overrides.counter ?? ++w.device.counter;
   const assertion = overrides.assertion ?? await makeAssertion({ device: w.device, appId: overrides.signedAppId, body: overrides.signedBody ?? BODY, challenge, counter, signWith: overrides.signWith });
   return verifyAssertion({
-    store: w.store, now: overrides.now ?? w.now, appId: APP_ID, keyId: overrides.keyId ?? w.device.keyId, challenge, assertion, body: BODY,
+    store: w.store, secret: CHALLENGE_SECRET, now: overrides.now ?? w.now, appId: APP_ID, keyId: overrides.keyId ?? w.device.keyId, challenge, assertion, body: BODY,
     ...(overrides.cryptoImpl ? { cryptoImpl: overrides.cryptoImpl } : {}),
   });
 }
 
-test("a challenge is 32 random bytes from the injected source and lives five minutes", async () => {
+test("a challenge is 32 signed bytes with a random nonce, lives five minutes and is not stored", async () => {
   const w = await makeWorld();
   const cryptoImpl = { ...webCrypto, random: (count) => new Uint8Array(count).fill(7) };
-  const issued = await issueChallenge({ store: w.store, now: NOW, cryptoImpl });
-  assert.equal(issued.challenge, Buffer.from(new Uint8Array(32).fill(7)).toString("base64url"));
+  const issued = await issueChallenge({ secret: CHALLENGE_SECRET, now: NOW, cryptoImpl });
+  const bytes = Buffer.from(issued.challenge, "base64url");
+  assert.equal(bytes.length, 32);
+  assert.deepEqual([...bytes.subarray(0, 8)], new Array(8).fill(7), "the nonce comes from the injected source");
+  assert.equal(Number(bytes.readBigUInt64BE(8)), NOW + CHALLENGE_TTL_MS);
   assert.equal(issued.expiresIn, 300);
   const a = await w.newChallenge(), b = await w.newChallenge();
   assert.notEqual(a, b);
-  assert.equal(Buffer.from(a, "base64url").length, 32);
+  assert.equal(w.d1.count("challenges"), 0, "issuing writes nothing");
+});
+
+test("a challenge with a wrong signature, a moved expiry or another secret is rejected", async () => {
+  const w = await makeWorld();
+  const good = Buffer.from(await w.newChallenge(), "base64url");
+  const flipped = Buffer.from(good); flipped[31] ^= 1;
+  assert.equal((await check(w, { challenge: flipped.toString("base64url") })).error, "challenge_invalid", "MAC byte changed");
+  const later = Buffer.from(good); later.writeBigUInt64BE(BigInt(NOW + 10 * CHALLENGE_TTL_MS), 8);
+  assert.equal((await check(w, { challenge: later.toString("base64url") })).error, "challenge_invalid", "expiry moved");
+  const foreign = (await issueChallenge({ secret: "another-secret-that-is-long-enough-000", now: NOW })).challenge;
+  assert.equal((await check(w, { challenge: foreign })).error, "challenge_invalid", "signed by another secret");
+  assert.equal(w.d1.count("challenges"), 0);
 });
 
 test("a valid assertion passes and stores the new counter", async () => {
@@ -65,15 +80,32 @@ test("a challenge the relay never issued, an expired one and a malformed one are
   assert.equal((await check(w, { challenge: old, now: NOW + CHALLENGE_TTL_MS })).error, "challenge_invalid");
   const live = await w.newChallenge();
   assert.equal((await check(w, { challenge: live, now: NOW + CHALLENGE_TTL_MS - 1 })).ok, true, "still valid one millisecond before expiry");
-  assert.equal((await verifyAssertion({ store: w.store, now: NOW, appId: APP_ID, keyId: w.device.keyId, challenge: "short", assertion: new Uint8Array(1), body: BODY })).error, "challenge_invalid");
+  assert.equal((await verifyAssertion({ store: w.store, secret: CHALLENGE_SECRET, now: NOW, appId: APP_ID, keyId: w.device.keyId, challenge: "short", assertion: new Uint8Array(1), body: BODY })).error, "challenge_invalid");
 });
 
-test("a failed check still spends its challenge", async () => {
+test("a spent challenge stays spent when its text is re-encoded (padding, standard alphabet)", async () => {
+  const w = await makeWorld();
+  const challenge = await w.newChallenge();
+  assert.equal((await check(w, { challenge })).ok, true);
+  const standard = Buffer.from(challenge, "base64url").toString("base64"); // same 32 bytes, "+/" and "=" padding
+  assert.notEqual(standard, challenge);
+  for (const variant of [`${challenge}=`, standard]) {
+    // The device signs again with a fresh counter, so only the one-time challenge check can refuse it.
+    assert.deepEqual(await check(w, { challenge: variant }), { ok: false, error: "challenge_invalid" }, variant);
+  }
+  assert.equal(w.d1.count("challenges"), 1, "one row per challenge, whatever its spelling");
+});
+
+test("a failed check stores nothing: only a request that passed its signature spends its challenge", async () => {
   const w = await makeWorld();
   const challenge = await w.newChallenge();
   const stranger = await makeDevice();
   assert.equal((await check(w, { challenge, signWith: stranger.pair })).error, "bad_signature");
-  assert.equal((await check(w, { challenge })).error, "challenge_invalid");
+  assert.equal((await check(w, { challenge, keyId: stranger.keyId })).error, "unknown_device");
+  assert.equal(w.d1.count("challenges"), 0, "an unauthenticated caller cannot add rows");
+  assert.equal((await check(w, { challenge })).ok, true, "the device's own signed request still passes");
+  assert.equal(w.d1.count("challenges"), 1);
+  assert.equal((await check(w, { challenge })).error, "challenge_invalid", "and only once");
 });
 
 test("the signature must come from the stored device key and cover this exact body and challenge", async () => {
@@ -166,12 +198,14 @@ test("key registration fails closed without an attestation verifier", async () =
   assert.deepEqual([rejected.status, (await rejected.json()).reason], [401, "bad_attestation"]);
 });
 
-test("the challenge route hands out a stored challenge", async () => {
+test("the challenge route hands out a signed challenge and stores nothing", async () => {
   const w = await makeWorld();
   const response = await w.handle(new Request("https://relay.test/v1/challenge", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));
   const issued = await response.json();
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.equal(await w.store.consumeChallenge(issued.challenge, NOW), true);
-  assert.equal(await w.store.consumeChallenge(issued.challenge, NOW), false);
+  assert.equal(Buffer.from(issued.challenge, "base64url").length, 32);
+  assert.equal(w.d1.count("challenges"), 0);
+  assert.equal((await check(w, { challenge: issued.challenge })).ok, true, "the issued challenge is accepted");
+  assert.equal(await w.store.spendChallenge(issued.challenge, NOW + CHALLENGE_TTL_MS, NOW), false, "and was spent once");
 });

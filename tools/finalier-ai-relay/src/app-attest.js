@@ -1,7 +1,8 @@
 // App Attest assertion check for finalier-ai-relay (RELAY1130). New module: BOKKI trip-relay has none.
 //
 // What this file does:
-//   - issues one-time challenges and consumes them atomically (a replayed request finds no challenge),
+//   - issues stateless signed challenges (no storage until a request proves itself) and spends each one
+//     once, atomically, after the signature checked out (a replayed request finds it spent),
 //   - checks an assertion against the device public key stored at registration:
 //     rpIdHash == SHA-256(appId), signature valid, counter strictly greater than the stored one.
 // Key registration (the attestation object) is in attestation.js.
@@ -67,15 +68,53 @@ export const webCrypto = Object.freeze({
     return crypto.subtle.verify({ name: "ECDSA", hash }, key, derSignatureToRaw(signature, size), message);
   },
   random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+  hmacSha256: async (keyBytes, message) => {
+    const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
+  },
 });
 
 // MARK: challenge
 
-/** A fresh random challenge, stored until it is used once or expires. */
-export async function issueChallenge({ store, now, cryptoImpl = webCrypto }) {
-  const challenge = toBase64Url(cryptoImpl.random(CHALLENGE_BYTES));
-  await store.putChallenge(challenge, now + CHALLENGE_TTL_MS, now);
+// A challenge is 32 bytes: nonce(8) | expiresAt(8, big-endian ms) | HMAC-SHA256(secret, tag | nonce | expiresAt)[0..16].
+// Issuing writes nothing, so the unauthenticated /v1/challenge route cannot grow storage. A challenge is
+// written once only when a request carrying it has passed its signature or attestation check
+// (`store.spendChallenge`), which is what makes it one-time.
+const CHALLENGE_NONCE_BYTES = 8;
+const CHALLENGE_MAC_BYTES = 16;
+const CHALLENGE_TAG = new TextEncoder().encode("finalier-challenge-v1");
+export const MIN_CHALLENGE_SECRET_LENGTH = 32;
+
+async function challengeMac(secret, head, cryptoImpl) {
+  const mac = await cryptoImpl.hmacSha256(new TextEncoder().encode(secret), concat(CHALLENGE_TAG, head));
+  return mac.subarray(0, CHALLENGE_MAC_BYTES);
+}
+
+/** A fresh signed challenge that lives `CHALLENGE_TTL_MS`. */
+export async function issueChallenge({ secret, now, cryptoImpl = webCrypto }) {
+  const head = new Uint8Array(CHALLENGE_NONCE_BYTES + 8);
+  head.set(cryptoImpl.random(CHALLENGE_NONCE_BYTES), 0);
+  new DataView(head.buffer).setBigUint64(CHALLENGE_NONCE_BYTES, BigInt(now + CHALLENGE_TTL_MS));
+  const challenge = toBase64Url(concat(head, await challengeMac(secret, head, cryptoImpl)));
   return { challenge, expiresIn: CHALLENGE_TTL_MS / 1000 };
+}
+
+/**
+ * Checks that this relay signed `challenge` and that it has not expired, without touching storage.
+ * Returns `{ ok: true, bytes, key, expiresAt }` or `{ ok: false }`. `key` is the canonical base64url text of
+ * the bytes; spend by it, because `fromBase64` also accepts padded and standard-alphabet spellings.
+ */
+export async function openChallenge(challenge, { secret, now, cryptoImpl = webCrypto }) {
+  const bytes = fromBase64(challenge);
+  if (!bytes || bytes.length !== CHALLENGE_BYTES || typeof secret !== "string" || secret.length < MIN_CHALLENGE_SECRET_LENGTH) return { ok: false };
+  const head = bytes.subarray(0, CHALLENGE_NONCE_BYTES + 8);
+  const expected = await challengeMac(secret, head, cryptoImpl);
+  const mac = bytes.subarray(CHALLENGE_NONCE_BYTES + 8);
+  let diff = 0;
+  for (let i = 0; i < CHALLENGE_MAC_BYTES; i++) diff |= mac[i] ^ expected[i];
+  if (diff !== 0) return { ok: false };
+  const expiresAt = Number(new DataView(bytes.buffer, bytes.byteOffset + CHALLENGE_NONCE_BYTES, 8).getBigUint64(0));
+  return now < expiresAt && expiresAt - now <= CHALLENGE_TTL_MS ? { ok: true, bytes, key: toBase64Url(bytes), expiresAt } : { ok: false };
 }
 
 // MARK: app extensions (attestation steps 10-11, assertion steps 7-8)
@@ -165,11 +204,11 @@ const fail = (error) => ({ ok: false, error });
  * assertion that carries extensions is refused.
  * Returns `{ ok: true, device }` or `{ ok: false, error }`.
  */
-export async function verifyAssertion({ store, cryptoImpl = webCrypto, now, appId, keyId, challenge, assertion, body, extensionPolicy = NO_EXTENSION_POLICY }) {
-  const challengeBytes = fromBase64(challenge);
-  if (!challengeBytes || challengeBytes.length !== CHALLENGE_BYTES) return fail("challenge_invalid");
-  // One-time use comes first: whatever else is wrong with this request, its challenge is spent.
-  if (!(await store.consumeChallenge(challenge, now))) return fail("challenge_invalid");
+export async function verifyAssertion({ store, secret, cryptoImpl = webCrypto, now, appId, keyId, challenge, assertion, body, extensionPolicy = NO_EXTENSION_POLICY }) {
+  // Signed and live first, with no storage write: a request that fails any later check leaves nothing behind.
+  const opened = await openChallenge(challenge, { secret, now, cryptoImpl });
+  if (!opened.ok) return fail("challenge_invalid");
+  const challengeBytes = opened.bytes;
   const device = await store.getDevice(keyId);
   if (!device) return fail("unknown_device");
   if (!(assertion instanceof Uint8Array) || assertion.length === 0 || assertion.length > MAX_ASSERTION_BYTES) return fail("bad_assertion");
@@ -191,6 +230,8 @@ export async function verifyAssertion({ store, cryptoImpl = webCrypto, now, appI
   const extensionError = checkAppExtensions(extensions, ASSERTION_EXTENSION_KEYS, extensionPolicy);
   if (extensionError) return fail(extensionError);
   const counter = new DataView(authenticatorData.buffer, authenticatorData.byteOffset + 33, 4).getUint32(0);
+  // One-time use, written only now that the device's signature checked out: a replay finds it spent.
+  if (!(await store.spendChallenge(opened.key, opened.expiresAt, now))) return fail("challenge_invalid");
   // Strictly increasing, enforced by one atomic store update (two racing copies cannot both pass).
   if (!(await store.advanceCounter(keyId, counter))) return fail("counter_replay");
   return { ok: true, device: { ...device, counter } };
