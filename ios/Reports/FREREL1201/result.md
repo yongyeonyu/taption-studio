@@ -61,6 +61,12 @@ review notes, `MONETIZATION_AND_HELP_POLICY.md`, `ACTION_ITEMS.md` RB-002.
   2026-12-01): refused with `ApplicationVerificationFailed` (App Store
   distribution signing installs only through TestFlight/App Store). The iPad
   still runs 00.03.76 (382) (`readback.log`); it was only launched.
+- Same 383 source on the iPad by cable (`devbuild.log`, `devinstall.log`): HEAD
+  `805b811f4` has no app-source diff from the cut `157c384b4`; Debug `-O`
+  device build (`build_xcode27_device.sh`) installed over the existing app,
+  readback FINALiER com.taption.studio 00.03.77 (383) (`devreadback.log`),
+  launched to the home screen with the owner's recent projects intact
+  (`launch383.png`). This is not the TestFlight binary.
 
 ## Remaining gates
 
