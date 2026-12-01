@@ -230,36 +230,25 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(VideoVolumeSliderLayoutMetrics.visibleWidgetWidth == 26)
         #expect(VideoVolumeSliderLayoutMetrics.trailingInset == 6)
         #expect(VideoVolumeSliderLayoutMetrics.interactionExclusionWidth == 44)
-        let containerWidth: CGFloat = 600
-        let videoMaxX: CGFloat = 520
-        let centerInset = VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
-            containerWidth: containerWidth,
-            videoMaxX: videoMaxX
-        )
-        #expect(
-            VideoVolumeSliderLayoutMetrics.trailingMarginWidth(
-                containerWidth: containerWidth,
-                videoMaxX: videoMaxX
-            ) == 80
-        )
-        #expect(centerInset == 40)
+        let centerInset = VideoVolumeSliderLayoutMetrics.panelEdgeControlCenterInset
+        #expect(centerInset == 22)
         #expect(
             VideoVolumeSliderLayoutMetrics.trailingPadding(
                 forHitTargetSize: 44,
                 controlCenterInset: centerInset
-            ) == 18
+            ) == 0
         )
         #expect(
             VideoVolumeSliderLayoutMetrics.trailingPadding(
                 forHitTargetSize: 30,
                 controlCenterInset: centerInset
-            ) == 25
+            ) == 7
         )
         #expect(
             VideoVolumeSliderLayoutMetrics.trailingPadding(
                 forHitTargetSize: 28,
                 controlCenterInset: centerInset
-            ) == 26
+            ) == 8
         )
         #expect(
             VideoVolumeSliderLayoutMetrics.trackHeight(compact: false)
@@ -267,50 +256,38 @@ struct VideoPlayerPanelViewportPolicyTests {
         )
     }
 
-    @Test func videoSideWidgetsShareTheLiveTrailingMarginMidpointAtEveryWidth() {
-        for (containerWidth, videoMaxX) in [
-            (CGFloat(600), CGFloat(520)),
-            (CGFloat(1_024), CGFloat(864)),
-            (CGFloat(1_366), CGFloat(1_126))
+    /// PRVCTR1201: for every source aspect the side controls (close, volume,
+    /// fullscreen) sit on the panel's right edge, not mid-screen next to the
+    /// centered video. Before the fix they followed the video's trailing edge,
+    /// so a square source put the volume rail ~190pt left of the panel edge.
+    @Test func videoSideWidgetsStayPinnedToThePanelRightEdgeForEveryAspect() {
+        let panelSize = CGSize(width: 900, height: 560)
+        for source in [
+            CGSize(width: 1_920, height: 1_080),
+            CGSize(width: 3_840, height: 3_840),
+            CGSize(width: 1_080, height: 1_920)
         ] {
-            let marginWidth = VideoVolumeSliderLayoutMetrics.trailingMarginWidth(
-                containerWidth: containerWidth,
-                videoMaxX: videoMaxX
+            let stage = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+                in: panelSize,
+                compact: false,
+                topMenuRailLift: 0,
+                sourceSize: source
             )
-            let centerInset = VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
-                containerWidth: containerWidth,
-                videoMaxX: videoMaxX
-            )
-            let expectedCenterX = videoMaxX + marginWidth / 2
-
             for hitTargetSize in [CGFloat(28), CGFloat(30), CGFloat(44)] {
                 let padding = VideoVolumeSliderLayoutMetrics.trailingPadding(
                     forHitTargetSize: hitTargetSize,
-                    controlCenterInset: centerInset
+                    controlCenterInset: VideoVolumeSliderLayoutMetrics.panelEdgeControlCenterInset
                 )
-                let actualCenterX = containerWidth - padding - hitTargetSize / 2
-                #expect(actualCenterX == expectedCenterX)
+                let centerX = panelSize.width - padding - hitTargetSize / 2
+                #expect(centerX == panelSize.width - 22)
+                #expect(centerX + hitTargetSize / 2 <= panelSize.width)
+                if source.width <= source.height {
+                    // Square/portrait: the control lane is in the right
+                    // gutter, clear of the centered video.
+                    #expect(centerX - hitTargetSize / 2 >= stage.maxX)
+                }
             }
         }
-
-        #expect(
-            VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
-                containerWidth: 320,
-                videoMaxX: 310
-            ) == 5
-        )
-        #expect(
-            VideoVolumeSliderLayoutMetrics.trailingPadding(
-                forHitTargetSize: 44,
-                controlCenterInset: 5
-            ) == -17
-        )
-        #expect(
-            VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
-                containerWidth: 320,
-                videoMaxX: 320
-            ) == 22
-        )
     }
 
     @Test func videoChromeSharesOneTrailingGutterCenterline() throws {
@@ -323,7 +300,8 @@ struct VideoPlayerPanelViewportPolicyTests {
             panel.components(separatedBy: "VideoVolumeSliderLayoutMetrics.trailingPadding(")
                 .count >= 3
         )
-        #expect(panel.contains("videoMaxX: safeVideoRect.maxX"))
+        #expect(panel.contains("VideoVolumeSliderLayoutMetrics.panelEdgeControlCenterInset"))
+        #expect(!panel.contains("videoMaxX: safeVideoRect.maxX"))
         // Owner 2026-09-16: the video panel's `?` badge is gone, so the only
         // things sharing the trailing gutter are the volume slider, the
         // fullscreen handle and the close indicator — none of them a help badge.
@@ -487,7 +465,7 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(rect.maxX <= 720 + 0.0001)
     }
 
-    @Test func wideWidgetKeepsTheLeading16By9Stage() {
+    @Test func wideWidgetCentersThe16By9Stage() {
         let size = CGSize(width: 1_200, height: 500)
         let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: size,
@@ -495,9 +473,10 @@ struct VideoPlayerPanelViewportPolicyTests {
             topMenuRailLift: 20
         )
 
-        // Enough horizontal room: the normal-mode stage hugs the left edge.
+        // PRVCTR1201: enough horizontal room centers the normal-mode stage.
         #expect(abs((rect.width / rect.height) - (16.0 / 9.0)) <= 0.0001)
-        #expect(rect.minX == 0)
+        #expect(abs(rect.midX - size.width / 2) <= 0.0001)
+        #expect(rect.minX > 0)
         #expect(rect.maxX < size.width)
     }
 
@@ -589,17 +568,96 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(abs(trailing.maxX - size.width) <= 0.0001)
     }
 
-    @Test func squareSourceHugsItsAspectRect() {
+    /// PRVCTR1201: owner's iPad 382 showed a 3840x3840 DJI source glued to
+    /// the panel's left edge. Normal mode must center it horizontally, and
+    /// the aspect-fit video must sit vertically centered in the stage.
+    @Test func squareSourceIsCenteredInNormalMode() {
         let size = CGSize(width: 1_200, height: 500)
         let rect = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: size,
             compact: false,
             topMenuRailLift: 20,
-            sourceSize: CGSize(width: 720, height: 720)
+            sourceSize: CGSize(width: 3_840, height: 3_840)
         )
 
         #expect(abs((rect.width / rect.height) - 1.0) <= 0.0001)
-        #expect(rect.minX == 0)
+        #expect(abs(rect.midX - size.width / 2) <= 0.0001)
+        #expect(rect.minX > 0)
+
+        // A narrow panel clamps the stage to the full width; the square video
+        // then aspect-fits centered on both axes inside it.
+        let narrow = CGSize(width: 400, height: 600)
+        let narrowStage = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+            in: narrow,
+            compact: true,
+            topMenuRailLift: 0,
+            sourceSize: CGSize(width: 3_840, height: 3_840)
+        )
+        let fitted = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: CGSize(width: 3_840, height: 3_840),
+            containerRect: narrowStage,
+            settings: VideoCanvasDisplaySettings()
+        )
+        #expect(abs(fitted.midX - narrowStage.midX) <= 0.0001)
+        #expect(abs(fitted.midY - narrowStage.midY) <= 0.0001)
+    }
+
+    /// PRVCTR1201 (owner 2026-12-01): "영상 포맷과 상관없이" the visible video
+    /// sits at the exact center of the preview frame — every aspect, in wide
+    /// and narrow panels, for normal and edit layout modes. Resolution/FPS do
+    /// not enter the policy beyond the aspect, so two resolutions per aspect
+    /// cover that claim.
+    @Test func everySourceFormatIsCenteredOnBothAxesOfThePreviewFrame() {
+        let sources: [CGSize] = [
+            CGSize(width: 1_920, height: 1_080),   // 16:9
+            CGSize(width: 3_840, height: 2_160),   // 16:9 4K
+            CGSize(width: 1_080, height: 1_920),   // 9:16
+            CGSize(width: 1_440, height: 1_080),   // 4:3
+            CGSize(width: 1_080, height: 1_440),   // 3:4
+            CGSize(width: 1_080, height: 1_080),   // 1:1
+            CGSize(width: 3_840, height: 3_840),   // 1:1 DJI 4K
+            CGSize(width: 2_560, height: 1_080),   // 21:9
+            CGSize(width: 4_096, height: 1_716),   // 2.39:1
+            CGSize(width: 1_080, height: 1_350)    // 4:5
+        ]
+        let panels: [CGSize] = [
+            CGSize(width: 1_200, height: 500),     // wide panel (pillarbox)
+            CGSize(width: 900, height: 560),
+            CGSize(width: 400, height: 600)        // narrow panel (letterbox)
+        ]
+        for panel in panels {
+            for source in sources {
+                for alignment in [
+                    VideoPlayerPanelHorizontalAlignment.leading,
+                    .center
+                ] {
+                    let stage = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
+                        in: panel,
+                        compact: panel.width < 520,
+                        topMenuRailLift: 0,
+                        sourceSize: source,
+                        horizontalAlignment: alignment
+                    )
+                    let video = VideoCanvasDisplayLayout.guideRect(
+                        sourceSize: source,
+                        containerRect: stage,
+                        settings: VideoCanvasDisplaySettings()
+                    )
+                    // Horizontal: centered in the whole panel width.
+                    #expect(abs(video.midX - panel.width / 2) <= 0.0001)
+                    // Vertical: centered in the frame below the menu rail.
+                    #expect(abs(video.midY - stage.midY) <= 0.0001)
+                    #expect(abs(stage.maxY - panel.height) <= 0.0001)
+                    // Aspect preserved and fully inside the panel.
+                    #expect(
+                        abs(video.width / video.height - source.width / source.height)
+                            <= 0.001
+                    )
+                    #expect(video.minX >= -0.0001)
+                    #expect(video.maxX <= panel.width + 0.0001)
+                }
+            }
+        }
     }
 
     @Test func softwareKeyboardEditModeCanCenterTheSourceAspectStage() {
@@ -625,7 +683,7 @@ struct VideoPlayerPanelViewportPolicyTests {
             sourceSize: CGSize(width: 2560, height: 1080)
         )
         #expect(abs((ultraWide.width / ultraWide.height) - (2560.0 / 1080.0)) <= 0.0001)
-        #expect(ultraWide.minX == 0)
+        #expect(abs(ultraWide.midX - size.width / 2) <= 0.0001)
 
         let unknown = VideoPlayerPanelViewportPolicy.baselineAlignedVideoRect(
             in: size,

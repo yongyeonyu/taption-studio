@@ -291,34 +291,12 @@ nonisolated enum VideoVolumeSliderLayoutMetrics {
         trackWidth + (trackSideInset * 2) + (outerPadding * 2)
     }
 
-    /// Width of the black rail between the rendered video stage and the panel's
-    /// trailing edge. This stays relative to the live layout instead of assuming
-    /// a particular iPad resolution or split ratio.
-    static func trailingMarginWidth(
-        containerWidth: CGFloat,
-        videoMaxX: CGFloat
-    ) -> CGFloat {
-        guard containerWidth.isFinite,
-              videoMaxX.isFinite,
-              containerWidth > 0 else {
-            return interactionExclusionWidth
-        }
-        return max(0, containerWidth - min(max(0, videoMaxX), containerWidth))
-    }
-
-    /// Shared horizontal center for the close, help, volume and fullscreen
-    /// controls. Every positive-width rail uses its exact midpoint. A zero-width
-    /// rail falls back to the legacy 44pt interaction lane.
-    static func trailingControlCenterInset(
-        containerWidth: CGFloat,
-        videoMaxX: CGFloat
-    ) -> CGFloat {
-        let marginWidth = trailingMarginWidth(
-            containerWidth: containerWidth,
-            videoMaxX: videoMaxX
-        )
-        return marginWidth > 0 ? marginWidth / 2 : interactionExclusionWidth / 2
-    }
+    /// Horizontal center (measured from the panel's trailing edge) shared by
+    /// the close, volume and fullscreen controls. Owner 2026-12-01
+    /// (PRVCTR1201): it is a fixed panel-edge lane, independent of where the
+    /// centered video stage ends, so the controls never float mid-screen next
+    /// to a square or portrait frame.
+    static let panelEdgeControlCenterInset: CGFloat = interactionExclusionWidth / 2
 
     static func trailingPadding(
         forHitTargetSize size: CGFloat,
