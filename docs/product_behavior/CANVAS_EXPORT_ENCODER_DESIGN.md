@@ -183,4 +183,4 @@ wants BOKKI Encoder's specific quality/speed settings in FINALiER.
 5. [ ] Frame-count/FPS/subtitle-timing checks on the burned export (existing
        oracle) plus simulator before/after screenshots and exported frames under
        `ios/Reports/CANVENC1201/`.
-6. [ ] Physical iPad/iPhone export proof listed in `planning_queue/test.md`.
+6. [ ] Physical iPad/iPhone export proof listed in `planning_queue/ACTION_ITEMS.md` (§2A).
