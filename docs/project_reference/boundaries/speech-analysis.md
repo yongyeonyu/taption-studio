@@ -143,6 +143,11 @@ Design: `ios/Reports/AIASST1128/result.md`. Only the UI-free policy slice exists
   (requires completed VAD; refuses hidden clips and transitions) and applies a
   plan through `SilenceCutEditPlanner` and `registerNLETimelineEdit` as one
   undo step. Entry: project menu and the iPhone More menu. No persistence.
+  Timeline stripes (`STRIPE1201`, owner choice 2026-12-01): closing a fresh,
+  unapplied list keeps its selected cut ranges as
+  `SpeechCleanupCoordinator.timelineMarks`; `SpeechCleanupTimelineStripesView`
+  draws them in the waveform panel's foreground slot only while the timeline
+  revision and length are unchanged. Reopening the popup clears them.
 - Planned app owners (none in source yet): relay transport, device
   attestation, consent and result stores under `Core/Release/AIAssist/`,
   presentation under `UI/Release/Features/AIAssist/`, and a narrow

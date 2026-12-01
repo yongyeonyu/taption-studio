@@ -102,6 +102,10 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
 - [ ] **AIASST1128 Fillers and Silences popup.** Project menu → popup: the
   candidates appear, a drag across the strip selects what it covers, one cut
   is one Undo step (`ios/Reports/AIASST1128/result.md`).
+- [ ] **STRIPE1201 candidate stripes.** In the same popup, close it without
+  cutting: red stripes stay on the waveform over the selected cuts, scroll
+  and zoom with it, vanish after any timeline edit, and reopening the popup
+  replaces them (`ios/Reports/STRIPE1201/result.md`).
 - [ ] **WAVJMP1129 clip drag release.** Drag across the first clip's waveform
   and release over the clip (10×, slow and fast): the playhead stays where the
   drag left it and never jumps to the start. iPad UI test evidence in

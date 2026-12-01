@@ -19,11 +19,13 @@ physical-device test by device; this file keeps the outcomes and decisions.
 - Source done. The only open gate is the installed-candidate physical motion
   proof owned by `PV-006`.
 
-### RB-002 — Cut the first paid public candidate (iPad-only)
+### RB-002 — Cut the first public candidate (iPad-only, launch-free)
 
-- Release plan (owner, 2026-11-16): the first paid release is **iPad-only at
-  US$14.99, one-time (paid upfront)**. iPhone ships in a later release, and the
-  price becomes **US$19.99** when it does.
+- Release plan (owner, 2026-12-01, `FREREL1201`): ship **this week, free as a
+  launch promotion**, all features, no in-app purchase. Help and App Store copy
+  say so; the price is set to Free in App Store Connect by the owner. The
+  earlier plan (US$14.99, US$19.99 with iPhone) is the later paid step.
+  `isPaidUpfrontApp` stays `true` (it unlocks every feature).
 - The app target is iPad-only (`TARGETED_DEVICE_FAMILY = 2`); the
   `Taption Tests` host keeps `"1,2"` for iPhone measurement. iPhone source
   stays in `main`; project data stays lossless across both devices. The four
@@ -45,8 +47,8 @@ physical-device test by device; this file keeps the outcomes and decisions.
 - Review submission waits until the candidate is checked on the iPad. Korean
   App Store description, keywords and subtitle: the draft is
   `ios/Reports/REL1116ALL/appstore_ko_draft.md`; enter and save only after
-  the owner logs in and says so. Paid-app agreement, tax, bank, price, build
-  selection and review notes need the owner's word.
+  the owner logs in and says so. Price (Free), build selection and review notes need the owner's word; a
+  free app needs no paid-apps agreement.
 - Freeze the source scope only after the release blockers close, reconcile
   active worktrees, then cut once immediately before the requested physical
   install, archive or TestFlight cycle. Every piece of evidence must name the
@@ -582,9 +584,11 @@ gates here.
     selects what it covers by 30%, one cut = one undo step, a stale plan is
     refused. In `main`; simulator tests pass. Physical iPad check open
     (`PV-011`).
-  - **Next, on-device only (no policy change)**: candidate stripes on the
-    timeline itself and Scribble candidate chips from the existing
-    proofreading runtime. The Help entry is in `main`
+  - **Candidate stripes on the timeline (`STRIPE1201`, owner choice
+    2026-12-01: keep after the popup closes)**: in source with behavior
+    tests; physical look open (`test.md`).
+  - **Next, on-device only (no policy change)**: Scribble candidate chips
+    from the existing proofreading runtime. The Help entry is in `main`
     (`help-clip-cut-editing-slide-5`).
   - **Pencil zigzag (`ZIGZAG1130`, policy in `main`, package tests only)**:
     `PencilStrokeClassificationPolicy` and `scrubFrameRange`. Open: the

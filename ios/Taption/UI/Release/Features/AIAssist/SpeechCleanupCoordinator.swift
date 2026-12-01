@@ -21,6 +21,10 @@ final class SpeechCleanupCoordinator: ObservableObject {
     }
 
     @Published private(set) var state: SpeechCleanupState?
+    /// Selected cut ranges kept as timeline stripes after the popup closes
+    /// without applying (owner choice 2026-12-01). Cleared when the popup
+    /// opens again or a closed list has nothing selected.
+    @Published private(set) var timelineMarks: SpeechCleanupTimelineMarks?
     var dependencies: Dependencies?
     private var detectionTask: Task<Void, Never>?
     private var generation = 0
@@ -31,6 +35,7 @@ final class SpeechCleanupCoordinator: ObservableObject {
     func present() {
         detectionTask?.cancel()
         generation &+= 1
+        timelineMarks = nil
         guard let dependencies else { return }
         switch dependencies.snapshot() {
         case .unavailable(let reason):
@@ -55,7 +60,25 @@ final class SpeechCleanupCoordinator: ObservableObject {
         detectionTask?.cancel()
         detectionTask = nil
         generation &+= 1
+        timelineMarks = Self.retainedMarks(from: state, currentRevision: dependencies?.currentRevision())
         state = nil
+    }
+
+    /// Stripes survive a close only for a fresh, unapplied list with a
+    /// selection, found on the document as it is now.
+    static func retainedMarks(
+        from state: SpeechCleanupState?,
+        currentRevision: SpeechCleanupRevision?
+    ) -> SpeechCleanupTimelineMarks? {
+        guard let state, state.isSelectable, let revision = state.revision,
+              revision == currentRevision else { return nil }
+        let plan = state.selectedCutPlan
+        guard !plan.isEmpty else { return nil }
+        return SpeechCleanupTimelineMarks(
+            ranges: plan,
+            timelineRevision: revision.timeline,
+            totalFrames: state.totalFrames
+        )
     }
 
     func toggle(_ candidateID: String) {

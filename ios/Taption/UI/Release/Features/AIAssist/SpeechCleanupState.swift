@@ -39,6 +39,20 @@ enum SpeechCleanupApplyResult: Equatable, Sendable {
     case refused
 }
 
+/// Cut candidates kept on the timeline after the popup closes (`FEAT-031`
+/// "candidate stripes"). Drawn only while the timeline they were found on is
+/// unchanged, so a stripe never lands on other frames.
+struct SpeechCleanupTimelineMarks: Equatable, Sendable {
+    let ranges: [SpeechCleanupFrameRange]
+    let timelineRevision: Int
+    let totalFrames: Int
+
+    func visibleRanges(timelineRevision current: Int, totalFrames currentTotal: Int) -> [SpeechCleanupFrameRange] {
+        guard current == timelineRevision, currentTotal == totalFrames else { return [] }
+        return ranges
+    }
+}
+
 enum SpeechCleanupPhase: Equatable, Sendable {
     case analyzing
     case ready

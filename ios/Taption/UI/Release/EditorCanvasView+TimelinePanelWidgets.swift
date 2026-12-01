@@ -141,7 +141,8 @@ extension EditorCanvasView {
             onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
             clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates,
-            liveScrubAnchorFrame: onTimelineInteractionAnchorFrame
+            liveScrubAnchorFrame: onTimelineInteractionAnchorFrame,
+            speechCleanupCoordinator: speechCleanupCoordinator
         )
         .overlay {
             if isPendingSliceDraftInteractionPresented {

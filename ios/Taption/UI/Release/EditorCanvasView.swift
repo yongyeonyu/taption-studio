@@ -309,6 +309,8 @@ struct EditorCanvasView: View {
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let waveformPresentationStore: WaveformPresentationStore
     let nleClipTrimLivePreviewStore: NLEClipTrimLivePreviewStore
+    /// FEAT-031: cut candidate stripes kept after the cleanup popup closes.
+    var speechCleanupCoordinator: SpeechCleanupCoordinator? = nil
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let waveformSpeechRanges: [WaveformSpeechRange]
     let timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore

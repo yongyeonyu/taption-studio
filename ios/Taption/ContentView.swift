@@ -3048,6 +3048,7 @@ struct ContentView: View {
             videoCanvasDisplaySettings: model.videoCanvasDisplaySettings,
             waveformPresentationStore: model.waveformPresentationStore,
             nleClipTrimLivePreviewStore: model.nleClipTrimLivePreviewStore,
+            speechCleanupCoordinator: model.speechCleanup,
             waveformSpeechRegionLoadState: model.waveformSpeechRegionLoadState,
             waveformSpeechRanges: presentedWaveformSpeechRanges,
             timelineCutBoundaryCandidates: presentedCutBoundaryCandidates,

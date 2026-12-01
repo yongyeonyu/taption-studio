@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "24e3ddf01ff044a4fb729e9a",
+  "signature": "81f3da22167d21f0dfaf46df",
   "languageFields": [
     "eng",
     "kor",
@@ -6978,9 +6978,9 @@
     },
     {
       "variable": "help-privacy-policy-slide-7.description",
-      "source": "Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow.",
-      "eng": "Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow.",
-      "kor": "구매·광고·분석\nFINALiER는 유료 앱으로 판매됩니다. 이 릴리스에는 인앱 구매, 구독, 광고, 광고 SDK 또는 ATT·광고 동의 흐름이 없습니다.",
+      "source": "Purchases, advertising and analytics\nFINALiER is free as a launch promotion. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow.",
+      "eng": "Purchases, advertising and analytics\nFINALiER is free as a launch promotion. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow.",
+      "kor": "구매·광고·분석\nFINALiER는 출시 기념으로 무료입니다. 이 릴리스에는 인앱 구매, 구독, 광고, 광고 SDK 또는 ATT·광고 동의 흐름이 없습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

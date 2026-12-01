@@ -96,6 +96,8 @@ struct WaveformPanelView: View {
     var clipTrimSnapCandidateProvider: () -> [SubtitleBoundarySnapCandidate] = { [] }
     /// WAVJMP1129: live model frame for the waveform drag scrub's anchor.
     var liveScrubAnchorFrame: (() -> Int)? = nil
+    /// FEAT-031: cut candidates kept as stripes after the cleanup popup closes.
+    var speechCleanupCoordinator: SpeechCleanupCoordinator? = nil
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     // The VAD result remains available to editing policies through the model.
@@ -480,6 +482,17 @@ struct WaveformPanelView: View {
                                         rulerHeight + rulerDividerHeight,
                                     waveformHeight: waveformPanelHeight
                                 )
+                                if let speechCleanupCoordinator {
+                                    SpeechCleanupTimelineStripesView(
+                                        coordinator: speechCleanupCoordinator,
+                                        layout: foregroundLayout,
+                                        totalFrames: totalFrames,
+                                        timelineRevision: nleTimelineClipsRevision,
+                                        waveformTopY:
+                                            rulerHeight + rulerDividerHeight,
+                                        waveformHeight: waveformPanelHeight
+                                    )
+                                }
                             }
                         )
                     },

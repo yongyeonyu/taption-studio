@@ -119,6 +119,90 @@ struct SpeechCleanupCoordinatorTests {
         #expect(coordinator.state?.phase == .stale)
     }
 
+    @Test func closingAFreshListKeepsTheSelectedCutsAsTimelineStripes() async throws {
+        let fake = Fake(.unavailable(.noMedia))
+        fake.snapshotResult = .ready(input(revision: fake.revision))
+        let coordinator = make(fake)
+        coordinator.present()
+        await coordinator.waitForDetection()
+        let plan = try #require(coordinator.state?.selectedCutPlan)
+        #expect(!plan.isEmpty)
+
+        coordinator.dismiss()
+        #expect(coordinator.state == nil)
+        let marks = try #require(coordinator.timelineMarks)
+        #expect(marks.ranges == plan)
+        #expect(marks.visibleRanges(timelineRevision: 1, totalFrames: 600) == plan)
+        // A changed timeline or length hides them: they would land on other frames.
+        #expect(marks.visibleRanges(timelineRevision: 2, totalFrames: 600).isEmpty)
+        #expect(marks.visibleRanges(timelineRevision: 1, totalFrames: 599).isEmpty)
+
+        // Opening the popup again replaces them with the fresh search.
+        coordinator.present()
+        #expect(coordinator.timelineMarks == nil)
+    }
+
+    @Test func stripesAreNotKeptWithoutAFreshUnappliedSelection() async throws {
+        let fake = Fake(.unavailable(.noMedia))
+        fake.snapshotResult = .ready(input(revision: fake.revision))
+        let coordinator = make(fake)
+
+        // Nothing selected.
+        coordinator.present()
+        await coordinator.waitForDetection()
+        coordinator.clearSelection()
+        coordinator.dismiss()
+        #expect(coordinator.timelineMarks == nil)
+
+        // The document changed while the list was open.
+        coordinator.present()
+        await coordinator.waitForDetection()
+        fake.revision = SpeechCleanupRevision(subtitles: 1, speech: 1, timeline: 2)
+        coordinator.dismiss()
+        #expect(coordinator.timelineMarks == nil)
+
+        // Already cut.
+        fake.snapshotResult = .ready(input(revision: fake.revision))
+        coordinator.present()
+        await coordinator.waitForDetection()
+        await coordinator.applySelected()
+        coordinator.dismiss()
+        #expect(fake.appliedPlans.count == 1)
+        #expect(coordinator.timelineMarks == nil)
+
+        // Closed while still analyzing.
+        coordinator.present()
+        coordinator.dismiss()
+        #expect(coordinator.timelineMarks == nil)
+    }
+
+    @Test func stripeRectsClampToTheViewportAndDropOffscreenRanges() throws {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 200,
+            contentWidth: 600,
+            contentOffsetX: -100,
+            playheadContentX: 200,
+            playheadScreenX: 100,
+            isPlayheadVisible: true
+        )
+        let transform = TimelineFrameXTransform(contentWidth: 600, totalFrames: 600)
+        let rects = SpeechCleanupTimelineStripesView.viewportRects(
+            ranges: [
+                SpeechCleanupFrameRange(start: 0, end: 50),
+                SpeechCleanupFrameRange(start: 120, end: 400),
+                SpeechCleanupFrameRange(start: 450, end: 500)
+            ],
+            layout: layout,
+            totalFrames: 600,
+            height: 40
+        )
+        let rect = try #require(rects.first)
+        #expect(rects.count == 1)
+        #expect(abs(rect.minX - (transform.contentX(forFrame: 120) - 100)) < 0.001)
+        #expect(rect.maxX == 200)
+        #expect(rect.height == 40)
+    }
+
     @Test func refusedApplyReportsFailureAndDismissDropsLateDetection() async {
         let fake = Fake(.unavailable(.noMedia))
         fake.snapshotResult = .ready(input(revision: fake.revision))

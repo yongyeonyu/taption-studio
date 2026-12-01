@@ -542,7 +542,8 @@ extension EditorCanvasView {
                         callbacks.onClipTrimLivePreviewEvent(event)
                     },
                     onRequestNLEClipMergeProposal: callbacks.onRequestNLEClipMergeProposal,
-                    clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates
+                    clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates,
+                    speechCleanupCoordinator: speechCleanupCoordinator
                 )
                 .frame(height: waveformHeight)
 

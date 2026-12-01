@@ -1,8 +1,13 @@
 # Monetization And Help Policy
 
 ## 목적
-- FINALiER는 paid upfront 유료 앱으로 출시한다. 광고 기반 무료 플랜은 존재하지 않으며,
-  광고 기능의 재도입·제안은 금지다(오너 확정). 수익화는 유료/프리미엄만 검토한다.
+- 첫 공개 출시(iPad)는 **출시 기념 무료**다(오너 결정 2026-12-01, `FREREL1201`).
+  모든 기능을 열고 인앱 구매·구독·광고가 없다. 가격은 App Store Connect에서 대표님이
+  정하며, 이후 유료 전환(전 계획: US$14.99, iPhone 출시 때 US$19.99)도 같은 곳에서 한다.
+  광고 기반 플랜은 존재하지 않으며, 광고 기능의 재도입·제안은 금지다(오너 확정).
+  수익화는 유료/프리미엄만 검토한다.
+- `PaidPublicReleasePolicy.isPaidUpfrontApp=true`는 무료 출시에서도 그대로 둔다.
+  이 값이 `isPremiumActive`로 이어져 모든 기능을 여는 스위치이므로, 끄면 기능이 잠긴다.
 - 릴리즈에서 광고, 광고 동의, ATT, `Remove Ads` IAP를 사용자에게 노출하지 않는다.
 - Help 메뉴는 대표님, 사용자, App Store 심사자가 모두 현재 기능을 이해할 수 있는 기준 문서 역할을 한다.
 
@@ -26,7 +31,7 @@
 - 앱 타깃에는 `FirstPublicReleasePolicy`, `MonetizationState`,
   `MonetizationPolicy`, `RemoveAdsStoreKitClient` 또는 AdMob adapter를 두지
   않는다.
-- App Store metadata는 `Paid upfront`, IAP `None`, privacy label
+- App Store metadata는 `Free (launch promotion)`, IAP `None`, privacy label
   `Data Not Collected` 방향을 따른다. 첫 유료 출시의 가격과 기기 범위는
   `docs/planning_queue/ACTION_ITEMS.md` `RB-002`가 소유한다.
 - 릴리즈 표면 감사 스크립트: `python3 ios/Scripts/audit_paid_public_release_surface.py`
