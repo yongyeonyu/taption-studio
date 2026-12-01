@@ -120,9 +120,11 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
             )
         let height = max(1, size.height - baselineY)
         // The container is sized to the LOADED SOURCE aspect ratio and aligned
-        // by the owning layout mode: normal mode keeps landscape sources at
-        // the leading edge and centers portrait sources, while software-keyboard
-        // edit mode centers its reserved player box.
+        // by the owning layout mode. Owner 2026-12-01 (PRVCTR1201): normal
+        // mode centers every source aspect (16:9, 1:1, 9:16) in the panel —
+        // a square DJI 3840x3840 frame was left-aligned with a dead band on
+        // the right. Software-keyboard edit mode centers its player box too;
+        // `.trailing` stays for callers that pin the stage to the right.
         // It still never exceeds the widget:
         // when the source-aspect width would overflow, the stage clamps to the
         // full width and the video aspect-fits (letterboxes) inside via
@@ -133,9 +135,7 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
         let width = min(max(1, height * aspect), size.width)
         let x: CGFloat
         switch horizontalAlignment {
-        case .leading:
-            x = aspect < 1 ? max(0, (size.width - width) / 2) : 0
-        case .center:
+        case .leading, .center:
             x = max(0, (size.width - width) / 2)
         case .trailing:
             x = max(0, size.width - width)
@@ -1516,12 +1516,11 @@ struct VideoPlayerPanelView: View {
                     sourceSize: videoState.resolution,
                     horizontalAlignment: videoHorizontalAlignment
                 )
-                let sideWidgetControlCenterInset = isPhone
-                    ? VideoVolumeSliderLayoutMetrics.interactionExclusionWidth / 2
-                    : VideoVolumeSliderLayoutMetrics.trailingControlCenterInset(
-                        containerWidth: proxy.size.width,
-                        videoMaxX: safeVideoRect.maxX
-                    )
+                // Owner 2026-12-01 (PRVCTR1201): the close, volume and
+                // fullscreen controls stay pinned to the panel's right edge on
+                // every device and source aspect, never to the video's edge.
+                let sideWidgetControlCenterInset =
+                    VideoVolumeSliderLayoutMetrics.panelEdgeControlCenterInset
                 let localVideoContainerRect = CGRect(origin: .zero, size: safeVideoRect.size)
                 let activeVideoCanvasDisplaySettings = canvasAdjustmentFallbackPreview ?? videoCanvasDisplaySettings
                 let canvasGuideRect = VideoCanvasDisplayLayout.guideRect(
