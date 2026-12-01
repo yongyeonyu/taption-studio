@@ -31,8 +31,11 @@
 - 앱 타깃에는 `FirstPublicReleasePolicy`, `MonetizationState`,
   `MonetizationPolicy`, `RemoveAdsStoreKitClient` 또는 AdMob adapter를 두지
   않는다.
-- App Store metadata는 `Free (launch promotion)`, IAP `None`, privacy label
-  `Data Not Collected` 방향을 따른다. 첫 유료 출시의 가격과 기기 범위는
+- App Store metadata는 `Free (launch promotion)`, IAP `None`을 따른다. App Store
+  Connect 가격은 2026-12-01에 무료로 바꿨다(`FREREL1201`). 개인정보 라벨은
+  문제 신고가 PostHog로 가므로 "진단 정보, 수집함, 신원과 연결 안 함"이다
+  (`BGXPOS1126`; 소스의 `AppStoreSubmissionMetadata.privacyLabel` 문자열은 아직
+  `Data Not Collected`이고, 라벨 입력은 대표님이 웹에서 한다). 첫 유료 출시의 가격과 기기 범위는
   `docs/planning_queue/ACTION_ITEMS.md` `RB-002`가 소유한다.
 - 릴리즈 표면 감사 스크립트: `python3 ios/Scripts/audit_paid_public_release_surface.py`
   (금지 토큰 `NSUserTrackingUsageDescription`, `SKAdNetworkItems`, `GoogleMobileAds` 등과
@@ -53,7 +56,7 @@
   파이프라인으로 앱 번들 리소스가 된다. `ios/Taption/Core/Common/Help/HelpContent.swift`의
   `fallbackTopics`는 생성 리소스를 못 읽을 때만 쓰는 fail-safe이며 copy의 원본이 아니다.
 - Help 첫 화면에는 현재 가능한 기능과 제한사항을 짧게 보여준다.
-- Help에는 FINALiER가 paid upfront/no-ad 앱이며 자동자막 / Auto Caption을 기본 포함한다는 점을 설명한다.
+- Help에는 FINALiER가 출시 기념 무료이고 광고·인앱 구매가 없으며 자동자막 / Auto Caption을 기본 포함한다는 점을 설명한다.
 - Export Help는 SRT, video, subtitle-overlay/burn-in export, cancel/retry 상태,
   실패·취소 파일 미노출 조건을 설명한다.
 - App Store 공개 설명은 현재 소스 copy와 현재 릴리즈 노트를 기준으로 한다.

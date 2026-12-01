@@ -45,6 +45,24 @@ simulator test cannot see this overflow; build 360 shipped one. The gate has no 
 flag. Run it alone with `ios/Scripts/check_release_stack.sh`; `--stack-kb` and
 `--only-testing` measure other limits and paths.
 
+## App Store eligibility and the version attach
+
+- `ios/Config/ExportOptions.AppStoreConnect.plist` must keep
+  `testFlightInternalTestingOnly` false. With it true every build (370–383)
+  was `buildAudienceType: INTERNAL_ONLY`, and App Store Connect refused to
+  attach 383 to the App Store version (409
+  `ENTITY_ERROR.RELATIONSHIP.INVALID`, `FREREL1201`).
+  `CommittedExportOptionsTests` in `test_appstoreconnect_config.py` pins it.
+  A build already uploaded internal-only cannot be converted; cut the next
+  build number and upload again.
+- The App Store version string must equal the build's version (00.03.77).
+- Attaching a build to the App Store version, price, metadata and review
+  submission are not part of `build_testflight.sh`. On 2026-12-01 the price
+  and the attach were done through the App Store Connect API with the same
+  key (`ios/Reports/FREREL1201/asc.py`, evidence JSON beside it); age rating,
+  App Review contact, territories, content rights and App Privacy stay with
+  the owner on the web. Review submission needs the owner's explicit word.
+
 ## Credentials
 
 | Fact | Where |
@@ -130,6 +148,9 @@ Two things make a headless run fail for reasons that look like build errors:
   requires `TAPTION_STACK_GATE_DERIVED_DATA`: both stop when it is unset or not
   under `/Volumes` (`lib/work_volume.sh`; `TAPTION_ALLOW_INTERNAL_BUILD=1`
   bypasses it for a one-off). Set both before `build_testflight.sh`.
+  Give the stack gate a DerivedData of its own for the run: a reused folder
+  with a damaged module cache fails the Release build with "not a valid
+  module file" (`FREREL1201`, 384).
 - **An out-of-date CoreSimulator is a warning here, not a blocker.** A
   `generic/platform=iOS` archive does not need the simulator; the log prints
   `SimServiceContext ... returned nil` and continues.

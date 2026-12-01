@@ -1,9 +1,0 @@
-{
-  "recorded_at": "2026-10-11T13:54:30.469172+00:00",
-  "bundle": "com.taption.studio",
-  "version": "00.03.11",
-  "build": "315",
-  "source_sha": "6d55175d53a68badb8be0eaa466f68930a7354a8",
-  "evidence": "source315.png: normal app Help version detail opened by native coordinate tap",
-  "matches_candidate": true
-}

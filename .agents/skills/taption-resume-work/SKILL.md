@@ -25,9 +25,9 @@ description: Resume unfinished Taption work from repository truth, live trackers
 5. Treat the current request and current-session evidence as immediate shift
    work and version-label risk; do not require or create a separate handoff
    directive file.
-6. Read `docs/planning_queue/ACTION_ITEMS.md` only for durable unfinished work,
-   and `docs/planning_queue/test.md` when the task is a device test or the
-   owner asks what is left.
+6. Read `docs/planning_queue/ACTION_ITEMS.md` only for durable unfinished work;
+   read its last section (remaining work and physical-device tests) when the
+   task is a device test or the owner asks what is left.
 7. Read only the selected owner's section and focused tests in
    `docs/project_reference/CODEMAP.md`.
 8. Read only the proof needed from

@@ -38,7 +38,7 @@ provider_sdk_in_release=false
   and a summary confirmation of each send; on-device speaker separation stays
   the default and nothing is uploaded automatically.
 - Cloud AI is sold as a monthly Pro subscription from the version after the
-  first paid release; the first paid release ships no cloud AI path.
+  first public release; the first public release ships no cloud AI path.
 - Subtitle text leaves the device only after per-project consent and a summary
   confirmation of each send.
 - The app bundle carries no provider key, provider SDK or long-lived relay

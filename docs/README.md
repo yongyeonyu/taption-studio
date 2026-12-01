@@ -9,8 +9,7 @@ owner document needed for the task.
 | Path | Sole purpose |
 |---|---|
 | [`../AGENTS.md`](../AGENTS.md) | Always-on invariants, Git/build safety and skill routing |
-| [`planning_queue/ACTION_ITEMS.md`](planning_queue/ACTION_ITEMS.md) | Durable unfinished work and the current release plan |
-| [`planning_queue/test.md`](planning_queue/test.md) | Owner-facing remaining-work list and every physical-device test, by device |
+| [`planning_queue/ACTION_ITEMS.md`](planning_queue/ACTION_ITEMS.md) | The only planning file (owner, 2026-12-01): durable unfinished work, the current release plan, and the owner's remaining-work and physical-device test checklist |
 | [`project_reference/CODEMAP.md`](project_reference/CODEMAP.md) | Source-owner and focused-test routing |
 | [`project_reference/COMPATIBLE_DEVICES.md`](project_reference/COMPATIBLE_DEVICES.md) | Public device and resource contract |
 | [`project_reference/FEATURE_BOUNDARIES.md`](project_reference/FEATURE_BOUNDARIES.md) | Feature-ownership rules and the index of [`boundaries/`](project_reference/boundaries/) (per-area feature state and composition ownership) |
@@ -34,7 +33,8 @@ owner document needed for the task.
 | [`SUBTITLE_VIDEO_EXPORT_CONTRACT.md`](product_behavior/SUBTITLE_VIDEO_EXPORT_CONTRACT.md) | Subtitle video export user surface and output semantics |
 | [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md) | What may leave the device for external AI subtitle review |
 | [`EXTERNAL_AI_CONNECTION_DESIGN.md`](product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md) | Unshipped external-AI design decisions: BYOA record for `FEAT-028` and the 2026-11-29 switch to the app-owned relay default (`FEAT-031`) |
-| [`MONETIZATION_AND_HELP_POLICY.md`](product_behavior/MONETIZATION_AND_HELP_POLICY.md) | Paid-upfront policy and the Help copy source rule |
+| [`PERSONALIZATION_AI_DESIGN.md`](product_behavior/PERSONALIZATION_AI_DESIGN.md) | Unshipped personalization-AI architecture for `PERS1201A01` (`FEAT-032`): owners, stage order, risks, owner choices |
+| [`MONETIZATION_AND_HELP_POLICY.md`](product_behavior/MONETIZATION_AND_HELP_POLICY.md) | Launch-free pricing, no-ads/no-IAP policy and the Help copy source rule |
 
 Repository procedures, research gates and legal reference material live in the
 matching skill:
@@ -59,7 +59,8 @@ matching skill:
 - per-chat handoffs, agent prompts and duplicated procedures.
 
 Git retains removed history. Generated proof belongs in `ios/Reports/` or the
-active `handoff/` cycle. Reproducible fixtures belong with their generator or
+active `handoff/` cycle (the folder exists only while a cycle is open; the
+completed 314, 315 and 377 packets were removed on 2026-12-01). Reproducible fixtures belong with their generator or
 test owner, never under `docs/`.
 
 Before trusting a path, symbol, count or device fact, confirm it against current

@@ -13,12 +13,15 @@ description: Create, audit, reorganize, or update Taption development documentat
   point to repository skills instead of copying procedures.
 - current request and current-session evidence: immediate shift work and label
   risk; do not create a repository handoff file for transient state.
-- `docs/planning_queue/ACTION_ITEMS.md`: durable unfinished work and the
-  current release plan only; a few lines per item with a pointer.
-- `docs/planning_queue/test.md`: the owner-requested checklist of remaining
-  work and physical-device tests, by device. It points to ACTION_ITEMS IDs and
-  never restates a contract; delete a line when its proof is recorded. It is the
-  only queue file besides ACTION_ITEMS (no root queue, no per-chat handoff).
+- `docs/planning_queue/ACTION_ITEMS.md`: the only planning file (owner,
+  2026-12-01; no `test.md`, `idea.md`, root queue or per-chat handoff). Durable
+  unfinished work and the current release plan, a few lines per item with a
+  pointer; its last section is the owner's checklist of remaining work and
+  physical-device tests by device, where a line is deleted when its proof is
+  recorded.
+- Unshipped designs: a design record in `docs/product_behavior/`
+  (`EXTERNAL_AI_CONNECTION_DESIGN.md`, `PERSONALIZATION_AI_DESIGN.md`), with
+  one `ACTION_ITEMS.md` item pointing to it.
 - `docs/project_reference/CODEMAP.md`: current source owners and focused tests.
 - `docs/quality_validation/VALIDATION.md`: proof definitions and current gates.
 - `docs/project_reference/VERSIONING.md`: version contract.

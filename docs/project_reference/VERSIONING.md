@@ -44,7 +44,11 @@ older candidates remain in Git history.
 - An owner-requested additional TestFlight upload after the prior build has
   already been uploaded needs a unique build number. If app behavior is
   unchanged, record that fact in the new candidate note; the new label does
-  not create new physical or listening evidence.
+  not create new physical or listening evidence. The patch may stay when
+  only the packaging changes: 00.03.77 (384) re-exported the 383 source for
+  App Review under the same version.
+- The App Store Connect version string is the app version as written
+  (`00.03.77`), because a build attaches only to a matching version.
 - If source changes after a candidate cut, do not install or distribute those
   changes under the old label. Cut the next patch/build only when the revised
   source is ready for its next physical or distribution candidate.

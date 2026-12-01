@@ -1,9 +1,0 @@
-{
-  "recorded_at": "2026-10-11T11:27:18.492712+00:00",
-  "bundle": "com.taption.studio",
-  "version": "00.03.10",
-  "build": "314",
-  "source_sha": "157c3beb529650cdec3c2f69bf585b4903a54b97",
-  "evidence": "commands/39630-help.txt",
-  "matches_candidate": true
-}

@@ -255,6 +255,69 @@ components:
     padding: 64px 32px
 ---
 
+## FINALiER: how to use this file
+
+This file is a **reference analysis of another product's website**, kept for its
+method and proportions. It is not FINALiER's style sheet. The front matter and
+every section from "Overview" down describe Linear (MIT-licensed analysis,
+applied in `DESIGNREF1130`). Read this section first; it says what may cross
+into the app and how.
+
+**Where FINALiER's look actually lives**
+
+- Shape, spacing, type size, weight, elevation, opacity, motion:
+  `ios/Packages/TaptionThemeKit/Sources/TaptionThemeKit/Resources/taption-design-tokens.json`
+  (primitive → semantic → component), read by `TaptionDesignTokenCatalog`.
+- Colour: `editor-theme-palettes.json` beside it, 36 themes with 116 colour
+  roles each. The default custom theme is based on `blue`.
+- App adapters: `ios/Taption/UI/Common/TaptionControlMetrics.swift` and the
+  views that read it. Views take tokens through adapters, never raw numbers.
+- The token file is the truth for current values. Open it; do not trust a
+  number quoted in a document, including this one.
+
+**What may be taken from a reference**
+
+- Proportions and discipline: the radius scale, hairline borders instead of
+  heavy shadow, a small surface ladder, restrained weight, one scarce accent.
+- Nothing else. Do not import a reference's brand colours, fonts, logo, copy,
+  screenshots or page layout. FINALiER keeps the system font, its own accent
+  and all 36 themes; a reference changes how they are tuned, not what they are.
+
+**Rules a reference never overrides**
+
+- Icon controls stay icon-only: no visible caption, tooltip or helper line.
+  Meaning goes in the accessibility label and in Help.
+- The theme list is append-only. Existing theme IDs and their colour roles are
+  user data: projects and settings store them.
+- Minimum touch target is the token `taption-size-minimum-touch-target`. A
+  denser look may shrink the visible shape, never the hit area.
+- Frame and gesture geometry (timeline rows, handles, hit slop) is not a visual
+  token and is not restyled from here; it belongs to `taption-edit-timeline`.
+- Contrast is checked by `EditorThemeContrastPolicy`. A change that fails it is
+  not shipped, however good it looks.
+
+**How to apply a design change**
+
+1. Change tokens first. One semantic token moves every component bound to it,
+   so start there and add a component token only for a real exception.
+2. Then the shared components (popup card, buttons, toggle, settings rows).
+3. Then individual screens, only where a screen still hard-codes a value. That
+   hard-coded value is the bug; replace it with a token.
+4. Run the `TaptionThemeKit` package tests (`TaptionDesignTokenCatalogTests`,
+   `TaptionThemeKitTests`, `EditorThemeContrastPolicyTests`) and the app tests
+   that pin the visual system. Several pin exact values, so a token change
+   means updating the expectation in the same patch, on purpose.
+5. Capture the same screens before and after, in a dark and a light theme, and
+   put the pairs in `ios/Reports/<ID>/`. A simulator screenshot shows layout;
+   how it feels in the hand on the iPad is a separate, physical gate.
+
+**Changing the reference itself**
+
+Replacing this analysis with another one (the owner picks the reference) keeps
+this section at the top and replaces the front matter and the sections below
+it. Record the choice, its licence and what was and was not taken in that
+request's `ios/Reports/<ID>/result.md`.
+
 ## Overview
 
 Linear's marketing canvas is the deepest dark surface in this collection — `{colors.canvas}` is #010102, essentially pure black with a faint blue tint. On top sits a four-step surface ladder (`{colors.surface-1}` through `{colors.surface-4}`) for cards, panels, and lifted tiles, with hairline borders running from `{colors.hairline}` (#23252a) up through `{colors.hairline-strong}` and `{colors.hairline-tertiary}`. Light gray text (`{colors.ink}` #f7f8f8) carries the body and headlines.

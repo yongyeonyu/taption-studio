@@ -1,0 +1,16 @@
+WordCorrectionRecognitionBaseline 8
+CorrectionSuggestionAccumulator 2
+SubtitleLearningDatasetManifest 4
+ExternalAITransport 4
+ExternalAIConsentStoring (protocol, ExternalAIConsentStore.swift) ok
+SubtitleLearningJobState 5
+SubtitleLearningArtifactImport 5
+SubtitleLearningArtifactStore 5
+SubtitleLearningArtifactProposalRuntime 2
+SubtitleLintEngine 4
+tools/subtitle_learning_trainer/pipeline.py ok
+tools/subtitle_learning_trainer/jobs.py ok
+tools/subtitle_learning_trainer/catalog.py ok
+ios/Taption/UI/Release/Features/SubtitleLearning ok
+ios/Taption/Core/Release/ExternalAI ok
+docs/project_reference/boundaries/speech-analysis.md ok

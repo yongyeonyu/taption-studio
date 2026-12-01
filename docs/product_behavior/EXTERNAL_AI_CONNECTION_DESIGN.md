@@ -1,8 +1,9 @@
 # External AI Connection Design (BYOA)
 
-Design for `FEAT-028`. Nothing here is shipped. Phase 1 (connection only) is
-implemented on a branch (`BYOA1130P1`, see "Phase 1 implementation" below);
-no subtitle text is sent and the AI tab stays closed in Release. The gate is
+Design for `FEAT-028`. Phase 1 (connection only) is in `main` since
+`c00406c87` and in the 00.03.77 candidates (`BYOA1130P1`, see "Phase 1
+implementation" below); no subtitle text is sent and the AI tab stays closed
+in Release. Later phases are not started. The gate is
 [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md):
 the owner approved the user-owned-key direction on 2026-11-25, and each
 implementation batch still has to meet that policy's release requirements.

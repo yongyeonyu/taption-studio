@@ -8,8 +8,8 @@
   `Taption` app and `TaptionUITests` targets inherit the project value.
 - Device families in source: iPad and iPhone. `TARGETED_DEVICE_FAMILY = "1,2"` on
   every configuration in `ios/taption.xcodeproj/project.pbxproj` (8 literals),
-  including the legacy `Taption Tests` target. The first paid release is
-  iPad-only; the value changes at that candidate cut, not before
+  including the legacy `Taption Tests` target. The first public release (free as a
+  launch promotion) is iPad-only; the value changes at that candidate cut, not before
   (`docs/planning_queue/ACTION_ITEMS.md` `RB-002`). Update this section in the
   same change.
 - Algorithms, project format, editing semantics, analysis and export behavior

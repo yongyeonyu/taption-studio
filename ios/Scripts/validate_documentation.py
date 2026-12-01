@@ -15,7 +15,6 @@ REQUIRED_DOCUMENTS = (
     Path("AGENTS.md"),
     Path("docs/README.md"),
     Path("docs/planning_queue/ACTION_ITEMS.md"),
-    Path("docs/planning_queue/test.md"),
     Path("docs/project_reference/CODEMAP.md"),
     Path("docs/project_reference/COMPATIBLE_DEVICES.md"),
     Path("docs/project_reference/FEATURE_BOUNDARIES.md"),

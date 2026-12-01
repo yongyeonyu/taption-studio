@@ -3,7 +3,7 @@
 대표님의 피클(비야)이 이 저장소에 작업 지시서를 커밋하면, 맥북 클로드 코드가 그것을 읽어 실행하고 결과를 남기는 양방향 왕복 통로입니다. 대표님이 채팅에서 프롬프트를 복사·붙여넣기하지 않아도 되게 하는 것이 목적입니다.
 
 - 이 폴더는 앱 소스·빌드 스크립트와 무관합니다. 오가는 것은 `pickle-bridge/` 안의 Markdown 문서뿐입니다.
-- 작업 규칙은 `AGENTS.md`가 먼저입니다. 요청 ID(10자리) 추적, `ios/Reports/<ID>/result.md`, `docs/planning_queue/test.md` · `ACTION_ITEMS.md` 업데이트, `build_lock.sh` · 외장 DerivedData 원칙을 따릅니다.
+- 작업 규칙은 `AGENTS.md`가 먼저입니다. 요청 ID(10자리) 추적, `ios/Reports/<ID>/result.md`, `docs/planning_queue/ACTION_ITEMS.md` 업데이트, `build_lock.sh` · 외장 DerivedData 원칙을 따릅니다.
 - 완료된 브리지 문서는 삭제하지 않고 `done/`에 보존합니다.
 - 이 저장소는 비공개이지만, API 키·토큰·비밀번호 등 민감 정보는 문서에 직접 적지 않습니다.
 
@@ -42,7 +42,7 @@ basis: 대표님 직접 지시 (2026-11-25)
 - …
 
 ## 참고
-- `docs/planning_queue/ACTION_ITEMS.md`, `docs/planning_queue/test.md`
+- `docs/planning_queue/ACTION_ITEMS.md`
 ```
 
 ## 3. 처리 및 회신 절차 (맥북 클로드 코드)
