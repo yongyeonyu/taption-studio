@@ -1,16 +1,22 @@
-# Taption 00.03.77 (384)
+# Taption 00.03.78 (385)
 
-- Release app version: `00.03.77`
-- Document version: `00.03.77-ios`
-- App build number: `384`
-- Candidate source: `main` at `98f0d92ac` plus this version cut. First public
+- Release app version: `00.03.78`
+- Document version: `00.03.78-ios`
+- App build number: `385`
+- Candidate source: `main` at `8aafd2c20` plus this version cut. First public
   App Store candidate, iPad-only, free as a launch promotion (owner 2026-12-01,
-  `FREREL1201`); TestFlight upload authorized. Later source changes need the
-  next cut.
+  `FREREL1201`). TestFlight upload and App Store release preparation
+  requested by the owner on 2026-12-02. Later source changes need the next cut.
 
 ## Changes
 
-382 이후 추가된 변경:
+384 이후 추가된 변경:
+
+- **디자인**: Linear 기준 위에 Raycast 비율을 얹었습니다. 카드 모서리 12→10, 시트 16(전 22), 카드·팝업 그림자 없음, 강조 버튼 글자 굵기 medium. (`DSGNRC1201`)
+- **변경**: 영상 원본 비율과 관계없이 미리보기를 패널 가운데에 놓고, 옆 컨트롤은 패널 가장자리에 고정합니다. (`PRVCTR1201`)
+- **문구**: 심사 메모와 도움말 8번째 장의 진단 안내가 실제 문제 신고 방식(무작위 신고 ID, 사용자와 연결 안 됨)과 같아졌습니다. 이메일 신고 문장을 지웠습니다. (`RVNOTE1202`)
+
+384의 변경(382 이후):
 
 - **변경**: 첫 공개 출시는 출시 기념 무료입니다. 도움말 개인정보 안내와 App Store 설명·심사 메모를 "출시 기념 무료"로 바꿨습니다. 기능 제한, 인앱 구매, 광고는 없습니다. (`FREREL1201`)
 - **새 기능**: 군말·무음 팝업을 자르지 않고 닫으면 고른 자르기 후보가 파형 위 빨간 줄무늬로 남습니다. 타임라인을 편집하면 사라지고, 팝업을 다시 열면 새 결과로 바뀝니다. (`STRIPE1201`)
@@ -122,6 +128,7 @@
 
 ## Evidence status
 
+- 385: 384 이후 앱 소스 변경은 위 세 건입니다. `RVNOTE1202` 심사 메모 테스트는 수정을 끄면 실패합니다(`ios/Reports/RVNOTE1202/result.md`). `DSGNRC1201` 테스트 결과는 그 보고서에 적습니다. 이 후보의 Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.78-385.json`에 남습니다.
 - 383 후보 트리(`98f0d92ac`, 버전 컷 전): 시뮬레이터 전체 단위 테스트 Swift Testing 8559개(679 묶음, 알려진 문제 1건) 통과, XCTest 673개 실패 0(27개 건너뜀) (`ios/Reports/FREREL1201/full1.log`).
 - `STRIPE1201`: 관련 묶음 617개 통과, 수정을 끄면 줄무늬 테스트 실패 (`ios/Reports/STRIPE1201/result.md`).
 - 383: Release 스택 게이트 896 KB 통과, TestFlight 업로드 build=VALID import=VALID (`ios/Reports/TestFlight/00.03.77-383.json`, `ios/Reports/FREREL1201/testflight.log`).
@@ -138,6 +145,10 @@
 
 ## Candidate-specific unproved gates
 
+- 385에서 새로 열린 실기 항목:
+  - 카드·시트 모서리와 그림자 없는 카드가 어두운 배경에서 구분되는지 (`DSGNRC1201`).
+  - 세로·가로·정사각 영상에서 미리보기가 가운데 오고 옆 컨트롤이 가장자리에 붙는지 (`PRVCTR1201`).
+  - 기본 편집 iPad UI 테스트 20건 (`IPDXCU1201`).
 - 383에서 새로 열린 실기 항목:
   - 군말·무음 팝업을 닫은 뒤 줄무늬가 파형과 함께 움직이고 편집 뒤 사라지는지 (`STRIPE1201`).
   - 도움말 개인정보 7번째 장의 "출시 기념 무료" 문구.
