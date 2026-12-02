@@ -326,7 +326,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to email a problem report, the app creates a sanitized gzip attachment containing up to 1 MB before compression from the previous 24 hours and addresses it to FINALiER Support through Apple Mail. The app deletes its temporary attachment after the Mail composer closes and removes abandoned app-owned copies after 24 hours. After sending, the mail provider and recipient may retain copies under their policies. Privacy contact and deletion requests: support@bokkiyaw.com."
+                    description: "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to send a problem report, the app sends a sanitized text report of up to 1 MB from the previous 24 hours over an encrypted connection to PostHog, the service FINALiER uses to receive reports, under a random report ID that is not linked to you; PostHog may record the connection's IP address. If you choose Share File instead, the app creates a gzip file, deletes it after the share sheet closes and removes abandoned app-owned copies after 24 hours; the apps you share with and the recipient may retain copies under their policies. Privacy contact and deletion requests, with the report ID: support@bokkiyaw.com."
                 ),
                 (
                     imageName: nil,

@@ -63,6 +63,11 @@ struct AppStoreProductPageCopyTests {
         #expect(notes.contains("removable in Settings"))
         #expect(notes.contains("must not interrupt playback"))
         #expect(notes.contains("does not upload user media"))
+        // Problem reports go to the diagnostics service (BGXPOS1126); the
+        // email route and the iCloud log upload are gone from Release.
+        #expect(!notes.contains("email"))
+        #expect(!notes.contains("iCloud"))
+        #expect(notes.contains("random report ID that is not linked to the user"))
     }
 
     @Test func screenshotCaptionsCoverEditorAndFilePairing() async throws {

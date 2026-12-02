@@ -63,7 +63,7 @@ FINALiER keeps user-selected subtitle and video files on device unless the user 
         "First public release is free as a launch promotion, with no in-app purchases.",
         "On-device Auto Caption is included at no charge; recognition models are downloaded only when the user chooses one; they are local ML resource files, not executable code, and are removable in Settings.",
         "Auto Caption and editing must not interrupt playback, dragging, playhead timing adjustment, text editing, or active rendering.",
-        "The app does not upload user media, subtitle text, waveform data, or Auto Caption drafts. Diagnostics stay on the device unless the user chooses to email a problem report or save a log package to their own iCloud Drive."
+        "The app does not upload user media, subtitle text, waveform data, or Auto Caption drafts. Diagnostics stay on the device unless the user chooses to send a problem report: a sanitized text report with app and device diagnostics only (no media or subtitle text), sent under a random report ID that is not linked to the user, or a file the user shares with the share sheet."
     ]
 
     static let screenshotCaptions = [

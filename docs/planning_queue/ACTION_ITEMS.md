@@ -1046,13 +1046,19 @@ needs representative device evidence before any merge decision.
 
 ## Housekeeping
 
-- Every local branch is merged into `main` as of 2026-11-30
-  (`claude/byoa-phase1-257db0`, `claude/priceless-rhodes-69ccb8`, eight
-  `wired/*`), and nine worktrees remain (two under `.claude/worktrees/`,
-  seven on the work volume). Removal waits for the owner's explicit request
-  (`AGENTS.md` "Git"); recheck with `git branch --merged main` first.
+- Owner request 2026-12-02: nine merged, clean worktrees and twelve merged
+  branches were removed. Kept: `.claude/worktrees/affectionate-albattani-cd7a34`
+  (not merged), `/Volumes/QUEHDR1125/wt/design-raycast` (uncommitted edits)
+  and `design/finalier-raycast-on-linear` (an active session).
 - `ios/Packages/TaptionVideoOutputKit/Package.resolved` is untracked and must
   not be committed.
+- Work-volume integrity (`IPDSIM1202`, 2026-12-02): three compiled objects on
+  `TaptionScratch2` were found damaged in four hours, one of them after it had
+  already linked. All work images are HFS+ sparse bundles on the ExFAT
+  external drive. The owner's backup `FINBAK1201` on that volume verified
+  12,556/12,556 by SHA-256. Owner choice: a second copy of the backup off that
+  drive, and whether new build lanes move to an APFS image. Before trusting a
+  failed link, run the `ld -r` object check in `ios/Reports/IPDXCU1201/result.md`.
 
 ## Documentation drift
 
@@ -1099,7 +1105,7 @@ shared-device queue:
 | W10 | BYOA: real Claude key check, iCloud Keychain sync on two devices, review notes, privacy answers and Help for the batch that opens the AI tab | `FEAT-028` | Owner (key entry is the owner's) |
 | W12 | Decide the default Pencil zigzag action | `FEAT-031`, `ZIGZAG1130` | Owner choice |
 | W13 | Jamo typing effect: Help topic copy, close-restore payload | `JAM1125A01` | Owner: Help wording |
-| W14 | Remove the merged worktrees and branches | `ACTION_ITEMS.md` "Housekeeping" | Owner request |
+| W14 | Unmerged worktree `affectionate-albattani-cd7a34` and dirty `design-raycast`: keep or remove | `ACTION_ITEMS.md` "Housekeeping" | Owner choice |
 | W15 | Feature freeze: no new feature starts before the release blockers close | `ACTION_ITEMS.md` "Feature" | — |
 
 ### 2. Physical-device tests
