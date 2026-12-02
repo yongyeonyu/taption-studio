@@ -128,14 +128,17 @@ Each line is something that already went wrong here once.
 
 **Start when:** now. **Items:** `RB-002`, `PV-004`, `W2`–`W4`, `W7`, checklist 2C.
 
-State: 00.03.77 (384) is on TestFlight, attached to App Store version
-00.03.77, price Free. Nothing in this phase needs new code.
+State 2026-12-02: 00.03.78 (385) is on TestFlight (VALID/VALID,
+`ios/Reports/TestFlight/00.03.78-385.json`) and attached to App Store
+version 00.03.78 through the API (readback
+`ios/Reports/FREREL1201/build385_readback.json`), price Free. It replaces
+384. Nothing in this phase needs new code.
 
 1. OWNER: on the App Store Connect web page enter age rating, App Review
    contact, territories, content rights, App Privacy ("diagnostics,
    collected, not linked") and the review notes. The corrected notes text is
    in `ios/Reports/FREREL1201/result.md`.
-2. OWNER: install 384 from the TestFlight app on the iPad and open it.
+2. OWNER: install 385 from the TestFlight app on the iPad and open it.
 3. AGENT, after step 2: read back the installed version and build with
    `xcrun devicectl device info apps --device <udid>`; write it in the
    report. This proves install only.

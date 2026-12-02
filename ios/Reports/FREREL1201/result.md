@@ -142,3 +142,30 @@ Not done, and why:
 - Install from TestFlight on the iPad and the open physical gates (`RB-001`,
   `RB-003`, `RB-004`, `PV-*`): the owner decides which to accept for a free
   launch this week.
+
+## 00.03.78 (385) uploaded and attached (2026-12-02)
+
+- TestFlight: `build_testflight.sh --authorized`, attempt 7, exit 0: Release
+  stack gate passed at 896 KB, archive, IPA readback 00.03.78 (385), upload
+  accepted, delivery VALID/VALID (`ios/Reports/TestFlight/00.03.78-385.json`,
+  log `ios/Reports/TF385/testflight7.log`).
+- Attempts 2–6 failed before archive, nothing uploaded:
+  - 2: a damaged object on the work volume (`ld -r` scan).
+  - 3, 4, 5: the per-user process limit (2,666 of 2,666 processes, about
+    2,200 of them from 8 booted simulators). The errors were "The Xcode build
+    system has crashed" and "unable to spawn process '/usr/bin/codesign'
+    (Resource temporarily unavailable)". On the owner's word 7 simulators
+    were shut down; only E71E995E stayed on.
+  - 6: the build system crashed again at 478 processes. The gate was given a
+    fresh DerivedData (`/Volumes/TaptionScratch2/TF385/stack-dd2`) and
+    attempt 7 passed. The cause is most likely damaged state in the old
+    `stack-dd`; not proven.
+- App Store Connect: build `f03dcea7-ff88-4837-9839-849537574edb` (385, VALID,
+  `usesNonExemptEncryption` false) attached to version
+  `f131e20c-a362-475d-88b9-c603f524d271` (00.03.78, PREPARE_FOR_SUBMISSION):
+  PATCH 204, readback `build385_readback.json`.
+- Remaining:
+  - Owner: age rating, content rights, App Privacy, review contact
+    (`owner_asc_sheet.md`), and Submit for Review.
+  - Owner: install 385 from TestFlight on the iPad (install readback after).
+  - The 9 unclassified iPad basic tests (`IPDXCU1201`).
