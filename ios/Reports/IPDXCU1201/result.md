@@ -49,3 +49,30 @@ still unanswered. Not a pass; the gate stays with the owner.
 
 Same result: build succeeded, 0 tests executed, "Timed out while enabling
 automation mode". The passcode sheet is still unanswered.
+
+## iPad run after the owner's passcode (2026-12-01 21:xx–23:xxZ, `rerun-1202c.out`)
+
+Physical iPad Pro, `Taption Tests` host, 20 selectors, all executed.
+**11 passed, 9 failed.** Mac load average 76–86 during the basic group
+(tests took 200–1,300 s each instead of 40–60 s).
+
+- `known` group: **8/8 passed**: the five `TaptionUITests` physical tests
+  (keyboard toolbar float/snap/persist, playback + trackpad real time,
+  system keyboard hide exits once, timeline touch-keyboard edit, trackpad
+  drag keeps moved frame) and three basic tests (clip body drag release,
+  far seeks while playing, playback rate buttons).
+- `basic` group: **3/12 passed** (two-finger pinch zoom, video vertical pan,
+  zoom-stage drags). Failures, unclassified until rerun at low load:
+  - 4 subtitle tests: "missing row.subtitle_segment.2 after trackpad move".
+  - Trackpad fast/slow drag and rapid reversal: "label stuck at 00:00 / 03:00".
+    The medium reads 3:00, not the 71.2 s Help sample the suite names, and
+    the playhead never left 00:00. Either the wrong medium was loaded
+    (`assertStagedMediaIsLoaded` exists for this) or the drag landed while
+    the app was not ready under load.
+  - 3 cut tests: "Scissors tap did not create a visible cut boundary near
+    frame 1890/2160 (clip count before=3 after=5)". The clip count rose by
+    2, so a cut did happen, possibly twice (the harness retries tap +
+    long-press + tap when the split popup shows). Not called a product bug
+    yet; check the attachment screenshots before deciding.
+- Next: rerun the basic group when load is under ~10, then read the
+  `basic.xcresult` attachments for the three classes above.
