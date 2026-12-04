@@ -204,13 +204,13 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(store.knobShape == .circle)
         #expect(PlaybackSearchMode.normal.playIconScale == CGSize(width: 1, height: 1))
 
-        store.cyclePlaybackSearchMode()
+        store.pickSearchMode(.fast)
         #expect(store.playbackSearchMode == .fast)
         #expect(store.knobShape == .horizontalEllipse)
         #expect(store.renderedShuttleRate == 6)
         #expect(PlaybackSearchMode.fast.playIconScale == CGSize(width: 1, height: 0.5))
 
-        store.cyclePlaybackSearchMode()
+        store.pickSearchMode(.precise)
         #expect(store.playbackSearchMode == .precise)
         #expect(store.knobShape == .square)
         store.setPreciseScrubbing(true)
@@ -220,7 +220,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(PlaybackSearchMode.precise.playIconScale == CGSize(width: 0.5, height: 1))
         store.setPreciseScrubbing(false)
 
-        store.cyclePlaybackSearchMode()
+        store.pickSearchMode(.precise)
         #expect(store.playbackSearchMode == .normal)
         #expect(store.knobShape == .circle)
     }
@@ -231,9 +231,6 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(PlaybackSearchMode.precise.touchWidgetLongPressDestination == .normal)
 
         // The visible transport button keeps its separate three-state cycle.
-        #expect(PlaybackSearchMode.normal.next == .fast)
-        #expect(PlaybackSearchMode.fast.next == .precise)
-        #expect(PlaybackSearchMode.precise.next == .normal)
     }
 
     @MainActor

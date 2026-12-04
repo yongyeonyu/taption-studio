@@ -311,6 +311,8 @@ Phase 4 step 2 is in source. **Items:** `FEAT-032`, `FEAT-028` Phases 2–6,
 3. `FEAT-028` Phase 2 (batch polish) needs a new polish schema and app-side
    chunking; the v1 envelope is translation-only and capped at 500 cues.
    Send chunks in order, apply in order, keep the whole run as one proposal.
+   Core and tests are in source (`ios/Reports/BYOA1204P2/result.md`); UI and
+   one-Undo apply too. Left: see the screen, real key check, opening the AI tab.
 4. `FEAT-015` translation tracks derive from the Transcript snapshot and
    never overwrite the source.
 
@@ -696,6 +698,29 @@ Open:
 - Cause not found; the simulator does not reproduce it. The diagnostic
   `play_progress_check` names the cause in the log when it happens again on
   the iPad (`ios/Reports/PLYSTT1129/result.md`).
+
+### BUG-012 — Next frame moved the playhead past the end (`IPDXCU1201`)
+
+- Fixed in source: `stepFrame` clamps to the timeline. The new unit test failed
+  before the fix and passes with it. Open: iPad check at the timeline end
+  (ordinary frame steps passed on the iPad in basic12).
+
+### BUG-013 — Holding the scissors acted as a tap (`IPDXCU1201`)
+
+- Seen by the owner's finger and by XCUITest. On a still finger SwiftUI's drag
+  sample arrives only at touch-up, so the 0.5 s hold saw no active press. Fixed
+  in source: the native touch starts the press. The simulator hold test failed
+  before the fix and passes with it. iPad basic12: the hold switched the target
+  and the next tap opened the split popup. Open: iPad check of eraser and play
+  holds, frame-step fast scan and the timing-align tap (shared button).
+
+### BUG-014 — A ruler tap added no marker (`IPDXCU1201`)
+
+- Owner decision 2026-12-03: a short ruler tap adds a marker; a drag scrubs as
+  before. Fixed in source: the scrub overlay, which covers the ruler, now
+  reports a short, still touch. Passed on the simulator 2026-12-04
+  (`sim1204ui`). Open: iPad check. The hint's hold-to-delete is
+  still behind that overlay (read from source, not tried).
 
 ## Performance
 
@@ -1099,7 +1124,7 @@ shared-device queue:
 | W1 | Upload the next candidate: full unit suite to the end and the Release stack gate on the final tree, then TestFlight | `RB-002`, `taption-release-version` | Owner request |
 | W2 | See the Korean copy on the installed candidate | `RB-004` | Owner |
 | W3 | Enter Korean App Store description/keywords/subtitle (save only, no submission) | `RB-002`, `ios/Reports/REL1116ALL/appstore_ko_draft.md` | Owner logs in to Chrome, says 완료 |
-| W4 | Serve `https://bokkiyaw.com/finalier/` and `/privacy/`; `support@bokkiyaw.com` receives mail; App Store Connect name reads FINALiER | `PV-004` | Owner / hosting |
+| W4 | Serve `https://bokkiyaw.com/finalier/` and `/privacy/` (both 404 on 2026-12-04); `support@bokkiyaw.com` receives mail; App Store Connect name reads FINALiER | `PV-004` | Owner / hosting |
 | W5 | App Store image/video refresh | `PV-004`, `ASOGEN1115` | December 2026; check generation credits first |
 | W6 | Decide when to measure timeline performance | — | Mac load average must be low; 50–100 makes timings meaningless |
 | W7 | Privacy label "diagnostics collected, not linked", privacy page, PostHog "Anonymize IPs", screen-recording wording | `PV-004`, `BGXPOS1126` | Owner |
@@ -1109,6 +1134,7 @@ shared-device queue:
 | W12 | Decide the default Pencil zigzag action | `FEAT-031`, `ZIGZAG1130` | Owner choice |
 | W13 | Jamo typing effect: Help topic copy, close-restore payload | `JAM1125A01` | Owner: Help wording |
 | W14 | Unmerged worktree `affectionate-albattani-cd7a34` and dirty `design-raycast`: keep or remove | `ACTION_ITEMS.md` "Housekeeping" | Owner choice |
+| W16 | Design layer (`DSGNRC1201`, in main since `cdbc9f951`): the full unit suite ran on `b4016b70e` (9,233: 9,193 passed, 38 skipped, 1 expected failure, 1 timing failure that passed alone). Left: review literal `.semibold` and `cornerRadius` 8/12 values one by one; not every literal is wrong, and timeline core is excluded | `ios/Reports/DSGNRC1201/result.md` | — |
 | W15 | Feature freeze: no new feature starts before the release blockers close | `ACTION_ITEMS.md` "Feature" | — |
 
 ### 2. Physical-device tests
@@ -1130,6 +1156,10 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
   drawable replays once, a byte-limit-dropped buffer is re-prepared,
   backgrounding mid boundary drag or selection move cancels the preview.
   *(closes `RB-001`)*
+- [ ] **DSGNRC1201 design layer by eye** (not in the gate order). Home,
+  Settings, Help, tutorial and editor on the installed candidate: card and sheet
+  corners, flat cards, medium-weight button text. Keep one screenshot of each;
+  the saved before/after images predate the Linear colors.
 - [ ] **PV-001 frame-exact editing pass.** Touch and trackpad drag, reversal,
   playback, pinch, subtitle move/trim, clip trim/split/move/delete, dissolve
   add/resize/remove, normal ↔ edit transitions, software and hardware keyboard,
@@ -1177,15 +1207,15 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   `ios/Reports/WAVJMP1129/`; this box is the owner's hand check. The UI test
   passed again on the iPad on 2026-11-30 after its harness fix (IPDGAT1130
   Run 4, `wavjmpc`).
-- [ ] **SPLFST1130 launch logo.** Cold-start FINALiER: the logo passes in a
-  blink (about 0.035 s) and Home appears without the old 3.5 s wait
-  (`ios/Reports/SPLFST1130/result.md`).
-- [ ] **PLAYRT1129 playback speed buttons.** While playing, the hare and
-  tortoise buttons appear next to Play and disappear on pause; 0.5x, 1.5x and
-  2x keep the voice pitch (listen); sliding sideways on the trackpad at 1.5x
-  steps through 1.25–2x without moving the playhead; Play's long press still
-  cycles the search mode. Evidence `ios/Reports/PLAYRT1129/`; automated part
-  passed again on iPad 2026-11-30 at `22867e344` (IPDGAT1130 Run 3).
+- [ ] **SPLFST1130 launch logo.** Cold-start FINALiER: the logo pieces join
+  without stutter (about 1.2 s) while Home loads behind them, then Home
+  appears ready (`ios/Reports/SPLFST1130/result.md`). The
+  simulator Release stack gate passed 2026-12-04.
+- [ ] **PLAYRT1129 hare/tortoise finger search.** Hold Play for 1 s: the hare
+  and tortoise appear. Pick one, slide on the trackpad: a longer slide moves
+  faster, a shorter one slower; lifting the finger stops. Check that the picker
+  over the middle of the trackpad does not get in the way
+  (`ios/Reports/PLAYRT1129/result.md`).
 - [ ] **PLHPRB1126 deferred playhead write.** Play, then seek far by tapping
   the ruler or a clip (20×), and pause then jump by keyboard (20×); keep the
   recording and the log. No `timeline_deferred_playhead_write_reordered`

@@ -52,10 +52,11 @@ nonisolated enum HelpGestureConstants {
     static let buttonRepositionSnap: CGFloat = WidgetRepositionGesturePolicy.snapDistance
     static let buttonRepositionMinimumTravel: CGFloat = WidgetRepositionGesturePolicy.minimumTravel
     /// Mirrors the literals in `VideoTransportButton`
-    /// (`SharedEditorBottomMenuViews.swift`: `longPressToggle != nil ? 0.5 : 0.32`),
+    /// (`SharedEditorBottomMenuTransportViews.swift`: `longPressToggleDuration`, 1 s on Play),
     /// which are not named constants. `HelpGestureSpecTests` scans that file so
     /// a change there fails the help test instead of silently drifting.
     static let buttonToggleHold: TimeInterval = 0.5
+    static let buttonSearchModeHold: TimeInterval = 1
     static let buttonRepeatHold: TimeInterval = 0.32
 }
 
@@ -777,10 +778,11 @@ nonisolated enum HelpGestureSpecCatalog {
         id: String,
         items: [HelpGestureRailItem],
         highlighted: Int,
-        result: HelpGestureButtonResult
+        result: HelpGestureButtonResult,
+        hold: TimeInterval = K.buttonToggleHold,
+        holdThresholdID: HelpGestureThresholdID = .buttonToggleHoldSeconds
     ) -> HelpGestureSpec {
         let down: TimeInterval = 0.4
-        let hold = K.buttonToggleHold
         let fires = down + hold
         let lift = fires + 0.8
         let target = railTarget(index: highlighted, count: items.count)
@@ -800,7 +802,7 @@ nonisolated enum HelpGestureSpecCatalog {
                 HelpGesturePhase(fires, lift),
                 HelpGesturePhase(lift, lift + 1.0)
             ],
-            thresholds: [HelpGestureThreshold(.buttonToggleHoldSeconds, hold, .seconds)]
+            thresholds: [HelpGestureThreshold(holdThresholdID, hold, .seconds)]
         )
     }
 
@@ -809,7 +811,9 @@ nonisolated enum HelpGestureSpecCatalog {
             id: "help-touch-widget-slide-17",
             items: transportRail,
             highlighted: 2,
-            result: .searchMode
+            result: .searchMode,
+            hold: K.buttonSearchModeHold,
+            holdThresholdID: .buttonSearchModeHoldSeconds
         )
     }
 

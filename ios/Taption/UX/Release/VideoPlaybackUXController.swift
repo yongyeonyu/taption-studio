@@ -1,5 +1,4 @@
 import AVFoundation
-import Combine
 import Foundation
 import QuartzCore
 
@@ -139,36 +138,9 @@ final class VideoPlaybackUXController {
     private var sourceFPS: Double?
     private var onTimeUpdate: (@MainActor (TimeInterval, Bool) -> Void)?
     private var onPlaybackDiagnostic: ((VideoPlaybackDiagnosticEvent) -> Void)?
-    /// PLAYRT1129: the session playback rate from the transport buttons.
-    private(set) var playbackRate: Float = PlaybackRatePolicy.normalRate
-    private var playbackRateSubscription: AnyCancellable?
 
-    init(
-        refreshCoordinator: SceneDisplayRefreshCoordinator? = nil,
-        rateStore: PlaybackRateStore = .shared
-    ) {
+    init(refreshCoordinator: SceneDisplayRefreshCoordinator? = nil) {
         timeUpdateRefreshCoordinator = refreshCoordinator
-        playbackRate = rateStore.rate
-        // The current rate is read above. Dropping the subscription's replay
-        // keeps a controller made off the main thread (tests, background
-        // preparation) from asserting main-actor isolation during init.
-        playbackRateSubscription = rateStore.$rate
-            .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] rate in
-                MainActor.assumeIsolated { self?.applyPlaybackRate(rate) }
-            }
-    }
-
-    /// Applies a new rate at once: the player's default rate always, and its
-    /// live rate when it is playing.
-    func applyPlaybackRate(_ rate: Float) {
-        playbackRate = rate
-        guard let player else { return }
-        player.defaultRate = rate
-        if isPlaying, player.rate != 0 {
-            player.rate = rate
-        }
     }
 
     deinit {
@@ -223,7 +195,6 @@ final class VideoPlaybackUXController {
             audioMix: audioMix
         )
         playerItemRebuildCount += 1
-        newPlayer.defaultRate = playbackRate
         player = newPlayer
         installObservers(
             for: newPlayer,
@@ -251,9 +222,8 @@ final class VideoPlaybackUXController {
         activatePlaybackAudioSessionIfNeeded()
         if startsImmediately || VideoPreviewPerformancePolicy.minimizesStartupLatency {
             player.automaticallyWaitsToMinimizeStalling = false
-            player.playImmediately(atRate: playbackRate)
+            player.playImmediately(atRate: 1)
         } else {
-            player.defaultRate = playbackRate
             player.play()
         }
         isPlaying = true
@@ -1232,8 +1202,6 @@ final class VideoPlaybackUXController {
         let item = AVPlayerItem(asset: asset)
         item.videoComposition = videoComposition
         item.audioMix = audioMix
-        // PLAYRT1129: keep speech pitch at faster/slower playback rates.
-        item.audioTimePitchAlgorithm = .timeDomain
         item.preferredForwardBufferDuration = VideoPreviewPerformancePolicy.preferredForwardBufferDuration
         VideoPreviewPerformancePolicy.applyPreviewTuning(to: item)
         let newPlayer = AVPlayer(playerItem: item)

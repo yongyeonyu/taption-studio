@@ -148,67 +148,6 @@ private struct PlaybackShuttleSpeedGuideView: View {
     }
 }
 
-/// PLAYRT1129: the playback-rate scale shown while playing faster or slower.
-/// Same chrome as the fast-search guide; sliding sideways on the trackpad
-/// moves the active tick within the chosen band.
-private struct PlaybackRateGuideView: View {
-    let width: CGFloat
-    @ObservedObject private var rateStore = PlaybackRateStore.shared
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @Environment(\.appUILocalization) private var appUILocalization
-
-    var body: some View {
-        if let direction = rateStore.direction {
-            let rates = PlaybackRatePolicy.steps(for: direction)
-            let axisY = PlaybackShuttleGuideLayoutPolicy.guideHeight / 2
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(editorInterfaceSettings.palette.controlIslandBackground)
-                Path { path in
-                    path.move(to: CGPoint(
-                        x: PlaybackShuttleGuideLayoutPolicy.tickX(
-                            index: 0, tickCount: rates.count, guideWidth: width),
-                        y: axisY
-                    ))
-                    path.addLine(to: CGPoint(
-                        x: PlaybackShuttleGuideLayoutPolicy.tickX(
-                            index: rates.count - 1, tickCount: rates.count, guideWidth: width),
-                        y: axisY
-                    ))
-                }
-                .stroke(editorInterfaceSettings.palette.controlIslandPrimaryText, lineWidth: 1)
-                ForEach(Array(rates.enumerated()), id: \.offset) { index, rate in
-                    let isActive = abs(rateStore.rate - rate) < 0.001
-                    let x = PlaybackShuttleGuideLayoutPolicy.tickX(
-                        index: index, tickCount: rates.count, guideWidth: width)
-                    let color = isActive
-                        ? editorInterfaceSettings.palette.playbackSearchModeAccent(.fast)
-                        : editorInterfaceSettings.palette.controlIslandPrimaryText
-                    Rectangle()
-                        .fill(color)
-                        .frame(width: isActive ? 2 : 1, height: isActive ? 12 : 8)
-                        .position(x: x, y: axisY)
-                    Text(Self.label(for: rate))
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(color)
-                        .frame(width: 40, height: 11)
-                        .position(x: x, y: index.isMultiple(of: 2) ? 6 : 32)
-                }
-            }
-            .frame(width: width, height: PlaybackShuttleGuideLayoutPolicy.guideHeight)
-            .allowsHitTesting(false)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(appUILocalization.text(AppUIStrings.playbackRateGuideLabel))
-            .accessibilityValue(Self.label(for: rateStore.rate))
-            .accessibilityIdentifier("guide.video.playback_rate")
-        }
-    }
-
-    static func label(for rate: Float) -> String {
-        String(format: "x%g", Double(rate))
-    }
-}
-
 /// Carries one pencil-button admission ID into the synchronously invoked edit
 /// toggle. Hardware F2 does not pass through this view, so the edit owner
 /// creates its own ID when there is no pending button admission.
@@ -463,7 +402,6 @@ struct FooterVideoTransportControlsView: View {
     @Environment(\.displayScale) private var displayScale
     @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
-    @ObservedObject private var rateStore = PlaybackRateStore.shared
     @State private var repositionTranslation: CGFloat = 0
     /// The eraser target is persisted in `EditorInterfaceSettings`; the local
     /// override only bridges the frame between a long-press toggle and the
@@ -550,18 +488,12 @@ struct FooterVideoTransportControlsView: View {
         )
     }
 
-    /// PLAYRT1129: the faster/slower buttons show only on the main footer
-    /// transport while playing, on its collision-safe side.
-    private var rateControlPlacement: PlaybackShuttleGuidePlacement? {
-        guard isPlaying, isVideoLoaded else { return nil }
+    /// PLAYRT1129: the fast/precise buttons show on the main footer transport
+    /// only, after a one-second hold on Play.
+    private var searchModePickerPlacement: PlaybackShuttleGuidePlacement? {
+        guard knobModeStore.isSearchModePickerPresented, isVideoLoaded else { return nil }
         return shuttleGuidePlacement
     }
-
-    private var rateGuidePlacement: PlaybackShuttleGuidePlacement? {
-        guard rateStore.direction != nil else { return nil }
-        return rateControlPlacement
-    }
-
 
     var body: some View {
         buttonLayout {
@@ -660,18 +592,19 @@ struct FooterVideoTransportControlsView: View {
                 iconScale: 0.70,
                 iconScaleX: knobModeStore.playbackSearchMode.playIconScale.width,
                 iconScaleY: knobModeStore.playbackSearchMode.playIconScale.height,
-                longPressToggle: knobModeStore.cyclePlaybackSearchMode,
+                longPressToggle: knobModeStore.toggleSearchModePicker,
+                longPressToggleDuration: 1,
                 action: onTogglePlayback
             )
-            // PLAYRT1129: the faster/slower stack draws in the editor canvas
-            // root (`PlaybackRateControlsOverlay`), above the trackpad, so it
+            // PLAYRT1129: the fast/precise stack draws in the editor canvas
+            // root (`PlaybackSearchModePickerOverlay`), above the trackpad, so it
             // stays touchable outside the bottom-menu band.
             .background {
                 GeometryReader { proxy in
                     Color.clear.preference(
-                        key: PlaybackRateControlAnchorKey.self,
-                        value: rateControlPlacement.map {
-                            PlaybackRateControlAnchor(
+                        key: PlaybackSearchModePickerAnchorKey.self,
+                        value: searchModePickerPlacement.map {
+                            PlaybackSearchModePickerAnchor(
                                 playButtonFrame: proxy.frame(in: .global),
                                 isAbove: $0 == .above,
                                 spacingScale: buttonSpacing / max(1, resolvedButtonSize),
@@ -846,17 +779,6 @@ struct FooterVideoTransportControlsView: View {
             if let activeSpeedGuidePlacement {
                 PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)
                     .offset(y: activeSpeedGuidePlacement.verticalOffset)
-            }
-        }
-        .overlay(alignment: rateGuidePlacement?.alignment ?? .center) {
-            if let rateGuidePlacement {
-                PlaybackRateGuideView(width: transportIntrinsicWidth)
-                    .offset(y: PlaybackRateButtonLayoutPolicy.guideOffset(
-                        isAbove: rateGuidePlacement == .above,
-                        buttonSize: resolvedButtonSize,
-                        spacing: buttonSpacing,
-                        fastGuideVisible: activeSpeedGuidePlacement != nil
-                    ))
             }
         }
         .overlay {
@@ -1328,6 +1250,7 @@ struct VideoTransportButton: View {
     var onContactBegan: (() -> Void)? = nil
     var longPressAction: (() -> Void)? = nil
     var longPressToggle: (() -> Void)? = nil
+    var longPressToggleDuration: Double = 0.5
     /// Owner 08-15: a 1s hold is attached only to the `<<` / `>>` boundary-jump
     /// buttons. Play is reserved for search-mode selection; frame-step,
     /// scissors, eraser and I never receive this recognizer.
@@ -1339,6 +1262,7 @@ struct VideoTransportButton: View {
     @State private var pressLifecycleIsActive = false
     @State private var activeTouchSequenceID: String?
     @State private var nativeTouchIDs: Set<ObjectIdentifier> = []
+    @State private var nativeTouchStartedContact = false
     @GestureState private var isTouchGestureActive = false
 
     var body: some View {
@@ -1454,7 +1378,7 @@ struct VideoTransportButton: View {
             // toggled the cut target instead of cutting).
             LongPressGesture(
                 minimumDuration:
-                    longPressToggle != nil ? 0.5 : 0.32,
+                    longPressToggle != nil ? longPressToggleDuration : 0.32,
                 maximumDistance: 24
             )
                 .onEnded { _ in
@@ -1468,47 +1392,11 @@ struct VideoTransportButton: View {
                     state = true
                 }
                 .onChanged { _ in
-                    guard VideoTransportHoldLifecyclePolicy.acceptsContact(
-                        isPressActive: pressLifecycleIsActive
-                    ) else { return }
-                    pressLifecycleIsActive = true
-                    onContactBegan?()
-                    // A cancelled hold can leave a latch with no Button
-                    // release action to consume it. A new contact always
-                    // starts a clean interaction.
-                    suppressReleaseTap = false
-                    let sequenceID = UUID().uuidString
-                    activeTouchSequenceID = sequenceID
-                    guard firesActionOnTouchDown, isEnabled else { return }
-
-                    // IMPORTANT!! Timing alignment changes visible timeline
-                    // truth. Dispatch it on the first touch sample so the
-                    // subtitle surface can update while the finger is still
-                    // down; touch-up must only finish the gesture.
-                    suppressReleaseTap = true
-                    let actionStartedAt = ProcessInfo.processInfo.systemUptime
-                    action()
-                    let actionElapsedMS = max(
-                        0,
-                        ProcessInfo.processInfo.systemUptime - actionStartedAt
-                    ) * 1_000
-                    AutomationLogger.shared.log(
-                        "video_transport_touch_down_action",
-                        fields: [
-                            "touch_sequence_id": .string(sequenceID),
-                            "control_id": .string(accessibilityID),
-                            "phase": .string("action_completed"),
-                            "activation_policy": .string("touch_down"),
-                            "fires_on_touch_down": .bool(true),
-                            "action_invoked_before_touch_up": .bool(true),
-                            "dispatch_count": .int(1),
-                            "action_elapsed_ms": .double(actionElapsedMS),
-                            "frame_budget_ms": .double(
-                                InteractionFrameBudgetPolicy.budgetMilliseconds()
-                            ),
-                            "status": .string("ok")
-                        ]
-                    )
+                    // The native touch already started this contact. On a still
+                    // finger this sample only arrives at touch-up (BUG-013), so
+                    // starting again here would drop the hold's release latch.
+                    guard !nativeTouchStartedContact else { return }
+                    beginContact()
                 }
                 .onEnded { _ in
                     if firesActionOnTouchDown,
@@ -1534,6 +1422,7 @@ struct VideoTransportButton: View {
         )
         .onChange(of: isTouchGestureActive) { _, isActive in
             guard !isActive else { return }
+            nativeTouchStartedContact = false
             // SwiftUI resets GestureState for both a normal end and a
             // cancellation, while DragGesture.onEnded is skipped on cancel.
             // The repeat task must therefore be stopped from this reset path.
@@ -1574,6 +1463,7 @@ struct VideoTransportButton: View {
             activeTouchSequenceID = nil
             pressLifecycleIsActive = false
             suppressReleaseTap = false
+            nativeTouchStartedContact = false
             nativeTouchIDs.removeAll()
             repeatTask?.cancel()
             repeatTask = nil
@@ -1606,6 +1496,50 @@ struct VideoTransportButton: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityID)
+    }
+
+    private func beginContact() {
+        guard VideoTransportHoldLifecyclePolicy.acceptsContact(
+            isPressActive: pressLifecycleIsActive
+        ) else { return }
+        pressLifecycleIsActive = true
+        onContactBegan?()
+        // A cancelled hold can leave a latch with no Button
+        // release action to consume it. A new contact always
+        // starts a clean interaction.
+        suppressReleaseTap = false
+        let sequenceID = UUID().uuidString
+        activeTouchSequenceID = sequenceID
+        guard firesActionOnTouchDown, isEnabled else { return }
+
+        // IMPORTANT!! Timing alignment changes visible timeline
+        // truth. Dispatch it on the first touch sample so the
+        // subtitle surface can update while the finger is still
+        // down; touch-up must only finish the gesture.
+        suppressReleaseTap = true
+        let actionStartedAt = ProcessInfo.processInfo.systemUptime
+        action()
+        let actionElapsedMS = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - actionStartedAt
+        ) * 1_000
+        AutomationLogger.shared.log(
+            "video_transport_touch_down_action",
+            fields: [
+                "touch_sequence_id": .string(sequenceID),
+                "control_id": .string(accessibilityID),
+                "phase": .string("action_completed"),
+                "activation_policy": .string("touch_down"),
+                "fires_on_touch_down": .bool(true),
+                "action_invoked_before_touch_up": .bool(true),
+                "dispatch_count": .int(1),
+                "action_elapsed_ms": .double(actionElapsedMS),
+                "frame_budget_ms": .double(
+                    InteractionFrameBudgetPolicy.budgetMilliseconds()
+                ),
+                "status": .string("ok")
+            ]
+        )
     }
 
     private func handleLongPress() {
@@ -1685,6 +1619,11 @@ struct VideoTransportButton: View {
                 activeTouchCount: activeTouchCount
             ) {
                 cancelRepeatForNativeTouch()
+            } else {
+                // A previous cancelled drag may never have reset this state.
+                cancelRepeatForNativeTouch()
+                nativeTouchStartedContact = true
+                beginContact()
             }
         case .ended:
             let currentTouchIDs = nativeTouchIDs
@@ -1799,9 +1738,9 @@ private struct TransportEraserModeIcon: View {
 }
 
 /// PLAYRT1129: where the main transport's Play button is on screen while the
-/// faster/slower buttons should show. Scales are relative to the button size,
+/// fast/precise buttons should show. Scales are relative to the button size,
 /// so the overlay follows the transport's `scaleEffect`.
-struct PlaybackRateControlAnchor: Equatable {
+struct PlaybackSearchModePickerAnchor: Equatable {
     let playButtonFrame: CGRect
     let isAbove: Bool
     let spacingScale: CGFloat
@@ -1810,26 +1749,25 @@ struct PlaybackRateControlAnchor: Equatable {
     let fastGuideVisible: Bool
 }
 
-struct PlaybackRateControlAnchorKey: PreferenceKey {
-    static var defaultValue: PlaybackRateControlAnchor? = nil
+struct PlaybackSearchModePickerAnchorKey: PreferenceKey {
+    static var defaultValue: PlaybackSearchModePickerAnchor? = nil
 
     static func reduce(
-        value: inout PlaybackRateControlAnchor?,
-        nextValue: () -> PlaybackRateControlAnchor?
+        value: inout PlaybackSearchModePickerAnchor?,
+        nextValue: () -> PlaybackSearchModePickerAnchor?
     ) {
         value = value ?? nextValue()
     }
 }
 
-/// PLAYRT1129: the icon-only faster (`hare.fill`) and slower (`tortoise.fill`)
-/// buttons, stacked faster-over-slower on the transport's collision-safe side.
+/// PLAYRT1129: the icon-only fast (`hare.fill`) and precise (`tortoise.fill`)
+/// search buttons, stacked fast-over-precise on the transport's collision-safe side.
 /// Drawn from the editor canvas root so nothing above the bottom-menu band
 /// (trackpad, timeline) takes their touches.
-struct PlaybackRateControlsOverlay: View {
-    let anchor: PlaybackRateControlAnchor
+struct PlaybackSearchModePickerOverlay: View {
+    let anchor: PlaybackSearchModePickerAnchor
     /// Global origin of the coordinate space this overlay is laid out in.
     let rootOrigin: CGPoint
-    @ObservedObject private var rateStore = PlaybackRateStore.shared
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -1840,10 +1778,10 @@ struct PlaybackRateControlsOverlay: View {
     var body: some View {
         let frame = anchor.playButtonFrame
         VStack(spacing: spacing) {
-            rateButton(.faster)
-            rateButton(.slower)
+            modeButton(.fast)
+            modeButton(.precise)
         }
-        .padding(PlaybackRateButtonLayoutPolicy.stackPadding)
+        .padding(PlaybackSearchModePickerLayoutPolicy.stackPadding)
         .background(
             RoundedRectangle(
                 cornerRadius: TaptionDesignMetrics.cardCornerRadius,
@@ -1852,10 +1790,10 @@ struct PlaybackRateControlsOverlay: View {
             .fill(editorInterfaceSettings.palette.controlIslandBackground)
         )
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("group.video.rate")
+        .accessibilityIdentifier("group.video.search_mode")
         .position(
             x: frame.midX - rootOrigin.x,
-            y: PlaybackRateButtonLayoutPolicy.stackCenterY(
+            y: PlaybackSearchModePickerLayoutPolicy.stackCenterY(
                 playButtonMinY: frame.minY,
                 playButtonMaxY: frame.maxY,
                 isAbove: anchor.isAbove,
@@ -1867,25 +1805,23 @@ struct PlaybackRateControlsOverlay: View {
         )
     }
 
-    private func rateButton(_ direction: PlaybackRateDirection) -> some View {
-        let isFaster = direction == .faster
+    private func modeButton(_ mode: PlaybackSearchMode) -> some View {
+        let isFast = mode == .fast
         return VideoTransportButton(
             title: appUILocalization.text(
-                isFaster ? AppUIStrings.playbackRateFasterTitle : AppUIStrings.playbackRateSlowerTitle
+                isFast ? AppUIStrings.searchModeFastTitle : AppUIStrings.searchModePreciseTitle
             ),
-            symbolName: isFaster ? "hare.fill" : "tortoise.fill",
-            accessibilityID: isFaster ? "button.video.rate.faster" : "button.video.rate.slower",
+            symbolName: isFast ? "hare.fill" : "tortoise.fill",
+            accessibilityID: isFast ? "button.video.search.fast" : "button.video.search.precise",
             isEnabled: true,
-            accentColor: editorInterfaceSettings.palette.playbackSearchModeAccent(
-                knobModeStore.playbackSearchMode
-            ),
+            accentColor: editorInterfaceSettings.palette.playbackSearchModeAccent(mode),
             filledAccentInkColor: editorInterfaceSettings.palette.playbackStopInk,
             showsAccent: true,
-            fillsAccentBackground: rateStore.direction == direction,
+            fillsAccentBackground: knobModeStore.playbackSearchMode == mode,
             size: buttonSize,
             iconFontSize: buttonSize * anchor.iconFontScale,
             iconScale: 0.62,
-            action: { rateStore.tap(direction) }
+            action: { knobModeStore.pickSearchMode(mode) }
         )
     }
 }

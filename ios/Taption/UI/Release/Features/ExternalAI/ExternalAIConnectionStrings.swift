@@ -4,14 +4,14 @@ import Foundation
 /// an entry with authored Korean in `Language/screens/settings.json`.
 extension AppUIStrings {
     static let settingsAIProviderClaudeTitle = "Claude"
-    static let settingsAIProviderClaudeDetail = "Connects with your own Claude API key. No feature uses the connection yet."
+    static let settingsAIProviderClaudeDetail = "Connects with your own Claude API key."
     static let settingsAIProviderMuseTitle = "Muse"
     static let settingsAIProviderPickleTitle = "Pickle"
     static let settingsAIProviderPlannedDetail = "Planned. It cannot be connected yet."
 
     static let settingsAIConnectionSectionTitle = "External AI Connection"
     static let settingsAIConnectionSectionDetail = "Connect your own AI account with an API key. The provider bills API use separately from a chat subscription. Only subtitle text is ever sent, never video, audio or project files, and only for a project you allow."
-    static let settingsAIConnectionPhaseDetail = "This version only checks the connection. No subtitle text is sent."
+    static let settingsAIConnectionPhaseDetail = "Checking the connection sends no subtitle text."
     static let settingsAIConnectionKeyStorageDetail = "The key is stored in iCloud Keychain and syncs to your devices signed in to the same Apple Account."
     static let settingsAIConnectionComingLaterTitle = "Coming later"
     static let settingsAIConnectionKeySavedTitle = "Key saved"

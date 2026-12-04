@@ -31,6 +31,8 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
     static let shared = TimelinePlayheadKnobModeStore()
 
     @Published private(set) var playbackSearchMode: PlaybackSearchMode = .normal
+    /// Holding Play for a second shows the fast/precise buttons (PLAYRT1129).
+    @Published private(set) var isSearchModePickerPresented = false
     @Published private(set) var isShuttling = false
     @Published private(set) var shuttleRate: Double = 0
     @Published private(set) var isPreciseScrubbing = false
@@ -40,11 +42,19 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
 
     private init() {}
 
-    func cyclePlaybackSearchMode() {
-        setPlaybackSearchMode(playbackSearchMode.next)
+    func toggleSearchModePicker() {
+        isSearchModePickerPresented.toggle()
+    }
+
+    /// Picking the lit button again returns to normal search.
+    func pickSearchMode(_ mode: PlaybackSearchMode) {
+        setPlaybackSearchMode(playbackSearchMode == mode ? .normal : mode)
     }
 
     func setPlaybackSearchMode(_ mode: PlaybackSearchMode) {
+        if mode == .normal, isSearchModePickerPresented {
+            isSearchModePickerPresented = false
+        }
         guard playbackSearchMode != mode else { return }
         playbackSearchMode = mode
     }
@@ -134,6 +144,8 @@ extension TimelinePlayheadKnobModeStore {
         [
             \TimelinePlayheadKnobModeStore.playbackSearchMode,
             \TimelinePlayheadKnobModeStore._playbackSearchMode,
+            \TimelinePlayheadKnobModeStore.isSearchModePickerPresented,
+            \TimelinePlayheadKnobModeStore._isSearchModePickerPresented,
             \TimelinePlayheadKnobModeStore.isShuttling,
             \TimelinePlayheadKnobModeStore._isShuttling,
             \TimelinePlayheadKnobModeStore.shuttleRate,

@@ -226,7 +226,7 @@ struct TaptionApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            LaunchSplashGate { ContentView() }
                 #if DEBUG
                 .overlay(alignment: .topLeading) {
                     if ProcessInfo.processInfo.environment["AISS_UI_TEST_SCENE_COUNT_PROBE"] == "1" {
@@ -238,7 +238,7 @@ struct TaptionApp: App {
         }
         #if DEBUG
         WindowGroup(id: "exit-ui-test-secondary", for: String.self) { _ in
-            ContentView()
+            LaunchSplashGate { ContentView() }
                 .overlay(alignment: .topLeading) {
                     if ProcessInfo.processInfo.environment["AISS_UI_TEST_SCENE_COUNT_PROBE"] == "1" {
                         ExitSecondarySceneRequestView()

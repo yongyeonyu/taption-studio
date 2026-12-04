@@ -180,7 +180,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         ))
         let playButton = source[playStart.lowerBound..<playEnd.lowerBound]
         #expect(!playButton.contains("repositionLongPressAction:"))
-        #expect(playButton.contains("longPressToggle: knobModeStore.cyclePlaybackSearchMode"))
+        #expect(playButton.contains("longPressToggle: knobModeStore.toggleSearchModePicker"))
         #expect(playButton.contains("action: onTogglePlayback"))
 
         let nextStart = try #require(source.range(of: #"accessibilityID: "button.video.nextCut""#))
@@ -871,7 +871,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(trackpad.contains(
             "maximumRate: Double(editorInterfaceSettings.fastSearchMaximumRate)"
         ))
-        #expect(transport.contains("longPressToggle: knobModeStore.cyclePlaybackSearchMode"))
+        #expect(transport.contains("longPressToggle: knobModeStore.toggleSearchModePicker"))
         #expect(transport.contains("action: onTogglePlayback"))
         #expect(normalPlayback.contains(
             "TimelinePlayheadKnobModeStore.shared.setPlaybackSearchMode(.normal)"

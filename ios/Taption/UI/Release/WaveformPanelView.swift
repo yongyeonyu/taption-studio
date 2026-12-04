@@ -406,6 +406,18 @@ struct WaveformPanelView: View {
                         return rects
                     },
                     liveScrubAnchorFrame: liveScrubAnchorFrame,
+                    onScrubSurfaceTap: { layout, location, frame in
+                        // Cut-boundary editing is always on in shipped builds
+                        // and must not swallow the tap (BUG-014).
+                        guard location.y < rulerHeight,
+                              videoState.duration > 0
+                                || videoState.totalFrames > 0 else { return }
+                        handleRulerMarkerTap(
+                            frame: frame,
+                            layout: layout,
+                            totalFrames: totalFrames
+                        )
+                    },
                     onUserNavigationStarted: {
                         onClipSliceEditTargetFocusedAtFrame(nil)
                         onUserNavigationStarted()
@@ -997,6 +1009,34 @@ struct WaveformPanelView: View {
     /// rasterizable sub-window of the shared page: same content-space geometry,
     /// same frame→x transform, just bounded. The retained SwiftUI waveform
     /// below instead preserves the complete page using safe tiles.
+    private func handleRulerMarkerTap(
+        frame: Int,
+        layout: TimelineViewportLayout,
+        totalFrames: Int
+    ) {
+        switch TimelineRulerMarkerTapPolicy.action(
+            frame: frame,
+            markers: timelineMarkers,
+            contentWidth: layout.contentWidth,
+            totalFrames: totalFrames
+        ) {
+        case .edit(let marker):
+            onEditTimelineMarkerMemo(marker)
+        case .add(let frame):
+            let snapped = TimelineMarkerPlacementPolicy.snappedFrame(
+                requestedFrame: frame,
+                candidates: markerSnapCandidateProvider(),
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: markerSnappingEnabled,
+                magnetSnappingStrengthStep: markerSnappingStrengthStep
+            )
+            if let marker = onCreateTimelineMarker(snapped) {
+                onEditTimelineMarkerMemo(marker)
+            }
+        }
+    }
+
     private func rulerRetainedFrameWindow(
         layout: TimelineViewportLayout,
         totalFrames: Int,

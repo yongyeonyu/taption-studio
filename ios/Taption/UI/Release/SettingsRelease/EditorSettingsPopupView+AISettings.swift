@@ -60,6 +60,7 @@ private struct AISettingsCategoryView: View {
     let externalAIProjectURL: URL?
     @StateObject private var coordinator = AISettingsCoordinator()
     @StateObject private var externalAIConnection: ExternalAIConnectionCoordinator
+    @State private var externalAIPolish = ExternalAIPolishSession()
     @State private var selectedTab: AISettingsTab = .correctionNotes
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -161,6 +162,15 @@ private struct AISettingsCategoryView: View {
     private var providerContent: some View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
             ExternalAIConnectionSectionView(coordinator: externalAIConnection)
+
+            ExternalAIPolishSectionView(
+                session: externalAIPolish,
+                document: .init(
+                    captions: captions, revision: sourceRevision,
+                    language: nil, projectID: externalAIConnection.projectID
+                ),
+                hasStoredKey: externalAIConnection.hasStoredKey
+            )
 
             SettingsPopupCard {
                 VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {

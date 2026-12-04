@@ -303,12 +303,10 @@ struct TouchWidgetPopupRoutingTests {
                 "gesture \(gesture) must name its winning route"
             )
         }
-        // The eight gesture entry points, the playback-rate slide begin
-        // (PLAYRT1129, in `onPanBegan`, once per gesture), the two explicit
-        // mode-exit callbacks and the one declaration — no per-sample path
-        // may reach the log.
+        // The eight gesture entry points, the two explicit mode-exit callbacks
+        // and the one declaration — no per-sample path may reach the log.
         #expect(
-            view.components(separatedBy: "logTrackpadGestureRoute(").count - 1 == 12
+            view.components(separatedBy: "logTrackpadGestureRoute(").count - 1 == 11
         )
         #expect(view.contains(#""trackpad_gesture_route_resolved""#))
         #expect(view.contains(#""winning_route": .string(route.rawValue)"#))

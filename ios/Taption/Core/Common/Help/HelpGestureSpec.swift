@@ -68,6 +68,7 @@ nonisolated enum HelpGestureThresholdID: String, CaseIterable, Sendable {
     case handleDwellSeconds
     // Buttons
     case buttonToggleHoldSeconds
+    case buttonSearchModeHoldSeconds
     case buttonRepeatHoldSeconds
     case buttonRepositionHoldSeconds
     case buttonRepositionSnapPoints

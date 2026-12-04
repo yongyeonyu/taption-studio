@@ -9,17 +9,7 @@ nonisolated enum PlaybackSearchMode: String, Equatable, Sendable, CaseIterable {
     case fast
     case precise
 
-    var next: Self {
-        switch self {
-        case .normal: .fast
-        case .fast: .precise
-        case .precise: .normal
-        }
-    }
-
-    /// A stationary hold on the touch widget is a direct x0.5 toggle. Keep it
-    /// separate from `next`, which remains the transport button's three-state
-    /// normal -> fast -> precise cycle.
+    /// A stationary hold on the touch widget is a direct x0.5 toggle.
     var touchWidgetLongPressDestination: Self {
         switch self {
         case .normal, .fast: .precise
@@ -28,8 +18,8 @@ nonisolated enum PlaybackSearchMode: String, Equatable, Sendable, CaseIterable {
     }
 
     /// Crossing the held-double-tap horizontal dead zone is a direct fast-mode
-    /// toggle. Keep it separate from `next` and the stationary-hold x0.5
-    /// transition so each physical gesture has one unambiguous destination.
+    /// toggle. Keep it separate from the stationary-hold x0.5 transition so
+    /// each physical gesture has one unambiguous destination.
     var touchWidgetFastSearchDestination: Self {
         switch self {
         case .normal, .precise: .fast

@@ -207,6 +207,13 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         app.descendants(matching: .any)[identifier].firstMatch
     }
 
+    @MainActor
+    private func subtitleRowCount(_ app: XCUIApplication) -> Int {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'row.subtitle_segment.'"))
+            .count
+    }
+
     /// Single source of truth mirrored from the staged trackpad lane: derive
     /// the declared duration from the staged media filename so media,
     /// subtitles and timeline agree.
@@ -247,6 +254,9 @@ final class BasicInteractionCoverageUITests: XCTestCase {
     /// the `.contain` editor container that intermittently drops off the query
     /// tree on physical iPad.
     private func waitForEditorReady(_ app: XCUIApplication) {
+        // Skips XCUITest's 60 s "animations complete" wait at every step
+        // (basic7-basic11), as SubtitleSplitTrackpadTapUITests already does.
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         let canvas = largestGlobalCanvas(app)
         let outcome = waitForHarnessCondition(timeout: 30) { canvas.exists }
         XCTAssertTrue(
@@ -363,6 +373,31 @@ final class BasicInteractionCoverageUITests: XCTestCase {
                 return candidate
             }
         }
+        // Since cf0b8c8d1 (2026-08-17) the seam shows the transition control
+        // (`button.nle_clip.transition.<left>|<right>`) instead of the ✕
+        // (IPDXCU1201). Its id carries no frame, so place it by its screen X.
+        let seams = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.transition.")
+        )
+        for index in 0..<min(seams.count, 16) {
+            let candidate = seams.element(boundBy: index)
+            guard candidate.exists,
+                  !candidate.identifier.hasPrefix("button.nle_clip.transition_applied.")
+            else { continue }
+            // The right clip of a fresh cut is named `<source>_cut_<frame>`;
+            // that frame is exact, while the screen-X mapping below misses on
+            // the iPad (basic7: clip count rose 3→5 yet no seam matched).
+            if let cutSuffix = candidate.identifier.range(
+                of: #"_cut_[0-9]+$"#, options: .regularExpression
+            ), let seam = Int(candidate.identifier[cutSuffix].dropFirst(5)),
+               abs(seam - frame) <= tolerance {
+                return candidate
+            }
+            if let seam = timelineFrame(app, atScreenX: candidate.frame.midX),
+               abs(seam - frame) <= tolerance {
+                return candidate
+            }
+        }
         return nil
     }
 
@@ -374,9 +409,11 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         let arrow = app.descendants(matching: .any)
             .matching(
                 NSPredicate(
-                    format: "identifier == %@ OR label == %@",
+                    format: "(identifier == %@ OR label == %@) AND value == %@",
                     "handle.subtitle_arrow.\(edge)",
-                    edge == "end" ? "End segment arrow handle" : "Start segment arrow handle"
+                    edge == "end" ? "End segment arrow handle" : "Start segment arrow handle",
+                    // Neighboring cues publish the same ids off screen (basic9).
+                    "selected"
                 )
             )
             .firstMatch
@@ -499,13 +536,97 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.52))
         dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
 
-        let secondRow = app.descendants(matching: .any)["row.subtitle_segment.2"].firstMatch
+        var secondRow = app.descendants(matching: .any)["row.subtitle_segment.2"].firstMatch
+        if !secondRow.waitForExistence(timeout: 8), let rowAtPlayhead = subtitleRowAtPlayhead(app) {
+            // The 180 s staged medium puts this drag about a minute in; the
+            // lazy editor list follows the playhead and no longer holds row 2
+            // (IPDXCU1201). Any subtitle row under the playhead serves the
+            // callers: they only need a selected cue whose boundaries are on
+            // screen.
+            secondRow = rowAtPlayhead
+        }
         XCTAssertTrue(
-            secondRow.waitForExistence(timeout: 8),
-            "Harness precondition unmet — missing row.subtitle_segment.2 after trackpad move"
+            secondRow.exists,
+            "Harness precondition unmet — no subtitle row near the playhead after trackpad move"
         )
-        secondRow.tap()
+        // Read-only zoom ignores row taps by design; there the cue under the
+        // playhead is already the active one.
+        if secondRow.isHittable { secondRow.tap() }
         return secondRow
+    }
+
+    /// Editor row of the subtitle cue nearest the playhead, read from the row
+    /// labels ("Subtitle 14, 00:30.50 to 00:34.00: …") and the subtitle-track
+    /// sentinel ("MM:SS.ss | F n / m; …").
+    private func subtitleRowAtPlayhead(_ app: XCUIApplication) -> XCUIElement? {
+        let track = app.descendants(matching: .any)["panel.subtitle_track"].firstMatch
+        let trackValue = track.exists ? (track.value as? String ?? "") : ""
+        guard let playhead = parseClockSeconds(trackValue) else {
+            let note = XCTAttachment(
+                string: "subtitle track exists=\(track.exists) value=\(trackValue)"
+            )
+            note.name = "subtitle-row-at-playhead"
+            note.lifetime = .keepAlways
+            add(note)
+            return nil
+        }
+        let cues = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                "row.subtitle_segment.",
+                "Subtitle "
+            )
+        )
+        // On-screen means inside the editor list's frame. basic8 found no row
+        // with an `isHittable` filter although the hierarchy showed one; the
+        // cause was not measured, so a miss attaches what was skipped and why.
+        let list = app.descendants(matching: .any)["list.subtitle_segments"].firstMatch
+        let listFrame = list.exists ? list.frame : .null
+        var best: (cue: XCUIElement, distance: Double)?
+        var skipped: [String] = []
+        for index in 0..<min(cues.count, 40) {
+            let cue = cues.element(boundBy: index)
+            guard cue.exists else { continue }
+            let frame = cue.frame
+            if !listFrame.isNull, !listFrame.contains(CGPoint(x: frame.midX, y: frame.midY)) {
+                skipped.append("off-list \(cue.label.prefix(40))")
+                continue
+            }
+            let times = cue.label.components(separatedBy: " to ")
+            guard times.count >= 2,
+                  let start = parseClockSeconds(times[0]),
+                  let end = parseClockSeconds(times[1])
+            else {
+                skipped.append("unparsed \(cue.label.prefix(40))")
+                continue
+            }
+            let distance = playhead < start ? start - playhead : max(0, playhead - end)
+            if best == nil || distance < best!.distance {
+                best = (cue, distance)
+            }
+        }
+        if best == nil {
+            let note = XCTAttachment(
+                string: "playhead=\(playhead) cues=\(cues.count) list=\(listFrame)\n"
+                    + skipped.joined(separator: "\n")
+            )
+            note.name = "subtitle-row-at-playhead"
+            note.lifetime = .keepAlways
+            add(note)
+        }
+        return best?.cue
+    }
+
+    /// First "MM:SS" or "MM:SS.ss" in the text, as seconds. The subtitle-track
+    /// sentinel reads "01:01 / 03:00 | F …" (no hundredths), the row labels
+    /// "00:30.50".
+    private func parseClockSeconds(_ text: String) -> Double? {
+        guard let range = text.range(of: #"[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?"#, options: .regularExpression)
+        else { return nil }
+        let parts = text[range].split(separator: ":")
+        guard parts.count == 2, let minutes = Double(parts[0]), let seconds = Double(parts[1])
+        else { return nil }
+        return minutes * 60 + seconds
     }
 
     /// Deep zoom via the product's own triangle control so points-per-frame is
@@ -714,10 +835,18 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             )
         }
 
-        assertDragPrecondition(diamond, in: app, step: "diamond-drag")
+        // The diamond sits on the lane's top edge and XCUITest calls it not
+        // hittable there (basic12), so judge it by the real drag below and only
+        // require it to be on screen here.
+        let diamondFrame = diamond.frame
+        XCTAssertTrue(
+            app.frame.contains(CGPoint(x: diamondFrame.midX, y: diamondFrame.midY)),
+            "Harness precondition unmet — diamond off screen: \(diamondFrame)"
+        )
         let beforeX = diamond.frame.midX
         let bracket = TaptionLaneSyncBracket(step: "diamond-drag", startFrame: currentPlayheadFrame(app))
-        let origin = diamond.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        // Aim at the cue side: a silence gap owns its border (basic13).
+        let origin = diamond.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
         origin.press(
             forDuration: 0.12,
             thenDragTo: origin.withOffset(CGVector(dx: -44, dy: 0)),
@@ -788,6 +917,11 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             // Persisted clip target: toggle once and retry (real long-press route).
             slice.press(forDuration: 0.8)
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            // The first tap cut the clip and moved the cue start onto the
+            // playhead. Splitting there leaves only a one-frame silence, which
+            // is not a tile (basic12), so move inside the cue first.
+            let nextFrame = transportControl(app, "button.video.nextFrame")
+            for _ in 0..<45 { nextFrame.tap() }
             slice.tap()
             XCTAssertTrue(
                 splitPopup.waitForExistence(timeout: 4),
@@ -945,11 +1079,29 @@ final class BasicInteractionCoverageUITests: XCTestCase {
 
         // Committed boundary must land ON the playhead frame (snap), not on
         // the raw release frame.
+        // The arrow is drawn inside the cue, so its center is not the boundary
+        // (basic11: app committed 1851, arrow center read 1847). Read the
+        // cue's end time from its editor row instead.
         var committedFrame: Int?
         let snapped = waitForHarnessCondition(timeout: 5) {
-            let fresh = self.boundaryHandle(app, edge: "end")
-            guard fresh.exists else { return false }
-            committedFrame = self.timelineFrame(app, atScreenX: fresh.frame.midX)
+            let cues = app.buttons.matching(
+                NSPredicate(
+                    format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                    "row.subtitle_segment.",
+                    "Subtitle "
+                )
+            )
+            for index in 0..<min(cues.count, 40) {
+                let cue = cues.element(boundBy: index)
+                guard cue.exists else { continue }
+                let times = cue.label.components(separatedBy: " to ")
+                guard times.count >= 2, let end = self.parseClockSeconds(times[1]) else { continue }
+                let endFrame = Int((end * 30).rounded())
+                if committedFrame == nil
+                    || abs(endFrame - playheadFrame) < abs(committedFrame! - playheadFrame) {
+                    committedFrame = endFrame
+                }
+            }
             guard let committedFrame else { return false }
             return abs(committedFrame - playheadFrame) <= 1
         }
@@ -1057,9 +1209,13 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         )
         XCTAssertTrue(
             deleteControl.exists,
-            "Harness precondition unmet — seam ✕ vanished before the deliberate join tap"
+            "Harness precondition unmet — seam control vanished before the deliberate join"
         )
-        deleteControl.tap()
+        // The seam ✕ is gone (cf0b8c8d1); the app joins a same-source cut when
+        // the scissors are pressed with the playhead exactly on the seam
+        // (`performPlayheadSlice` → `playheadExactClipMergeFrame`). The cut
+        // leaves the playhead on the seam (IPDXCU1201).
+        transportControl(app, "button.video.slice").tap()
 
         let joined = waitForHarnessCondition(timeout: 5) {
             self.deleteCutBoundaryButton(in: app, near: cutFrame, tolerance: 6) == nil
@@ -1165,8 +1321,11 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         let positionLabel = waitForPlayheadTimeLabel(app, timeout: 20, step: "trackpad-drags")
 
         for (name, velocity, fromX, toX) in [
-            ("trackpad-fast-drag", XCUIGestureVelocity.fast, CGFloat(0.20), CGFloat(0.80)),
-            ("trackpad-slow-drag", XCUIGestureVelocity.slow, CGFloat(0.75), CGFloat(0.30))
+            // Natural scrolling (DEVTRI1129): a leftward finger moves the
+            // playhead later. Start leftward so a run that begins at frame 0
+            // does not clamp and read as a frozen seam (IPDXCU1201).
+            ("trackpad-fast-drag", XCUIGestureVelocity.fast, CGFloat(0.80), CGFloat(0.20)),
+            ("trackpad-slow-drag", XCUIGestureVelocity.slow, CGFloat(0.30), CGFloat(0.75))
         ] {
             let beforeLabel = positionLabel.label
             let bracket = TaptionLaneSyncBracket(step: name, startFrame: currentPlayheadFrame(app))
@@ -1270,60 +1429,48 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         return (currentPlayheadFrame(app) ?? 0) - start
     }
 
+    /// PLAYRT1129: holding Play shows the hare and tortoise; a farther slide
+    /// moves the playhead more than a short one, and release stops it.
     @MainActor
-    func testPhysicalPlaybackRateButtonsShowWhilePlayingAndChangeSpeed() throws {
+    func testPhysicalPlayHoldPicksFingerSpeedSearch() throws {
         let app = launchFixture()
-        // Playback never idles; without this every tap waits 60 s and the
-        // 180 s fixture plays to its end before the rate buttons are tapped.
         app.setValue(false, forKey: "idleAnimationWaitEnabled")
         waitForEditorReady(app)
         seekGlobalCanvas(app, toNormalizedX: 0.1)
         let play = transportControl(app, "button.video.playPause")
-        let faster = transportControl(app, "button.video.rate.faster")
-        let slower = transportControl(app, "button.video.rate.slower")
+        let fast = transportControl(app, "button.video.search.fast")
+        let precise = transportControl(app, "button.video.search.precise")
         XCTAssertTrue(play.waitForExistence(timeout: 10), "Missing play button")
-        XCTAssertFalse(faster.exists, "Faster button shows while paused")
-        XCTAssertFalse(slower.exists, "Slower button shows while paused")
+        XCTAssertFalse(fast.exists, "Fast button shows before the hold")
+        play.press(forDuration: 1.4)
+        XCTAssertTrue(fast.waitForExistence(timeout: 3), "Hold did not show the fast button")
+        XCTAssertTrue(precise.exists, "Hold did not show the precise button")
+        XCTAssertEqual(framesAdvanced(app, over: 1), 0, "The hold started playback")
+        fast.tap()
 
-        play.tap()
-        XCTAssertTrue(faster.waitForExistence(timeout: 5), "Faster button missing while playing")
-        XCTAssertTrue(slower.exists, "Slower button missing while playing")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        let normal = framesAdvanced(app, over: 2)
-
-        faster.tap()
-        let guide = app.descendants(matching: .any)["guide.video.playback_rate"].firstMatch
-        XCTAssertTrue(guide.waitForExistence(timeout: 3), "Rate guide missing at 1.5x")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        let fast = framesAdvanced(app, over: 2)
-
-        faster.tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        let back = framesAdvanced(app, over: 2)
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "playback-rate-buttons"
-        shot.lifetime = .keepAlways
-        add(shot)
-        let note = XCTAttachment(string: "normal=\(normal) fast=\(fast) back=\(back)")
-        note.name = "playback-rate-frames"
+        let pad = app.descendants(matching: .any)["trackpad.timeline"].firstMatch
+        XCTAssertTrue(pad.waitForExistence(timeout: 3), "Missing trackpad")
+        func slide(_ distance: CGFloat) -> Int {
+            let before = currentPlayheadFrame(app) ?? 0
+            let start = pad.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+            start.press(
+                forDuration: 0.05,
+                thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)),
+                withVelocity: .fast, thenHoldForDuration: 0.6
+            )
+            return abs((currentPlayheadFrame(app) ?? 0) - before)
+        }
+        let short = slide(-45)
+        let far = slide(-140)
+        let note = XCTAttachment(string: "short=\(short) far=\(far)")
         note.lifetime = .keepAlways
         add(note)
-
-        XCTAssertGreaterThan(normal, 20, "Playback did not advance at 1x (\(normal) frames in 2 s)")
-        XCTAssertGreaterThan(
-            Double(fast), Double(normal) * 1.25,
-            "Faster did not speed playback up (1x=\(normal), 1.5x=\(fast) frames in 2 s)"
-        )
-        XCTAssertLessThan(
-            Double(back), Double(fast) * 0.85,
-            "Tapping faster again did not return to 1x (1.5x=\(fast), after=\(back))"
-        )
-        XCTAssertFalse(guide.exists, "Rate guide still shows at 1x")
-
-        play.tap()
+        XCTAssertGreaterThan(Double(far), Double(short) * 1.5, "short=\(short) far=\(far)")
+        XCTAssertEqual(framesAdvanced(app, over: 1), 0, "The playhead kept moving after release")
+        fast.tap()
         XCTAssertTrue(
-            waitForHarnessCondition(timeout: 3) { !faster.exists }.satisfied,
-            "Faster button still shows after pausing"
+            waitForHarnessCondition(timeout: 3) { !fast.exists }.satisfied,
+            "Picking the lit button did not close the picker"
         )
     }
 
@@ -1394,8 +1541,10 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         )
         let positionLabel = waitForPlayheadTimeLabel(app, timeout: 20, step: "reversal-drags")
 
+        // Leftward first (natural scrolling, DEVTRI1129): from frame 0 a
+        // rightward first drag clamps and reads as no response (IPDXCU1201).
         let waypoints: [(CGFloat, CGFloat)] = [
-            (0.22, 0.78), (0.78, 0.22), (0.22, 0.78), (0.78, 0.22)
+            (0.78, 0.22), (0.22, 0.78), (0.78, 0.22), (0.22, 0.78)
         ]
         for (index, (fromX, toX)) in waypoints.enumerated() {
             let step = "reversal-drag-\(index)"
@@ -1645,6 +1794,9 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         assertLaneSyncCheckpoint(app, step: "rail-play-pause")
 
         // --- I (타이밍정렬): nearest boundary aligns to the playhead ---
+        // XCUITest waits a minute before the pause tap, so playback can reach
+        // the end of the medium (basic11).
+        ensureForwardHeadroom(app, minimumRemaining: 3600)
         movePlayheadAndSelectSecondRow(app)
         zoomToTriangleScale(app)
         for _ in 0..<4 { nextFrame.tap() }
@@ -1718,7 +1870,15 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             step: "rail-red-marker",
             startFrame: currentPlayheadFrame(app)
         )
-        markerSurface.coordinate(withNormalizedOffset: CGVector(dx: 0.31, dy: 0.5)).tap()
+        // The surface is wider than the screen when zoomed in, so a fraction of
+        // its own width can land off screen (basic12). Aim by screen position.
+        let visibleMarkers = markerSurface.frame.intersection(app.frame)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(
+                dx: visibleMarkers.minX + visibleMarkers.width * 0.31,
+                dy: visibleMarkers.midY
+            )
+        ).tap()
         let markerPopupShown = markerPopup.waitForExistence(timeout: 4)
         XCTAssertTrue(
             markerPopupShown,
@@ -1736,23 +1896,30 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         XCTAssertTrue(markerCommitted.satisfied, "Marker memo save did not dismiss the popup")
         assertLaneSyncCheckpoint(app, step: "rail-red-marker")
 
-        // --- Eraser menu (rail completeness): opens and dismisses, no delete ---
+        // --- Eraser (rail completeness): a hold switches clip/subtitle and
+        //     deletes nothing; the icon is the only visible sign of the target ---
         let erase = transportControl(app, "button.video.erase")
-        erase.tap()
-        let eraseMenuLive = waitForHarnessCondition(timeout: 4) {
-            transportControl(app, "button.video.erase.clip").exists
-                || transportControl(app, "button.video.erase.subtitle").exists
+        let eraseIconBefore = erase.screenshot().pngRepresentation
+        let cueCountBefore = subtitleRowCount(app)
+        erase.press(forDuration: 0.8)
+        let eraseTargetSwitched = waitForHarnessCondition(timeout: 3) {
+            erase.screenshot().pngRepresentation != eraseIconBefore
         }
-        XCTAssertTrue(
-            eraseMenuLive.satisfied,
-            "Eraser transport control did not open its clip/subtitle delete menu"
+        XCTAssertTrue(eraseTargetSwitched.satisfied, "Holding the eraser did not switch its target icon")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertNotEqual(
+            erase.screenshot().pngRepresentation,
+            eraseIconBefore,
+            "The eraser icon only flashed; its target did not stay switched"
         )
-        // Dismiss without deleting.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
-        _ = waitForHarnessCondition(timeout: 3) {
-            !transportControl(app, "button.video.erase.clip").exists
+        // Switch back so the fixture keeps its target.
+        erase.press(forDuration: 0.8)
+        let eraseTargetRestored = waitForHarnessCondition(timeout: 4) {
+            erase.screenshot().pngRepresentation == eraseIconBefore
         }
-        assertLaneSyncCheckpoint(app, step: "rail-erase-menu")
+        XCTAssertTrue(eraseTargetRestored.satisfied, "A second hold did not restore the eraser target")
+        XCTAssertEqual(subtitleRowCount(app), cueCountBefore, "Holding the eraser deleted a subtitle")
+        assertLaneSyncCheckpoint(app, step: "rail-erase-target")
 
         attachFailureContext(app, step: "rail-final-state")
     }

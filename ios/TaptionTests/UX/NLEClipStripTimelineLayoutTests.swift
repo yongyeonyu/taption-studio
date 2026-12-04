@@ -1512,9 +1512,9 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(body.contains("Button {"))
         #expect(body.contains(".simultaneousGesture("))
-        // Owner spec (07-18 review A4): toggle-capable buttons hold 0.5s,
+        // Owner spec (07-18 review A4): toggle-capable buttons hold 0.5s (Play 1s),
         // fast scan 0.32s — the pin follows the conditional duration.
-        #expect(body.contains("longPressToggle != nil ? 0.5 : 0.32"))
+        #expect(body.contains("longPressToggle != nil ? longPressToggleDuration : 0.32"))
         #expect(body.contains("VideoTransportHoldAccelerationPolicy"))
         #expect(body.contains("DragGesture(minimumDistance: 0)"))
         #expect(body.contains("guard firesActionOnTouchDown, isEnabled else { return }"))

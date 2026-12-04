@@ -24,7 +24,8 @@ struct ContentView: View {
         BackgroundBurnedExportCoordinator.shared
     @State private var clipReorderModeCoordinator: ClipReorderModeCoordinator
     @State private var isClipReorderModeActive = false
-    @State private var isLaunchSplashComplete = false
+    @Environment(\.isLaunchSplashComplete) private var isLaunchSplashComplete
+    @Environment(\.launchDocumentInbox) private var launchDocumentInbox
     @State private var isHelpPresented = false
     @State private var isCoreTutorialPresented = false
     @State private var isCoreTourWaitingForHome = false
@@ -385,23 +386,6 @@ struct ContentView: View {
         guard let restore = helpPracticeRestore else { return }
         helpPracticeRestore = nil
         model.endHelpPractice(restoring: restore.settings, searchMode: restore.searchMode, style: restore.style)
-    }
-
-    @ViewBuilder
-    private var launchOverlay: some View {
-        // LumaFusion-style launch splash (owner): capsule bars assemble the
-        // logo, then "Taption Studio". Skipped in previews/UI-test preview
-        // mode so snapshots and automation are never blocked by an animation.
-        // Also skipped during Help-screenshot capture: the marker is published
-        // from onAppear() and must not be consumed while the splash is still
-        // overlaid (DEX-176 / MGR-036).
-        if !model.previewMode, !isLaunchSplashComplete, !isHelpScreenshotCaptureRequested {
-            TaptionLaunchSplashView {
-                isLaunchSplashComplete = true
-            }
-        } else {
-            EmptyView()
-        }
     }
 
     @ViewBuilder
@@ -876,6 +860,25 @@ struct ContentView: View {
         return appUILocalization.text(prompt.template, replacements: prompt.replacements)
     }
 
+    private func openExternalDocument(_ url: URL) {
+        // Open In / Files: a `.finalier` package opens through the same
+        // guarded path as the project browser.
+        if TaptionFinalierDocumentType.isProjectPackage(url) {
+            guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+            isHelpPresented = false
+            model.openFinalierProjectFromExternalURL(url)
+            return
+        }
+        guard SRTDocumentPreview.supports(url) else { return }
+        isHelpPresented = false
+        // The external document owns presentation. Cancel automatic
+        // UI-copy translation so its system consent/error sheet cannot
+        // cover the read-only preview or its Close button.
+        pendingAppUITranslationLanguage = nil
+        appUITranslationConfiguration = nil
+        srtDocumentPreview.open(url)
+    }
+
     private func handleOnAppear() {
         removeStaleSubtitleTranslationSRTExports()
         model.onAppear()
@@ -887,6 +890,7 @@ struct ContentView: View {
         model.checkPhotoLibraryAccessAtLaunchIfNeeded()
         applyAppUILanguage(currentAppLanguage)
         presentForcedHelpIfNeeded()
+        launchDocumentInbox?.takeAll().forEach(openExternalDocument)
     }
 
     // Debug (-Onone) builds keep every nested modifier temporary alive, so this
@@ -911,7 +915,6 @@ struct ContentView: View {
                 }
                 .toolbar(.hidden, for: .navigationBar)
                 .background(model.editorInterfaceSettings.palette.appBackground)
-                .overlay { launchOverlay }
                 .overlay(alignment: .topTrailing) {
                     if !model.previewMode {
                         BackgroundBurnedExportStatusView(
@@ -2137,24 +2140,7 @@ struct ContentView: View {
             .onChange(of: model.loadedAISSProjectURL) { _, _ in captionOutputChoice.cancel() }
             .onChange(of: model.isHomeScreen) { _, home in if home { captionOutputChoice.cancel() } }
             .onDisappear { captionOutputChoice.cancel() }
-            .onOpenURL { url in
-                // Open In / Files: a `.finalier` package opens through the same
-                // guarded path as the project browser.
-                if TaptionFinalierDocumentType.isProjectPackage(url) {
-                    guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                    isHelpPresented = false
-                    model.openFinalierProjectFromExternalURL(url)
-                    return
-                }
-                guard SRTDocumentPreview.supports(url) else { return }
-                isHelpPresented = false
-                // The external document owns presentation. Cancel automatic
-                // UI-copy translation so its system consent/error sheet cannot
-                // cover the read-only preview or its Close button.
-                pendingAppUITranslationLanguage = nil
-                appUITranslationConfiguration = nil
-                srtDocumentPreview.open(url)
-            }
+            .onOpenURL(perform: openExternalDocument)
             .sheet(isPresented: Binding(
                 get: { srtDocumentPreview.session != nil },
                 set: { if !$0 { srtDocumentPreview.close() } }

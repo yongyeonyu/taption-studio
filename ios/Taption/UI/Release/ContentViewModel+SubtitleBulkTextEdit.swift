@@ -12,6 +12,7 @@ import SwiftUI
 nonisolated enum SubtitleBulkTextEditKind: String, Equatable, Sendable {
     case findReplace = "find_replace"
     case textCleanup = "text_cleanup"
+    case externalAIPolish = "external_ai_polish"
 }
 
 nonisolated struct SubtitleBulkTextEditOutcome: Equatable, Sendable {

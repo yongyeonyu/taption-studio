@@ -94,3 +94,5 @@ API로 메모만 먼저 넣으려 했지만, Apple이 연락처 네 칸을 같�
 - 원본은 `~/Documents/bokkiyaw-site/site/privacy/studio/index.html`입니다. 그
   저장소는 origin보다 17커밋 뒤, 6커밋 앞이고 다른 세션 파일이 수정 중이라 제가
   고치지 않았습니다. 실제 배포는 README상 대표님 승인 후 메인 세션만 합니다.
+
+2026-12-04 확인: `https://bokkiyaw.com/finalier/`와 `/privacy/`가 모두 404입니다. App Store Connect 웹은 로그인이 풀려 있어 열지 못했습니다.

@@ -67,6 +67,7 @@ struct HelpGestureSpecTests {
         case .sliceDeleteTravelPoints: return Double(SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold)
         case .handleDwellSeconds: return PlayheadSliceTemporalDetentState.dwellDuration
         case .buttonToggleHoldSeconds: return 0.5 // literal in VideoTransportButton; source-scanned below
+        case .buttonSearchModeHoldSeconds: return 1 // literal on the Play button; source-scanned below
         case .buttonRepeatHoldSeconds: return 0.32 // literal in VideoTransportButton; source-scanned below
         case .buttonRepositionHoldSeconds: return WidgetRepositionGesturePolicy.activationHoldSeconds
         case .buttonRepositionSnapPoints: return Double(WidgetRepositionGesturePolicy.snapDistance)
@@ -104,7 +105,10 @@ struct HelpGestureSpecTests {
     @Test func buttonHoldLiteralsStillMatchTheTransportButton() throws {
         let url = Self.iosRoot.appendingPathComponent("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
-        #expect(source.contains("longPressToggle != nil ? 0.5 : 0.32"))
+        #expect(source.contains("longPressToggle != nil ? longPressToggleDuration : 0.32"))
+        #expect(source.contains("var longPressToggleDuration: Double = 0.5"))
+        #expect(source.contains("longPressToggleDuration: 1,"))
+        #expect(HelpGestureConstants.buttonSearchModeHold == 1)
         #expect(HelpGestureConstants.buttonToggleHold == 0.5)
         #expect(HelpGestureConstants.buttonRepeatHold == 0.32)
     }

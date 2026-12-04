@@ -1315,11 +1315,11 @@ struct EditorCanvasView: View {
                     } ?? [:]
                 )
             }
-            .overlayPreferenceValue(PlaybackRateControlAnchorKey.self) { anchor in
-                // PLAYRT1129: faster/slower buttons above every editor lane.
+            .overlayPreferenceValue(PlaybackSearchModePickerAnchorKey.self) { anchor in
+                // PLAYRT1129: fast/precise search buttons above every editor lane.
                 if let anchor {
                     GeometryReader { root in
-                        PlaybackRateControlsOverlay(
+                        PlaybackSearchModePickerOverlay(
                             anchor: anchor,
                             rootOrigin: root.frame(in: .global).origin
                         )

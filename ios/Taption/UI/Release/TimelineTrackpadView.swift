@@ -77,10 +77,6 @@ struct TimelineTrackpadView: View {
     @State private var segmentBoundaryHapticEmitter =
         TrackpadSegmentBoundaryHapticEmitter()
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
-    /// PLAYRT1129: while playing faster or slower, a horizontal slide adjusts
-    /// the rate instead of moving the playhead. Latched at touch-down.
-    @ObservedObject private var rateStore = PlaybackRateStore.shared
-    @State private var isRateSlideActive = false
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
 
     var body: some View {
@@ -136,12 +132,6 @@ struct TimelineTrackpadView: View {
                     onKeyboardPreservingTouchEnded: onKeyboardNavigationTouchEnded,
                     onTouchShouldDismissEditing: onTouchShouldDismissEditing,
                     onPanBegan: { location in
-                        if usesPlaybackRateRouting {
-                            isRateSlideActive = true
-                            logTrackpadGestureRoute(gesture: "playback_rate_slide")
-                            rateStore.beginSlide()
-                            return
-                        }
                         if usesPersistentFastSearchRouting {
                             beginShuttle(
                                 totalFrames: resolvedTotalFrames,
@@ -156,11 +146,6 @@ struct TimelineTrackpadView: View {
                         }
                     },
                     onPanChanged: { translationX, location in
-                        if isRateSlideActive {
-                            rateStore.updateSlide(translation: rateSlideTranslation(
-                                translationX, touchSurfaceWidth: touchSurfaceWidth))
-                            return
-                        }
                         if usesPersistentFastSearchRouting {
                             shuttleController.update(
                                 displacement: TimelineTrackpadPanDirection.viewportDelta(
@@ -181,12 +166,6 @@ struct TimelineTrackpadView: View {
                         }
                     },
                     onPanEnded: { translationX, location in
-                        if isRateSlideActive {
-                            isRateSlideActive = false
-                            rateStore.endSlide(translation: rateSlideTranslation(
-                                translationX, touchSurfaceWidth: touchSurfaceWidth))
-                            return
-                        }
                         if usesPersistentFastSearchRouting {
                             shuttleController.update(
                                 displacement: TimelineTrackpadPanDirection.viewportDelta(
@@ -544,26 +523,6 @@ struct TimelineTrackpadView: View {
         knobModeStore.playbackSearchMode == .precise
             ? TrackpadPreciseScrubRatePolicy.selectedModeRate
             : TrackpadPreciseScrubRatePolicy.initialRate
-    }
-
-    private var usesPlaybackRateRouting: Bool {
-        isPlaying
-            && rateStore.direction != nil
-            && !claimsOneFingerTaps
-            && routedHomeRecentList == nil
-    }
-
-    /// Same signed direction rule as panning, at touch scale.
-    private func rateSlideTranslation(
-        _ translationX: CGFloat,
-        touchSurfaceWidth: CGFloat
-    ) -> CGFloat {
-        TimelineTrackpadPanDirection.viewportDelta(
-            forTouchTranslation: translationX,
-            touchWidth: touchSurfaceWidth,
-            viewportWidth: touchSurfaceWidth,
-            isInverted: editorInterfaceSettings.invertsTrackpadDirection
-        )
     }
 
     private var usesPersistentFastSearchRouting: Bool {

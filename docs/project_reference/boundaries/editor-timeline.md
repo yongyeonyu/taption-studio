@@ -475,29 +475,19 @@ position is reconciliation, with its existing fallback used before native mount.
   document owners. The trackpad package has no mutable project state or
   persistence and cannot commit a gesture more than once.
 
-## Playback rate boundary (`PLAYRT1129`)
+## Search mode picker boundary (`PLAYRT1129`)
 
-- `PlaybackRatePolicy` (`ios/Taption/UX/Release/PlaybackRatePolicy.swift`)
-  owns the UI-free rate rules: the faster band 1.25/1.5/1.75/2x (default
-  1.5x), the slower band 0.25/0.5/0.75x (default 0.5x), tapping the active
-  button again returns to 1x, and one trackpad step per 36 pt of slide that
-  never leaves the chosen band. `PlaybackRateButtonLayoutPolicy` owns where
-  the button stack and rate guide sit next to the transport pill.
-- `PlaybackRateStore.shared` (`ios/Taption/UI/Release/PlaybackRateStore.swift`)
-  owns the session rate. It is not persisted: a fresh launch starts at 1x,
-  like the playback search mode. It is not part of `ContentViewModel`.
-- `VideoPlaybackUXController` subscribes to the store and applies the rate to
-  the player at once (`defaultRate`, and the live `rate` while playing); every
-  player item uses `audioTimePitchAlgorithm = .timeDomain` so speech keeps its
-  pitch. Playback search modes stay scrub sensitivity only.
-- The main footer transport shows the icon-only faster (`hare.fill`) and
-  slower (`tortoise.fill`) buttons only while playing, on its
-  `shuttleGuidePlacement` side; edit-mode transports pass no placement and show
-  none. The play button's long press keeps cycling the search mode.
-- While playing at a rate other than 1x, `TimelineTrackpadView` latches a
-  one-finger horizontal slide at touch-down and routes it to the store instead
-  of the playhead; the guide updates on every input sample and the slide ends
-  on release.
+- Holding Play for one second shows the icon-only fast (`hare.fill`) and
+  precise (`tortoise.fill`) buttons, paused or playing
+  (`TimelinePlayheadKnobModeStore.isSearchModePickerPresented`). Only the main
+  footer transport passes a placement; edit-mode transports show none.
+- A button selects the existing search mode; the lit button, or any return to
+  normal search, closes the picker. Fast search is the trackpad shuttle (speed
+  follows the slide distance, release stops); precise is the slow scrub.
+- `PlaybackSearchModePickerLayoutPolicy` owns where the buttons sit. Constant-
+  rate playback and its trackpad rate slide were removed (owner 2026-12-04).
+- The held-double-tap fast search and the stationary-hold precise search on
+  the trackpad are unchanged and share the same mode store.
 
 ## Clip body release boundary (`WAVJMP1129`)
 

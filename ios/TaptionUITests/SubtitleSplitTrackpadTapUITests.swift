@@ -23,6 +23,11 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
     private var interactionLogURL: URL?
 
     override func setUpWithError() throws {
+        // launchFixture() opens the target app, which on a device is the owner's
+        // FINALiER, not the Taption Tests host (2026-12-04: it was terminated).
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Simulator only: this suite would launch the owner's app on a device")
+        #endif
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
     }
@@ -36,14 +41,63 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
         app.setValue(false, forKey: "idleAnimationWaitEnabled")
         let scissors = app.descendants(matching: .any)["button.video.slice"].firstMatch
         XCTAssertTrue(scissors.waitForExistence(timeout: 10))
-        let initialMode = scissors.screenshot().pngRepresentation
+        let initialMode = settledScreenshot(scissors)
+        attachModePNG(initialMode, name: "scissors-initial")
         scissors.press(forDuration: 0.8)
-        let firstMode = scissors.screenshot().pngRepresentation
+        let firstMode = settledScreenshot(scissors)
+        attachModePNG(firstMode, name: "scissors-after-hold-1")
         XCTAssertNotEqual(firstMode, initialMode, "A valid hold must change the scissors target glyph")
         scissors.press(forDuration: 0.8)
-        let secondMode = scissors.screenshot().pngRepresentation
+        let secondMode = settledScreenshot(scissors)
+        attachModePNG(secondMode, name: "scissors-after-hold-2")
         XCTAssertNotEqual(secondMode, firstMode, "The next hold must change the target back")
         XCTAssertEqual(secondMode, initialMode, "Two holds must restore the original target glyph")
+    }
+
+    /// A short ruler tap adds a marker; a ruler drag only scrubs.
+    @MainActor
+    func testRulerTapAddsMarkerAndRulerDragDoesNot() throws {
+        let app = launchFixture(forceEnglish: true)
+        waitForEditorReady(app)
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        let ruler = app.descendants(matching: .any)["gesture.timeline_markers"].firstMatch
+        XCTAssertTrue(ruler.waitForExistence(timeout: 10), "Harness precondition unmet — ruler missing")
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let start = CGVector(dx: app.frame.midX + 300, dy: ruler.frame.midY)
+        let point = origin.withOffset(start)
+        let popup = app.descendants(matching: .any)["popup.timeline_marker.memo"].firstMatch
+
+        point.press(
+            forDuration: 0.05,
+            thenDragTo: origin.withOffset(CGVector(dx: start.dx - 120, dy: start.dy))
+        )
+        XCTAssertFalse(popup.waitForExistence(timeout: 2), "A ruler drag must not add a marker")
+
+        point.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "A short ruler tap must add a marker")
+        attachModePNG(app.screenshot().pngRepresentation, name: "ruler-marker-added")
+    }
+
+    /// The glyph cross-fades after a toggle; compare it once it stops changing.
+    @MainActor
+    private func settledScreenshot(_ element: XCUIElement) -> Data {
+        var current = element.screenshot().pngRepresentation
+        let deadline = Date().addingTimeInterval(8)
+        var stableReads = 0
+        while stableReads < 3, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+            let next = element.screenshot().pngRepresentation
+            stableReads = next == current ? stableReads + 1 : 0
+            current = next
+        }
+        return current
+    }
+
+    private func attachModePNG(_ data: Data, name: String) {
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     @MainActor

@@ -29,13 +29,9 @@ nonisolated struct ExternalAIClaudeTransport: ExternalAITransport {
 
     func checkConnection() async -> ExternalAIConnectionCheckOutcome {
         let key: String
-        do {
-            guard let stored = try credentials.readKey(for: provider) else {
-                return .failed(.missingCredential)
-            }
-            key = stored
-        } catch {
-            return .failed(.credentialUnreadable)
+        switch storedKey() {
+        case .success(let stored): key = stored
+        case .failure(let failure): return .failed(failure)
         }
         if Task.isCancelled { return .failed(.cancelled) }
 
@@ -47,6 +43,21 @@ nonisolated struct ExternalAIClaudeTransport: ExternalAITransport {
         } catch {
             return .failed(.from(thrown: error))
         }
+    }
+
+    func storedKey() -> Result<String, ExternalAITransportFailure> {
+        do {
+            guard let stored = try credentials.readKey(for: provider) else {
+                return .failure(.missingCredential)
+            }
+            return .success(stored)
+        } catch {
+            return .failure(.credentialUnreadable)
+        }
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        try await http.data(for: request)
     }
 
     func connectionCheckRequest(key: String) -> URLRequest {

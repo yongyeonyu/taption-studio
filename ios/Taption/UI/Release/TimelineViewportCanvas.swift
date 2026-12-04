@@ -1049,6 +1049,8 @@ struct TimelineViewportCanvas<Content: View>: View {
     let scrubTouchExclusionRects: (TimelineViewportLayout, CGSize) -> [CGRect]
     /// WAVJMP1129: the live model frame a `.waveformDrag` scrub anchors on.
     let liveScrubAnchorFrame: (() -> Int)?
+    /// A short, still touch on the scrub overlay: layout, location, frame.
+    let onScrubSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
     let selectionFocusFrame: Int?
     let selectionFocusToken: String?
     let selectionFollowBehavior: TimelineSelectionFollowBehavior
@@ -1163,6 +1165,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         scrubGesturePriority: TimelineViewportScrubPriority = .simultaneous,
         scrubTouchExclusionRects: @escaping (TimelineViewportLayout, CGSize) -> [CGRect] = { _, _ in [] },
         liveScrubAnchorFrame: (() -> Int)? = nil,
+        onScrubSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)? = nil,
         selectionFocusFrame: Int? = nil,
         selectionFocusToken: String? = nil,
         selectionFollowBehavior: TimelineSelectionFollowBehavior = .center,
@@ -1237,6 +1240,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.scrubGesturePriority = scrubGesturePriority
         self.scrubTouchExclusionRects = scrubTouchExclusionRects
         self.liveScrubAnchorFrame = liveScrubAnchorFrame
+        self.onScrubSurfaceTap = onScrubSurfaceTap
         self.selectionFocusFrame = selectionFocusFrame
         self.selectionFocusToken = selectionFocusToken
         self.selectionFollowBehavior = selectionFollowBehavior
@@ -1931,6 +1935,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                         editorInterfaceSettings.invertsTrackpadDirection,
                     playheadScreenX: layout.playheadScreenX,
                     liveAnchorFrame: liveScrubAnchorFrame,
+                    onSurfaceTap: onScrubSurfaceTap,
                     diagnosticSurfaceRole: diagnosticSurfaceRole,
                     touchExclusionRects: scrubTouchExclusionRects(layout, laneSize)
                 )
@@ -2372,6 +2377,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let navigationIsInverted: Bool
     let playheadScreenX: CGFloat
     let liveAnchorFrame: (() -> Int)?
+    let onSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
     let diagnosticSurfaceRole: String
     let touchExclusionRects: [CGRect]
 
@@ -2392,6 +2398,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                         totalFrames: totalFrames,
                         playheadScreenX: playheadScreenX,
                         liveAnchorFrame: liveAnchorFrame,
+                        onSurfaceTap: onSurfaceTap,
                         onUserNavigationStarted: onUserNavigationStarted,
                         onScrubFrame: onScrubFrame,
                         onScrubFrameWithLayout: onScrubFrameWithLayout,
@@ -2446,11 +2453,12 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     }
 }
 
-private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
+struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
     let layout: TimelineViewportLayout
     let totalFrames: Int
     let playheadScreenX: CGFloat
     let liveAnchorFrame: (() -> Int)?
+    let onSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: ((Int, Bool) -> Void)?
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
@@ -2476,6 +2484,16 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 location: location
             )
         }
+        // A tap recognized elsewhere in the editor cancels this view's touch at
+        // lift-off, so the ruler tap has its own recognizer (BUG-014).
+        let tap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.surfaceTapRecognized)
+        )
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesEnded = false
+        tap.delegate = context.coordinator
+        view.addGestureRecognizer(tap)
         return view
     }
 
@@ -2484,6 +2502,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         context.coordinator.totalFrames = totalFrames
         context.coordinator.playheadScreenX = playheadScreenX
         context.coordinator.liveAnchorFrame = liveAnchorFrame
+        context.coordinator.onSurfaceTap = onSurfaceTap
         context.coordinator.onUserNavigationStarted = onUserNavigationStarted
         context.coordinator.onScrubFrame = onScrubFrame
         context.coordinator.onScrubFrameWithLayout = onScrubFrameWithLayout
@@ -2511,7 +2530,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         uiView.onTouchPhaseChanged = nil
     }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         private static let playheadLongPressDuration: TimeInterval = 0.5
         private static let playheadLongPressXTolerance: CGFloat = 26
         private static let playheadLongPressCancelDistance: CGFloat = 8
@@ -2527,6 +2546,8 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         var totalFrames = 1
         var playheadScreenX: CGFloat = 0
         var liveAnchorFrame: (() -> Int)?
+        var onSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
+        var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
         var onUserNavigationStarted: () -> Void = {}
         var onScrubFrame: ((Int, Bool) -> Void)?
         var onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
@@ -2550,6 +2571,10 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private var scrubOriginFrame: Int?
         private var dragStartPoint: CGPoint?
         private var dragSampleCount = 0
+        /// Outlives a cancelled touch: the tap recognizer may fire after it.
+        private var surfaceTouch: (
+            location: CGPoint, anchorFrame: Int, startedUptime: TimeInterval, maximumMovement: CGFloat
+        )?
 
         func tearDown() {
             NLEClipBodyDragOwnership.shared.setCanvasTouchActive(false, owner: self)
@@ -2573,6 +2598,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             onScrubFrameWithLayout = nil
             onScrubSelectionChanged = { _ in }
             onPlayheadLongPress = nil
+            onSurfaceTap = nil
             scrubSurface = .globalCanvasDrag
             dragStartPoint = nil
             dragSampleCount = 0
@@ -2605,6 +2631,9 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 )
                 dragStartPoint = location
                 dragSampleCount = 1
+                surfaceTouch = fixedCenterScrubAnchor.map {
+                    (location, $0.frame, uptime(), 0)
+                }
                 let targetFrame = targetFrame(at: location)
 
                 let touchOnPlayhead = abs(location.x - playheadScreenX) <= Self.playheadLongPressXTolerance
@@ -2625,6 +2654,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             case .moved:
                 guard hasActiveTouch else { return }
                 dragSampleCount += 1
+                noteMovement(to: location)
                 let targetFrame = targetFrame(at: location)
 
                 if isAwaitingAxisArbitration, let startPoint = arbitrationStartPoint {
@@ -2679,6 +2709,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 guard hasActiveTouch else { return }
                 defer { PerformanceInteractionIntervalRecorder.shared.end(.scrub) }
                 dragSampleCount += 1
+                noteMovement(to: location)
                 let targetFrame = targetFrame(at: location)
                 let wasTapped = isAwaitingAxisArbitration
                 isAwaitingAxisArbitration = false
@@ -2738,6 +2769,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 dragStartPoint = nil
                 dragSampleCount = 0
             case .multitouchClaimed:
+                surfaceTouch = nil
                 guard hasActiveTouch else { return }
                 PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
                 if isScrubbing, let scrubOriginFrame {
@@ -2758,6 +2790,38 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 dragStartPoint = nil
                 dragSampleCount = 0
             }
+        }
+
+        private func noteMovement(to location: CGPoint) {
+            guard let touch = surfaceTouch else { return }
+            surfaceTouch?.maximumMovement = max(
+                touch.maximumMovement,
+                hypot(location.x - touch.location.x, location.y - touch.location.y)
+            )
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+
+        @objc func surfaceTapRecognized() {
+            guard let touch = surfaceTouch else { return }
+            surfaceTouch = nil
+            guard TimelineRulerMarkerTapPolicy.isTap(
+                    maximumObservedMovement: touch.maximumMovement,
+                    elapsed: uptime() - touch.startedUptime
+                  ),
+                  let frame = TimelineRulerMarkerTapPolicy.frame(
+                    touchX: touch.location.x,
+                    playheadScreenX: playheadScreenX,
+                    anchorFrame: touch.anchorFrame,
+                    contentWidth: layout.contentWidth,
+                    totalFrames: totalFrames
+                  ) else { return }
+            onSurfaceTap?(layout, touch.location, frame)
         }
 
         private func finishActiveScrubIfNeeded(at location: CGPoint? = nil) {

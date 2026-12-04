@@ -13,6 +13,8 @@ struct HelpWelcomeView: View {
     @ScaledMetric(relativeTo: .body) private var bodySize = TaptionTypographyMetrics.bodyFontSize
     @ScaledMetric(relativeTo: .body) private var minimumHit: CGFloat = 50
 
+    static let appearSeconds: Double = 0.25
+
     let onLearnOnSample: () -> Void
     let onStartWithOwnVideo: () -> Void
 
@@ -68,7 +70,7 @@ struct HelpWelcomeView: View {
             if reduceMotion {
                 isShown = true
             } else {
-                withAnimation(.easeOut(duration: 0.25)) { isShown = true }
+                withAnimation(.easeOut(duration: Self.appearSeconds)) { isShown = true }
             }
         }
         .accessibilityElement(children: .contain)

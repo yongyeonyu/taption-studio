@@ -547,33 +547,6 @@ struct PropertyDocument {
         #expect(NLEClipBodyButtonActionPolicy.runsClipStartSeek(isBodyPanActive: false, lastBodyPanEndedAt: nil, now: 0))
     }
 
-    /// PLAYRT1129: a slide never leaves the band its button chose, moves the
-    /// same way as the finger, and a second tap on the same button is 1x.
-    @Test func playbackRateStaysInItsBandAndFollowsTheSlide() {
-        let all = PlaybackRatePolicy.fasterSteps + PlaybackRatePolicy.slowerSteps
-        for anchor in all {
-            let direction = PlaybackRatePolicy.direction(of: anchor)!
-            let band = PlaybackRatePolicy.steps(for: direction)
-            var previous = -Float.infinity
-            for translation in stride(from: CGFloat(-2_000), through: 2_000, by: 0.5) {
-                let rate = PlaybackRatePolicy.rate(afterSliding: translation, from: anchor)
-                #expect(band.contains(rate), "anchor=\(anchor) t=\(translation) rate=\(rate)")
-                #expect(rate >= previous, "anchor=\(anchor) t=\(translation)")
-                previous = rate
-            }
-            #expect(PlaybackRatePolicy.rate(afterSliding: 0, from: anchor) == anchor)
-            #expect(PlaybackRatePolicy.rateAfterTapping(direction, current: anchor) == PlaybackRatePolicy.normalRate)
-        }
-        for direction in [PlaybackRateDirection.faster, .slower] {
-            let first = PlaybackRatePolicy.rateAfterTapping(direction, current: PlaybackRatePolicy.normalRate)
-            #expect(PlaybackRatePolicy.direction(of: first) == direction)
-            #expect(PlaybackRatePolicy.rateAfterTapping(direction, current: first) == PlaybackRatePolicy.normalRate)
-        }
-        for translation in stride(from: CGFloat(-500), through: 500, by: 7) {
-            #expect(PlaybackRatePolicy.rate(afterSliding: translation, from: 1) == 1)
-        }
-    }
-
     static let frameRates: [Double] = [
         24000.0 / 1001.0, 24, 25, 30000.0 / 1001.0, 30, 50, 60000.0 / 1001.0, 60, 120
     ]

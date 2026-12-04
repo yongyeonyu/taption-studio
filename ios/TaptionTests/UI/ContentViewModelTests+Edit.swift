@@ -688,6 +688,29 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == nil)
     }
 
+    /// BUG-012: next frame at the end moved the playhead past the timeline.
+    @Test func stepFrameStopsAtBothEndsOfTheTimeline() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 299.0 / 30.0,
+            duration: 10,
+            currentFrame: 299,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "step.mp4"
+        )
+
+        for _ in 0..<4 { model.stepFrame(1) }
+        #expect(model.videoState.currentFrame == 300)
+
+        model.stepFrame(-1)
+        #expect(model.videoState.currentFrame == 299)
+
+        model.stepFrame(-1_000)
+        #expect(model.videoState.currentFrame == 0)
+    }
+
     @Test func videoFrameJumpSeeksToClampedFrameAndUpdatesStatus() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(

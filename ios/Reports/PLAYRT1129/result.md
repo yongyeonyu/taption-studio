@@ -79,3 +79,23 @@ only change scrub sensitivity. There was no playback-rate owner.
 - Owner listening check (pitch at 0.5x/1.5x/2x) and trackpad slide feel:
   `docs/planning_queue/test.md`.
 - Commit on request.
+
+## 2026-12-04: finger-distance search replaces constant-rate playback
+
+- Owner decision: hare/tortoise = finger search. Constant-rate playback and its
+  tests were removed. The earlier rate and pitch evidence above no longer
+  applies.
+- Play held 1 s opens the picker. Hare = `.fast`, tortoise = `.precise`.
+- Help drew 0.5 s for this hold; now 1 s (`HelpGestureSpecCatalog`).
+- Simulator: `sim1204` 293 of 293 passed. `sim1204ui`
+  `testPhysicalPlayHoldPicksFingerSpeedSearch` passed (a longer slide on the
+  hare travelled farther than a short one). Two earlier failures were aim and
+  direction faults in the test.
+- Remaining: iPad run, owner feel check, failing-without-it proof. The UI test
+  compares two slides on the hare only; tortoise speed is unit-tested.
+  Not committed.
+
+Update 2026-12-04: `isSearchModePickerPresented` was missing from the launch
+key-path list (stack mitigation) and was added. Negative `sim1204neg`: a pick
+that never returns to normal failed its test, and the 0.5 s Help hold failed
+two; `sim1204pos` 136 of 136 passed after restore.

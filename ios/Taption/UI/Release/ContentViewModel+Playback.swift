@@ -735,8 +735,12 @@ extension ContentViewModel {
     }
 
     func stepFrame(_ direction: Int) {
+        let target = videoState.currentFrame + direction
+        let totalFrames = editableTimelineTotalFrames
         seek(
-            toFrame: videoState.currentFrame + direction,
+            toFrame: totalFrames > 0
+                ? FrameClockSync.clampedFrame(target, totalFrames: totalFrames)
+                : target,
             exact: true,
             seekSettleReason: "frame_step"
         )

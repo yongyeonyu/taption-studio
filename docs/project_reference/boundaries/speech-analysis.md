@@ -76,7 +76,7 @@ media transfer remain prohibited inside this boundary. A user-owned provider
 key and its requests belong to the External AI owners below, never to AI
 Settings; AI Settings only hosts their section.
 
-## External AI connection boundary (`FEAT-028`, Phase 1 connection only)
+## External AI connection boundary (`FEAT-028`, Phases 1 and 2)
 
 Owner decision 2026-11-29: the app-owned relay (`FEAT-031`, "AI assist policy
 boundary") is the default path; the user-key owners below are its later second
@@ -85,8 +85,7 @@ transport and share its transport protocol.
 Owners, rules and the decision record are in
 [`EXTERNAL_AI_CONNECTION_DESIGN.md`](../../product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md)
 "Architecture"; the gate is `EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`. Phase 1
-(`BYOA1130P1`) owns only the connection; it sends no subtitle text. Envelope,
-chunk planner, validator and run coordinator do not exist yet.
+(`BYOA1130P1`) owns the connection. Phase 2 (`BYOA1204P2`) polishes subtitle text.
 
 - `Core/Release/ExternalAI/ExternalAITransport.swift`: the shared
   `ExternalAITransport` protocol (relay and user key are two implementations),
@@ -107,6 +106,13 @@ chunk planner, validator and run coordinator do not exist yet.
   `-FinalierExternalAIConnectionPreview` argument reopens it for simulator
   checks. `EditorCanvasView.externalAIProjectURL` carries the saved project package;
   the composition root (`ContentView`) does not pass it yet.
+- Phase 2 core: `ExternalAIPolishTask` (snapshot, chunk planner, validator),
+  `ExternalAIPolishCoordinator` (consent, stale and run states; never edits) and
+  `ExternalAIClaudeTransport+Polish` (request and answer).
+- Phase 2 UI: `ExternalAIPolishSession` connects the open document and applies
+  accepted changes through `SubtitleBulkTextEditBridge` (one Undo);
+  `ExternalAIPolishSectionView` shows the summary, progress and checklist.
+  Proof: `ExternalAIPolishTests`.
 - Focused proof: `ios/TaptionTests/Core/ExternalAI/ExternalAIConnectionTests.swift`
   and `ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`.
 
