@@ -27,6 +27,24 @@ extension ExternalAIClaudeTransport: ExternalAITextPolishing {
     }
 
     nonisolated func polishRequest(_ chunk: ExternalAIPolishChunk, key: String) throws -> URLRequest {
+        let payload: [String: Any] = [
+            "language": chunk.language ?? "same as the subtitles",
+            "context_before": chunk.contextBefore,
+            "lines": chunk.cues.enumerated().map { index, cue -> [String: Any] in
+                ["n": index, "text": cue.text, "keep_line_count": cue.keepsLineCount]
+            },
+            "context_after": chunk.contextAfter
+        ]
+        return try linesRequest(system: Self.polishInstruction, payload: payload, key: key)
+    }
+
+    /// One Messages request whose answer is `{"lines": [{"n", "text"}]}`.
+    /// Shared by every line-for-line task (polish, translation review).
+    nonisolated func linesRequest(
+        system: String,
+        payload: [String: Any],
+        key: String
+    ) throws -> URLRequest {
         var request = URLRequest(
             url: Self.baseURL.appendingPathComponent("v1").appendingPathComponent("messages")
         )
@@ -37,14 +55,6 @@ extension ExternalAIClaudeTransport: ExternalAITextPolishing {
         request.setValue(Self.apiVersion, forHTTPHeaderField: "anthropic-version")
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue("application/json", forHTTPHeaderField: "accept")
-        let payload: [String: Any] = [
-            "language": chunk.language ?? "same as the subtitles",
-            "context_before": chunk.contextBefore,
-            "lines": chunk.cues.enumerated().map { index, cue -> [String: Any] in
-                ["n": index, "text": cue.text, "keep_line_count": cue.keepsLineCount]
-            },
-            "context_after": chunk.contextAfter
-        ]
         let input = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
         let line: [String: Any] = [
             "type": "object",
@@ -61,7 +71,7 @@ extension ExternalAIClaudeTransport: ExternalAITextPolishing {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "model": modelID,
             "max_tokens": Self.polishMaximumTokens,
-            "system": Self.polishInstruction,
+            "system": system,
             "output_config": [
                 "effort": "low",
                 "format": ["type": "json_schema", "schema": schema]
