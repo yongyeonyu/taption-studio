@@ -1474,6 +1474,58 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         )
     }
 
+    /// BUG-014: a ruler drag scrubs without adding a marker. The tap at the
+    /// same spot afterwards proves the spot can add one.
+    @MainActor
+    func testPhysicalRulerDragScrubsWithoutAddingMarker() throws {
+        let app = launchFixture()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        waitForEditorReady(app)
+        seekGlobalCanvas(app, toNormalizedX: 0.5)
+        let ruler = app.descendants(matching: .any)["gesture.timeline_markers"].firstMatch
+        XCTAssertTrue(ruler.waitForExistence(timeout: 6), "Harness precondition unmet — ruler missing")
+        let visible = ruler.frame.intersection(app.frame)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let start = CGVector(dx: visible.minX + visible.width * 0.31, dy: visible.midY)
+        let point = origin.withOffset(start)
+        let popup = app.descendants(matching: .any)["popup.timeline_marker.memo"].firstMatch
+        let before = try XCTUnwrap(currentPlayheadFrame(app), "Playhead frame label unavailable")
+        point.press(
+            forDuration: 0.05,
+            thenDragTo: origin.withOffset(CGVector(dx: start.dx + 160, dy: start.dy))
+        )
+        XCTAssertFalse(popup.waitForExistence(timeout: 2), "A ruler drag added a marker")
+        XCTAssertNotEqual(currentPlayheadFrame(app), before, "The ruler drag did not scrub")
+        point.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "A short ruler tap did not add a marker")
+    }
+
+    /// BUG-012: next frame at the end of the timeline stays on the last frame.
+    @MainActor
+    func testPhysicalNextFrameStopsAtTimelineEnd() throws {
+        let app = launchFixture()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        waitForEditorReady(app)
+        seekGlobalCanvas(app, toNormalizedX: 0.99)
+        let next = transportControl(app, "button.video.nextFrame")
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "Missing next frame button")
+        var pair = try XCTUnwrap(playheadFramePair(app), "Playhead frame label unavailable")
+        let remaining = pair.total - pair.current
+        XCTAssertLessThan(remaining, 150, "Harness precondition unmet — seek stopped far from the end")
+        for _ in 0..<max(remaining, 0) { next.tap() }
+        for tap in 0..<5 {
+            next.tap()
+            pair = try XCTUnwrap(playheadFramePair(app), "Playhead frame label unavailable")
+            XCTAssertLessThanOrEqual(pair.current, pair.total, "Passed the end on extra tap \(tap)")
+        }
+        XCTAssertEqual(pair.current, pair.total, "Never reached the end (seek left \(remaining) frames)")
+        let note = XCTAttachment(string: "remaining=\(remaining) end=\(pair.current)/\(pair.total)")
+        note.lifetime = .keepAlways
+        add(note)
+        transportControl(app, "button.video.prevFrame").tap()
+        XCTAssertEqual(currentPlayheadFrame(app), pair.total - 1, "Previous frame did not leave the end")
+    }
+
     /// PLHPRB1126 (BUG-006): far seeks while playing. The verdict is the
     /// host log: any `timeline_deferred_playhead_write_reordered` event is a
     /// deferred playhead write that landed after a newer committed one. The

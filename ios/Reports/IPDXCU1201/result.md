@@ -263,3 +263,8 @@ basic7, basic8, basic9 and the two builds before basic8 and basic9 were started 
 - 앞선 기록: 04:14 KST에 같은 게이트 1/1 통과 로그가 있음(`ios/Reports/Logs/release-stack-gate-test.log`, 스플래시 수정 03:32 이후). `TimelineTrackpadView.swift`도 04:14에 바뀌어 최종 소스의 게이트 증거로는 쓰지 않음.
 - 1차 유닛 시도 `verify1204`(07:55–08:13)는 같은 안전장치로 중단, 테스트 0개.
 - 09:14 KST 전체 단위 테스트(시뮬레이터, 다른 세션 실행, 결과 파일과 소스 해시 4138a322 직접 대조): 9,248건 중 통과 9,209, 실패 0, 건너뜀 38, 예상된 실패 1. 내 재실행은 내부 디스크 부족으로 0건 실행. 예전 xcresult 12개는 `/Volumes/TaptionScratch2/IPDXCU1201/evidence`로 옮기고 링크를 남김(파일 수·바이트 일치). 릴리스 스택 검사는 최종 소스로 다시 하지 못함(디스크 부족).
+
+- 게이트 재실행 `verify1204c` (2026-12-04 12:04 KST 종료): Release 스택 게이트 896 KB 통과, 1개 중 1개(`testAFirstStartGoesFromWelcomeToTheFirstRunSteps`). 앱 크래시 없음. 유닛 때와 소스 내용 해시 동일(파일 목록 순서만 다름), Package.resolved 동일. 로그 `ios/Reports/Logs/release-stack-gate-test.log`. xcresult는 게이트 스크립트가 통과 후 지워 남지 않음. 컴파일은 `-jobs 1`.
+- 시뮬레이터 verify-local 종료는 권한 거부로 하지 않음. 닫은 앱·시뮬레이터 없음. 내부 여유 5,923→6,708 MB, 스왑 사용 6,481→7,421 MB.
+
+- iPad `noon1204` (2026-12-04 12:30–12:33 KST, 소스 6f3e4f95c + 새 UI 테스트 2개): 2개 중 2개 통과. `testPhysicalRulerDragScrubsWithoutAddingMarker`(끌기는 이동만, 같은 자리 짧은 탭은 마커 추가), `testPhysicalNextFrameStopsAtTimelineEnd`(끝 5400/5400에서 멈춤, 이전 프레임 5399). 실행·종료된 앱은 `com.taption.studio.tests`뿐. 수정 전 소스로 iPad에서 실패하는지는 확인하지 않음(BUG-012는 유닛 테스트로 확인됨).

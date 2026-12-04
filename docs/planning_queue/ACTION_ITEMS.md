@@ -699,12 +699,6 @@ Open:
   `play_progress_check` names the cause in the log when it happens again on
   the iPad (`ios/Reports/PLYSTT1129/result.md`).
 
-### BUG-012 — Next frame moved the playhead past the end (`IPDXCU1201`)
-
-- Fixed in source: `stepFrame` clamps to the timeline. The new unit test failed
-  before the fix and passes with it. Open: iPad check at the timeline end
-  (ordinary frame steps passed on the iPad in basic12).
-
 ### BUG-013 — Holding the scissors acted as a tap (`IPDXCU1201`)
 
 - Seen by the owner's finger and by XCUITest. On a still finger SwiftUI's drag
@@ -719,8 +713,8 @@ Open:
 - Owner decision 2026-12-03: a short ruler tap adds a marker; a drag scrubs as
   before. Fixed in source: the scrub overlay, which covers the ruler, now
   reports a short, still touch. Passed on the simulator 2026-12-04
-  (`sim1204ui`). Open: iPad check. The hint's hold-to-delete is
-  still behind that overlay (read from source, not tried).
+  (`sim1204ui`). iPad drag and tap passed 2026-12-04 (`noon1204`). Open: the
+  hint's hold-to-delete is still behind that overlay (read from source, not tried).
 
 ## Performance
 
