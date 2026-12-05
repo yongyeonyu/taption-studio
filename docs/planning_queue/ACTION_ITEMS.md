@@ -996,6 +996,29 @@ gates here.
   - **Then, in the app**: the relay transport (the only file naming the
     host), consent store, result store, and the policy/audit/privacy/Help
     updates.
+  - **Deepgram STT engine choice (`STTENG1130`, branch
+    `feat/stt-engine-selection-1130`, not in `main`; owner 2026-12-05: keep
+    the branch, do not merge yet)**: three commits from 2026-11-30 (`d52d05a0b`,
+    `c30c7a7cd`, `8d5d11b65`). Settings → Speech card 자동/Whisper/Deepgram,
+    `STTEngineRoutingPolicy` (auto = Whisper, then Deepgram after a failure),
+    `DeepgramSTTClient`/`DeepgramSTTContracts`,
+    `ContentViewModel+DeepgramRecognition`/`+STTEngineRouting` with the
+    per-send consent summary, three test files, and a second relay at
+    `server/finalier-ai-relay/`. Never built or tested (no app build, no
+    simulator/device run, no real Deepgram call). Before merging:
+    1. Port the Deepgram route, budget stop and per-device caps into
+       `tools/finalier-ai-relay/` instead of adding `server/finalier-ai-relay/`
+       (one relay; its App Attest gate duplicates `RELAY1130`).
+    2. Rebase on `main` (47+ commits behind on 2026-12-05): conflicts in
+       `ContentView.swift`, `Language/screens/settings.json`, the generated
+       catalog/strings (regenerate) and the removed `test.md` (move its line to
+       §2A below).
+    3. Keep the Deepgram choice hidden until the Pro release (cloud AI is
+       not in the first public release); build, run the three test files and
+       the routing/caption-track tests, and pass the Release stack gate
+       (`ContentView.swift` gains ~90 lines).
+    4. Measure Whisper vs Deepgram on a 1-min and a 20-min source
+       (`ios/Reports/STTENG1130/result.md` on the branch).
   - **Gates**: provider data-retention terms and prices checked from primary
     sources before deploy; simulator and physical Pencil/Scribble proof;
     authored Korean copy.
