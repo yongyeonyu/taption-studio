@@ -78,6 +78,8 @@ this change. Logs and result bundles are beside this file.
   attempt failed at link on a damaged object in this run's DerivedData
   (`VideoCutAnalysisExecutionPolicyTests.o`, the known work-volume fault); the
   object was deleted and rebuilt.
+- `sim3` on the branch after merging `origin/main` (`a4a623cab`), the same nine
+  suites: 282 tests passed.
 - Documentation: `validate_documentation.py` OK.
 
 What these prove: the slot and edge-scroll rules (criteria 1 hold values, 3 and
