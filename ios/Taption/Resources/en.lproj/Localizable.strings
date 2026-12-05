@@ -794,8 +794,8 @@
 "Style captions and speaker avatars, then export the result. Files › FINALiER › Avatars is the user workspace: Talking, Expression and Templates. Built-in avatars and internal models are kept privately by the app. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it." = "Style captions and speaker avatars, then export the result. Files › FINALiER › Avatars is the user workspace: Talking, Expression and Templates. Built-in avatars and internal models are kept privately by the app. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it.";
 "help-style-export.title" = "6. Style and Export";
 "6. Style and Export" = "6. Style and Export";
-"help-subtitle-editing-slide-1.description" = "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text.";
-"Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text." = "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text.";
+"help-subtitle-editing-slide-1.description" = "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text. The typing effect shows a subtitle as if it were typed one character at a time. Its speed is the same for every line.";
+"Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text." = "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text. The typing effect shows a subtitle as if it were typed one character at a time. Its speed is the same for every line.";
 "help-subtitle-editing-slide-2.description" = "Tap a timestamp to open its frame-based editor over the touch widget; every change previews the segment immediately. Ripple off permits overlaps, negative starts, and times past the video while showing warnings. Ripple on moves the selected subtitle and every later subtitle by the same frame delta. Playback and export clip anything before zero, and a subtitle past the video end extends the project with black picture and silence.";
 "Tap a timestamp to open its frame-based editor over the touch widget; every change previews the segment immediately. Ripple off permits overlaps, negative starts, and times past the video while showing warnings. Ripple on moves the selected subtitle and every later subtitle by the same frame delta. Playback and export clip anything before zero, and a subtitle past the video end extends the project with black picture and silence." = "Tap a timestamp to open its frame-based editor over the touch widget; every change previews the segment immediately. Ripple off permits overlaps, negative starts, and times past the video while showing warnings. Ripple on moves the selected subtitle and every later subtitle by the same frame delta. Playback and export clip anything before zero, and a subtitle past the video end extends the project with black picture and silence.";
 "help-subtitle-editing-slide-3.description" = "Drag the arrow handles on either side of a segment to change subtitle length; long-press a handle until it turns neon yellow to move the segment without changing its length.";
@@ -3041,8 +3041,8 @@
 "Right" = "Right";
 "derived_taptiondiagnosticslogpackage_250_2ad22204" = "iCloud Drive is unavailable. Check iCloud Drive is enabled for FINALiER on this iPad.";
 "iCloud Drive is unavailable. Check iCloud Drive is enabled for FINALiER on this iPad." = "iCloud Drive is unavailable. Check iCloud Drive is enabled for FINALiER on this iPad.";
-"diagnosticsLogICloudExportedTemplate" = "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/TaptionLogs shortly.";
-"Upload started: {filename}. It will appear in iCloud Drive/FINALiER/TaptionLogs shortly." = "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/TaptionLogs shortly.";
+"diagnosticsLogICloudExportedTemplate" = "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/FINALiERLogs shortly.";
+"Upload started: {filename}. It will appear in iCloud Drive/FINALiER/FINALiERLogs shortly." = "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/FINALiERLogs shortly.";
 "diagnosticsLogPackageCompletedTitle" = "Log Queued";
 "Log Queued" = "Log Queued";
 "diagnosticsLogPackageFailedTemplate" = "Log export failed: {reason}";
@@ -3312,8 +3312,8 @@
 "Default" = "Default";
 "settingsDiagnosticsLogExportActionTitle" = "Upload";
 "Upload" = "Upload";
-"settingsDiagnosticsLogExportDetail" = "Save current automation and interaction logs to iCloud Drive > FINALiER > TaptionLogs.";
-"Save current automation and interaction logs to iCloud Drive > FINALiER > TaptionLogs." = "Save current automation and interaction logs to iCloud Drive > FINALiER > TaptionLogs.";
+"settingsDiagnosticsLogExportDetail" = "Save current automation and interaction logs to iCloud Drive > FINALiER > FINALiERLogs.";
+"Save current automation and interaction logs to iCloud Drive > FINALiER > FINALiERLogs." = "Save current automation and interaction logs to iCloud Drive > FINALiER > FINALiERLogs.";
 "settingsDiagnosticsLogExportTitle" = "Send Logs";
 "Send Logs" = "Send Logs";
 "settingsFooterNote" = "Text Size starts at -2 and can be adjusted from -5 to +5.";

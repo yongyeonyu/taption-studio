@@ -543,7 +543,7 @@ enum AppUIStrings {
     static let settingsTemporaryStorageLogicalAllocatedTemplate = "Logical {logical} · Allocated {allocated}"
     static let settingsTemporaryStorageDeferredE5RTTitle = "E5RT cleanup scheduled for next launch"
     static let settingsDiagnosticsLogExportTitle = "Send Logs"
-    static let settingsDiagnosticsLogExportDetail = "Save current automation and interaction logs to iCloud Drive > FINALiER > TaptionLogs."
+    static let settingsDiagnosticsLogExportDetail = "Save current automation and interaction logs to iCloud Drive > FINALiER > FINALiERLogs."
     static let settingsDiagnosticsLogExportActionTitle = "Upload"
     static let settingsBugReportTitle = "Report a Problem"
     static let settingsBugReportDetail = "Review a sanitized recent diagnostics report, then send it to FINALiER Support or share it as a file. Nothing leaves the device until you agree and choose Send or Share File."
@@ -1371,7 +1371,7 @@ enum AppUIStrings {
     // background a moment after this alert (device proof: the 09:13 KST
     // upload reached the paired Mac while the old "queued" wording made it
     // read as a failure). Say that plainly instead of implying a stall.
-    static let diagnosticsLogICloudExportedTemplate = "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/TaptionLogs shortly."
+    static let diagnosticsLogICloudExportedTemplate = "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/FINALiERLogs shortly."
     static func diagnosticsLogICloudExportedMessage(filename: String) -> String {
         diagnosticsLogICloudExportedTemplate.replacingOccurrences(of: "{filename}", with: filename)
     }

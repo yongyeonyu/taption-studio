@@ -98,7 +98,7 @@ struct AppForegroundStateTests {
             korean.text(
                 AppUIStrings.diagnosticsLogICloudExportedTemplate,
                 replacements: ["{filename}": "log.zip"]
-            ) == "업로드를 시작했습니다: log.zip. 잠시 후 iCloud Drive/FINALiER/TaptionLogs에 표시됩니다."
+            ) == "업로드를 시작했습니다: log.zip. 잠시 후 iCloud Drive/FINALiER/FINALiERLogs에 표시됩니다."
         )
         #expect(
             korean.text(

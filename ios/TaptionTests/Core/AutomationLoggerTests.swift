@@ -341,7 +341,7 @@ struct AutomationLoggerTests {
 
         // The package is now saved gzip-compressed (owner request). Decompress and
         // verify the content round-trips, which also exercises the gzip encoder.
-        #expect(packageURL.lastPathComponent.hasPrefix("TaptionLogs-"))
+        #expect(packageURL.lastPathComponent.hasPrefix("FINALiERLogs-"))
         #expect(packageURL.lastPathComponent.hasSuffix(".txt.gz"))
         let packageData = try Data(contentsOf: packageURL)
         #expect(packageData[packageData.startIndex] == 0x1f)
@@ -370,7 +370,8 @@ struct AutomationLoggerTests {
             .diagnosticsDirectory(baseDirectoryURL: baseDirectory)
             .appendingPathComponent("LogPackages", isDirectory: true)
         try TaptionTemporaryWorkspace.ensureDirectory(packagesDir)
-        // Seed more stale packages than the retained cap.
+        // Seed more stale packages than the retained cap, under the name builds
+        // up to 00.03.78 wrote: an update must still count and prune them (W8).
         for index in 0..<10 {
             try Data("old".utf8).write(
                 to: packagesDir.appendingPathComponent("TaptionLogs-2026010\(index).txt.gz")
@@ -386,8 +387,10 @@ struct AutomationLoggerTests {
 
         let remaining = try FileManager.default.contentsOfDirectory(
             at: packagesDir, includingPropertiesForKeys: nil
-        ).filter { $0.lastPathComponent.hasPrefix("TaptionLogs-") }
+        ).filter { TaptionDiagnosticsLogPackageBuilder.isLogPackageFileName($0.lastPathComponent) }
         #expect(remaining.count == TaptionDiagnosticsLogPackageBuilder.retainedLogPackageCount)
+        #expect(remaining.contains { $0.lastPathComponent.hasPrefix("FINALiERLogs-") })
+        #expect(remaining.contains { $0.lastPathComponent.hasPrefix("TaptionLogs-") })
     }
 
     @Test func gzipCompressRoundTripsArbitraryData() throws {
@@ -432,13 +435,13 @@ struct AutomationLoggerTests {
         #expect(TaptionGzip.decompressed(try Data(contentsOf: destination)) == original)
     }
 
-    @Test func diagnosticsLogICloudExportRequestsUbiquitousTransferIntoTaptionLogsFolder() throws {
+    @Test func diagnosticsLogICloudExportRequestsUbiquitousTransferIntoFINALiERLogsFolder() throws {
         let baseDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let containerURL = baseDirectory
             .appendingPathComponent("iCloud.com.taption.studio", isDirectory: true)
         let packageURL = baseDirectory
-            .appendingPathComponent("TaptionLogs-20260617-010203.txt")
+            .appendingPathComponent("FINALiERLogs-20260617-010203.txt")
         try FileManager.default.createDirectory(
             at: baseDirectory,
             withIntermediateDirectories: true
@@ -461,7 +464,7 @@ struct AutomationLoggerTests {
         )
 
         #expect(transferRequest.wasRequested)
-        #expect(result.folderURL.lastPathComponent == "TaptionLogs")
+        #expect(result.folderURL.lastPathComponent == "FINALiERLogs")
         #expect(result.destinationURL.lastPathComponent == packageURL.lastPathComponent)
         #expect(FileManager.default.fileExists(atPath: packageURL.path))
         #expect(FileManager.default.fileExists(atPath: result.destinationURL.path))
@@ -480,13 +483,13 @@ struct AutomationLoggerTests {
             .appendingPathComponent("iCloudContainer", isDirectory: true)
         let folderURL = containerURL
             .appendingPathComponent("Documents", isDirectory: true)
-            .appendingPathComponent("TaptionLogs", isDirectory: true)
+            .appendingPathComponent(TaptionDiagnosticsLogICloudExporter.folderName, isDirectory: true)
         try FileManager.default.createDirectory(
             at: folderURL,
             withIntermediateDirectories: true
         )
         let packageURL = baseDirectory.appendingPathComponent(
-            "TaptionLogs-20260803-234500.txt.gz",
+            "FINALiERLogs-20260803-234500.txt.gz",
             isDirectory: false
         )
         try Data("new log".utf8).write(to: packageURL)
@@ -508,7 +511,7 @@ struct AutomationLoggerTests {
             }
         )
 
-        #expect(result.destinationURL.lastPathComponent == "TaptionLogs-20260803-234500-2.txt.gz")
+        #expect(result.destinationURL.lastPathComponent == "FINALiERLogs-20260803-234500-2.txt.gz")
         #expect(try String(contentsOf: existingURL, encoding: .utf8) == "existing remote log")
         #expect(try String(contentsOf: result.destinationURL, encoding: .utf8) == "new log")
     }

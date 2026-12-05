@@ -36,7 +36,7 @@ set -e
 
 latest_log="$REPORT_DIR/automation-latest.jsonl"
 input_log="$REPORT_DIR/automation-input.jsonl"
-log_package="$(find "$REPORT_DIR/device-test-output" -type f \( -name 'TaptionLogs-*.txt.gz' -o -name 'TaptionLogs-*.txt' \) -print 2>/dev/null | sort | tail -1)"
+log_package="$(find "$REPORT_DIR/device-test-output" -type f \( -name 'FINALiERLogs-*.txt.gz' -o -name 'FINALiERLogs-*.txt' -o -name 'TaptionLogs-*.txt.gz' -o -name 'TaptionLogs-*.txt' \) -print 2>/dev/null | sort | tail -1)"
 
 analysis_status=0
 analyzer_args=(

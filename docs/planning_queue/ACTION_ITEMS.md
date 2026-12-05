@@ -194,7 +194,7 @@ the owner accepts a named gap in writing in the item.
 **Start when:** Phase 1 gate order is done. **Items:** `BUG-002`, `BUG-003`,
 `BUG-004`, `BUG-006`, `BUG-008`, `PV-002`, `PV-005`, `PV-007`–`PV-010`, the
 "In source, open gates only" list (`FEAT-001`, `-002H`, `-009`, `-012`,
-`-014`, `-017`, `-022`, `-029`, `-030`, `COL003F295`), `W8`, `W13`, `W14`.
+`-014`, `-017`, `-022`, `-029`, `-030`, `COL003F295`), `W8`, `W13`.
 
 How to work this phase: most items are already in source and wait for one
 observation. Do not rewrite them. For each one:
@@ -1074,17 +1074,21 @@ needs representative device evidence before any merge decision.
 ## Housekeeping
 
 - Owner request 2026-12-02: nine merged, clean worktrees and twelve merged
-  branches were removed. Kept: `.claude/worktrees/affectionate-albattani-cd7a34`
-  (not merged), `/Volumes/QUEHDR1125/wt/design-raycast` (uncommitted edits)
-  and `design/finalier-raycast-on-linear` (an active session).
+  branches were removed. Owner choice 2026-12-05 (W14): local branches
+  `design/finalier-raycast` (was `fc2f8baae`, in main) and
+  `claude/affectionate-albattani-cd7a34` (was `13dfc9911`; same content in main
+  as `f22b9e010`, `345f02ede`) were deleted; both worktree folders were already
+  gone. Kept: `design/finalier-raycast-on-linear`.
 - `ios/Packages/TaptionVideoOutputKit/Package.resolved` is untracked and must
   not be committed.
 - Work-volume integrity (`IPDSIM1202`, 2026-12-02): three compiled objects on
   `TaptionScratch2` were found damaged in four hours, one of them after it had
   already linked. All work images are HFS+ sparse bundles on the ExFAT
   external drive. The owner's backup `FINBAK1201` on that volume verified
-  12,556/12,556 by SHA-256. Owner choice: a second copy of the backup off that
-  drive, and whether new build lanes move to an APFS image. Before trusting a
+  12,556/12,556 by SHA-256. A second copy is on the internal disk since
+  2026-12-04: `~/Documents/FINALiER-Backups/FINBAK1201`, 12,556 files, SHA-256
+  lists identical (`RESUB1204A`). Owner choice: whether new build lanes move to
+  an APFS image. Before trusting a
   failed link, run the `ld -r` object check in `ios/Reports/IPDXCU1201/result.md`.
 
 ## Documentation drift
@@ -1127,12 +1131,11 @@ shared-device queue:
 | W5 | App Store image/video refresh | `PV-004`, `ASOGEN1115` | December 2026; check generation credits first |
 | W6 | Decide when to measure timeline performance | — | Mac load average must be low; 50–100 makes timings meaningless |
 | W7 | Privacy label "diagnostics collected, not linked", privacy page, PostHog "Anonymize IPs", screen-recording wording | `PV-004`, `BGXPOS1126` | Owner |
-| W8 | Rename the legacy `Taption…` names of exported diagnostics files, or keep them. `inventory_app_brand.py --check` exits 1 until this is decided: its 27 visible hits (2026-12-01) are the `TaptionLogs` folder in two settings strings, the exported log/provenance file names and the internal Test Console copy | `PV-004`, `DEVTRI1129` | Owner choice |
+| W8 | Owner chose 2026-12-05: rename now. In source (`RESUB1204A`): the iCloud folder is `FINALiERLogs`, packages are `FINALiERLogs-…`, both settings strings say so, and `TaptionLogs-…` packages from older builds are still counted and pruned. `inventory_app_brand.py --check` still exits 1 with 18 hits that are not public copy: the DEBUG Test Console (`Taption Tests`, `com.taption.tests`), license ids `Taption-proprietary` that the boundary policy validates, the catalog signature issuer, two legacy-read prefixes, the tmp folder `TaptionFinalCutExport-` and one type-name false positive. Left: teach the script those cases or accept them; ships with the next candidate | `PV-004`, `ios/Reports/RESUB1204A/result.md` | Next candidate |
 | W9 | Relay deploy inputs: Apple root certificate, Team ID, bundle ID, environment, validation categories; approval for D1, secrets (including `CHALLENGE_SECRET`) and deploy | `FEAT-031`, `BUG-009`, `RELAY1130` | Owner |
 | W10 | BYOA: real Claude key check, iCloud Keychain sync on two devices, review notes, privacy answers and Help for the batch that opens the AI tab | `FEAT-028` | Owner (key entry is the owner's) |
 | W12 | Decide the default Pencil zigzag action | `FEAT-031`, `ZIGZAG1130` | Owner choice |
-| W13 | Jamo typing effect: Help topic copy, close-restore payload | `JAM1125A01` | Owner: Help wording |
-| W14 | Unmerged worktree `affectionate-albattani-cd7a34` and dirty `design-raycast`: keep or remove | `ACTION_ITEMS.md` "Housekeeping" | Owner choice |
+| W13 | Jamo typing effect: the owner approved the Help wording 2026-12-05; it is in `help.json` (`help-subtitle-editing-slide-1`, English and Korean). Left: close-restore payload and autosave recovery of an unsaved toggle | `JAM1125A01`, `ios/Reports/RESUB1204A/result.md` | Next candidate |
 | W16 | Design layer (`DSGNRC1201`, in main since `cdbc9f951`): the full unit suite ran on `b4016b70e` (9,233: 9,193 passed, 38 skipped, 1 expected failure, 1 timing failure that passed alone). Left: review literal `.semibold` and `cornerRadius` 8/12 values one by one; not every literal is wrong, and timeline core is excluded | `ios/Reports/DSGNRC1201/result.md` | — |
 | W15 | Feature freeze: no new feature starts before the release blockers close | `ACTION_ITEMS.md` "Feature" | — |
 

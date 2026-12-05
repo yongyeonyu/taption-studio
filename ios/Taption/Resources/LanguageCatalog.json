@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "9b39cf1be4ea25fc1073c546",
+  "signature": "c67e04b13a437c1ac4943824",
   "languageFields": [
     "eng",
     "kor",
@@ -7392,8 +7392,8 @@
     {
       "variable": "help-subtitle-editing-slide-1.description",
       "source": "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text.",
-      "eng": "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text.",
-      "kor": "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다.",
+      "eng": "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text. The typing effect shows a subtitle as if it were typed one character at a time. Its speed is the same for every line.",
+      "kor": "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다. 타자 효과는 자막을 한 글자씩 치는 것처럼 보여 줍니다. 속도는 모든 줄에 똑같이 적용됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -27816,9 +27816,9 @@
     },
     {
       "variable": "diagnosticsLogICloudExportedTemplate",
-      "source": "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/TaptionLogs shortly.",
-      "eng": "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/TaptionLogs shortly.",
-      "kor": "업로드를 시작했습니다: {filename}. 잠시 후 iCloud Drive/FINALiER/TaptionLogs에 표시됩니다.",
+      "source": "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/FINALiERLogs shortly.",
+      "eng": "Upload started: {filename}. It will appear in iCloud Drive/FINALiER/FINALiERLogs shortly.",
+      "kor": "업로드를 시작했습니다: {filename}. 잠시 후 iCloud Drive/FINALiER/FINALiERLogs에 표시됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -29738,9 +29738,9 @@
     },
     {
       "variable": "settingsDiagnosticsLogExportDetail",
-      "source": "Save current automation and interaction logs to iCloud Drive > FINALiER > TaptionLogs.",
-      "eng": "Save current automation and interaction logs to iCloud Drive > FINALiER > TaptionLogs.",
-      "kor": "현재 자동화 로그와 조작 로그를 iCloud Drive > FINALiER > TaptionLogs에 저장합니다.",
+      "source": "Save current automation and interaction logs to iCloud Drive > FINALiER > FINALiERLogs.",
+      "eng": "Save current automation and interaction logs to iCloud Drive > FINALiER > FINALiERLogs.",
+      "kor": "현재 자동화 로그와 조작 로그를 iCloud Drive > FINALiER > FINALiERLogs에 저장합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

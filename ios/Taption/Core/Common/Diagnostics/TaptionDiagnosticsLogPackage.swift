@@ -62,7 +62,7 @@ enum TaptionDiagnosticsLogPackageBuilder {
             fileManager: fileManager
         )
         let contentData = Data(contents.utf8)
-        let baseName = "TaptionLogs-\(filenameTimestamp(from: now))"
+        let baseName = "\(logPackageFilePrefix)\(filenameTimestamp(from: now))"
 
         // Save the log package compressed (owner request): the raw `.txt` package
         // grows past the chat upload limit, so gzip it to a `.txt.gz` (~10x smaller)
@@ -88,6 +88,17 @@ enum TaptionDiagnosticsLogPackageBuilder {
     /// disposable exports, so dropping older ones is always safe.
     static let retainedLogPackageCount = 6
 
+    /// Prefix of every package this build writes (W8, public name FINALiER).
+    static let logPackageFilePrefix = "FINALiERLogs-"
+    /// The prefix builds up to 00.03.78 wrote. Packages with it are still
+    /// counted and pruned, so an update does not strand them.
+    static let legacyLogPackageFilePrefix = "TaptionLogs-"
+
+    static func isLogPackageFileName(_ name: String) -> Bool {
+        (name.hasPrefix(logPackageFilePrefix) || name.hasPrefix(legacyLogPackageFilePrefix))
+            && (name.hasSuffix(".txt.gz") || name.hasSuffix(".txt"))
+    }
+
     private static func pruneOldLogPackages(in directory: URL, fileManager: FileManager) {
         guard let files = try? fileManager.contentsOfDirectory(
             at: directory,
@@ -96,10 +107,7 @@ enum TaptionDiagnosticsLogPackageBuilder {
         ) else {
             return
         }
-        let packages = files.filter {
-            let name = $0.lastPathComponent
-            return name.hasPrefix("TaptionLogs-") && (name.hasSuffix(".txt.gz") || name.hasSuffix(".txt"))
-        }
+        let packages = files.filter { isLogPackageFileName($0.lastPathComponent) }
         guard packages.count > retainedLogPackageCount else { return }
         let sorted = packages.sorted { lhs, rhs in
             let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
@@ -633,7 +641,9 @@ enum TaptionExternalBugReportPackageBuilder {
 
 nonisolated enum TaptionDiagnosticsLogICloudExporter {
     static let containerIdentifier = "iCloud.com.taption.studio"
-    static let folderName = "TaptionLogs"
+    /// iCloud Drive > FINALiER > FINALiERLogs. Builds up to 00.03.78 wrote to
+    /// `TaptionLogs`; that folder is left as it is, never moved or deleted.
+    static let folderName = "FINALiERLogs"
 
     typealias UbiquityTransfer = @Sendable (
         _ sourceURL: URL,

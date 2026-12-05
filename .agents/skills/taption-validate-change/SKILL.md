@@ -178,7 +178,8 @@ owner-finger observation.
 For a current device-log request, locate the newest iCloud log first:
 
 ```bash
-find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt*' \
+find "$HOME/Library/Mobile Documents" \( -path '*FINALiERLogs/FINALiERLogs-*.txt*' \
+  -o -path '*TaptionLogs/TaptionLogs-*.txt*' \) \
   -type f -print0 2>/dev/null | xargs -0 ls -t | head -1
 ```
 

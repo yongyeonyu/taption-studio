@@ -136,7 +136,7 @@ enum MetricKitDiagnosticsRetentionPolicy {
 }
 
 /// Filesystem side of the MetricKit lane. Writes into the diagnostics directory
-/// the log package builder already reads, so every future `TaptionLogs-*.txt.gz`
+/// the log package builder already reads, so every future `FINALiERLogs-*.txt.gz`
 /// carries the crash/hang evidence without any extra user step.
 enum MetricKitDiagnosticsStore {
     static let folderName = "MetricKit"

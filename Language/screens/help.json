@@ -1640,8 +1640,8 @@
     {
       "variable": "help-subtitle-editing-slide-1.description",
       "source": "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text.",
-      "eng": "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text.",
-      "kor": "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다.",
+      "eng": "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text. The typing effect shows a subtitle as if it were typed one character at a time. Its speed is the same for every line.",
+      "kor": "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다. 타자 효과는 자막을 한 글자씩 치는 것처럼 보여 줍니다. 속도는 모든 줄에 똑같이 적용됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

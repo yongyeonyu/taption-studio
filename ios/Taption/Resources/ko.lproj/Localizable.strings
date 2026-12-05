@@ -794,8 +794,8 @@
 "Style captions and speaker avatars, then export the result. Files › FINALiER › Avatars is the user workspace: Talking, Expression and Templates. Built-in avatars and internal models are kept privately by the app. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it." = "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › FINALiER › Avatars는 Talking, Expression, Templates로 구성된 사용자 작업 폴더입니다. 기본 아바타와 내부 모델은 앱 전용 위치에 보관됩니다. 유효한 1800 × 1800 Talking PNG를 넣으면 파일명으로 아바타가 등록되고, 같은 파일명의 Expression PNG를 넣으면 표정이 추가됩니다. Expression을 삭제해도 표정 없이 등록이 유지되며, Talking을 삭제하면 등록이 해제됩니다.";
 "help-style-export.title" = "6. 스타일과 내보내기";
 "6. Style and Export" = "6. 스타일과 내보내기";
-"help-subtitle-editing-slide-1.description" = "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다.";
-"Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text." = "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다.";
+"help-subtitle-editing-slide-1.description" = "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다. 타자 효과는 자막을 한 글자씩 치는 것처럼 보여 줍니다. 속도는 모든 줄에 똑같이 적용됩니다.";
+"Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text." = "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다. 타자 효과는 자막을 한 글자씩 치는 것처럼 보여 줍니다. 속도는 모든 줄에 똑같이 적용됩니다.";
 "help-subtitle-editing-slide-2.description" = "타임스탬프를 탭하면 터치 위젯 위에 프레임 기준 편집창이 열리고, 변경할 때마다 세그먼트가 즉시 미리보기됩니다. Ripple을 끄면 겹침·음수 시작·영상 밖 시간을 경고와 함께 허용합니다. Ripple을 켜면 선택 자막과 뒤의 모든 자막을 같은 프레임 차이만큼 옮깁니다. 재생과 내보내기에서는 0 이전 부분은 잘라 내고, 마지막 자막이 영상을 넘으면 검은 화면과 무음으로 프로젝트 길이를 연장합니다.";
 "Tap a timestamp to open its frame-based editor over the touch widget; every change previews the segment immediately. Ripple off permits overlaps, negative starts, and times past the video while showing warnings. Ripple on moves the selected subtitle and every later subtitle by the same frame delta. Playback and export clip anything before zero, and a subtitle past the video end extends the project with black picture and silence." = "타임스탬프를 탭하면 터치 위젯 위에 프레임 기준 편집창이 열리고, 변경할 때마다 세그먼트가 즉시 미리보기됩니다. Ripple을 끄면 겹침·음수 시작·영상 밖 시간을 경고와 함께 허용합니다. Ripple을 켜면 선택 자막과 뒤의 모든 자막을 같은 프레임 차이만큼 옮깁니다. 재생과 내보내기에서는 0 이전 부분은 잘라 내고, 마지막 자막이 영상을 넘으면 검은 화면과 무음으로 프로젝트 길이를 연장합니다.";
 "help-subtitle-editing-slide-3.description" = "세그먼트 좌우의 화살표 핸들을 드래그해 자막 길이를 바꾸고, 핸들을 길게 눌러 네온 노란색이 되면 길이는 유지한 채 위치만 옮깁니다.";
@@ -3041,8 +3041,8 @@
 "Right" = "오른쪽";
 "derived_taptiondiagnosticslogpackage_250_2ad22204" = "iCloud Drive를 사용할 수 없습니다. 이 iPad에서 FINALiER의 iCloud Drive가 켜져 있는지 확인하세요.";
 "iCloud Drive is unavailable. Check iCloud Drive is enabled for FINALiER on this iPad." = "iCloud Drive를 사용할 수 없습니다. 이 iPad에서 FINALiER의 iCloud Drive가 켜져 있는지 확인하세요.";
-"diagnosticsLogICloudExportedTemplate" = "업로드를 시작했습니다: {filename}. 잠시 후 iCloud Drive/FINALiER/TaptionLogs에 표시됩니다.";
-"Upload started: {filename}. It will appear in iCloud Drive/FINALiER/TaptionLogs shortly." = "업로드를 시작했습니다: {filename}. 잠시 후 iCloud Drive/FINALiER/TaptionLogs에 표시됩니다.";
+"diagnosticsLogICloudExportedTemplate" = "업로드를 시작했습니다: {filename}. 잠시 후 iCloud Drive/FINALiER/FINALiERLogs에 표시됩니다.";
+"Upload started: {filename}. It will appear in iCloud Drive/FINALiER/FINALiERLogs shortly." = "업로드를 시작했습니다: {filename}. 잠시 후 iCloud Drive/FINALiER/FINALiERLogs에 표시됩니다.";
 "diagnosticsLogPackageCompletedTitle" = "로그 업로드 대기 중";
 "Log Queued" = "로그 업로드 대기 중";
 "diagnosticsLogPackageFailedTemplate" = "로그 내보내기 실패: {reason}";
@@ -3312,8 +3312,8 @@
 "Default" = "기본값";
 "settingsDiagnosticsLogExportActionTitle" = "업로드";
 "Upload" = "업로드";
-"settingsDiagnosticsLogExportDetail" = "현재 자동화 로그와 조작 로그를 iCloud Drive > FINALiER > TaptionLogs에 저장합니다.";
-"Save current automation and interaction logs to iCloud Drive > FINALiER > TaptionLogs." = "현재 자동화 로그와 조작 로그를 iCloud Drive > FINALiER > TaptionLogs에 저장합니다.";
+"settingsDiagnosticsLogExportDetail" = "현재 자동화 로그와 조작 로그를 iCloud Drive > FINALiER > FINALiERLogs에 저장합니다.";
+"Save current automation and interaction logs to iCloud Drive > FINALiER > FINALiERLogs." = "현재 자동화 로그와 조작 로그를 iCloud Drive > FINALiER > FINALiERLogs에 저장합니다.";
 "settingsDiagnosticsLogExportTitle" = "로그 보내기";
 "Send Logs" = "로그 보내기";
 "settingsFooterNote" = "텍스트 크기는 -2에서 시작하며 -5부터 +5까지 조정할 수 있습니다.";
