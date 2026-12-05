@@ -497,19 +497,28 @@ position is reconciliation, with its existing fallback used before native mount.
   document owners. The trackpad package has no mutable project state or
   persistence and cannot commit a gesture more than once.
 
-## Search mode picker boundary (`PLAYRT1129`)
+## Playback speed slider boundary (`SPDSLD1205`)
 
-- Holding Play for one second shows the icon-only fast (`hare.fill`) and
-  precise (`tortoise.fill`) buttons, paused or playing
-  (`TimelinePlayheadKnobModeStore.isSearchModePickerPresented`). Only the main
-  footer transport passes a placement; edit-mode transports show none.
-- A button selects the existing search mode; the lit button, or any return to
-  normal search, closes the picker. Fast search is the trackpad shuttle (speed
-  follows the slide distance, release stops); precise is the slow scrub.
-- `PlaybackSearchModePickerLayoutPolicy` owns where the buttons sit. Constant-
-  rate playback and its trackpad rate slide were removed (owner 2026-12-04).
-- The held-double-tap fast search and the stationary-hold precise search on
-  the trackpad are unchanged and share the same mode store.
+- Holding Play for one second shows or hides the playback speed slider, paused
+  or playing (`PlaybackRateStore.isSliderPresented`). Only the main footer
+  transport passes a placement; edit-mode transports show none. It replaced
+  the hare/tortoise search-mode picker (`PLAYRT1129`, owner 2026-12-05).
+- `PlaybackRateStore.shared` owns the session-only speed (a launch starts at
+  1x). `VideoPlaybackUXController` subscribes to it, sets the player's
+  `defaultRate` and live rate, and keeps speech pitch (every player item uses the
+  spectral algorithm, which covers the whole range).
+- `PlaybackSpeedSliderPolicy` owns the stops (0.1x to 4.0x, 40 equal steps) and
+  the touch mapping: the right end is always the fastest. The slider never
+  reads `invertsTrackpadDirection` or the layout direction.
+  `PlaybackSpeedSliderLayoutPolicy` owns where it sits.
+- `PlaybackSpeedSliderOverlay` draws from the editor canvas root above the
+  trackpad; its whole card takes the touch, so a finger on it never scrubs.
+- The held-double-tap fast search and the stationary-hold slow search on the
+  trackpad keep their own mode store. Both follow Settings: direction from
+  `invertsTrackpadDirection` (the same signed function as panning), fast-search
+  top speed from `fastSearchMaximumRate`, and slow-search speed from the
+  "Detail Search Rate" (`TrackpadPreciseScrubRatePolicy.selectedModeRate`
+  reads the configured rate; no extra multiplier).
 
 ## Clip body release boundary (`WAVJMP1129`)
 

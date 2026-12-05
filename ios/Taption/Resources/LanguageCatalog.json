@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "e43664eb487355c3565e6259",
+  "signature": "1e52e2cce4a8f7d79c6770b7",
   "languageFields": [
     "eng",
     "kor",
@@ -14685,8 +14685,8 @@
     {
       "variable": "help.tutorial.core.playback.body",
       "source": "help.tutorial.core.playback.body",
-      "eng": "Play, frame stepping, jump, and slice buttons sit in this row. Hold Play for a second to show the hare and tortoise buttons. With the hare on, slide sideways on the trackpad: the farther you slide, the faster the playhead moves, and it stops when you let go. With the tortoise on, the playhead moves slowly for exact positions. Tap the lit button again to return to normal.",
-      "kor": "재생, 프레임 이동, 건너뛰기, 자르기 버튼은 이 줄에 모여 있습니다. 재생 버튼을 1초 동안 누르면 토끼와 거북이 버튼이 나옵니다. 토끼를 켜고 터치패드를 옆으로 밀면 많이 밀수록 빠르게 움직이고, 손을 떼면 멈춥니다. 거북이를 켜면 천천히 움직여 정확한 위치를 찾을 수 있습니다. 켜진 버튼을 다시 누르면 보통으로 돌아옵니다.",
+      "eng": "Play, frame stepping, jump, and slice buttons sit in this row. Hold Play for a second to show the speed bar. Slide right on the bar to play faster and left to play slower, from 0.1x to 4x. Hold Play for a second again to hide the bar.",
+      "kor": "재생, 프레임 이동, 건너뛰기, 자르기 버튼은 이 줄에 모여 있습니다. 재생 버튼을 1초 동안 누르면 속도 막대가 나옵니다. 막대를 오른쪽으로 밀면 빠르게, 왼쪽으로 밀면 느리게 재생합니다(0.1배~4배). 재생 버튼을 다시 1초 동안 누르면 막대가 사라집니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -15787,10 +15787,10 @@
       "screen": "help_tutorial_core"
     },
     {
-      "variable": "help.practice.searchMode.what",
-      "source": "Change the search mode with the play button.",
-      "eng": "Change the search mode with the play button.",
-      "kor": "재생 버튼으로 탐색 모드를 바꿔 보세요.",
+      "variable": "help.practice.playbackSpeed.what",
+      "source": "Change the playback speed with the play button.",
+      "eng": "Change the playback speed with the play button.",
+      "kor": "재생 버튼으로 재생 속도를 바꿔 보세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -15799,14 +15799,14 @@
       "hin": "N/A",
       "zho": "N/A",
       "emitSource": false,
-      "key": "help.practice.searchMode.what",
+      "key": "help.practice.playbackSpeed.what",
       "screen": "help_tutorial_core"
     },
     {
-      "variable": "help.practice.searchMode.point",
-      "source": "Press and hold the play button.",
-      "eng": "Press and hold the play button.",
-      "kor": "재생 버튼을 꾹 누르세요.",
+      "variable": "help.practice.playbackSpeed.point",
+      "source": "Hold the play button for a second, then slide the bar that appears. Right is faster.",
+      "eng": "Hold the play button for a second, then slide the bar that appears. Right is faster.",
+      "kor": "재생 버튼을 1초 동안 누른 뒤, 나오는 막대를 옆으로 미세요. 오른쪽이 빠르게입니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -15815,7 +15815,7 @@
       "hin": "N/A",
       "zho": "N/A",
       "emitSource": false,
-      "key": "help.practice.searchMode.point",
+      "key": "help.practice.playbackSpeed.point",
       "screen": "help_tutorial_core"
     },
     {
@@ -43836,24 +43836,10 @@
       "screen": "timeline"
     },
     {
-      "variable": "searchModeFastTitle",
-      "source": "Fast search",
-      "eng": "Fast search",
-      "kor": "빠른 탐색",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "screen": "timeline"
-    },
-    {
-      "variable": "searchModePreciseTitle",
-      "source": "Precise search",
-      "eng": "Precise search",
-      "kor": "정밀 탐색",
+      "variable": "playbackSpeedSliderTitle",
+      "source": "Playback speed",
+      "eng": "Playback speed",
+      "kor": "재생 속도",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

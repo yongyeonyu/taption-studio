@@ -2,6 +2,41 @@
 
 Notes for the final Help rewrite. One section per feature; each work thread appends its own. The app Help is not edited from here.
 
+## Playback speed bar and search speeds (SPDSLD1205, implemented 2026-12-05, not yet on a device)
+
+Source of truth: `docs/project_reference/boundaries/editor-timeline.md`
+"Playback speed slider boundary", `ios/Reports/SPDSLD1205/result.md`.
+
+Help will need to explain:
+
+- Hold Play for one second: a speed bar appears next to the transport (below
+  it when the bottom menu is at the top, above it otherwise). Hold Play for one
+  second again to hide it. A short tap on Play still plays and pauses.
+- Slide or tap on the bar to set the playback speed: right is faster, left is
+  slower. This never follows the "Invert Trackpad Direction" setting.
+- Range x0.1 to x4.0 in 40 equal steps of 0.1; x1.0 is normal speed. The bar
+  shows the current value and marks x1.0, x2.0, x3.0 and x4.0.
+- A finger on the bar changes only the speed; the trackpad under it does not
+  move the playhead.
+- The speed stays while the bar is hidden and while playback stops and
+  starts. It returns to x1.0 when the app is launched again. It changes
+  preview playback only: export and subtitle timing are not affected.
+- Voices keep their pitch at every speed.
+- The hare and tortoise buttons are gone.
+- Fast search (double-tap on the trackpad, keep the second tap down, drag
+  sideways): its top speed is Settings "Fast Search Maximum Rate" (x2 to x6),
+  and its direction follows "Invert Trackpad Direction", like ordinary
+  scrubbing.
+- Slow search (hold a finger still on the trackpad, then drag): its speed is
+  Settings "Detail Search Rate" (x0.1 to x1.0), and its direction follows
+  "Invert Trackpad Direction". Before 2026-12-05 it ignored that setting and
+  ran at a fixed speed.
+- Minimal Help edits already made so nothing shipped is false: the playback
+  row sentence (`help.tutorial.core.playback.body`) and the hands-on step
+  "playbackSpeed" (was "searchMode"). Its animation
+  (`help-touch-widget-slide-17`) still draws the old two-state toggle and
+  should be redrawn as hold, then slide.
+
 ## 외부 AI (BYOA: 내 API 키로 Claude 연결) (FEAT-028, 소스에 있음, Release에서는 아직 닫혀 있음)
 
 상태 2026-12-05: 1~3단계가 소스에 있고 시뮬레이터 단위 테스트까지만 확인했습니다.

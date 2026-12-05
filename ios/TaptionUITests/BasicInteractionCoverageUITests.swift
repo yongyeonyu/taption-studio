@@ -1429,49 +1429,60 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         return (currentPlayheadFrame(app) ?? 0) - start
     }
 
-    /// PLAYRT1129: holding Play shows the hare and tortoise; a farther slide
-    /// moves the playhead more than a short one, and release stops it.
+    /// SPDSLD1205: holding Play shows the speed slider; its right side plays
+    /// faster and its left side slower, and the trackpad under it stays still.
     @MainActor
-    func testPhysicalPlayHoldPicksFingerSpeedSearch() throws {
+    func testPhysicalPlayHoldShowsSpeedSliderAndRightIsFaster() throws {
         let app = launchFixture()
         app.setValue(false, forKey: "idleAnimationWaitEnabled")
         waitForEditorReady(app)
         seekGlobalCanvas(app, toNormalizedX: 0.1)
         let play = transportControl(app, "button.video.playPause")
-        let fast = transportControl(app, "button.video.search.fast")
-        let precise = transportControl(app, "button.video.search.precise")
+        let slider = app.descendants(matching: .any)["slider.video.playback_speed"].firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 10), "Missing play button")
-        XCTAssertFalse(fast.exists, "Fast button shows before the hold")
+        XCTAssertFalse(slider.exists, "The speed slider shows before the hold")
         play.press(forDuration: 1.4)
-        XCTAssertTrue(fast.waitForExistence(timeout: 3), "Hold did not show the fast button")
-        XCTAssertTrue(precise.exists, "Hold did not show the precise button")
+        XCTAssertTrue(slider.waitForExistence(timeout: 3), "Hold did not show the speed slider")
+        XCTAssertEqual(slider.value as? String, "x1.0", "A fresh slider is not at 1x")
         XCTAssertEqual(framesAdvanced(app, over: 1), 0, "The hold started playback")
-        fast.tap()
 
-        let pad = app.descendants(matching: .any)["trackpad.timeline"].firstMatch
-        XCTAssertTrue(pad.waitForExistence(timeout: 3), "Missing trackpad")
-        func slide(_ distance: CGFloat) -> Int {
-            let before = currentPlayheadFrame(app) ?? 0
-            let start = pad.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
-            start.press(
-                forDuration: 0.05,
-                thenDragTo: start.withOffset(CGVector(dx: distance, dy: 0)),
-                withVelocity: .fast, thenHoldForDuration: 0.6
-            )
-            return abs((currentPlayheadFrame(app) ?? 0) - before)
-        }
-        let short = slide(-45)
-        let far = slide(-140)
-        let note = XCTAttachment(string: "short=\(short) far=\(far)")
+        // A drag on the slider changes the speed and does not scrub the timeline.
+        let before = currentPlayheadFrame(app)
+        let middle = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(
+            forDuration: 0.05,
+            thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        )
+        XCTAssertEqual(currentPlayheadFrame(app), before, "The slider drag moved the playhead")
+        let fastRate = try XCTUnwrap(rate(of: slider), "No speed value on the slider")
+        XCTAssertGreaterThan(fastRate, 1, "Sliding right did not raise the speed")
+
+        play.tap()
+        let fastFrames = framesAdvanced(app, over: 2)
+        play.tap()
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        let slowRate = try XCTUnwrap(rate(of: slider), "No speed value on the slider")
+        XCTAssertLessThan(slowRate, 1, "The left side did not lower the speed")
+        play.tap()
+        let slowFrames = framesAdvanced(app, over: 2)
+        play.tap()
+        let note = XCTAttachment(
+            string: "fast x\(fastRate)=\(fastFrames) frames, slow x\(slowRate)=\(slowFrames) frames"
+        )
         note.lifetime = .keepAlways
         add(note)
-        XCTAssertGreaterThan(Double(far), Double(short) * 1.5, "short=\(short) far=\(far)")
-        XCTAssertEqual(framesAdvanced(app, over: 1), 0, "The playhead kept moving after release")
-        fast.tap()
+        XCTAssertGreaterThan(fastFrames, slowFrames * 2, "fast=\(fastFrames) slow=\(slowFrames)")
+
+        play.press(forDuration: 1.4)
         XCTAssertTrue(
-            waitForHarnessCondition(timeout: 3) { !fast.exists }.satisfied,
-            "Picking the lit button did not close the picker"
+            waitForHarnessCondition(timeout: 3) { !slider.exists }.satisfied,
+            "A second hold did not hide the speed slider"
         )
+    }
+
+    /// The slider's accessibility value is its speed, such as "x1.5".
+    private func rate(of slider: XCUIElement) -> Double? {
+        (slider.value as? String).flatMap { Double($0.dropFirst()) }
     }
 
     /// BUG-014: a ruler drag scrubs without adding a marker. The tap at the

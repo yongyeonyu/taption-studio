@@ -579,7 +579,7 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   and steps are in "Remaining work and physical-device tests" 2A; evidence is in
   `ios/Reports/<ID>/result.md`.
 - IDs: `QUEPRJ1129`, `SEGEDT1130`, `SILSHR1130`, `PROPTS1130`, `WAVJMP1129`,
-  `SPLFST1130`, `PLAYRT1129`, `SOLGAP1127`, `LAYJMP1127`, `KAO1125A01`,
+  `SPLFST1130`, `SPDSLD1205`, `SOLGAP1127`, `LAYJMP1127`, `KAO1125A01`,
   `ART1125A01`, `SPKLAN1128`, `JAM1125A01`, `KBF1127A01`, `REVFIX1128`,
   `AUTORN1130`, `BGXPOS1126`, `AIASST1128` (Fillers and Silences popup).
 - `VADCAN1128` (handoff 2026-11-30): a speech analysis that started before an
@@ -1256,11 +1256,16 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   without stutter (about 1.2 s) while Home loads behind them, then Home
   appears ready (`ios/Reports/SPLFST1130/result.md`). The
   simulator Release stack gate passed 2026-12-04.
-- [ ] **PLAYRT1129 hare/tortoise finger search.** Hold Play for 1 s: the hare
-  and tortoise appear. Pick one, slide on the trackpad: a longer slide moves
-  faster, a shorter one slower; lifting the finger stops. Check that the picker
-  over the middle of the trackpad does not get in the way
-  (`ios/Reports/PLAYRT1129/result.md`).
+- [ ] **SPDSLD1205 playback speed bar (replaces the PLAYRT1129 hare and
+  tortoise).** Not committed; simulator and iPad runs are open. Hold Play for
+  1 s: a speed bar appears next to the transport, no hare or tortoise. Slide
+  right on it: playback gets faster (up to x4.0); slide left: slower (down to
+  x0.1), whatever the trackpad direction setting says. A finger on the bar must
+  not move the playhead. Listen at x0.5, x2 and x4: voices keep their pitch.
+  Hold Play again: the bar hides and the speed stays. Then check that fast
+  search (double-tap, hold, drag) and slow search (hold still, drag) follow
+  Settings: direction, "Fast Search Maximum Rate" and "Detail Search Rate"
+  (`ios/Reports/SPDSLD1205/result.md`).
 - [ ] **PLHPRB1126 deferred playhead write.** Play, then seek far by tapping
   the ruler or a clip (20×), and pause then jump by keyboard (20×); keep the
   recording and the log. No `timeline_deferred_playhead_write_reordered`
