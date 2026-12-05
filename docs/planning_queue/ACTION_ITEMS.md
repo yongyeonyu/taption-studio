@@ -832,7 +832,7 @@ gates here.
 
 ### In progress — Mac, iPhone and iPhone Duo support (`MACCAT1205`)
 
-- **FEAT-030 Multiplatform support.** Owner decisions 2026-12-05: the
+- **FEAT-035 Multiplatform support.** Owner decisions 2026-12-05: the
   resubmission stays iPad-only; then Mac by Mac Catalyst, iPhone, and the
   foldable iPhone Duo by update; one purchase for every device with the price
   unchanged (this supersedes the US$19.99 iPhone step in `RB-002` and 2B).
