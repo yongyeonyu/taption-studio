@@ -156,7 +156,8 @@ verify_embedded_metadata() {
   for framework_info in \
     "$ARTIFACT_PATH/ios-arm64/$MODULE_NAME.framework/Info.plist" \
     "$ARTIFACT_PATH/ios-arm64-simulator/$MODULE_NAME.framework/Info.plist" \
-    "$ARTIFACT_PATH/macos-arm64/$MODULE_NAME.framework/Info.plist"
+    "$ARTIFACT_PATH/macos-arm64/$MODULE_NAME.framework/Info.plist" \
+    "$ARTIFACT_PATH/ios-arm64-maccatalyst/$MODULE_NAME.framework/Resources/Info.plist"
   do
     [[ -f "$framework_info" ]] || {
       echo "Missing waveform runtime framework metadata: $framework_info" >&2
@@ -227,6 +228,8 @@ verify_existing() {
   verify_binary_consumer iphoneos arm64-apple-ios18.0 "$ARTIFACT_PATH/ios-arm64"
   verify_binary_consumer iphonesimulator arm64-apple-ios18.0-simulator "$ARTIFACT_PATH/ios-arm64-simulator"
   verify_binary_consumer macosx arm64-apple-macos15.0 "$ARTIFACT_PATH/macos-arm64"
+  # The Catalyst slice is added by add_catalyst_slice_taption_waveform_runtime.sh.
+  verify_binary_consumer macosx arm64-apple-ios18.0-macabi "$ARTIFACT_PATH/ios-arm64-maccatalyst"
   printf 'VERIFIED_XCFRAMEWORK=%s\n' "$ARTIFACT_PATH"
   printf 'CONTRACT_VERSION=%s\n' "$CONTRACT_VERSION"
   printf 'POLICY_SOURCE_REVISION=%s\n' "$LOCKED_POLICY_SOURCE_REVISION"

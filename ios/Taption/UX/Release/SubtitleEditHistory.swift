@@ -97,6 +97,28 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
     }
 }
 
+/// Translated-text change of one translation track, changed cues only
+/// (`FEAT-028` Phase 3 review apply). `before` is the text the track holds
+/// when the edit is applied and `after` the text it installs; Undo applies
+/// `reversed`. Source subtitles, cue IDs and timing are never part of it.
+struct SubtitleTranslationTextEdit: Equatable, Codable {
+    struct Change: Equatable, Codable {
+        let cueID: UUID
+        let before: String
+        let after: String
+    }
+
+    let trackID: UUID
+    let changes: [Change]
+
+    var reversed: SubtitleTranslationTextEdit {
+        SubtitleTranslationTextEdit(
+            trackID: trackID,
+            changes: changes.map { Change(cueID: $0.cueID, before: $0.after, after: $0.before) }
+        )
+    }
+}
+
 /// Where an undo/redo splice landed: `currentRange` in the document before the
 /// restore, `restoredRange` in the restored document. Rows outside both ranges
 /// are identical, so the owner can publish a bounded replacement.
@@ -129,6 +151,9 @@ struct SubtitleEditHistoryRestore: Equatable {
     /// Typing-effect line selection to restore (JAM1125A01). nil leaves it
     /// alone, which is every older entry.
     let typingEffect: SubtitleTypingEffectSettings?
+    /// Translated text to install, already oriented for this restore. nil
+    /// leaves translation tracks alone, which is every other entry.
+    let translationTextEdit: SubtitleTranslationTextEdit?
 
     init(
         subtitles: [SubtitleSegment],
@@ -138,6 +163,7 @@ struct SubtitleEditHistoryRestore: Equatable {
         subtitleStyle: SubtitleStyleSettings? = nil,
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         typingEffect: SubtitleTypingEffectSettings? = nil,
+        translationTextEdit: SubtitleTranslationTextEdit? = nil,
         subtitleReplacement: SubtitleEditHistoryReplacement? = nil,
         changesSubtitles: Bool = true,
         navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
@@ -152,6 +178,7 @@ struct SubtitleEditHistoryRestore: Equatable {
         self.subtitleStyle = subtitleStyle
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         self.typingEffect = typingEffect
+        self.translationTextEdit = translationTextEdit
     }
 }
 
@@ -269,6 +296,8 @@ private struct SubtitleEditHistoryEntry: Equatable, Codable {
     // Optional so older persisted histories decode as nil (JAM1125A01).
     var beforeTypingEffect: SubtitleTypingEffectSettings?
     var afterTypingEffect: SubtitleTypingEffectSettings?
+    // Optional so older persisted histories decode as nil.
+    var translationTextEdit: SubtitleTranslationTextEdit?
     /// Optional for older project histories. Undo/Redo carry the same edit
     /// location across both stacks rather than capturing later navigation.
     var navigationAnchor: SubtitleEditHistoryNavigationAnchor?
@@ -332,6 +361,7 @@ struct SubtitleEditHistory: Equatable, Codable {
         afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         beforeTypingEffect: SubtitleTypingEffectSettings? = nil,
         afterTypingEffect: SubtitleTypingEffectSettings? = nil,
+        translationTextEdit: SubtitleTranslationTextEdit? = nil,
         navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
     ) {
         guard before != after
@@ -340,7 +370,8 @@ struct SubtitleEditHistory: Equatable, Codable {
                 || beforeSourceOverlays != afterSourceOverlays
                 || beforeSubtitleStyle != afterSubtitleStyle
                 || beforeVideoCanvasDisplaySettings != afterVideoCanvasDisplaySettings
-                || beforeTypingEffect != afterTypingEffect else { return }
+                || beforeTypingEffect != afterTypingEffect
+                || translationTextEdit?.changes.isEmpty == false else { return }
         registerChange(
             delta: SubtitleEditHistoryDelta.make(before: before, after: after),
             beforeNLE: beforeNLE,
@@ -355,6 +386,7 @@ struct SubtitleEditHistory: Equatable, Codable {
             afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings,
             beforeTypingEffect: beforeTypingEffect,
             afterTypingEffect: afterTypingEffect,
+            translationTextEdit: translationTextEdit,
             navigationAnchor: navigationAnchor
         )
     }
@@ -473,7 +505,8 @@ struct SubtitleEditHistory: Equatable, Codable {
               newest.beforeSubtitleStyle == nil, newest.afterSubtitleStyle == nil,
               newest.beforeVideoCanvasDisplaySettings == nil,
               newest.afterVideoCanvasDisplaySettings == nil,
-              newest.beforeTypingEffect == nil, newest.afterTypingEffect == nil else {
+              newest.beforeTypingEffect == nil, newest.afterTypingEffect == nil,
+              newest.translationTextEdit == nil else {
             return false
         }
         undoEntries.removeLast()
@@ -527,6 +560,7 @@ struct SubtitleEditHistory: Equatable, Codable {
             subtitleStyle: entry.beforeSubtitleStyle,
             videoCanvasDisplaySettings: entry.beforeVideoCanvasDisplaySettings,
             typingEffect: entry.beforeTypingEffect,
+            translationTextEdit: entry.translationTextEdit?.reversed,
             subtitleReplacement: entry.delta.revertReplacement,
             changesSubtitles: entry.delta.changesSubtitles,
             navigationAnchor: entry.navigationAnchor
@@ -557,6 +591,7 @@ struct SubtitleEditHistory: Equatable, Codable {
             subtitleStyle: entry.afterSubtitleStyle,
             videoCanvasDisplaySettings: entry.afterVideoCanvasDisplaySettings,
             typingEffect: entry.afterTypingEffect,
+            translationTextEdit: entry.translationTextEdit,
             subtitleReplacement: entry.delta.applyReplacement,
             changesSubtitles: entry.delta.changesSubtitles,
             navigationAnchor: entry.navigationAnchor
@@ -586,6 +621,7 @@ struct SubtitleEditHistory: Equatable, Codable {
         afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         beforeTypingEffect: SubtitleTypingEffectSettings? = nil,
         afterTypingEffect: SubtitleTypingEffectSettings? = nil,
+        translationTextEdit: SubtitleTranslationTextEdit? = nil,
         navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
     ) {
         compositionEntrySegmentID = nil
@@ -609,6 +645,7 @@ struct SubtitleEditHistory: Equatable, Codable {
                 afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings,
                 beforeTypingEffect: beforeTypingEffect,
                 afterTypingEffect: afterTypingEffect,
+                translationTextEdit: translationTextEdit,
                 navigationAnchor: navigationAnchor
             )
         )

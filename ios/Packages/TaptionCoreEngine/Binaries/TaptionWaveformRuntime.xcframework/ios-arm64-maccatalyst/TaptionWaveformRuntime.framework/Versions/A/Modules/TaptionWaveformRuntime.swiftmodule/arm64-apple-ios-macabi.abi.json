@@ -1,0 +1,2468 @@
+{
+  "ABIRoot": {
+    "kind": "Root",
+    "name": "TaptionWaveformRuntime",
+    "printedName": "TaptionWaveformRuntime",
+    "children": [
+      {
+        "kind": "Import",
+        "name": "CoreGraphics",
+        "printedName": "CoreGraphics",
+        "declKind": "Import",
+        "moduleName": "TaptionWaveformRuntime"
+      },
+      {
+        "kind": "Import",
+        "name": "Foundation",
+        "printedName": "Foundation",
+        "declKind": "Import",
+        "moduleName": "TaptionWaveformRuntime"
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "WaveformRasterPixelWindow",
+        "printedName": "WaveformRasterPixelWindow",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "startX",
+            "printedName": "startX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV6startX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B17RasterPixelWindowV6startX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV6startX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B17RasterPixelWindowV6startX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "width",
+            "printedName": "width",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV5width14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B17RasterPixelWindowV5width12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV5width14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B17RasterPixelWindowV5width12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(startX:width:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRasterPixelWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRasterPixelWindow",
+                "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV6startX5widthAC14CoreFoundation7CGFloatV_AHtcfc",
+            "mangledName": "$s22TaptionWaveformRuntime0B17RasterPixelWindowV6startX5widthAC12CoreGraphics7CGFloatV_AHtcfc",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl"
+            ],
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRasterPixelWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRasterPixelWindow",
+                "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRasterPixelWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRasterPixelWindow",
+                "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B17RasterPixelWindowV2eeoiySbAC_ACtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV",
+        "mangledName": "$s22TaptionWaveformRuntime0B17RasterPixelWindowV",
+        "moduleName": "TaptionWaveformRuntime",
+        "declAttributes": [
+          "AccessControl",
+          "RawDocComment"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "WaveformRasterSafeWindowPolicy",
+        "printedName": "WaveformRasterSafeWindowPolicy",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "defaultMaximumRasterPixelWidth",
+            "printedName": "defaultMaximumRasterPixelWidth",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO014defaultMaximumD10PixelWidth14CoreFoundation7CGFloatVvpZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO014defaultMaximumD10PixelWidth12CoreGraphics7CGFloatVvpZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "HasInitialValue",
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO014defaultMaximumD10PixelWidth14CoreFoundation7CGFloatVvgZ",
+                "mangledName": "$s22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO014defaultMaximumD10PixelWidth12CoreGraphics7CGFloatVvgZ",
+                "moduleName": "TaptionWaveformRuntime",
+                "static": true,
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "isRasterSafe",
+            "printedName": "isRasterSafe(width:displayScale:maximumRasterPixelWidth:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "hasDefaultArg": true,
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO02isdE05width12displayScale07maximumD10PixelWidthSb14CoreFoundation7CGFloatV_A2JtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO02isdE05width12displayScale07maximumD10PixelWidthSb12CoreGraphics7CGFloatV_A2JtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "rasterSafeWidth",
+            "printedName": "rasterSafeWidth(viewportWidth:displayScale:maximumRasterPixelWidth:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "hasDefaultArg": true,
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO06rasterE5Width08viewportI012displayScale07maximumd5PixelI014CoreFoundation7CGFloatVAJ_A2JtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO06rasterE5Width08viewportI012displayScale07maximumd5PixelI012CoreGraphics7CGFloatVAJ_A2JtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "rasterSafeTiles",
+            "printedName": "rasterSafeTiles(_:displayScale:maximumRasterPixelWidth:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Array",
+                "printedName": "[TaptionWaveformRuntime.WaveformRasterPixelWindow]",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "WaveformRasterPixelWindow",
+                    "printedName": "TaptionWaveformRuntime.WaveformRasterPixelWindow",
+                    "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV"
+                  }
+                ],
+                "usr": "s:Sa"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRasterPixelWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRasterPixelWindow",
+                "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "hasDefaultArg": true,
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO06rasterE5Tiles_12displayScale07maximumD10PixelWidthSayAA0bdmF0VGAH_14CoreFoundation7CGFloatVALtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO06rasterE5Tiles_12displayScale07maximumD10PixelWidthSayAA0bdmF0VGAH_12CoreGraphics7CGFloatVALtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "rasterSafeWindow",
+            "printedName": "rasterSafeWindow(_:contentOffsetX:viewportWidth:contentWidth:displayScale:maximumRasterPixelWidth:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRasterPixelWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRasterPixelWindow",
+                "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRasterPixelWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRasterPixelWindow",
+                "usr": "s:22TaptionWaveformRuntime0B17RasterPixelWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "hasDefaultArg": true,
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO06rastereF0_14contentOffsetX13viewportWidth0iL012displayScale07maximumd5PixelL0AA0bdpF0VAK_14CoreFoundation7CGFloatVA4NtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO06rastereF0_14contentOffsetX13viewportWidth0iL012displayScale07maximumd5PixelL0AA0bdpF0VAK_12CoreGraphics7CGFloatVA4NtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO",
+        "mangledName": "$s22TaptionWaveformRuntime0B22RasterSafeWindowPolicyO",
+        "moduleName": "TaptionWaveformRuntime",
+        "declAttributes": [
+          "AccessControl",
+          "RawDocComment"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          }
+        ]
+      },
+      {
+        "kind": "Import",
+        "name": "CoreGraphics",
+        "printedName": "CoreGraphics",
+        "declKind": "Import",
+        "moduleName": "TaptionWaveformRuntime"
+      },
+      {
+        "kind": "Import",
+        "name": "Foundation",
+        "printedName": "Foundation",
+        "declKind": "Import",
+        "moduleName": "TaptionWaveformRuntime"
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "WaveformRetainedPageWindow",
+        "printedName": "WaveformRetainedPageWindow",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "originX",
+            "printedName": "originX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV7originX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B18RetainedPageWindowV7originX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV7originX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B18RetainedPageWindowV7originX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "width",
+            "printedName": "width",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV5width14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B18RetainedPageWindowV5width12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV5width14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B18RetainedPageWindowV5width12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(originX:width:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV7originX5widthAC14CoreFoundation7CGFloatV_AHtcfc",
+            "mangledName": "$s22TaptionWaveformRuntime0B18RetainedPageWindowV7originX5widthAC12CoreGraphics7CGFloatV_AHtcfc",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl"
+            ],
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B18RetainedPageWindowV2eeoiySbAC_ACtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV",
+        "mangledName": "$s22TaptionWaveformRuntime0B18RetainedPageWindowV",
+        "moduleName": "TaptionWaveformRuntime",
+        "declAttributes": [
+          "AccessControl",
+          "RawDocComment"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "WaveformRetainedPageGeometry",
+        "printedName": "WaveformRetainedPageGeometry",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "originX",
+            "printedName": "originX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV7originX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV7originX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV7originX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV7originX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "contentWidth",
+            "printedName": "contentWidth",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV12contentWidth14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV12contentWidth12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV12contentWidth14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV12contentWidth12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "totalFrames",
+            "printedName": "totalFrames",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV11totalFramesSivp",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV11totalFramesSivp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV11totalFramesSivg",
+                "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV11totalFramesSivg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "contentOffsetX",
+            "printedName": "contentOffsetX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV14contentOffsetX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV14contentOffsetX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV14contentOffsetX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV14contentOffsetX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(originX:contentWidth:totalFrames:contentOffsetX:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageGeometry",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageGeometry",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "hasDefaultArg": true,
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "hasDefaultArg": true,
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV7originX12contentWidth11totalFrames0H7OffsetXAC14CoreFoundation7CGFloatV_AJSiAJtcfc",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV7originX12contentWidth11totalFrames0H7OffsetXAC12CoreGraphics7CGFloatV_AJSiAJtcfc",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl"
+            ],
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Var",
+            "name": "pointsPerFrame",
+            "printedName": "pointsPerFrame",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV14pointsPerFrame14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV14pointsPerFrame12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV14pointsPerFrame14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV14pointsPerFrame12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "contentX",
+            "printedName": "contentX(forFrame:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV8contentX8forFrame14CoreFoundation7CGFloatVSd_tF",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV8contentX8forFrame12CoreGraphics7CGFloatVSd_tF",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "screenX",
+            "printedName": "screenX(forFrame:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV7screenX8forFrame14CoreFoundation7CGFloatVSd_tF",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV7screenX8forFrame12CoreGraphics7CGFloatVSd_tF",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "pageLocalX",
+            "printedName": "pageLocalX(forFrame:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV10pageLocalX8forFrame14CoreFoundation7CGFloatVSd_tF",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV10pageLocalX8forFrame12CoreGraphics7CGFloatVSd_tF",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageGeometry",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageGeometry",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageGeometry",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageGeometry",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV2eeoiySbAC_ACtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV",
+        "mangledName": "$s22TaptionWaveformRuntime0B20RetainedPageGeometryV",
+        "moduleName": "TaptionWaveformRuntime",
+        "declAttributes": [
+          "AccessControl",
+          "RawDocComment"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "WaveformRetainedPageContentTransform",
+        "printedName": "WaveformRetainedPageContentTransform",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "identity",
+            "printedName": "identity",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageContentTransform",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageContentTransform",
+                "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV8identityACvpZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV8identityACvpZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "HasInitialValue",
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "WaveformRetainedPageContentTransform",
+                    "printedName": "TaptionWaveformRuntime.WaveformRetainedPageContentTransform",
+                    "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV8identityACvgZ",
+                "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV8identityACvgZ",
+                "moduleName": "TaptionWaveformRuntime",
+                "static": true,
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "scaleX",
+            "printedName": "scaleX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV6scaleX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV6scaleX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV6scaleX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV6scaleX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "translationX",
+            "printedName": "translationX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV12translationX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV12translationX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV12translationX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV12translationX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(scaleX:translationX:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageContentTransform",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageContentTransform",
+                "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV6scaleX12translationXAC14CoreFoundation7CGFloatV_AHtcfc",
+            "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV6scaleX12translationXAC12CoreGraphics7CGFloatV_AHtcfc",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl"
+            ],
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Var",
+            "name": "presentsUnscaled",
+            "printedName": "presentsUnscaled",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV16presentsUnscaledSbvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV16presentsUnscaledSbvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV16presentsUnscaledSbvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV16presentsUnscaledSbvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "screenX",
+            "printedName": "screenX(forPageLocalX:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV7screenX03forE6LocalX14CoreFoundation7CGFloatVAH_tF",
+            "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV7screenX03forE6LocalX12CoreGraphics7CGFloatVAH_tF",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageContentTransform",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageContentTransform",
+                "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageContentTransform",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageContentTransform",
+                "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV2eeoiySbAC_ACtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV",
+        "mangledName": "$s22TaptionWaveformRuntime0B28RetainedPageContentTransformV",
+        "moduleName": "TaptionWaveformRuntime",
+        "declAttributes": [
+          "AccessControl",
+          "RawDocComment"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "WaveformRetainedPagePresentation",
+        "printedName": "WaveformRetainedPagePresentation",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "window",
+            "printedName": "window",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV6windowAA0bdE6WindowVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV6windowAA0bdE6WindowVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "WaveformRetainedPageWindow",
+                    "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                    "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV6windowAA0bdE6WindowVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV6windowAA0bdE6WindowVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "contentOffsetX",
+            "printedName": "contentOffsetX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV14contentOffsetX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV14contentOffsetX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV14contentOffsetX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV14contentOffsetX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "pageLocalTranslationX",
+            "printedName": "pageLocalTranslationX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV21pageLocalTranslationX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV21pageLocalTranslationX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV21pageLocalTranslationX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV21pageLocalTranslationX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "hostTranslationX",
+            "printedName": "hostTranslationX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV16hostTranslationX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV16hostTranslationX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV16hostTranslationX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV16hostTranslationX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "correctionX",
+            "printedName": "correctionX",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV11correctionX14CoreFoundation7CGFloatVvp",
+            "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV11correctionX12CoreGraphics7CGFloatVvp",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV11correctionX14CoreFoundation7CGFloatVvg",
+                "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV11correctionX12CoreGraphics7CGFloatVvg",
+                "moduleName": "TaptionWaveformRuntime",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(window:contentOffsetX:pageLocalTranslationX:hostTranslationX:correctionX:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPagePresentation",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPagePresentation",
+                "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV6window14contentOffsetX21pageLocalTranslationX04hostL1X11correctionXAcA0bdE6WindowV_14CoreFoundation7CGFloatVA3Mtcfc",
+            "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV6window14contentOffsetX21pageLocalTranslationX04hostL1X11correctionXAcA0bdE6WindowV_12CoreGraphics7CGFloatVA3Mtcfc",
+            "moduleName": "TaptionWaveformRuntime",
+            "declAttributes": [
+              "AccessControl"
+            ],
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPagePresentation",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPagePresentation",
+                "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPagePresentation",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPagePresentation",
+                "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV2eeoiySbAC_ACtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV",
+        "mangledName": "$s22TaptionWaveformRuntime0B24RetainedPagePresentationV",
+        "moduleName": "TaptionWaveformRuntime",
+        "declAttributes": [
+          "AccessControl",
+          "RawDocComment"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "WaveformRetainedPagePlan",
+        "printedName": "WaveformRetainedPagePlan",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "minimumResidentViewportCount",
+            "printedName": "minimumResidentViewportCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO28minimumResidentViewportCount14CoreFoundation7CGFloatVvpZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO28minimumResidentViewportCount12CoreGraphics7CGFloatVvpZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "HasInitialValue",
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO28minimumResidentViewportCount14CoreFoundation7CGFloatVvgZ",
+                "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO28minimumResidentViewportCount12CoreGraphics7CGFloatVvgZ",
+                "moduleName": "TaptionWaveformRuntime",
+                "static": true,
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "maximumResidentViewportCount",
+            "printedName": "maximumResidentViewportCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO28maximumResidentViewportCount14CoreFoundation7CGFloatVvpZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO28maximumResidentViewportCount12CoreGraphics7CGFloatVvpZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "HasInitialValue",
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO28maximumResidentViewportCount14CoreFoundation7CGFloatVvgZ",
+                "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO28maximumResidentViewportCount12CoreGraphics7CGFloatVvgZ",
+                "moduleName": "TaptionWaveformRuntime",
+                "static": true,
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "defaultRefreshSafetyViewportCount",
+            "printedName": "defaultRefreshSafetyViewportCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO33defaultRefreshSafetyViewportCount14CoreFoundation7CGFloatVvpZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO33defaultRefreshSafetyViewportCount12CoreGraphics7CGFloatVvpZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "HasInitialValue",
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO33defaultRefreshSafetyViewportCount14CoreFoundation7CGFloatVvgZ",
+                "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO33defaultRefreshSafetyViewportCount12CoreGraphics7CGFloatVvgZ",
+                "moduleName": "TaptionWaveformRuntime",
+                "static": true,
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "defaultContentWidthMatchTolerance",
+            "printedName": "defaultContentWidthMatchTolerance",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO33defaultContentWidthMatchTolerance14CoreFoundation7CGFloatVvpZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO33defaultContentWidthMatchTolerance12CoreGraphics7CGFloatVvpZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "HasInitialValue",
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CGFloat",
+                    "printedName": "CoreGraphics.CGFloat",
+                    "usr": "s:14CoreFoundation7CGFloatV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO33defaultContentWidthMatchTolerance14CoreFoundation7CGFloatVvgZ",
+                "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO33defaultContentWidthMatchTolerance12CoreGraphics7CGFloatVvgZ",
+                "moduleName": "TaptionWaveformRuntime",
+                "static": true,
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "clampedResidentViewportCount",
+            "printedName": "clampedResidentViewportCount(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO28clampedResidentViewportCounty14CoreFoundation7CGFloatVAGFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO28clampedResidentViewportCounty12CoreGraphics7CGFloatVAGFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "symmetricTrailingViewportCount",
+            "printedName": "symmetricTrailingViewportCount(residentViewportCount:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO30symmetricTrailingViewportCount08residentiJ014CoreFoundation7CGFloatVAH_tFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO30symmetricTrailingViewportCount08residentiJ012CoreGraphics7CGFloatVAH_tFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "residentWindow",
+            "printedName": "residentWindow(contentOffsetX:viewportWidth:contentWidth:residentViewportCount:trailingViewportCount:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "WaveformRetainedPageWindow",
+                    "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                    "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+                  }
+                ],
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO14residentWindow14contentOffsetX13viewportWidth0iL00G13ViewportCount08trailingmN0AA0bdeH0VSg14CoreFoundation7CGFloatV_A4OtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO14residentWindow14contentOffsetX13viewportWidth0iL00G13ViewportCount08trailingmN0AA0bdeH0VSg12CoreGraphics7CGFloatV_A4OtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "exactPresentation",
+            "printedName": "exactPresentation(window:contentOffsetX:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPagePresentation",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPagePresentation",
+                "usr": "s:22TaptionWaveformRuntime0B24RetainedPagePresentationV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO17exactPresentation6window14contentOffsetXAA0bdeH0VAA0bdE6WindowV_14CoreFoundation7CGFloatVtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO17exactPresentation6window14contentOffsetXAA0bdeH0VAA0bdE6WindowV_12CoreGraphics7CGFloatVtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "canReuseWindow",
+            "printedName": "canReuseWindow(_:contentOffsetX:viewportWidth:contentWidth:refreshSafetyViewportCount:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "hasDefaultArg": true,
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO14canReuseWindow_14contentOffsetX13viewportWidth0jM026refreshSafetyViewportCountSbAA0bdeI0V_14CoreFoundation7CGFloatVA3MtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO14canReuseWindow_14contentOffsetX13viewportWidth0jM026refreshSafetyViewportCountSbAA0bdeI0V_12CoreGraphics7CGFloatVA3MtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "uncoveredViewportRatio",
+            "printedName": "uncoveredViewportRatio(window:contentOffsetX:viewportWidth:contentWidth:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageWindow",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageWindow",
+                "usr": "s:22TaptionWaveformRuntime0B18RetainedPageWindowV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO22uncoveredViewportRatio6window14contentOffsetX13viewportWidth0kN0SdAA0bdE6WindowV_14CoreFoundation7CGFloatVA2MtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO22uncoveredViewportRatio6window14contentOffsetX13viewportWidth0kN0SdAA0bdE6WindowV_12CoreGraphics7CGFloatVA2MtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "presentsCurrentGeometry",
+            "printedName": "presentsCurrentGeometry(pageWidth:pageContentWidth:presentedContentWidth:isRasterStale:uncoveredViewportRatio:contentWidthMatchTolerance:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "usr": "s:14CoreFoundation7CGFloatV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CGFloat",
+                "printedName": "CoreGraphics.CGFloat",
+                "hasDefaultArg": true,
+                "usr": "s:14CoreFoundation7CGFloatV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO23presentsCurrentGeometry9pageWidth0j7ContentK009presentedlK013isRasterStale22uncoveredViewportRatio07contentK14MatchToleranceSb14CoreFoundation7CGFloatV_A2MSbSdAMtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO23presentsCurrentGeometry9pageWidth0j7ContentK009presentedlK013isRasterStale22uncoveredViewportRatio07contentK14MatchToleranceSb12CoreGraphics7CGFloatV_A2MSbSdAMtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "staleContentTransform",
+            "printedName": "staleContentTransform(pageGeometry:currentGeometry:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageContentTransform",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageContentTransform",
+                "usr": "s:22TaptionWaveformRuntime0B28RetainedPageContentTransformV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageGeometry",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageGeometry",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "WaveformRetainedPageGeometry",
+                "printedName": "TaptionWaveformRuntime.WaveformRetainedPageGeometry",
+                "usr": "s:22TaptionWaveformRuntime0B20RetainedPageGeometryV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO21staleContentTransform12pageGeometry07currentK0AA0bdehI0VAA0bdeK0V_AJtFZ",
+            "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO21staleContentTransform12pageGeometry07currentK0AA0bdehI0VAA0bdeK0V_AJtFZ",
+            "moduleName": "TaptionWaveformRuntime",
+            "static": true,
+            "declAttributes": [
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:22TaptionWaveformRuntime0B16RetainedPagePlanO",
+        "mangledName": "$s22TaptionWaveformRuntime0B16RetainedPagePlanO",
+        "moduleName": "TaptionWaveformRuntime",
+        "declAttributes": [
+          "AccessControl",
+          "RawDocComment"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          }
+        ]
+      }
+    ],
+    "json_format_version": 8
+  },
+  "ConstValues": [
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Reports\/MACCAT1205\/wt\/ios\/Packages\/TaptionCoreEngine\/Sources\/TaptionCoreEngine\/Waveform\/WaveformRasterSafeWindowPolicy.swift",
+      "kind": "IntegerLiteral",
+      "offset": 1659,
+      "length": 5,
+      "value": "8192"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Reports\/MACCAT1205\/wt\/ios\/Packages\/TaptionCoreEngine\/Sources\/TaptionCoreEngine\/Waveform\/WaveformRetainedPagePlan.swift",
+      "kind": "IntegerLiteral",
+      "offset": 1688,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Reports\/MACCAT1205\/wt\/ios\/Packages\/TaptionCoreEngine\/Sources\/TaptionCoreEngine\/Waveform\/WaveformRetainedPagePlan.swift",
+      "kind": "IntegerLiteral",
+      "offset": 1782,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Reports\/MACCAT1205\/wt\/ios\/Packages\/TaptionCoreEngine\/Sources\/TaptionCoreEngine\/Waveform\/WaveformRetainedPagePlan.swift",
+      "kind": "IntegerLiteral",
+      "offset": 3382,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Reports\/MACCAT1205\/wt\/ios\/Packages\/TaptionCoreEngine\/Sources\/TaptionCoreEngine\/Waveform\/WaveformRetainedPagePlan.swift",
+      "kind": "IntegerLiteral",
+      "offset": 3407,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Reports\/MACCAT1205\/wt\/ios\/Packages\/TaptionCoreEngine\/Sources\/TaptionCoreEngine\/Waveform\/WaveformRetainedPagePlan.swift",
+      "kind": "IntegerLiteral",
+      "offset": 7068,
+      "length": 1,
+      "value": "4"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Reports\/MACCAT1205\/wt\/ios\/Packages\/TaptionCoreEngine\/Sources\/TaptionCoreEngine\/Waveform\/WaveformRetainedPagePlan.swift",
+      "kind": "IntegerLiteral",
+      "offset": 7158,
+      "length": 2,
+      "value": "10"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Reports\/MACCAT1205\/wt\/ios\/Packages\/TaptionCoreEngine\/Sources\/TaptionCoreEngine\/Waveform\/WaveformRetainedPagePlan.swift",
+      "kind": "FloatLiteral",
+      "offset": 7343,
+      "length": 4,
+      "value": "0.25"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Reports\/MACCAT1205\/wt\/ios\/Packages\/TaptionCoreEngine\/Sources\/TaptionCoreEngine\/Waveform\/WaveformRetainedPagePlan.swift",
+      "kind": "FloatLiteral",
+      "offset": 7573,
+      "length": 3,
+      "value": "0.5"
+    }
+  ]
+}

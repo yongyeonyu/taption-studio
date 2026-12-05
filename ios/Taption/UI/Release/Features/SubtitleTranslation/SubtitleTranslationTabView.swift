@@ -91,6 +91,7 @@ struct SubtitleTranslationTabView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
     @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
+    @State private var externalAITranslationReview = ExternalAITranslationReviewSession()
 
     private var canStart: Bool {
         !isBatchCaptionQueueMode && !isDocumentEditingBlocked
@@ -146,6 +147,14 @@ struct SubtitleTranslationTabView: View {
                 targetLanguagesCard
                 if !completedCurrentTracks.isEmpty {
                     previewTrackCard
+                }
+                // DEBUG-only `FEAT-028` Phase 3, under the same gate as the AI
+                // tab's Providers preview; Release never shows it.
+                if EditorSettingsPopupView.showsExternalAIConnectionPreview,
+                   state.activeTrack != nil {
+                    ExternalAITranslationReviewSectionView(
+                        session: externalAITranslationReview, state: state
+                    )
                 }
                 progressCard
                 actionRow

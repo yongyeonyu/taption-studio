@@ -752,8 +752,8 @@
 "Apple services and network recipients\nPhotos or Files actions may retrieve an item from an Apple-managed location, including an iCloud-hosted asset, when you select it. Explicit exports or shares send the selected file or package to the app or recipient you choose. FINALiER does not control copies retained by Apple or that recipient." = "Apple services and network recipients\nPhotos or Files actions may retrieve an item from an Apple-managed location, including an iCloud-hosted asset, when you select it. Explicit exports or shares send the selected file or package to the app or recipient you choose. FINALiER does not control copies retained by Apple or that recipient.";
 "help-privacy-policy-slide-6.description" = "Permissions\nPhoto Library, Speech Recognition, and Microphone access are requested only when the related feature is used. Denying a permission leaves unrelated local editing available, subject to the feature's requirements.";
 "Permissions\nPhoto Library, Speech Recognition, and Microphone access are requested only when the related feature is used. Denying a permission leaves unrelated local editing available, subject to the feature's requirements." = "Permissions\nPhoto Library, Speech Recognition, and Microphone access are requested only when the related feature is used. Denying a permission leaves unrelated local editing available, subject to the feature's requirements.";
-"help-privacy-policy-slide-7.description" = "Purchases, advertising and analytics\nFINALiER is free as a launch promotion. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow.";
-"Purchases, advertising and analytics\nFINALiER is free as a launch promotion. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow." = "Purchases, advertising and analytics\nFINALiER is free as a launch promotion. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow.";
+"help-privacy-policy-slide-7.description" = "Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow.";
+"Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow." = "Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow.";
 "help-privacy-policy-slide-8.description" = "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to send a problem report, the app sends a sanitized text report of up to 1 MB from the previous 24 hours over an encrypted connection to PostHog, the service FINALiER uses to receive reports, under a random report ID that is not linked to you; PostHog may record the connection's IP address. If you choose Share File instead, the app creates a gzip file, deletes it after the share sheet closes and removes abandoned app-owned copies after 24 hours; the apps you share with and the recipient may retain copies under their policies. Privacy contact and deletion requests, with the report ID: support@bokkiyaw.com.";
 "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to send a problem report, the app sends a sanitized text report of up to 1 MB from the previous 24 hours over an encrypted connection to PostHog, the service FINALiER uses to receive reports, under a random report ID that is not linked to you; PostHog may record the connection's IP address. If you choose Share File instead, the app creates a gzip file, deletes it after the share sheet closes and removes abandoned app-owned copies after 24 hours; the apps you share with and the recipient may retain copies under their policies. Privacy contact and deletion requests, with the report ID: support@bokkiyaw.com." = "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to send a problem report, the app sends a sanitized text report of up to 1 MB from the previous 24 hours over an encrypted connection to PostHog, the service FINALiER uses to receive reports, under a random report ID that is not linked to you; PostHog may record the connection's IP address. If you choose Share File instead, the app creates a gzip file, deletes it after the share sheet closes and removes abandoned app-owned copies after 24 hours; the apps you share with and the recipient may retain copies under their policies. Privacy contact and deletion requests, with the report ID: support@bokkiyaw.com.";
 "help-privacy-policy-slide-9.description" = "Retention, deletion and rights\nLocal project and model data remain until you delete them or clear the related app data. Learned voice and speaker profiles can be deleted from Settings. Deleting a local copy does not delete Apple, mail-provider, or recipient copies. Depending on where you live, applicable law may provide rights to access, correct, delete, or restrict developer-held personal information and to complain to a data-protection authority. Send requests to support@bokkiyaw.com.";
@@ -1402,7 +1402,7 @@
 "help.tutorial.core.welcome.title" = "Welcome to the editor";
 "help.tutorial.core.welcome.body" = "Clips and subtitles appear as blocks on the timeline. This short tour covers the core editing.";
 "help.tutorial.core.playback.title" = "Playback controls";
-"help.tutorial.core.playback.body" = "Play, frame stepping, jump, and slice buttons sit in this row. Hold Play for a second to show the hare and tortoise buttons. With the hare on, slide sideways on the trackpad: the farther you slide, the faster the playhead moves, and it stops when you let go. With the tortoise on, the playhead moves slowly for exact positions. Tap the lit button again to return to normal.";
+"help.tutorial.core.playback.body" = "Play, frame stepping, jump, and slice buttons sit in this row. Hold Play for a second to show the speed bar. Slide right on the bar to play faster and left to play slower, from 0.1x to 4x. Hold Play for a second again to hide the bar.";
 "help.tutorial.core.specialColumn.title" = "Special buttons";
 "help.tutorial.core.specialColumn.body" = "The column on the right holds the buttons for the current selection. The next steps cover each group.";
 "help.tutorial.core.zoomButtons.title" = "Zoom in and out";
@@ -1471,8 +1471,8 @@
 "help.practice.alignBoundary.point" = "Move the playhead a little off a subtitle edge, then tap twice quickly with two fingers.";
 "help.practice.handleSlice.what" = "Split a subtitle with the playhead handle.";
 "help.practice.handleSlice.point" = "Drag the handle toward the subtitle, lift at the catch, then tap OK in the split box.";
-"help.practice.searchMode.what" = "Change the search mode with the play button.";
-"help.practice.searchMode.point" = "Press and hold the play button.";
+"help.practice.playbackSpeed.what" = "Change the playback speed with the play button.";
+"help.practice.playbackSpeed.point" = "Hold the play button for a second, then slide the bar that appears. Right is faster.";
 "help.practice.scissorsTarget.what" = "Switch what the scissors cut.";
 "help.practice.scissorsTarget.point" = "Press and hold the scissors to switch between subtitle and clip.";
 "help.practice.scissorsCut.what" = "Cut with the scissors.";
@@ -5239,10 +5239,8 @@
 "Timeline Range" = "Timeline Range";
 "videoTransportEraserMenuTitle" = "Eraser";
 "Eraser" = "Eraser";
-"searchModeFastTitle" = "Fast search";
-"Fast search" = "Fast search";
-"searchModePreciseTitle" = "Precise search";
-"Precise search" = "Precise search";
+"playbackSpeedSliderTitle" = "Playback speed";
+"Playback speed" = "Playback speed";
 "clipTransitionSpecialButtonTitle" = "Edit selected clip transition";
 "Edit selected clip transition" = "Edit selected clip transition";
 "clipTransitionRevealTitle" = "Reveal";
@@ -6038,6 +6036,27 @@
 "audioEnhancementCancelTitle" = "Cancel";
 "sourceSubtitleRecognitionIncompleteMessage" = "Additional source caption recognition couldn't finish. Existing captions are preserved.";
 "Additional source caption recognition couldn't finish. Existing captions are preserved." = "Additional source caption recognition couldn't finish. Existing captions are preserved.";
+"autoTranslationAIReviewTitle" = "Review Translation with AI";
+"Review Translation with AI" = "Review Translation with AI";
+"autoTranslationAIReviewDetail" = "Sends the selected translation and its original subtitles to Claude with your key and shows suggested rewrites. Nothing changes until you apply them. Original subtitles, timing and speakers stay the same.";
+"Sends the selected translation and its original subtitles to Claude with your key and shows suggested rewrites. Nothing changes until you apply them. Original subtitles, timing and speakers stay the same." = "Sends the selected translation and its original subtitles to Claude with your key and shows suggested rewrites. Nothing changes until you apply them. Original subtitles, timing and speakers stay the same.";
+"autoTranslationAIReviewPrepareTitle" = "Review What Is Sent";
+"autoTranslationAIReviewSummaryTemplate" = "{value1} lines ({value2} characters) will be sent to Claude. Your API account is billed.";
+"{value1} lines ({value2} characters) will be sent to Claude. Your API account is billed." = "{value1} lines ({value2} characters) will be sent to Claude. Your API account is billed.";
+"autoTranslationAIReviewConsentMessage" = "Turn on Allow External AI for This Project in AI settings first.";
+"Turn on Allow External AI for This Project in AI settings first." = "Turn on Allow External AI for This Project in AI settings first.";
+"autoTranslationAIReviewRunningTemplate" = "Reviewing: {value1} of {value2}";
+"Reviewing: {value1} of {value2}" = "Reviewing: {value1} of {value2}";
+"autoTranslationAIReviewNoChangesMessage" = "No rewrites suggested.";
+"No rewrites suggested." = "No rewrites suggested.";
+"autoTranslationAIReviewPartialTemplate" = "Stopped early. {value1} of {value2} parts are done.";
+"autoTranslationAIReviewApplyTemplate" = "Apply {value1}";
+"autoTranslationAIReviewAppliedTemplate" = "Rewrote {value1} translated lines.";
+"Rewrote {value1} translated lines." = "Rewrote {value1} translated lines.";
+"autoTranslationAIReviewStaleMessage" = "The translation or subtitles changed, so nothing was applied. Run it again.";
+"The translation or subtitles changed, so nothing was applied. Run it again." = "The translation or subtitles changed, so nothing was applied. Run it again.";
+"autoTranslationAIReviewCancelledMessage" = "Translation review cancelled.";
+"Translation review cancelled." = "Translation review cancelled.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "Microphone waveform";

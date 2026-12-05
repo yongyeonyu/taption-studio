@@ -2436,23 +2436,10 @@
       "zho": "N/A"
     },
     {
-      "variable": "searchModeFastTitle",
-      "source": "Fast search",
-      "eng": "Fast search",
-      "kor": "빠른 탐색",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "searchModePreciseTitle",
-      "source": "Precise search",
-      "eng": "Precise search",
-      "kor": "정밀 탐색",
+      "variable": "playbackSpeedSliderTitle",
+      "source": "Playback speed",
+      "eng": "Playback speed",
+      "kor": "재생 속도",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
