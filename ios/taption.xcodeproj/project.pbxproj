@@ -22,6 +22,12 @@
 		F3A55A010000000000000007 /* FinalierPackageIO in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000006 /* FinalierPackageIO */; };
 		F3A55A010000000000000008 /* FinalierPackageIO in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000006 /* FinalierPackageIO */; };
 		F3A55A010000000000000009 /* FinalierPackageIO in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000006 /* FinalierPackageIO */; };
+		F3A55A01000000000000000B /* FinalierDecorKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000A /* FinalierDecorKit */; };
+		F3A55A01000000000000000C /* FinalierDecorKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000A /* FinalierDecorKit */; };
+		F3A55A01000000000000000D /* FinalierDecorKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000A /* FinalierDecorKit */; };
+		F3A55A01000000000000000F /* FinalierDecorRenderKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000E /* FinalierDecorRenderKit */; };
+		F3A55A010000000000000010 /* FinalierDecorRenderKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000E /* FinalierDecorRenderKit */; };
+		F3A55A010000000000000011 /* FinalierDecorRenderKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000E /* FinalierDecorRenderKit */; };
 		F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
@@ -187,6 +193,8 @@
 				E7A55A010000000000000004 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000004 /* FinalierProjectFormatKit in Frameworks */,
 				F3A55A010000000000000007 /* FinalierPackageIO in Frameworks */,
+				F3A55A01000000000000000B /* FinalierDecorKit in Frameworks */,
+				F3A55A01000000000000000F /* FinalierDecorRenderKit in Frameworks */,
 				F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000004 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */,
@@ -214,6 +222,8 @@
 				E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000003 /* FinalierProjectFormatKit in Frameworks */,
 				F3A55A010000000000000008 /* FinalierPackageIO in Frameworks */,
+				F3A55A01000000000000000C /* FinalierDecorKit in Frameworks */,
+				F3A55A010000000000000010 /* FinalierDecorRenderKit in Frameworks */,
 				F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000003 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
@@ -240,6 +250,8 @@
 				E7A55A010000000000000005 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000005 /* FinalierProjectFormatKit in Frameworks */,
 				F3A55A010000000000000009 /* FinalierPackageIO in Frameworks */,
+				F3A55A01000000000000000D /* FinalierDecorKit in Frameworks */,
+				F3A55A010000000000000011 /* FinalierDecorRenderKit in Frameworks */,
 				F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000005 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */,
@@ -330,6 +342,8 @@
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* FinalierProjectFormatKit */,
 				F3A55A010000000000000006 /* FinalierPackageIO */,
+				F3A55A01000000000000000A /* FinalierDecorKit */,
+				F3A55A01000000000000000E /* FinalierDecorRenderKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -371,6 +385,8 @@
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* FinalierProjectFormatKit */,
 				F3A55A010000000000000006 /* FinalierPackageIO */,
+				F3A55A01000000000000000A /* FinalierDecorKit */,
+				F3A55A01000000000000000E /* FinalierDecorRenderKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -433,6 +449,8 @@
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* FinalierProjectFormatKit */,
 				F3A55A010000000000000006 /* FinalierPackageIO */,
+				F3A55A01000000000000000A /* FinalierDecorKit */,
+				F3A55A01000000000000000E /* FinalierDecorRenderKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -1158,6 +1176,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/FinalierProjectFormatKit" */;
 			productName = FinalierPackageIO;
+		};
+		F3A55A01000000000000000A /* FinalierDecorKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/FinalierProjectFormatKit" */;
+			productName = FinalierDecorKit;
+		};
+		F3A55A01000000000000000E /* FinalierDecorRenderKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/FinalierProjectFormatKit" */;
+			productName = FinalierDecorRenderKit;
 		};
 		F4A55A010000000000000002 /* TaptionVADRuntime */ = {
 			isa = XCSwiftPackageProductDependency;

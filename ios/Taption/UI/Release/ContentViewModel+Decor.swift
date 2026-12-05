@@ -1,0 +1,103 @@
+import FinalierDecorKit
+import Foundation
+
+/// TXTDCR1205 bridge: the only place the app-wide model touches decoration.
+/// Every committed change is one step of the shared Undo history and marks the
+/// project unsaved. Subtitle text and timing are never changed here.
+extension ContentViewModel {
+    /// Frames per second decoration is timed on: the project's frame grid.
+    var decorFPS: Double {
+        FrameClockSync.normalizeFPS(
+            videoState.totalFrames > 0 ? videoState.normalizedFPS : nleTimelinePrimaryFPS
+        )
+    }
+
+    /// What the player needs to show decoration and commit an on-video edit.
+    var decorCanvasBinding: DecorCanvasBinding {
+        DecorCanvasBinding(decor: decor) { [weak self] item in
+            self?.updateDecorItem(item.id) { $0 = item }
+        }
+    }
+
+    /// Commits a new decoration document as one undoable edit.
+    func commitDecor(_ next: DecorDocument) {
+        let before = decor.document
+        guard next != before else {
+            decor.cancelPreview()
+            return
+        }
+        decor.replace(next)
+        subtitleEditHistory.registerChange(
+            before: subtitles,
+            after: subtitles,
+            beforeDecor: try? DecorDocumentCodec.encode(before),
+            afterDecor: try? DecorDocumentCodec.encode(next),
+            navigationAnchor: subtitleHistoryNavigationAnchor
+        )
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = nil
+        scheduleAutosaveBackupIfNeeded()
+    }
+
+    /// Undo and Redo hand back the encoded document an entry captured.
+    func restoreDecorFromHistory(_ data: Data) {
+        guard let document = try? DecorDocumentCodec.decode(data) else { return }
+        decor.replace(document)
+    }
+
+    /// Changes one item and commits it. Does nothing when the id is unknown.
+    func updateDecorItem(_ id: String, _ change: (inout DecorItem) -> Void) {
+        var next = decor.document
+        guard let index = next.items.firstIndex(where: { $0.id == id }) else { return }
+        change(&next.items[index])
+        next.items[index] = next.items[index].normalized()
+        commitDecor(next)
+    }
+
+    /// Adds an item on top of the others and selects it.
+    @discardableResult
+    func addDecorItem(content: DecorContent, animation: DecorAnimation = .none, startFrame: Int, frameCount: Int) -> String {
+        var next = decor.document
+        let id = UUID().uuidString.lowercased()
+        let total = max(1, videoState.totalFrames)
+        let start = min(max(0, startFrame), total - 1)
+        let item = DecorItem(
+            id: id,
+            startFrame: start,
+            endFrameExclusive: min(total, start + max(1, frameCount)),
+            layer: DecorTimeline.frontLayer(in: next),
+            animation: animation,
+            content: content
+        ).normalized()
+        next.items.append(item)
+        commitDecor(next)
+        decor.selectedItemID = id
+        return id
+    }
+
+    func removeDecorItem(_ id: String) {
+        var next = decor.document
+        next.items.removeAll { $0.id == id }
+        commitDecor(next)
+    }
+
+    @discardableResult
+    func duplicateDecorItem(_ id: String) -> String? {
+        guard var copy = decor.document.items.first(where: { $0.id == id }) else { return nil }
+        var next = decor.document
+        copy.id = UUID().uuidString.lowercased()
+        copy.layer = DecorTimeline.frontLayer(in: next)
+        copy.transform.centerX += 0.03
+        copy.transform.centerY += 0.03
+        copy.isLocked = false
+        next.items.append(copy.normalized())
+        commitDecor(next)
+        decor.selectedItemID = copy.id
+        return copy.id
+    }
+
+    func restackDecorItem(_ id: String, _ move: DecorTimeline.StackMove) {
+        commitDecor(DecorTimeline.restacked(id, move, in: decor.document))
+    }
+}

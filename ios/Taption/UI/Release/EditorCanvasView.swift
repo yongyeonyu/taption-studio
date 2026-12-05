@@ -434,6 +434,8 @@ struct EditorCanvasView: View {
         _ choice: SpeakerAvatarEditChoice,
         _ scope: SpeakerAvatarEditScope
     ) -> Void = { _, _, _, _ in }
+    /// TXTDCR1205: decoration drawn over the video; nil keeps it off.
+    var decorCanvas: DecorCanvasBinding? = nil
     let onPrepareTimelineNavigationMemorySnapshot: () -> Void
     let onTimelineInteractionAnchorFrame: () -> Int
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool, Bool) -> Void

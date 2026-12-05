@@ -1407,6 +1407,8 @@ struct VideoPlayerPanelView: View {
         _ scope: SpeakerAvatarEditScope,
         _ lineIndex: Int
     ) -> Void = { _, _, _, _ in }
+    /// TXTDCR1205: decoration drawn over the video; nil keeps it off.
+    var decorCanvas: DecorCanvasBinding? = nil
     let onTogglePlayback: () -> Void
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
@@ -1648,6 +1650,22 @@ struct VideoPlayerPanelView: View {
                             Color.black
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
+                        }
+
+                        if player != nil, let decorCanvas {
+                            // TXTDCR1205: decoration sits under the subtitles.
+                            DecorCanvasOverlay(
+                                binding: decorCanvas,
+                                currentProjectFrame: videoState.currentFrame,
+                                fps: videoState.normalizedFPS,
+                                playTimePublisher: playTimePublisher,
+                                accentColor: chromeStyle.menuSelectionAccent
+                            )
+                            .frame(
+                                width: max(1, committedCanvasGuideRect.width),
+                                height: max(1, committedCanvasGuideRect.height)
+                            )
+                            .position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)
                         }
 
                         if player != nil,

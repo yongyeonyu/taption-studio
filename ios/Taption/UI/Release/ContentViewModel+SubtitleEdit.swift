@@ -199,6 +199,9 @@ extension ContentViewModel {
             subtitleTypingEffect = typingEffect
             refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
         }
+        if let decorData = restore.decor {
+            restoreDecorFromHistory(decorData)
+        }
         if usesSourceSubtitleStructure,
            let overlays = restore.sourceOverlays {
             // Undo operates at overlay-revision granularity: restore the
@@ -278,6 +281,9 @@ extension ContentViewModel {
         if let typingEffect = restore.typingEffect {
             subtitleTypingEffect = typingEffect
             refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
+        }
+        if let decorData = restore.decor {
+            restoreDecorFromHistory(decorData)
         }
         if let nleSnapshot = restore.nleSnapshot {
             restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo", restoresPlayback: false)
@@ -669,6 +675,7 @@ extension ContentViewModel {
         savedMarkers = currentProjectMarkersForPersistence()
         savedVideoCanvasDisplaySettings = videoCanvasDisplaySettings
         savedSubtitleTypingEffect = subtitleTypingEffect
+        decor.markSaved(decor.document)
         savedProjectUserSettings = currentProjectUserSettingsAsset
         hasUnpublishedAudioEnhancementAsset = false
         // The baseline above was built from this exact state, so rescanning the

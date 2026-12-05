@@ -27,6 +27,7 @@ enum PublishedKeyPathPrewarm {
         all += CollectionCutExportCoordinator.publishedKeyPathsForPrewarm()
         all += CollectionQueueOutputCoordinator.publishedKeyPathsForPrewarm()
         all += ContentViewModel.publishedKeyPathsForPrewarm()
+        all += DecorCoordinator.publishedKeyPathsForPrewarm()
         all += EditorModeTransitionStore.publishedKeyPathsForPrewarm()
         all += EditorTextInputNavigationController.publishedKeyPathsForPrewarm()
         all += EditorTextSynchronizationStore.publishedKeyPathsForPrewarm()

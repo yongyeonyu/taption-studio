@@ -3411,6 +3411,7 @@ struct ContentView: View {
                     scope: scope
                 )
             },
+            decorCanvas: model.decorCanvasBinding,
             onPrepareTimelineNavigationMemorySnapshot: {
                 model.prepareTimelineNavigationMemorySnapshot()
             },

@@ -1,0 +1,99 @@
+import CoreGraphics
+import FinalierDecorKit
+import Foundation
+import ImageIO
+
+/// TXTDCR1205: decoded pictures for sticker items, shared by the preview and
+/// the export so both draw the same image. Bundled packs come from the app
+/// bundle; a project's own pictures come from its working directory.
+nonisolated final class DecorImageProvider: @unchecked Sendable {
+    static let shared = DecorImageProvider()
+    static let bundledDirectoryName = "DecorPacks"
+    static let projectDirectoryName = "decor"
+
+    private let lock = NSLock()
+    private var frames: [String: [CGImage]] = [:]
+    private var order: [String] = []
+    private var projectDirectory: URL?
+    private let limit = 96
+
+    /// The working directory of the open project, or nil when none is open.
+    func setProjectDirectory(_ url: URL?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard projectDirectory != url else { return }
+        projectDirectory = url
+        frames.removeAll()
+        order.removeAll()
+    }
+
+    static func projectFileName(sha256: String, typeIdentifier: String) -> String {
+        let ext: String = switch typeIdentifier {
+        case "com.compuserve.gif": "gif"
+        case "public.jpeg": "jpg"
+        case "public.heic": "heic"
+        case "org.webmproject.webp": "webp"
+        default: "png"
+        }
+        return "\(sha256).\(ext)"
+    }
+
+    func url(for source: DecorImageSticker.Source) -> URL? {
+        switch source {
+        case .bundled(let pack, let asset):
+            let safe = { (text: String) in text.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" } }
+            guard safe(pack), safe(asset) else { return nil }
+            return Bundle.main.resourceURL?
+                .appendingPathComponent(Self.bundledDirectoryName, isDirectory: true)
+                .appendingPathComponent(pack, isDirectory: true)
+                .appendingPathComponent("\(asset).png")
+        case .blob(let sha256, _, let typeIdentifier):
+            guard sha256.allSatisfy(\.isHexDigit) else { return nil }
+            lock.lock()
+            let directory = projectDirectory
+            lock.unlock()
+            return directory?
+                .appendingPathComponent(Self.projectDirectoryName, isDirectory: true)
+                .appendingPathComponent(Self.projectFileName(sha256: sha256, typeIdentifier: typeIdentifier))
+        }
+    }
+
+    /// The picture for an item; `elapsedFrames` picks the frame of an animated
+    /// one (it loops), given the project frame rate.
+    func image(for source: DecorImageSticker.Source, elapsedFrames: Int, framesPerSecond: Double) -> CGImage? {
+        guard let url = url(for: source) else { return nil }
+        let key = url.path
+        lock.lock()
+        var decoded = frames[key]
+        lock.unlock()
+        if decoded == nil {
+            decoded = Self.decode(url)
+            lock.lock()
+            frames[key] = decoded
+            order.removeAll { $0 == key }
+            order.append(key)
+            while order.count > limit { frames[order.removeFirst()] = nil }
+            lock.unlock()
+        }
+        guard let decoded, !decoded.isEmpty else { return nil }
+        guard decoded.count > 1 else { return decoded[0] }
+        // Animated stickers are sampled at 10 pictures a second of project
+        // time, a pure function of the frame, so preview and export agree.
+        let step = max(1, Int((max(1, framesPerSecond) / 10).rounded()))
+        return decoded[(max(0, elapsedFrames) / step) % decoded.count]
+    }
+
+    private static func decode(_ url: URL) -> [CGImage] {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return [] }
+        // Bounded: a long GIF keeps its first frames, a huge photo is downsized.
+        let count = min(CGImageSourceGetCount(source), 60)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: count > 1 ? 512 : 2_048,
+        ]
+        return (0..<count).compactMap {
+            CGImageSourceCreateThumbnailAtIndex(source, $0, options as CFDictionary)
+        }
+    }
+}
