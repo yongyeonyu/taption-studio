@@ -830,6 +830,20 @@ gates here.
     bundled with its OFL notice and a Help notice entry.
   - Open: picker search is by tag chips only (no name search field).
 
+### In progress — Mac, iPhone and iPhone Duo support (`MACCAT1205`)
+
+- **FEAT-030 Multiplatform support.** Owner decisions 2026-12-05: the
+  resubmission stays iPad-only; then Mac by Mac Catalyst, iPhone, and the
+  foldable iPhone Duo by update; one purchase for every device with the price
+  unchanged (this supersedes the US$19.99 iPhone step in `RB-002` and 2B).
+  Design, slice states and stages:
+  `docs/product_behavior/MULTIPLATFORM_SUPPORT_PLAN.md`. In `main`: Catalyst
+  slices for AOM, WebM and the waveform runtime, and the slice scripts. Open:
+  finish the dav1d, WebRTC APM and cut-analysis slices, then enable Catalyst
+  on the app target **on a branch only** and fix the compile errors. No
+  TestFlight or review build may enable Catalyst or another device family
+  before the owner schedules it.
+
 ### Not started — domains and data
 
 - **FEAT-032 Personalization AI pipeline** (`PERS1201A01`, bridge
