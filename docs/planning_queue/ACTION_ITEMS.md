@@ -1038,6 +1038,16 @@ gates here.
   immutable packet drives preview, reopen and export. No third-party style
   names or copied visual identity.
 
+### In progress — text stickers and decoration (`FEAT-034`, `TXTDCR1205`)
+
+- **FEAT-034 Text stickers and decoration.** Owner decided 2026-12-05: shared
+  package for FINALiER and BOKKI Editor, stages 1 to 3 together (handwriting
+  included), Fluent Emoji, a tab inside the subtitle style panel. Contract and
+  stage list: `docs/product_behavior/TEXT_STICKER_DECOR_DESIGN.md`; evidence:
+  `ios/Reports/TXTDCR1205/result.md`; Help notes: `docs/help_backlog.md`.
+  Separate from `FEAT-008`/`020`/`021`/`023` (motion of the subtitle words
+  themselves). Timeline bars wait for the multi-layer timeline (`LAYDRG1205`).
+
 ### Not started — audio and voice
 
 - **FEAT-011 Limited audio lanes and voice synthesis**: Original, Narration,
