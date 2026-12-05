@@ -1318,6 +1318,11 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
 - [ ] **PV-003 export and handoff.** Reopen, then validate video, subtitle and
   FCPXML: first/middle/last caption text and timing, linked media, clip order,
   in/out. Include a background burned export: start, background the app, return;
+- [ ] **RESUB1204A diagnostics names and Help line** (first candidate after
+  00.03.78). Settings > export logs: the message names iCloud Drive >
+  FINALiER > FINALiERLogs, the file there is `FINALiERLogs-<time>.txt.gz`, and
+  the old `TaptionLogs` folder is untouched. Help > Edit Subtitles, first item,
+  ends with the 타자 효과 sentence (`ios/Reports/RESUB1204A/result.md`).
   unsaved result offered for save or delete when a new export starts
   (`BackgroundBurnedExportJobStore`, unreadable manifest must not delete the job).
   The "Completed 100%" chip leaves the top bar once the video is in Photos or its
