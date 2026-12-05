@@ -542,6 +542,9 @@ extension EditorCanvasView {
                         callbacks.onClipTrimLivePreviewEvent(event)
                     },
                     onRequestNLEClipMergeProposal: callbacks.onRequestNLEClipMergeProposal,
+                    onBeginNLEClipInPlaceReorder: callbacks.onBeginNLEClipInPlaceReorder,
+                    onMoveNLEClipInPlaceReorder: callbacks.onMoveNLEClipInPlaceReorder,
+                    onEndNLEClipInPlaceReorder: callbacks.onEndNLEClipInPlaceReorder,
                     clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates,
                     speechCleanupCoordinator: speechCleanupCoordinator
                 )
