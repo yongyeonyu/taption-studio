@@ -27,9 +27,8 @@ tab inside the subtitle style panel.
   `FinalierDecorKitTests` and 24 in `FinalierDecorRenderKitTests` passed.
 - Fails without the fix: with the even-odd clip of the hollow fill disabled,
   `hollowFillKeepsTheInsideOfLettersTransparent()` failed; restored, it passed.
-- `preset-sheet-1.png`: the 30 built-in presets rendered at 1920x1080. Note:
-  that sheet was rendered while the clip was disabled, so two hollow presets
-  show a stray rectangle that the shipped code does not draw.
+- `preset-sheet-1.png`: the 30 built-in presets rendered at 1920x1080 by the
+  committed code.
 - Build note: SwiftPM on `/Volumes/TaptionScratch2` stalled in the index-store
   rename; builds use `--disable-index-store`.
 
