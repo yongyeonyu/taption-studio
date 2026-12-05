@@ -2038,6 +2038,12 @@ struct ContentView: View {
                 model: model,
                 isLocked: { batchCaptionQueue.isForegroundDocumentLocked }
             ))
+            .environment(\.subtitleTranslationReview, SubtitleTranslationReviewBridge(
+                projectURL: model.loadedAISSProjectURL
+            ) { [weak model] track in
+                guard let model, !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.replaceReviewedSubtitleTranslationTrack(track)
+            })
             .environment(\.locale, Locale(identifier: currentAppLanguage.id))
             .onChange(of: currentNLEClipReorderDocumentIdentity) { _, currentIdentity in
                 guard let snapshot = clipReorderModeCoordinator.documentSnapshot,

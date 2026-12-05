@@ -383,6 +383,18 @@ position is reconciliation, with its existing fallback used before native mount.
   earlier builds (container points under the old keys) decode as centred;
   scale, fit, size and aspect keep their values.
 
+## Translation-text Undo entry (`BYOA1204P3`)
+
+- `SubtitleEditHistory.swift` stores an optional `SubtitleTranslationTextEdit`
+  on an entry with an empty subtitle splice; older persisted histories decode
+  without it. Undo returns it reversed, Redo as recorded.
+- `ContentViewModel+SubtitleEdit.swift` registers it
+  (`registerSubtitleTranslationTextEdit`) and, on Undo/Redo, hands it to the
+  translation owner instead of reassigning `subtitles`: reassigning advances
+  the source revision and would make the track stale. Owner and rules:
+  [`speech-analysis.md`](speech-analysis.md) "Subtitle translation-track
+  ownership".
+
 ## Undo/Redo navigation boundary
 
 - `SubtitleEditHistory.swift` owns an optional navigation anchor on each history

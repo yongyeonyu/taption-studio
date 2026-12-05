@@ -6038,6 +6038,27 @@
 "audioEnhancementCancelTitle" = "취소";
 "sourceSubtitleRecognitionIncompleteMessage" = "추가 원본 자막 인식을 완료하지 못했습니다. 기존 자막은 유지됩니다.";
 "Additional source caption recognition couldn't finish. Existing captions are preserved." = "추가 원본 자막 인식을 완료하지 못했습니다. 기존 자막은 유지됩니다.";
+"autoTranslationAIReviewTitle" = "AI로 번역 검토";
+"Review Translation with AI" = "AI로 번역 검토";
+"autoTranslationAIReviewDetail" = "선택한 번역과 원본 자막을 내 키로 Claude에 보내고 고쳐 쓴 번역을 제안받습니다. 적용하기 전에는 아무것도 바뀌지 않습니다. 원본 자막, 타이밍, 화자는 그대로입니다.";
+"Sends the selected translation and its original subtitles to Claude with your key and shows suggested rewrites. Nothing changes until you apply them. Original subtitles, timing and speakers stay the same." = "선택한 번역과 원본 자막을 내 키로 Claude에 보내고 고쳐 쓴 번역을 제안받습니다. 적용하기 전에는 아무것도 바뀌지 않습니다. 원본 자막, 타이밍, 화자는 그대로입니다.";
+"autoTranslationAIReviewPrepareTitle" = "보낼 내용 확인";
+"autoTranslationAIReviewSummaryTemplate" = "{value1}줄({value2}자)을 Claude에 보냅니다. 요금은 내 API 계정에 청구됩니다.";
+"{value1} lines ({value2} characters) will be sent to Claude. Your API account is billed." = "{value1}줄({value2}자)을 Claude에 보냅니다. 요금은 내 API 계정에 청구됩니다.";
+"autoTranslationAIReviewConsentMessage" = "먼저 AI 설정에서 ‘이 프로젝트에서 외부 AI 허용’을 켜세요.";
+"Turn on Allow External AI for This Project in AI settings first." = "먼저 AI 설정에서 ‘이 프로젝트에서 외부 AI 허용’을 켜세요.";
+"autoTranslationAIReviewRunningTemplate" = "검토 중: {value2}개 중 {value1}개";
+"Reviewing: {value1} of {value2}" = "검토 중: {value2}개 중 {value1}개";
+"autoTranslationAIReviewNoChangesMessage" = "제안된 수정이 없습니다.";
+"No rewrites suggested." = "제안된 수정이 없습니다.";
+"autoTranslationAIReviewPartialTemplate" = "중간에 멈췄습니다. {value2}개 중 {value1}개 묶음을 마쳤습니다.";
+"autoTranslationAIReviewApplyTemplate" = "{value1}개 적용";
+"autoTranslationAIReviewAppliedTemplate" = "번역 {value1}줄을 고쳤습니다.";
+"Rewrote {value1} translated lines." = "번역 {value1}줄을 고쳤습니다.";
+"autoTranslationAIReviewStaleMessage" = "번역이나 자막이 바뀌어 적용하지 않았습니다. 다시 실행하세요.";
+"The translation or subtitles changed, so nothing was applied. Run it again." = "번역이나 자막이 바뀌어 적용하지 않았습니다. 다시 실행하세요.";
+"autoTranslationAIReviewCancelledMessage" = "번역 검토를 취소했습니다.";
+"Translation review cancelled." = "번역 검토를 취소했습니다.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "마이크 파형";

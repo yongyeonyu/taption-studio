@@ -6038,6 +6038,27 @@
 "audioEnhancementCancelTitle" = "Cancel";
 "sourceSubtitleRecognitionIncompleteMessage" = "Additional source caption recognition couldn't finish. Existing captions are preserved.";
 "Additional source caption recognition couldn't finish. Existing captions are preserved." = "Additional source caption recognition couldn't finish. Existing captions are preserved.";
+"autoTranslationAIReviewTitle" = "Review Translation with AI";
+"Review Translation with AI" = "Review Translation with AI";
+"autoTranslationAIReviewDetail" = "Sends the selected translation and its original subtitles to Claude with your key and shows suggested rewrites. Nothing changes until you apply them. Original subtitles, timing and speakers stay the same.";
+"Sends the selected translation and its original subtitles to Claude with your key and shows suggested rewrites. Nothing changes until you apply them. Original subtitles, timing and speakers stay the same." = "Sends the selected translation and its original subtitles to Claude with your key and shows suggested rewrites. Nothing changes until you apply them. Original subtitles, timing and speakers stay the same.";
+"autoTranslationAIReviewPrepareTitle" = "Review What Is Sent";
+"autoTranslationAIReviewSummaryTemplate" = "{value1} lines ({value2} characters) will be sent to Claude. Your API account is billed.";
+"{value1} lines ({value2} characters) will be sent to Claude. Your API account is billed." = "{value1} lines ({value2} characters) will be sent to Claude. Your API account is billed.";
+"autoTranslationAIReviewConsentMessage" = "Turn on Allow External AI for This Project in AI settings first.";
+"Turn on Allow External AI for This Project in AI settings first." = "Turn on Allow External AI for This Project in AI settings first.";
+"autoTranslationAIReviewRunningTemplate" = "Reviewing: {value1} of {value2}";
+"Reviewing: {value1} of {value2}" = "Reviewing: {value1} of {value2}";
+"autoTranslationAIReviewNoChangesMessage" = "No rewrites suggested.";
+"No rewrites suggested." = "No rewrites suggested.";
+"autoTranslationAIReviewPartialTemplate" = "Stopped early. {value1} of {value2} parts are done.";
+"autoTranslationAIReviewApplyTemplate" = "Apply {value1}";
+"autoTranslationAIReviewAppliedTemplate" = "Rewrote {value1} translated lines.";
+"Rewrote {value1} translated lines." = "Rewrote {value1} translated lines.";
+"autoTranslationAIReviewStaleMessage" = "The translation or subtitles changed, so nothing was applied. Run it again.";
+"The translation or subtitles changed, so nothing was applied. Run it again." = "The translation or subtitles changed, so nothing was applied. Run it again.";
+"autoTranslationAIReviewCancelledMessage" = "Translation review cancelled.";
+"Translation review cancelled." = "Translation review cancelled.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "Microphone waveform";

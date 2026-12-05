@@ -1,0 +1,104 @@
+# Help backlog
+
+Notes for the final Help rewrite. One section per feature; each work thread appends its own. The app Help is not edited from here.
+
+## 외부 AI (BYOA: 내 API 키로 Claude 연결) (FEAT-028, 소스에 있음, Release에서는 아직 닫혀 있음)
+
+상태 2026-12-05: 1~3단계가 소스에 있고 시뮬레이터 단위 테스트까지만 확인했습니다.
+AI 탭은 Release 빌드에서 닫혀 있고 Debug 실행 인자
+`-FinalierExternalAIConnectionPreview`로만 열립니다. 화면·실제 키·실기기는 미확인이니,
+탭을 여는 배치가 나갈 때 이 절을 화면과 대조한 뒤 도움말을 쓰세요. 기준 문서:
+`docs/product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md`,
+`docs/product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`,
+`docs/project_reference/boundaries/speech-analysis.md` "External AI connection boundary",
+`ios/Reports/BYOA1130P1`, `BYOA1204P2`, `BYOA1204P3`의 `result.md`.
+
+### 1. 연결
+
+- 위치: 설정 > AI > 제공자 > "외부 AI 연결". Claude만 연결할 수 있고 나머지는 "추후 지원".
+- Claude API 키를 공백 없이 한 줄로 입력하고 "키 저장". 저장 뒤에는 "키 교체", "키 삭제".
+- 키는 iCloud 키체인에 저장되어 같은 Apple 계정으로 로그인한 기기와 동기화됩니다.
+  프로젝트 파일이나 앱 설정에는 들어가지 않습니다.
+- "연결 확인"은 사용자가 누를 때만 실행되고 자막 글을 보내지 않습니다
+  (모델 조회 1회, 토큰 생성 없음). 성공하면 "연결됨: 모델 이름".
+- 요금: 채팅 구독과 별개로 내 Anthropic API 계정에 청구됩니다.
+- 코드: `ios/Taption/UI/Release/Features/ExternalAI/ExternalAIConnectionCoordinator.swift`,
+  `ExternalAIConnectionSectionView.swift`, `ExternalAIConnectionStrings.swift`;
+  `ios/Taption/Core/Release/ExternalAI/ExternalAICredentialStore.swift`,
+  `ExternalAIClaudeTransport.swift`.
+
+### 2. 프로젝트별 허용
+
+- "이 프로젝트에서 외부 AI 허용" 스위치. 기본값 꺼짐.
+- 저장된 프로젝트를 열어야 고를 수 있습니다.
+- 이 기기에만 남는 설정이고 프로젝트 파일에는 저장되지 않습니다
+  (다른 기기에서는 다시 켜야 함).
+- 꺼져 있으면 다듬기·번역 검토는 아무것도 준비하거나 보내지 않습니다.
+- 코드: `ios/Taption/Core/Release/ExternalAI/ExternalAIConsentStore.swift`.
+
+### 3. 자막 다듬기
+
+- 흐름: "자막 다듬기" → "보낼 내용 확인"(자막 개수·글자 수, "요금은 내 API 계정에
+  청구됩니다") → 보내기 → 진행 n/m → 제안 목록에서 고를 줄 선택 → "n개 적용".
+- 적용 전에는 아무것도 바뀌지 않습니다. 적용은 실행 취소 한 번으로 모두 되돌립니다.
+- 글만 바뀝니다. 타이밍, 프레임, 화자는 그대로입니다.
+- 마침표 규칙: 문장 끝 마침표는 지우고, 문맥상 필요한 "!", "?", "~"는 살립니다.
+- 보낸 뒤 자막을 고치면 "자막이 바뀌어 적용하지 않았습니다. 다시 실행하세요."
+- 코드: `ExternalAIPolishSession.swift`, `ExternalAIPolishSectionView.swift`,
+  `ExternalAIPolishStrings.swift`; `Core/Release/ExternalAI/ExternalAIPolishTask.swift`,
+  `ExternalAIPolishCoordinator.swift`, `ExternalAIClaudeTransport+Polish.swift`;
+  적용은 `SubtitleBulkTextEditBridge`.
+
+### 4. AI 번역 검토
+
+- 위치: 번역 탭, 미리보기 트랙 카드 아래 "AI로 번역 검토". 번역이 켜져 있고 완료된
+  최신 번역 트랙이 선택되어 있을 때만 나옵니다.
+- 흐름은 다듬기와 같습니다: 보낼 내용 확인(줄 수·글자 수) → 보내기 → 진행 →
+  수정 전/후 목록에서 선택 → 적용.
+- 선택한 번역과 그 원본 자막을 함께 보냅니다. 바뀌는 것은 번역 글뿐이고, 원본 자막,
+  타이밍, 화자는 그대로입니다.
+- 실행 취소 한 번으로 적용 전 번역으로 돌아가고, 다시 실행으로 다시 적용됩니다
+  (BYOA1204P3, 2026-12-05). 저장하면 그 시점의 번역이 저장됩니다.
+- 적용 뒤 번역 언어를 지우거나 번역을 새로 만들면, 그 적용에 대한 실행 취소는
+  번역을 건드리지 않고 지나갑니다.
+- 보낸 뒤 번역이나 자막이 바뀌면 "번역이나 자막이 바뀌어 적용하지 않았습니다."
+- 코드: `ExternalAITranslationReviewSession.swift`, `ExternalAITranslationReviewSectionView.swift`,
+  `ExternalAITranslationReviewStrings.swift`;
+  `Core/Release/ExternalAI/ExternalAITranslationReviewTask.swift`,
+  `ExternalAITranslationReviewCoordinator.swift`;
+  적용·실행 취소는 `ContentViewModel+SubtitleTranslation.swift`
+  (`replaceReviewedSubtitleTranslationTrack`, `restoreSubtitleTranslationTexts`)와
+  `UX/Release/SubtitleEditHistory.swift` (`SubtitleTranslationTextEdit`).
+
+### 5. 보내는 것 / 보내지 않는 것
+
+- 보내는 것: 허용한 프로젝트의 자막 글(번역 검토는 번역 글 + 원본 자막 글)뿐입니다.
+- 보내지 않는 것: 영상, 소리, 프로젝트 파일. 연결 확인도 자막을 보내지 않습니다.
+- 받는 곳은 `api.anthropic.com` 한 곳이고, 캐시·쿠키·자격 증명 저장 없이 보냅니다.
+- **확인 필요(저장소에 근거 없음):** "Anthropic은 API 데이터로 학습하지 않는다",
+  "30일 안에 삭제한다"는 문장은 도움말에 쓰기 전에 Anthropic 공식 약관에서 다시
+  확인해야 합니다. 정책 문서도 제공자 보관·학습 조건을 1차 자료로 확인하는 것을
+  출시 조건으로 둡니다.
+- 코드: `Core/Release/ExternalAI/ExternalAITransport.swift`
+  (`ExternalAIEphemeralHTTPClient`), 감사 `ios/Scripts/audit_external_ai_subtitle_review_policy.py`.
+
+### 6. 오류 메시지와 해결법
+
+| 메시지 | 뜻과 해결 |
+|---|---|
+| 키 없음 / "먼저 API 키를 입력하세요." | 키를 입력하고 저장 |
+| "키를 공백 없이 한 줄로 입력하세요." | 붙여넣은 키의 공백·줄바꿈 제거 |
+| "저장된 키를 읽지 못했습니다…" | 기기 잠금을 풀고 다시 시도 |
+| "제공자가 키를 거부했습니다…" | 키가 틀렸거나 폐기됨. Anthropic 콘솔에서 확인 후 "키 교체" |
+| "이 키에는 이 요청을 보낼 권한이 없습니다." | 키의 권한·작업 공간 확인 |
+| "API 계정에 결제 문제가 있다고…" | Anthropic 계정의 결제 수단·잔액 확인 |
+| "이 계정에서는 해당 모델을 쓸 수 없습니다." | 계정의 모델 사용 권한 확인 |
+| "요청이 너무 많습니다…" | 잠시 기다린 뒤 다시 실행 |
+| "지금은 제공자 서비스를 쓸 수 없습니다…" / "제시간에 응답하지 않았습니다." | 나중에 다시 실행 |
+| "인터넷에 연결되어 있지 않습니다." | 네트워크 연결 후 다시 실행 |
+| "중간에 멈췄습니다. m개 중 n개 묶음을 마쳤습니다." | 끝난 묶음의 제안은 적용할 수 있음. 나머지는 다시 실행 |
+| "자막이 바뀌어 적용하지 않았습니다…" / "번역이나 자막이 바뀌어…" | 보낸 뒤 내용이 바뀜. 다시 실행 |
+| "먼저 '이 프로젝트에서 외부 AI 허용'을 켜세요." | AI 설정에서 프로젝트 허용을 켬 |
+
+코드: `Core/Release/ExternalAI/ExternalAITransport.swift` (`ExternalAITransportFailure`),
+문구는 위 세 `*Strings.swift`와 `Language/screens/video_analysis.json`.

@@ -313,6 +313,12 @@ Phase 4 step 2 is in source. **Items:** `FEAT-032`, `FEAT-028` Phases 2–6,
    Send chunks in order, apply in order, keep the whole run as one proposal.
    Core and tests are in source (`ios/Reports/BYOA1204P2/result.md`); UI and
    one-Undo apply too. Left: see the screen, real key check, opening the AI tab.
+   Phase 3 (translation review of the active track) core and a DEBUG-only
+   section in the translation tab are in source
+   (`ios/Reports/BYOA1204P3/result.md`); apply is saved and is one Undo
+   step (Redo applies it again). Left: see the screen (including that the
+   preview and timeline redraw after apply and Undo), real key check,
+   Release gate.
 4. `FEAT-015` translation tracks derive from the Transcript snapshot and
    never overwrite the source.
 
@@ -1406,6 +1412,12 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
 - [ ] **FEAT-002 iPhone editor.** First pencil tap keeps the keyboard, key
   column, top bar, tool dock, bottom sheets, landscape, VoiceOver, popups.
 - [ ] **BUG-004** on one iPhone and one iPad side by side.
+- [ ] **FEAT-028 translation review section.** Same Debug flag, a project
+  with a finished translation track and the per-project switch on: 번역 탭
+  shows "AI로 번역 검토", the summary, progress, the rewrite checklist; apply
+  changes only the translation, the original subtitles stay; one Undo
+  brings the previous translation back and Redo applies it again, and the
+  preview and timeline show each state (`ios/Reports/BYOA1204P3/result.md`).
 - [ ] **PV-003** burned-subtitle lane on iPhone hardware.
 - [ ] **PV-005** on iPhone media; 6 GB or smaller iPhone memory for `PV-009`.
 - [ ] Re-point the four iPhone-era audit scripts and price to US$19.99 when
