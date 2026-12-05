@@ -896,11 +896,6 @@ struct SubtitleSegmentsPanelView: View {
                         repositionController.activate(.controlColumn)
                     },
                     isClipReorderModeActive: context.clipReorderModePresentation.isActive,
-                    canBeginClipReorderMode:
-                        context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
-                    onBeginClipReorderMode: {
-                        callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
-                    },
                     canEditSelectedClipTransition:
                         context.selectedNLEClipTransitionPair != nil,
                     onEditSelectedClipTransition:
@@ -1254,11 +1249,6 @@ struct SubtitleSegmentsPanelView: View {
             speakerAvatarTarget: selectedSpeakerAvatarTarget,
             onChooseSpeakerAvatarExpression: chooseSelectedSpeakerAvatarExpression,
             isClipReorderModeActive: context.clipReorderModePresentation.isActive,
-            canBeginClipReorderMode:
-                context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
-            onBeginClipReorderMode: {
-                callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
-            },
             canEditSelectedClipTransition:
                 context.selectedNLEClipTransitionPair != nil,
             onEditSelectedClipTransition:
