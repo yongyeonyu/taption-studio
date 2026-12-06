@@ -12,6 +12,9 @@ struct DecorTabBinding {
     let remove: (String) -> Void
     let duplicate: (String) -> Void
     let restack: (String, DecorTimeline.StackMove) -> Void
+    let library: DecorLibraryStore
+    /// False when no caption with text is under the playhead.
+    let addFromSubtitle: () -> Bool
 }
 
 /// Small pictures of the built-in stickers, drawn once by the same renderer
@@ -23,6 +26,7 @@ enum DecorThumbnailCache {
 
     static func image(for template: DecorTemplate) -> UIImage? {
         if let cached = cache.object(forKey: template.id as NSString) { return cached }
+        let keepsOwnText = template.category == DecorLibraryStore.category
         var content = template.content
         // A sticker fills its thumbnail whatever size it is on the video.
         let environment = DecorRenderEnvironment(
@@ -31,7 +35,7 @@ enum DecorThumbnailCache {
                 DecorImageProvider.shared.image(for: source, elapsedFrames: elapsed, framesPerSecond: 30)
             },
             fillImage: { _ in nil })
-        if case .text(var sticker) = content {
+        if !keepsOwnText, case .text(var sticker) = content {
             sticker.text = DecorBuiltInPresets.sampleText
             content = .text(sticker)
         }
@@ -53,6 +57,7 @@ enum DecorThumbnailCache {
 struct DecorTabView: View {
     let binding: DecorTabBinding
     @ObservedObject private var decor: DecorCoordinator
+    @ObservedObject private var library: DecorLibraryStore
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var draftText = ""
@@ -62,6 +67,7 @@ struct DecorTabView: View {
     init(binding: DecorTabBinding) {
         self.binding = binding
         _decor = ObservedObject(wrappedValue: binding.decor)
+        _library = ObservedObject(wrappedValue: binding.library)
     }
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
@@ -74,6 +80,16 @@ struct DecorTabView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let item = decor.selectedItem {
                 selectedControls(item)
+            }
+            HStack(spacing: 8) {
+                sectionTitle(AppUIStrings.decorFromSubtitleTitle)
+                Spacer(minLength: 0)
+                iconButton("captions.bubble", AppUIStrings.decorFromSubtitleAccessibilityTitle, "from_subtitle") {
+                    _ = binding.addFromSubtitle()
+                }
+            }
+            if !library.templates.isEmpty {
+                section(AppUIStrings.decorMyStickersTitle, templates: library.templates, removable: true)
             }
             section(AppUIStrings.decorTextStickersTitle, templates: DecorBuiltInPresets.textTemplates)
             section(AppUIStrings.decorEmojiTitle, templates: DecorEmojiPack.templates)
@@ -99,7 +115,7 @@ struct DecorTabView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func section(_ title: String, templates: [DecorTemplate]) -> some View {
+    private func section(_ title: String, templates: [DecorTemplate], removable: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle(title)
             LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 8) {
@@ -124,6 +140,15 @@ struct DecorTabView: View {
                             AppUIStrings.decorAddStickerAccessibilityFormat,
                             replacements: ["{name}": text(title), "{number}": String(index + 1)]))
                     .accessibilityIdentifier("button.decor.add.\(template.id)")
+                    .contextMenu {
+                        if removable {
+                            Button(role: .destructive) {
+                                library.remove(template.id)
+                            } label: {
+                                Label(text(AppUIStrings.decorRemoveFromMyStickersTitle), systemImage: "trash")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -135,6 +160,9 @@ struct DecorTabView: View {
             HStack(spacing: 8) {
                 sectionTitle(AppUIStrings.decorSelectedTitle)
                 Spacer(minLength: 0)
+                iconButton("bookmark", AppUIStrings.decorSaveToMyStickersAccessibilityTitle, "save") {
+                    library.add(content: item.content, animation: item.animation)
+                }
                 iconButton("plus.square.on.square", AppUIStrings.decorDuplicateAccessibilityTitle, "duplicate") {
                     binding.duplicate(item.id)
                 }

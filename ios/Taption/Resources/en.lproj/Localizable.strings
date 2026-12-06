@@ -4465,6 +4465,16 @@
 "Write On" = "Write On";
 "decorEmojiTitle" = "Emoji Stickers";
 "Emoji Stickers" = "Emoji Stickers";
+"decorFromSubtitleTitle" = "Sticker From Current Subtitle";
+"Sticker From Current Subtitle" = "Sticker From Current Subtitle";
+"decorFromSubtitleAccessibilityTitle" = "Make Sticker From Current Subtitle";
+"Make Sticker From Current Subtitle" = "Make Sticker From Current Subtitle";
+"decorMyStickersTitle" = "My Stickers";
+"My Stickers" = "My Stickers";
+"decorRemoveFromMyStickersTitle" = "Remove From My Stickers";
+"Remove From My Stickers" = "Remove From My Stickers";
+"decorSaveToMyStickersAccessibilityTitle" = "Save to My Stickers";
+"Save to My Stickers" = "Save to My Stickers";
 
 /* Screen: subtitles */
 "bilingualSubtitlePreparingMessage" = "Preparing bilingual subtitles...";

@@ -27,7 +27,9 @@ extension ContentViewModel {
             update: { [weak self] id, change in self?.updateDecorItem(id, change) },
             remove: { [weak self] id in self?.removeDecorItem(id) },
             duplicate: { [weak self] id in self?.duplicateDecorItem(id) },
-            restack: { [weak self] id, move in self?.restackDecorItem(id, move) }
+            restack: { [weak self] id, move in self?.restackDecorItem(id, move) },
+            library: DecorLibraryStore.shared,
+            addFromSubtitle: { [weak self] in self?.addDecorStickerFromSubtitleAtPlayhead() != nil }
         )
     }
 
@@ -48,6 +50,31 @@ extension ContentViewModel {
         let visible = DecorDocument(items: decor.document.items.filter { !$0.isHidden && $0.frameCount > 0 })
         guard !visible.items.isEmpty else { return nil }
         return try? DecorDocumentCodec.encode(visible)
+    }
+
+    /// Turns the caption under the playhead into a sticker with the same words
+    /// over the same frames. The caption itself is left exactly as it is.
+    /// Returns nil when no caption with text is under the playhead.
+    @discardableResult
+    func addDecorStickerFromSubtitleAtPlayhead() -> String? {
+        let fps = decorFPS
+        let frame = videoState.currentFrame
+        guard let segment = subtitles.first(where: { segment in
+            guard !segment.isGap else { return false }
+            let start = Int((segment.start * fps).rounded())
+            let end = Int((segment.end * fps).rounded())
+            return frame >= start && frame < max(start + 1, end)
+        }) else { return nil }
+        let words = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return nil }
+        let start = Int((segment.start * fps).rounded())
+        let end = max(start + 1, Int((segment.end * fps).rounded()))
+        var sticker = DecorTextSticker(text: words)
+        if case .text(let preset)? = DecorBuiltInPresets.textTemplates.first?.content {
+            sticker = preset
+            sticker.text = words
+        }
+        return addDecorItem(content: .text(sticker), startFrame: start, frameCount: end - start)
     }
 
     /// Commits a new decoration document as one undoable edit.

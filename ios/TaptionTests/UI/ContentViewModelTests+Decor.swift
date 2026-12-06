@@ -147,3 +147,48 @@ extension ContentViewModelTests {
         #expect(!reopened.generation.blobs.contains { $0.role == FinalierProjectPaths.decorRole })
     }
 }
+
+/// TXTDCR1205: a caption can become a sticker, and stickers can be kept.
+extension ContentViewModelTests {
+    @Test func aCaptionBecomesAStickerOverTheSameFramesAndStaysACaption() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 2, text: "표현을", speaker: "S1"),
+            SubtitleSegment(index: 2, start: 2.5, end: 4, text: "그대로"),
+        ]
+        let captions = model.subtitles
+        let fps = model.decorFPS
+
+        let id = try #require(model.addDecorStickerFromSubtitleAtPlayhead())
+
+        let item = try #require(model.decor.document.items.first { $0.id == id })
+        guard case .text(let sticker) = item.content else {
+            Issue.record("expected a text sticker")
+            return
+        }
+        #expect(sticker.text == "표현을")
+        #expect(item.startFrame == 0)
+        #expect(item.endFrameExclusive == Int((2 * fps).rounded()))
+        #expect(model.subtitles == captions)
+        #expect(model.subtitleEditHistory.undoCount == 1)
+    }
+
+    @Test func myStickersKeepOneCopyAndSurviveARelaunch() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DecorLibrary-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let content = DecorContent.text(DecorTextSticker(text: "와!"))
+        let store = DecorLibraryStore(directory: directory)
+        #expect(store.templates.isEmpty)
+
+        #expect(store.add(content: content, animation: .none))
+        #expect(!store.add(content: content, animation: .none))
+        #expect(store.templates.count == 1)
+
+        let relaunched = DecorLibraryStore(directory: directory)
+        #expect(relaunched.templates == store.templates)
+
+        #expect(relaunched.remove(relaunched.templates[0].id))
+        #expect(DecorLibraryStore(directory: directory).templates.isEmpty)
+    }
+}

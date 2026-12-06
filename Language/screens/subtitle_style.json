@@ -3422,6 +3422,71 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "decorFromSubtitleTitle",
+      "source": "Sticker From Current Subtitle",
+      "eng": "Sticker From Current Subtitle",
+      "kor": "현재 자막으로 스티커 만들기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorFromSubtitleAccessibilityTitle",
+      "source": "Make Sticker From Current Subtitle",
+      "eng": "Make Sticker From Current Subtitle",
+      "kor": "현재 자막으로 스티커 만들기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorMyStickersTitle",
+      "source": "My Stickers",
+      "eng": "My Stickers",
+      "kor": "내 스티커",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorRemoveFromMyStickersTitle",
+      "source": "Remove From My Stickers",
+      "eng": "Remove From My Stickers",
+      "kor": "내 스티커에서 지우기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorSaveToMyStickersAccessibilityTitle",
+      "source": "Save to My Stickers",
+      "eng": "Save to My Stickers",
+      "kor": "내 스티커에 저장",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }
