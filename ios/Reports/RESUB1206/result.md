@@ -28,3 +28,9 @@ Choose the build; record on the iPad; fill the placeholders and paste the notes;
 - Change: restored the pre-`98f0d92ac` paid wording in `Language/screens/help.json` (`help-privacy-policy-slide-7`, source/eng/kor), `HelpContent.swift`, `AppStoreProductPageCopy.swift` (price tier, description, two review-note lines), the generated `LanguageCatalog.json` and `en`/`ko` `Localizable.strings`, and `AppStoreProductPageCopyTests.swift`. `MONETIZATION_AND_HELP_POLICY.md` and `COMPATIBLE_DEVICES.md` say paid upfront.
 - Staging: the three generated files carried another session's uncommitted edits, so the commit holds `HEAD` plus this replacement only; the catalog signature was regenerated from an export of that state (`/Volumes/TaptionScratch2/RESUB1206/idx`, `build_localization.py check` passes there and in the working tree).
 - Not changed: `ACTION_ITEMS.md` (another session's uncommitted edits; `RB-002` still says free), the 386 cut on `claude/project-thread-1ekwyj`, App Store Connect.
+
+## Test run (2026-12-06 10:05 KST, iPad simulator `E71E995E`, under `build_lock.sh`)
+- `sim2` (`sim2.log`, `sim2.xcresult`): `AppStoreProductPageCopyTests` and `HelpContentTests`, 29 tests in 2 suites passed. Tree: local main `a4a623cab` (contains `21aa50955`) with another session's uncommitted doc edits.
+- `sim1` was interrupted when the earlier session ended (`** BUILD INTERRUPTED **`); it is not evidence.
+- Not run: the test with the fix disabled (the change is copy plus its pinned test), any device check.
+- 387 (`00.03.79`, cut on `claude/project-thread-1ekwyj` from `fdb6b7c87`) is owned by the upload thread; its log stopped after the Release stack gate at 03:15 KST.
