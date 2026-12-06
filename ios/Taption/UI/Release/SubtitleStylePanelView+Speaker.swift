@@ -1829,7 +1829,7 @@ extension SubtitleStylePopupView {
 
     func premiumFeature(for tab: StyleTab) -> PremiumFeature? {
         switch tab {
-        case .text, .background, .system:
+        case .text, .background, .system, .decor:
             return nil
         case .speaker:
             return .speakerSettings

@@ -1699,7 +1699,8 @@ extension EditorCanvasView {
                     isSpeakerRecognitionEnabled: editorInterfaceSettings.speakerRecognitionEnabled,
                     isSpeakerLearningEnabled: editorInterfaceSettings.resolvedSpeakerLearningEnabled,
                     onForgetLearnedSpeakerVoices: onResetLearnedSpeakerProfiles,
-                    keyboardHeight: layoutKeyboardHeight
+                    keyboardHeight: layoutKeyboardHeight,
+                    decorTab: decorTab
                 )
             }
             // ONE merged 자동 자막 menu (owner): the standalone Auto Caption

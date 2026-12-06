@@ -19,6 +19,37 @@ extension ContentViewModel {
         }
     }
 
+    /// What the Decoration tab needs: each closure is one undoable edit.
+    var decorTabBinding: DecorTabBinding {
+        DecorTabBinding(
+            decor: decor,
+            add: { [weak self] template in self?.addDecorTemplateAtPlayhead(template) },
+            update: { [weak self] id, change in self?.updateDecorItem(id, change) },
+            remove: { [weak self] id in self?.removeDecorItem(id) },
+            duplicate: { [weak self] id in self?.duplicateDecorItem(id) },
+            restack: { [weak self] id, move in self?.restackDecorItem(id, move) }
+        )
+    }
+
+    /// A new sticker starts at the playhead and stays three seconds, or to the
+    /// end of the video when that comes first.
+    @discardableResult
+    func addDecorTemplateAtPlayhead(_ template: DecorTemplate) -> String {
+        addDecorItem(
+            content: template.content,
+            animation: template.animation,
+            startFrame: videoState.currentFrame,
+            frameCount: max(1, Int((decorFPS * 3).rounded()))
+        )
+    }
+
+    /// The decoration an export burns in: nil when nothing would be drawn.
+    var decorExportData: Data? {
+        let visible = DecorDocument(items: decor.document.items.filter { !$0.isHidden && $0.frameCount > 0 })
+        guard !visible.items.isEmpty else { return nil }
+        return try? DecorDocumentCodec.encode(visible)
+    }
+
     /// Commits a new decoration document as one undoable edit.
     func commitDecor(_ next: DecorDocument) {
         let before = decor.document

@@ -27,6 +27,10 @@ nonisolated final class DecorImageProvider: @unchecked Sendable {
         order.removeAll()
     }
 
+    static func bundledFileName(pack: String, asset: String) -> String {
+        "decor_\(pack)_\(asset)"
+    }
+
     static func projectFileName(sha256: String, typeIdentifier: String) -> String {
         let ext: String = switch typeIdentifier {
         case "com.compuserve.gif": "gif"
@@ -43,10 +47,11 @@ nonisolated final class DecorImageProvider: @unchecked Sendable {
         case .bundled(let pack, let asset):
             let safe = { (text: String) in text.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" } }
             guard safe(pack), safe(asset) else { return nil }
-            return Bundle.main.resourceURL?
-                .appendingPathComponent(Self.bundledDirectoryName, isDirectory: true)
-                .appendingPathComponent(pack, isDirectory: true)
-                .appendingPathComponent("\(asset).png")
+            // The bundle may keep the pack folder or flatten it.
+            let name = Self.bundledFileName(pack: pack, asset: asset)
+            return Bundle.main.url(
+                forResource: name, withExtension: "png", subdirectory: "\(Self.bundledDirectoryName)/\(pack)"
+            ) ?? Bundle.main.url(forResource: name, withExtension: "png")
         case .blob(let sha256, _, let typeIdentifier):
             guard sha256.allSatisfy(\.isHexDigit) else { return nil }
             lock.lock()

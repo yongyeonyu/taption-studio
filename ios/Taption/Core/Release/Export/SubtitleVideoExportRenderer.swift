@@ -411,6 +411,9 @@ nonisolated struct SubtitleVideoExportRenderResources: @unchecked Sendable {
     private let fontURLsByPostScriptName: [String: URL]
     private let avatarLibraryStore: SpeakerAvatarLibraryStore
     private let avatarPackStore: SpeakerAvatarPackStore
+    /// TXTDCR1205: the job's encoded decoration, drawn under the subtitles by
+    /// `DecorExportOverlay`. nil when the project has none.
+    var decorData: Data?
 
     nonisolated init(
         snapshot: BackgroundBurnedExportRenderResourcesSnapshot,

@@ -46,6 +46,13 @@ nonisolated final class DecorExportOverlay: @unchecked Sendable {
         )
     }
 
+    /// The overlay for an export job's encoded decoration, or nil when there is
+    /// none or it cannot be read (the export then burns subtitles only).
+    static func make(data: Data?, fps: Double, renderSize: CGSize) -> DecorExportOverlay? {
+        guard let data, let document = try? DecorDocumentCodec.decode(data) else { return nil }
+        return DecorExportOverlay(document: document, fps: fps, renderSize: renderSize)
+    }
+
     /// Names what this frame looks like. Two frames with the same key draw the
     /// same pixels; "" means no decoration is on screen.
     func appearanceKey(atFrame frame: Int) -> String {
