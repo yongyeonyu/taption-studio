@@ -189,6 +189,26 @@ struct ExternalAITranslationReviewSessionTests {
         #expect(fixture.track == before)
     }
 
+    /// Retained preview/timeline rows are keyed by this token, so it has to
+    /// follow the translated text while the track ID and source stay the same.
+    @Test func presentationRevisionFollowsTheTranslatedTextThroughApplyUndoAndRedo() async throws {
+        let fixture = try Fixture()
+        let model = fixture.model
+        let sourceRevision = model.subtitleSourceRevision
+        let original = try #require(model.subtitleTranslationPresentationRevision)
+
+        let appliedTrack = try await fixture.applyAll()
+        let applied = try #require(model.subtitleTranslationPresentationRevision)
+        #expect(applied != original)
+        #expect(appliedTrack.id == fixture.track?.id)
+        #expect(model.subtitleSourceRevision == sourceRevision)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitleTranslationPresentationRevision == original)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitleTranslationPresentationRevision == applied)
+    }
+
     @Test func undoLeavesARemovedOrChangedTrackAlone() async throws {
         let fixture = try Fixture()
         let model = fixture.model

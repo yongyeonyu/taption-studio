@@ -316,9 +316,9 @@ Phase 4 step 2 is in source. **Items:** `FEAT-032`, `FEAT-028` Phases 2–6,
    Phase 3 (translation review of the active track) core and a DEBUG-only
    section in the translation tab are in source
    (`ios/Reports/BYOA1204P3/result.md`); apply is saved and is one Undo
-   step (Redo applies it again). Left: see the screen (including that the
-   preview and timeline redraw after apply and Undo), real key check,
-   Release gate.
+   step (Redo applies it again). The redraw token of the preview and
+   timeline now follows the translated text (unit-tested). Left: see the
+   screen (apply, Undo and Redo each redraw), real key check, Release gate.
 4. `FEAT-015` translation tracks derive from the Transcript snapshot and
    never overwrite the source.
 
