@@ -909,7 +909,7 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         let handleSource = try sourceText("Taption/UI/Release/TimelineDiamondHandleView.swift")
         #expect(handleSource.contains("var isExteriorPlacement: Bool = false"))
         #expect(handleSource.contains("let placementSign: CGFloat = isExteriorPlacement ? -1 : 1"))
-        #expect(handleSource.contains("SubtitleBoundaryArrowShape(edge: glyphEdge)"))
+        #expect(handleSource.contains("SubtitleBoundaryHandleEndCapShape("))
         // Same touch tuning, same drag callbacks.
         #expect(handleSource.contains("SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth"))
         #expect(handleSource.contains("onBeginDrag(.singleEdge)"))

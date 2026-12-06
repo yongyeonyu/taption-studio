@@ -315,8 +315,161 @@ struct TimelineSegmentSurfaceHostTests {
         let idleArrows = try #require(
             host.arrowFillColorsForTesting(segmentID: subtitleID)
         )
-        #expect(idleArrows.start == UIColor.lightGray.cgColor)
-        #expect(idleArrows.end == UIColor.lightGray.cgColor)
+        // SEGPRO1205: an idle segment keeps its handle layers but paints
+        // nothing there; only the highlighted segment shows handles.
+        #expect(idleArrows.start == UIColor.clear.cgColor)
+        #expect(idleArrows.end == UIColor.clear.cgColor)
+    }
+
+    @Test func idleSegmentHidesHandlesShowsSpeakerStripeAndDashesSilence() throws {
+        let gapID = UUID()
+        let subtitleID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: gapID,
+                    startFrame: 0,
+                    endFrame: 100,
+                    isGap: true,
+                    text: ""
+                ),
+                .init(
+                    id: subtitleID,
+                    startFrame: 100,
+                    endFrame: 300,
+                    isGap: false,
+                    text: "Subtitle",
+                    speakerColorHex: "#FF8800"
+                )
+            ],
+            clips: []
+        )
+        let frameInput = TimelineFrameInput(
+            playheadTime: 30,
+            playheadFrame: 900,
+            contentOffsetX: 0,
+            contentWidth: 1_000,
+            viewportWidth: 1_000,
+            isPlaying: false
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 1_000, height: 80)
+        )
+
+        host.configure(config(subtitleFill: .systemBlue, selectedSegmentID: nil))
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        let idleFill = try #require(
+            host.arrowFillColorsForTesting(segmentID: subtitleID)
+        )
+        let idleStroke = try #require(
+            host.arrowStrokeColorsForTesting(segmentID: subtitleID)
+        )
+        #expect(idleFill.start == UIColor.clear.cgColor)
+        #expect(idleFill.end == UIColor.clear.cgColor)
+        #expect(idleStroke.start == UIColor.clear.cgColor)
+        #expect(idleStroke.end == UIColor.clear.cgColor)
+        let idleStripe = try #require(
+            host.speakerStripeForTesting(segmentID: subtitleID)
+        )
+        #expect(!idleStripe.isHidden)
+        #expect(
+            idleStripe.color
+                == SubtitleSegmentVisualContract.speakerColor(hex: "#FF8800")
+        )
+        #expect(
+            try #require(host.speakerStripeForTesting(segmentID: gapID)).isHidden
+        )
+        #expect(
+            host.bodyOutlineDashPatternForTesting(segmentID: gapID)
+                == SubtitleSegmentVisualContract.silenceOutlineLayerDashPattern
+        )
+        #expect(
+            host.bodyOutlineDashPatternForTesting(segmentID: subtitleID) == nil
+        )
+
+        host.configure(
+            config(subtitleFill: .systemBlue, selectedSegmentID: subtitleID)
+        )
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        let selectedFill = try #require(
+            host.arrowFillColorsForTesting(segmentID: subtitleID)
+        )
+        let selectedStroke = try #require(
+            host.arrowStrokeColorsForTesting(segmentID: subtitleID)
+        )
+        #expect(selectedFill.start == UIColor.systemYellow.cgColor)
+        #expect(selectedStroke.start != UIColor.clear.cgColor)
+        #expect(
+            try #require(
+                host.speakerStripeForTesting(segmentID: subtitleID)
+            ).isHidden
+        )
+
+        host.configure(config(subtitleFill: .systemBlue, selectedSegmentID: gapID))
+        host.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        #expect(host.bodyOutlineDashPatternForTesting(segmentID: gapID) == nil)
+    }
+
+    @Test func segmentProLookContractRules() {
+        #expect(
+            !SubtitleSegmentVisualContract.paintsBoundaryHandle(
+                isHighlighted: false,
+                isLiveMove: false
+            )
+        )
+        #expect(
+            SubtitleSegmentVisualContract.paintsBoundaryHandle(
+                isHighlighted: true,
+                isLiveMove: false
+            )
+        )
+        #expect(
+            SubtitleSegmentVisualContract.paintsBoundaryHandle(
+                isHighlighted: false,
+                isLiveMove: true
+            )
+        )
+        func stripe(width: CGFloat, dense: Bool = false) -> Bool {
+            SubtitleSegmentVisualContract.showsSpeakerStripe(
+                hasSpeakerColor: true,
+                isGap: false,
+                isHighlighted: false,
+                isLiveMove: false,
+                usesDenseLine: dense,
+                segmentWidth: width
+            )
+        }
+        #expect(stripe(width: 40))
+        #expect(!stripe(width: 40, dense: true))
+        #expect(
+            !stripe(
+                width: SubtitleSegmentVisualContract
+                    .speakerStripeMinimumSegmentWidth - 1
+            )
+        )
+        #expect(SubtitleSegmentVisualContract.speakerColor(hex: nil) == nil)
+        #expect(SubtitleSegmentVisualContract.speakerColor(hex: "zzzzzz") == nil)
+        #expect(SubtitleSegmentVisualContract.speakerColor(hex: "FF8800") != nil)
+
+        // The end-cap stays inside its fixed box and hugs the asked side.
+        let box = CGRect(x: 0, y: 0, width: 24, height: 24)
+        let hugging = SubtitleSegmentVisualContract.boundaryHandlePath(
+            edge: .start,
+            hugsMinX: true,
+            in: box
+        ).boundingBoxOfPath
+        let mirrored = SubtitleSegmentVisualContract.boundaryHandlePath(
+            edge: .start,
+            hugsMinX: false,
+            in: box
+        ).boundingBoxOfPath
+        #expect(box.insetBy(dx: -0.01, dy: -0.01).contains(hugging))
+        #expect(box.insetBy(dx: -0.01, dy: -0.01).contains(mirrored))
+        #expect(abs(hugging.minX - box.minX) < 0.01)
+        #expect(abs(mirrored.maxX - box.maxX) < 0.01)
     }
 
     private static func fontWeight(_ font: UIFont) -> UIFont.Weight {

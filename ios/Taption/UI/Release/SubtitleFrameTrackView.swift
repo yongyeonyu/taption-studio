@@ -287,8 +287,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                 inactiveStrokeColor: UIColor(
                     editorInterfaceSettings.palette.inactiveSegmentStroke
                 ).resolvedColor(with: traitCollection),
+                // SEGPRO1205: silence shares the muted idle line colour and is
+                // told apart by its dashed outline, not by a black frame.
                 gapInactiveStrokeColor: UIColor(
-                    editorInterfaceSettings.palette.gapStroke
+                    editorInterfaceSettings.palette.inactiveSegmentStroke
                 ).resolvedColor(with: traitCollection),
                 selectedStrokeColor: UIColor(
                     editorInterfaceSettings.palette.selectedSubtitleSegmentStroke
@@ -390,7 +392,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                             .isRecognizedTranscript(segment)
                             ? .recognizedVoice
                             : .warning
-                    }()
+                    }(),
+                    speakerColorHex: segment.isGap
+                        ? nil
+                        : context.subtitleStyleSettings.speakerColorHex(
+                            forSpeakerID: segment.speaker
+                        )
                 )
             }
             : []

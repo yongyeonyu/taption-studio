@@ -27,6 +27,10 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
         let isGap: Bool
         let text: String
         let textTone: TextTone
+        /// SEGPRO1205: the segment speaker's colour (`#RRGGBB`), or `nil` for
+        /// a gap, an unassigned line or a project with speakers off. Drawn as
+        /// the leading stripe and the zoomed-out bar colour.
+        let speakerColorHex: String?
 
         init(
             id: UUID,
@@ -34,7 +38,8 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
             endFrame: Int,
             isGap: Bool,
             text: String = "",
-            textTone: TextTone = .normal
+            textTone: TextTone = .normal,
+            speakerColorHex: String? = nil
         ) {
             self.id = id
             self.startFrame = startFrame
@@ -42,6 +47,7 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
             self.isGap = isGap
             self.text = text
             self.textTone = textTone
+            self.speakerColorHex = speakerColorHex
         }
     }
 
