@@ -313,6 +313,12 @@ Phase 4 step 2 is in source. **Items:** `FEAT-032`, `FEAT-028` Phases 2–6,
    Send chunks in order, apply in order, keep the whole run as one proposal.
    Core and tests are in source (`ios/Reports/BYOA1204P2/result.md`); UI and
    one-Undo apply too. Left: see the screen, real key check, opening the AI tab.
+   Phase 3 (translation review of the active track) core and a DEBUG-only
+   section in the translation tab are in source
+   (`ios/Reports/BYOA1204P3/result.md`); apply is saved and is one Undo
+   step (Redo applies it again). The redraw token of the preview and
+   timeline now follows the translated text (unit-tested). Left: see the
+   screen (apply, Undo and Redo each redraw), real key check, Release gate.
 4. `FEAT-015` translation tracks derive from the Transcript snapshot and
    never overwrite the source.
 
@@ -573,7 +579,7 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   and steps are in "Remaining work and physical-device tests" 2A; evidence is in
   `ios/Reports/<ID>/result.md`.
 - IDs: `QUEPRJ1129`, `SEGEDT1130`, `SILSHR1130`, `PROPTS1130`, `WAVJMP1129`,
-  `SPLFST1130`, `PLAYRT1129`, `SOLGAP1127`, `LAYJMP1127`, `KAO1125A01`,
+  `SPLFST1130`, `SPDSLD1205`, `SOLGAP1127`, `LAYJMP1127`, `KAO1125A01`,
   `ART1125A01`, `SPKLAN1128`, `JAM1125A01`, `KBF1127A01`, `REVFIX1128`,
   `AUTORN1130`, `BGXPOS1126`, `AIASST1128` (Fillers and Silences popup).
 - `VADCAN1128` (handoff 2026-11-30): a speech analysis that started before an
@@ -823,6 +829,20 @@ gates here.
   - Owner approved the download on 2026-11-29: the unmodified Regular TTF is
     bundled with its OFL notice and a Help notice entry.
   - Open: picker search is by tag chips only (no name search field).
+
+### In progress — Mac, iPhone and iPhone Duo support (`MACCAT1205`)
+
+- **FEAT-035 Multiplatform support.** Owner decisions 2026-12-05: the
+  resubmission stays iPad-only; then Mac by Mac Catalyst, iPhone, and the
+  foldable iPhone Duo by update; one purchase for every device with the price
+  unchanged (this supersedes the US$19.99 iPhone step in `RB-002` and 2B).
+  Design, slice states and stages:
+  `docs/product_behavior/MULTIPLATFORM_SUPPORT_PLAN.md`. In `main`: Catalyst
+  slices for AOM, WebM and the waveform runtime, and the slice scripts. Open:
+  finish the dav1d, WebRTC APM and cut-analysis slices, then enable Catalyst
+  on the app target **on a branch only** and fix the compile errors. No
+  TestFlight or review build may enable Catalyst or another device family
+  before the owner schedules it.
 
 ### Not started — domains and data
 
@@ -1241,11 +1261,16 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   without stutter (about 1.2 s) while Home loads behind them, then Home
   appears ready (`ios/Reports/SPLFST1130/result.md`). The
   simulator Release stack gate passed 2026-12-04.
-- [ ] **PLAYRT1129 hare/tortoise finger search.** Hold Play for 1 s: the hare
-  and tortoise appear. Pick one, slide on the trackpad: a longer slide moves
-  faster, a shorter one slower; lifting the finger stops. Check that the picker
-  over the middle of the trackpad does not get in the way
-  (`ios/Reports/PLAYRT1129/result.md`).
+- [ ] **SPDSLD1205 playback speed bar (replaces the PLAYRT1129 hare and
+  tortoise).** Not committed; simulator and iPad runs are open. Hold Play for
+  1 s: a speed bar appears next to the transport, no hare or tortoise. Slide
+  right on it: playback gets faster (up to x4.0); slide left: slower (down to
+  x0.1), whatever the trackpad direction setting says. A finger on the bar must
+  not move the playhead. Listen at x0.5, x2 and x4: voices keep their pitch.
+  Hold Play again: the bar hides and the speed stays. Then check that fast
+  search (double-tap, hold, drag) and slow search (hold still, drag) follow
+  Settings: direction, "Fast Search Maximum Rate" and "Detail Search Rate"
+  (`ios/Reports/SPDSLD1205/result.md`).
 - [ ] **PLHPRB1126 deferred playhead write.** Play, then seek far by tapping
   the ruler or a clip (20×), and pause then jump by keyboard (20×); keep the
   recording and the log. No `timeline_deferred_playhead_write_reordered`
@@ -1411,6 +1436,12 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
 - [ ] **FEAT-002 iPhone editor.** First pencil tap keeps the keyboard, key
   column, top bar, tool dock, bottom sheets, landscape, VoiceOver, popups.
 - [ ] **BUG-004** on one iPhone and one iPad side by side.
+- [ ] **FEAT-028 translation review section.** Same Debug flag, a project
+  with a finished translation track and the per-project switch on: 번역 탭
+  shows "AI로 번역 검토", the summary, progress, the rewrite checklist; apply
+  changes only the translation, the original subtitles stay; one Undo
+  brings the previous translation back and Redo applies it again, and the
+  preview and timeline show each state (`ios/Reports/BYOA1204P3/result.md`).
 - [ ] **PV-003** burned-subtitle lane on iPhone hardware.
 - [ ] **PV-005** on iPhone media; 6 GB or smaller iPhone memory for `PV-009`.
 - [ ] Re-point the four iPhone-era audit scripts and price to US$19.99 when

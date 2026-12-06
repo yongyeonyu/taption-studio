@@ -322,7 +322,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "Purchases, advertising and analytics\nFINALiER is free as a launch promotion. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow."
+                    description: "Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow."
                 ),
                 (
                     imageName: nil,

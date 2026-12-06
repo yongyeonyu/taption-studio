@@ -74,6 +74,8 @@ nonisolated struct HelpPracticeObservation: Equatable, Sendable {
     var undoDepth = 0
     var redoDepth = 0
     var searchMode = ""
+    /// The playback speed on the transport's speed slider (1 = normal).
+    var playbackRate = 1.0
     var sliceTarget = ""
     var eraserTarget = ""
     var isKeyboardVisible = false

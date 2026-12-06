@@ -1,0 +1,34 @@
+FINALiER: answers to the Guideline 2.1 information request
+
+1. SCREEN RECORDING
+Link: [RECORDING_URL]
+Recorded on a physical iPad ([IPAD_MODEL], iPadOS [VERSION]) with this build, starting from app launch: welcome screen, built-in sample, playback, subtitle text and timing edits, split, on-device Auto Caption, opening a video from Photos, SRT and video export.
+Not shown because the app has none: accounts (no registration, login or deletion); content shared between users (no feed, chat or uploads, so no reporting or blocking); paid content inside the app (no in-app purchase or subscription).
+
+2. PURPOSE AND AUDIENCE
+FINALiER is a subtitle and spoken-video editor for iPad. It is for video creators, educators and subtitle editors who caption their own videos.
+Problem: accurate, well-timed subtitles usually need a desktop editor or a cloud upload.
+Value: the user opens a video, generates captions on the device, corrects text and frame-accurate timing on a timeline with a waveform, and exports an SRT file, a video with burned-in subtitles, a transparent subtitle video, a cut video, or a Final Cut Pro compatible project (FCPXML). The user's media and subtitle text stay on the device.
+
+3. SETUP AND MAIN FEATURES
+No login, account or setup. iPad only.
+Sample files are bundled: on first launch the welcome screen offers "Learn on a sample (2 minutes)", which opens a built-in sample video with subtitles. Later the same tutorial is in the main menu > Help > Get started.
+With your own file: main menu > open a video from Photos, or open a video / SRT from Files (a video and an SRT with the same name in one folder open together).
+- Auto Caption: open the speech / video analysis menu and start caption generation. It runs on the device. A recognition model is downloaded only when the user chooses one, and can be removed in Settings.
+- Edit: tap a subtitle block on the timeline, edit its text in the subtitle list, drag the block's edge handle to change timing, use the scissors button to split at the playhead, Undo / Redo.
+- Export: the export menu saves SRT through the system document exporter, or a video to Photos or a folder the user chooses.
+Permissions are asked only when used: Photos (open / save video), Speech Recognition (Apple Speech engine), Microphone (voice input only).
+
+4. EXTERNAL SERVICES
+- Authentication: none. Payments: none in the app (paid download through the App Store only). Advertising and tracking SDKs: none.
+- AI services: none in the cloud. Speech recognition, speaker analysis and translation run on the device (Core ML models and Apple's Speech and Translation frameworks).
+- Hugging Face (huggingface.co): file host for the optional speech and speaker model files the user chooses to download. These are ML resource files, not executable code. No user data is sent.
+- PostHog (us.i.posthog.com): receives a problem report only when the user chooses to send one and consents. It is a sanitized text report with app and device diagnostics (no media, no subtitle text), under a random ID not linked to the user.
+- Apple: Photos, Files / iCloud Drive (only for files the user opens or saves).
+The binary also contains inactive code for a future optional feature (the user's own Anthropic API key). It is closed in this release: no screen reaches it and it makes no requests.
+
+5. REGIONAL DIFFERENCES
+None. Features and content are the same in every region. The interface language follows the device language.
+
+6. REGULATED INDUSTRY / THIRD-PARTY MATERIAL
+Not a regulated industry (no medical, financial, gambling, VPN or location features). The app provides no third-party video, music or other protected content: users edit their own videos. Bundled third-party items are open source and listed with their licenses in Help > Open Source Notices (for example the D2Coding font, SIL OFL 1.1, and kaomoji data, CC BY 4.0).

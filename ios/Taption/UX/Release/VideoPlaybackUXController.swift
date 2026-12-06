@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import Foundation
 import QuartzCore
 
@@ -139,8 +140,37 @@ final class VideoPlaybackUXController {
     private var onTimeUpdate: (@MainActor (TimeInterval, Bool) -> Void)?
     private var onPlaybackDiagnostic: ((VideoPlaybackDiagnosticEvent) -> Void)?
 
-    init(refreshCoordinator: SceneDisplayRefreshCoordinator? = nil) {
+    /// SPDSLD1205: the session playback speed from the transport's slider.
+    private(set) var playbackRate: Float = PlaybackSpeedSliderPolicy.normalRate
+    private var playbackRateSubscription: AnyCancellable?
+
+    init(
+        refreshCoordinator: SceneDisplayRefreshCoordinator? = nil,
+        rateStore: PlaybackRateStore = .shared
+    ) {
         timeUpdateRefreshCoordinator = refreshCoordinator
+        playbackRate = rateStore.rate
+        // The current rate is read above. Dropping the subscription's replay
+        // keeps a controller made off the main thread (tests, background
+        // preparation) from asserting main-actor isolation during init.
+        playbackRateSubscription = rateStore.$rate
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] rate in
+                MainActor.assumeIsolated { self?.applyPlaybackRate(rate) }
+            }
+    }
+
+    /// Applies a new speed at once: the player's default rate always (so
+    /// `play()`, loop restarts and fullscreen resume use it), and its live
+    /// rate when it is playing.
+    func applyPlaybackRate(_ rate: Float) {
+        playbackRate = rate
+        guard let player else { return }
+        player.defaultRate = rate
+        if isPlaying, player.rate != 0 {
+            player.rate = rate
+        }
     }
 
     deinit {
@@ -195,6 +225,7 @@ final class VideoPlaybackUXController {
             audioMix: audioMix
         )
         playerItemRebuildCount += 1
+        newPlayer.defaultRate = playbackRate
         player = newPlayer
         installObservers(
             for: newPlayer,
@@ -222,8 +253,9 @@ final class VideoPlaybackUXController {
         activatePlaybackAudioSessionIfNeeded()
         if startsImmediately || VideoPreviewPerformancePolicy.minimizesStartupLatency {
             player.automaticallyWaitsToMinimizeStalling = false
-            player.playImmediately(atRate: 1)
+            player.playImmediately(atRate: playbackRate)
         } else {
+            player.defaultRate = playbackRate
             player.play()
         }
         isPlaying = true
@@ -1202,6 +1234,11 @@ final class VideoPlaybackUXController {
         let item = AVPlayerItem(asset: asset)
         item.videoComposition = videoComposition
         item.audioMix = audioMix
+        // SPDSLD1205: speech keeps its pitch over the slider's whole range.
+        // The default time-domain algorithm only covers 0.5x to 2x, and the
+        // simulator ignored a change made after the item joined a player, so
+        // it is set here, once, before that.
+        item.audioTimePitchAlgorithm = .spectral
         item.preferredForwardBufferDuration = VideoPreviewPerformancePolicy.preferredForwardBufferDuration
         VideoPreviewPerformancePolicy.applyPreviewTuning(to: item)
         let newPlayer = AVPlayer(playerItem: item)

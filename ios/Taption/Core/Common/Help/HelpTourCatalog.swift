@@ -111,9 +111,9 @@ nonisolated enum HelpTourCatalog {
         .do("repeatPlayback", chapter: .tools, anchors: [.specialRepeat],
             preview: "help-touch-widget-slide-22",
             result: .loopPlaybackToggled),
-        .do("searchMode", chapter: .tools, anchors: [.playbackTransport],
+        .do("playbackSpeed", chapter: .tools, anchors: [.playbackTransport],
             preview: "help-touch-widget-slide-17",
-            result: .both(.searchModeChanged, .notViaTouchWidget)),
+            result: .playbackSpeedChanged),
         .do("controlColumnMove", chapter: .tools, anchors: [.specialPlayback, .specialColumn],
             preview: "help-touch-widget-slide-19",
             result: .controlColumnMoved),
@@ -468,7 +468,7 @@ nonisolated struct HelpTourCondition: Sendable {
     static let subtitleBoundariesChanged = HelpTourCondition(name: "subtitleBoundariesChanged") {
         $0.subtitleBoundaries != $1.subtitleBoundaries
     }
-    static let searchModeChanged = HelpTourCondition(name: "searchModeChanged") { $0.searchMode != $1.searchMode }
+    static let playbackSpeedChanged = HelpTourCondition(name: "playbackSpeedChanged") { $0.playbackRate != $1.playbackRate }
     static let sliceTargetChanged = HelpTourCondition(name: "sliceTargetChanged") { $0.sliceTarget != $1.sliceTarget }
     static let eraserTargetChanged = HelpTourCondition(name: "eraserTargetChanged") { $0.eraserTarget != $1.eraserTarget }
     /// The keyboard came up during the step.
