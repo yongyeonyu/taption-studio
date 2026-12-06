@@ -2,6 +2,91 @@
 
 Notes for the final Help rewrite. One section per feature; each work thread appends its own. The app Help is not edited from here.
 
+## Clip drag unification and timeline layers (LAYDRG1205: stage 1 in source 2026-12-05, not yet on a device; layers not implemented)
+
+Owner decisions 2026-12-05: track count is unlimited, the separate Clip Edit
+mode is deleted and clips reorder in place, drag unification ships before
+layers. Plan: https://claude.ai/artifact/SR9jwCAAPApAViEcrxnpZQ. Source of
+truth for stage 1: `ios/Reports/LAYDRG1205/result.md` (branch
+`claude/project-thread-9xgkkm` until merged). Do not write Help from the
+"later stages" list before that behavior ships.
+
+Stage 1, Help will need to explain:
+
+- Clip reorder on the main timeline: hold a clip's name bar for 0.4 s to lift
+  it (one haptic tick, a highlighted copy follows the finger), drag sideways to
+  change its order, release to place it. The other clips, the waveform and the
+  subtitles shift live while dragging. A short drag without the hold still
+  scrubs. Same rule as subtitle segments.
+- Returning the clip to where it started, or lifting without moving, changes
+  nothing and adds no undo step. One placed reorder is one undo step.
+- Dragging into the left or right fifth of the screen scrolls the timeline at a
+  fixed speed.
+- If the new order breaks a transition between two clips, the app asks before
+  removing that transition; Cancel puts the clips back.
+- Not available while playing, while a batch job or an export locks the
+  document, when there is only one clip, or (overview zoom) on clips whose name
+  bar is not drawn: select the clip first or zoom in.
+- The Clip Edit button (film with pencil) in the special column is gone, with
+  its thumbnail panel. The row now holds only the transition button.
+- Stale Help to rewrite: tour card "specialClipEdit" and hands-on step
+  "clipReorder" still describe the Clip Edit button (`help.tutorial.core.*`,
+  `help.practice.clipReorder.what`, `help.practice.clipReorder.point`). Only
+  their anchors were changed so they no longer point at a missing button; the
+  hands-on step still completes when the clip order changes.
+- Keyboard: the existing move-clip-left/right shortcuts are unchanged.
+
+Later stages (not implemented), Help will need to explain once shipped:
+
+- Magnet: what a dragged piece sticks to (cut boundary, playhead, layer edge),
+  that it holds until pulled clearly away, and the single haptic tick.
+- Layers: overlay lanes (video, pictures) above the main clip, sound lanes
+  (music, effects, narration) below, with no fixed limit on their number; how
+  to add, move, trim and delete a piece.
+- Moving a clip between the main track and an overlay lane.
+- Overlay position and size on the preview (drag, two-finger pinch).
+- Sound piece volume and fades.
+- Vertical scrolling of lanes and folding a lane; lane header buttons (mute,
+  hide, lock) are icon-only, so Help carries their meaning.
+- Export: a project with layers is re-encoded where layers overlap; a project
+  without layers keeps lossless smart-cut. Originals are never changed.
+- Opening the same project in BOKKI Editor and back.
+
+## Playback speed bar and search speeds (SPDSLD1205, implemented 2026-12-05, not yet on a device)
+
+Source of truth: `docs/project_reference/boundaries/editor-timeline.md`
+"Playback speed slider boundary", `ios/Reports/SPDSLD1205/result.md`.
+
+Help will need to explain:
+
+- Hold Play for one second: a speed bar appears next to the transport (below
+  it when the bottom menu is at the top, above it otherwise). Hold Play for one
+  second again to hide it. A short tap on Play still plays and pauses.
+- Slide or tap on the bar to set the playback speed: right is faster, left is
+  slower. This never follows the "Invert Trackpad Direction" setting.
+- Range x0.1 to x4.0 in 40 equal steps of 0.1; x1.0 is normal speed. The bar
+  shows the current value and marks x1.0, x2.0, x3.0 and x4.0.
+- A finger on the bar changes only the speed; the trackpad under it does not
+  move the playhead.
+- The speed stays while the bar is hidden and while playback stops and
+  starts. It returns to x1.0 when the app is launched again. It changes
+  preview playback only: export and subtitle timing are not affected.
+- Voices keep their pitch at every speed.
+- The hare and tortoise buttons are gone.
+- Fast search (double-tap on the trackpad, keep the second tap down, drag
+  sideways): its top speed is Settings "Fast Search Maximum Rate" (x2 to x6),
+  and its direction follows "Invert Trackpad Direction", like ordinary
+  scrubbing.
+- Slow search (hold a finger still on the trackpad, then drag): its speed is
+  Settings "Detail Search Rate" (x0.1 to x1.0), and its direction follows
+  "Invert Trackpad Direction". Before 2026-12-05 it ignored that setting and
+  ran at a fixed speed.
+- Minimal Help edits already made so nothing shipped is false: the playback
+  row sentence (`help.tutorial.core.playback.body`) and the hands-on step
+  "playbackSpeed" (was "searchMode"). Its animation
+  (`help-touch-widget-slide-17`) still draws the old two-state toggle and
+  should be redrawn as hold, then slide.
+
 ## 외부 AI (BYOA: 내 API 키로 Claude 연결) (FEAT-028, 소스에 있음, Release에서는 아직 닫혀 있음)
 
 상태 2026-12-05: 1~3단계가 소스에 있고 시뮬레이터 단위 테스트까지만 확인했습니다.

@@ -529,6 +529,9 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 
 ### PV-007 — Clip Reorder scrolling and delayed lift
 
+- Superseded 2026-12-05 (`LAYDRG1205`): Clip Edit mode has no entry button any
+  more, so the mode checks below cannot be run. The replacement is the
+  in-place clip reorder check in checklist 2A.
 - Source done (`UI/Release/Features/ClipReorderMode/`). On a device: slow and
   fast swipes from selected/unselected thumbnails and subtitle columns, the
   0.5-second lift and red border, seek tracking, reversal, first/last bounds,
@@ -580,7 +583,7 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   and steps are in "Remaining work and physical-device tests" 2A; evidence is in
   `ios/Reports/<ID>/result.md`.
 - IDs: `QUEPRJ1129`, `SEGEDT1130`, `SILSHR1130`, `PROPTS1130`, `WAVJMP1129`,
-  `SPLFST1130`, `PLAYRT1129`, `SOLGAP1127`, `LAYJMP1127`, `KAO1125A01`,
+  `SPLFST1130`, `SPDSLD1205`, `SOLGAP1127`, `LAYJMP1127`, `KAO1125A01`,
   `ART1125A01`, `SPKLAN1128`, `JAM1125A01`, `KBF1127A01`, `REVFIX1128`,
   `AUTORN1130`, `BGXPOS1126`, `AIASST1128` (Fillers and Silences popup).
 - `VADCAN1128` (handoff 2026-11-30): a speech analysis that started before an
@@ -746,6 +749,14 @@ gates here.
 
 ### In source, open gates only
 
+- **LAYDRG1205 unified clip drag and timeline layers** (record
+  `docs/product_behavior/TIMELINE_LAYERS_DESIGN.md`,
+  `ios/Reports/LAYDRG1205/result.md`): stage 1 (hold a clip body to reorder
+  in place, Clip Edit entry removed) is in source with simulator unit tests
+  only; the gesture itself has never run on a device (checklist 2A). Stages 2
+  to 5 (kit format, sound lanes, overlay lanes, polish) are not started. Ask
+  the owner free or Pro before stage 3. Magnet release factor is ported with
+  stage 3.
 - **CANVENC1201 canvas export and BOKKI HEVC settings** (ADR
   `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`,
   `ios/Reports/CANVENC1201/`): physical export proof (checklist below);
@@ -1062,8 +1073,8 @@ gates here.
 ### Not started — audio and voice
 
 - **FEAT-011 Limited audio lanes and voice synthesis**: Original, Narration,
-  AI Voice and Music/SFX lanes only (general multitrack stays in BOKKI Editor,
-  `FEATURE_BOUNDARIES.md`); non-destructive effects; providers behind
+  AI Voice and Music/SFX lanes (lane model and drawing now belong to
+  `LAYDRG1205` stage 3, `TIMELINE_LAYERS_DESIGN.md`); non-destructive effects; providers behind
   `VoiceSynthesisEngine`. Provider choice is blocked on `EXP-002`.
 - **FEAT-025 TTS and Voice Profile workflow**: capability-driven controls,
   consented guided enrollment with quality checks, encrypted profile data and
@@ -1125,6 +1136,17 @@ needs representative device evidence before any merge decision.
   gone. Kept: `design/finalier-raycast-on-linear`.
 - `ios/Packages/TaptionVideoOutputKit/Package.resolved` is untracked and must
   not be committed.
+- `LAYDRG1205`: Clip Edit mode is unreachable but its presentation code is
+  still in the tree: `ClipReorderTouchpadView` and
+  `ClipReorderThumbnailProvider.swift`, the `clipReorderModePresentation`
+  branches in `VideoTimelinePanels.swift`,
+  `TimelineLandscapeEditingFrameControls.swift`, `TrackpadSpecialTouchAreaView.swift`
+  and `EditorCanvasView*`, the mode callbacks in `TimelineContexts.swift` and
+  `ContentView.swift`, the strings `clipReorderModeButtonTitle`,
+  `clipReorderModeHint` and the thumbnail-panel titles, and the tests that pin
+  them. Remove them in one change with one timeline writer; keep
+  `ClipReorderModeCoordinator`, the session engine and
+  `ContentViewModel+NLEClipReorderMode.swift`, which in-place reorder uses.
 - Work-volume integrity (`IPDSIM1202`, 2026-12-02): three compiled objects on
   `TaptionScratch2` were found damaged in four hours, one of them after it had
   already linked. All work images are HFS+ sparse bundles on the ExFAT
@@ -1193,6 +1215,17 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
 
 **Release gate order: PV-006 → PV-001 → RB-003 → PV-003 → PV-004.**
 
+- [ ] **LAYDRG1205 in-place clip reorder.** Project with three or more clips
+  and subtitles. Hold a clip's name bar 0.4 s: one haptic, a tinted copy
+  follows the finger. Drag past a neighbour: clips, waveform and subtitles
+  shift live; release: the order stays, one Undo restores it, Redo reapplies.
+  Lift and release without moving, and drag out and back: nothing changes and
+  no undo step appears. Hold in the left and right fifth of the screen: steady
+  scrolling, and a drop after scrolling lands where shown. A short drag without
+  the hold still scrubs; trim arrows and transition handles still work. Order
+  that breaks a transition: the question appears, Cancel restores. Lock the
+  screen mid-drag: entry order returns. Portrait and landscape. The special
+  column shows no Clip Edit button and its transition button still opens.
 - [ ] **PV-006 retained page and waveform cache.** Settled playback, rapid
   two-way touch and trackpad drag, pinch release, memory-pressure contraction on
   long media: no blank lane, stale raster, frame drift or resolution downgrade.
@@ -1257,11 +1290,16 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   without stutter (about 1.2 s) while Home loads behind them, then Home
   appears ready (`ios/Reports/SPLFST1130/result.md`). The
   simulator Release stack gate passed 2026-12-04.
-- [ ] **PLAYRT1129 hare/tortoise finger search.** Hold Play for 1 s: the hare
-  and tortoise appear. Pick one, slide on the trackpad: a longer slide moves
-  faster, a shorter one slower; lifting the finger stops. Check that the picker
-  over the middle of the trackpad does not get in the way
-  (`ios/Reports/PLAYRT1129/result.md`).
+- [ ] **SPDSLD1205 playback speed bar (replaces the PLAYRT1129 hare and
+  tortoise).** Not committed; simulator and iPad runs are open. Hold Play for
+  1 s: a speed bar appears next to the transport, no hare or tortoise. Slide
+  right on it: playback gets faster (up to x4.0); slide left: slower (down to
+  x0.1), whatever the trackpad direction setting says. A finger on the bar must
+  not move the playhead. Listen at x0.5, x2 and x4: voices keep their pitch.
+  Hold Play again: the bar hides and the speed stays. Then check that fast
+  search (double-tap, hold, drag) and slow search (hold still, drag) follow
+  Settings: direction, "Fast Search Maximum Rate" and "Detail Search Rate"
+  (`ios/Reports/SPDSLD1205/result.md`).
 - [ ] **PLHPRB1126 deferred playhead write.** Play, then seek far by tapping
   the ruler or a clip (20×), and pause then jump by keyboard (20×); keep the
   recording and the log. No `timeline_deferred_playhead_write_reordered`
@@ -1373,7 +1411,7 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
 - [ ] **PV-008 edits during a cut analysis.** Cancel after an edit; trim and
   reorder during the run; redo after the undos; a timeline that already had
   hidden clips. Then decide the two open behaviors listed in `ACTION_ITEMS.md`.
-- [ ] **PV-007 Clip Reorder.** Slow/fast swipes from selected and unselected
+- [ ] **PV-007 Clip Reorder (superseded by the LAYDRG1205 item in 2A; cannot be entered any more).** Slow/fast swipes from selected and unselected
   thumbnails and subtitle columns, 0.5 s lift and red border, seek tracking,
   reversal, first/last bounds, edge auto-scroll, no blank thumbnails, 213-clip
   responsiveness; playback widget hidden for the whole mode; Reset states.

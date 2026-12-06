@@ -204,23 +204,24 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(store.knobShape == .circle)
         #expect(PlaybackSearchMode.normal.playIconScale == CGSize(width: 1, height: 1))
 
-        store.pickSearchMode(.fast)
+        store.setPlaybackSearchMode(.fast)
         #expect(store.playbackSearchMode == .fast)
         #expect(store.knobShape == .horizontalEllipse)
         #expect(store.renderedShuttleRate == 6)
         #expect(PlaybackSearchMode.fast.playIconScale == CGSize(width: 1, height: 0.5))
 
-        store.pickSearchMode(.precise)
+        store.setPlaybackSearchMode(.precise)
         #expect(store.playbackSearchMode == .precise)
         #expect(store.knobShape == .square)
         store.setPreciseScrubbing(true)
         #expect(TrackpadPreciseScrubRatePolicy.initialRate == 0.1)
-        #expect(store.preciseScrubRate == 0.5)
-        #expect(store.renderedPreciseScrubRate == 0.5)
+        // The slow search mode shows the Settings rate, not a fixed x0.5.
+        #expect(store.preciseScrubRate == TrackpadPreciseScrubRatePolicy.initialRate)
+        #expect(store.renderedPreciseScrubRate == TrackpadPreciseScrubRatePolicy.initialRate)
         #expect(PlaybackSearchMode.precise.playIconScale == CGSize(width: 0.5, height: 1))
         store.setPreciseScrubbing(false)
 
-        store.pickSearchMode(.precise)
+        store.setPlaybackSearchMode(.normal)
         #expect(store.playbackSearchMode == .normal)
         #expect(store.knobShape == .circle)
     }
@@ -693,25 +694,42 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
 
     // MARK: - Precise scrub speed and direction
 
-    @Test func selectedHalfModeIsExactlyTwiceAsFastWithoutBreakingTheDetent() throws {
+    @Test func slowSearchModeRunsAtTheSettingsRateWithoutBreakingTheDetent() throws {
         #expect(TrackpadFrameDetentPolicy.pointsPerFrame == 8)
         #expect(TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor == 2)
         #expect(TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame == 16)
-        #expect(TrackpadPreciseScrubRatePolicy.selectedModeRate == 0.5)
-        #expect(TrackpadPreciseScrubRatePolicy.selectedModeSpeedMultiplier == 2)
+        let key = "editor.trackpad.detailSearchRate"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved {
+                UserDefaults.standard.set(saved, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        // The selected mode reads the Settings rate and adds no multiplier.
+        for configured in [CGFloat(0.1), 0.3, 0.8, 1] {
+            TrackpadPreciseScrubRatePolicy.setConfiguredRate(configured)
+            #expect(TrackpadPreciseScrubRatePolicy.selectedModeRate == configured)
+            #expect(
+                TrackpadPreciseScrubRatePolicy.selectedModeRate
+                    == TrackpadPreciseScrubRatePolicy.initialRate
+            )
+        }
+        #expect(TrackpadPreciseScrubRatePolicy.selectedModeSpeedMultiplier == 1)
 
+        TrackpadPreciseScrubRatePolicy.setConfiguredRate(0.5)
         let previousInterval = TrackpadPreciseScrubRatePolicy.pointsPerFrame(
             base: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame,
-            rate: TrackpadPreciseScrubRatePolicy.selectedModeRate
+            rate: 1
         )
         let interval = TrackpadPreciseScrubRatePolicy.pointsPerFrame(
             base: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame,
             rate: TrackpadPreciseScrubRatePolicy.selectedModeRate,
             speedMultiplier: TrackpadPreciseScrubRatePolicy.selectedModeSpeedMultiplier
         )
-        #expect(previousInterval == 32)
-        #expect(interval == 16)
-        #expect(interval * 2 == previousInterval)
+        #expect(previousInterval == 16)
+        #expect(interval == 32)
 
         // One frame per new interval, with the published-frame detent unchanged.
         #expect(TrackpadFrameDetentPolicy.resolvedFrame(
@@ -745,19 +763,11 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         }
         #expect(previousFrame == 1_010)
         #expect(detents == 10)
-        // The fail-closed fallback receives the same exact 2x selected-mode
-        // multiplier as the fixed mapping.
+        // The fail-closed fallback keeps the slowdown and adds no multiplier.
         #expect(
             abs(
                 Self.preciseScrubFallbackSensitivity
                     - (1.0 / 3.0) / TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor
-            ) < 0.000_001
-        )
-        #expect(
-            abs(
-                Self.preciseScrubFallbackSensitivity
-                    * TrackpadPreciseScrubRatePolicy.selectedModeSpeedMultiplier
-                    - 1.0 / 3.0
             ) < 0.000_001
         )
     }

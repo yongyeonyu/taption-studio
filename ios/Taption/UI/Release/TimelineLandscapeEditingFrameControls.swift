@@ -403,11 +403,6 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
                 )
             },
             isClipReorderModeActive: context.clipReorderModePresentation.isActive,
-            canBeginClipReorderMode:
-                context.nleTimelineClips.filter(\.isVideoTimelineClip).count > 1,
-            onBeginClipReorderMode: {
-                callbacks.onBeginNLEClipReorderMode(context.selectedNLEClipID)
-            },
             canEditSelectedClipTransition:
                 context.selectedNLEClipTransitionPair != nil,
             onEditSelectedClipTransition:

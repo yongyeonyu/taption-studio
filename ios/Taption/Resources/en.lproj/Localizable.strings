@@ -1402,7 +1402,7 @@
 "help.tutorial.core.welcome.title" = "Welcome to the editor";
 "help.tutorial.core.welcome.body" = "Clips and subtitles appear as blocks on the timeline. This short tour covers the core editing.";
 "help.tutorial.core.playback.title" = "Playback controls";
-"help.tutorial.core.playback.body" = "Play, frame stepping, jump, and slice buttons sit in this row. Hold Play for a second to show the hare and tortoise buttons. With the hare on, slide sideways on the trackpad: the farther you slide, the faster the playhead moves, and it stops when you let go. With the tortoise on, the playhead moves slowly for exact positions. Tap the lit button again to return to normal.";
+"help.tutorial.core.playback.body" = "Play, frame stepping, jump, and slice buttons sit in this row. Hold Play for a second to show the speed bar. Slide right on the bar to play faster and left to play slower, from 0.1x to 4x. Hold Play for a second again to hide the bar.";
 "help.tutorial.core.specialColumn.title" = "Special buttons";
 "help.tutorial.core.specialColumn.body" = "The column on the right holds the buttons for the current selection. The next steps cover each group.";
 "help.tutorial.core.zoomButtons.title" = "Zoom in and out";
@@ -1471,8 +1471,8 @@
 "help.practice.alignBoundary.point" = "Move the playhead a little off a subtitle edge, then tap twice quickly with two fingers.";
 "help.practice.handleSlice.what" = "Split a subtitle with the playhead handle.";
 "help.practice.handleSlice.point" = "Drag the handle toward the subtitle, lift at the catch, then tap OK in the split box.";
-"help.practice.searchMode.what" = "Change the search mode with the play button.";
-"help.practice.searchMode.point" = "Press and hold the play button.";
+"help.practice.playbackSpeed.what" = "Change the playback speed with the play button.";
+"help.practice.playbackSpeed.point" = "Hold the play button for a second, then slide the bar that appears. Right is faster.";
 "help.practice.scissorsTarget.what" = "Switch what the scissors cut.";
 "help.practice.scissorsTarget.point" = "Press and hold the scissors to switch between subtitle and clip.";
 "help.practice.scissorsCut.what" = "Cut with the scissors.";
@@ -5239,10 +5239,8 @@
 "Timeline Range" = "Timeline Range";
 "videoTransportEraserMenuTitle" = "Eraser";
 "Eraser" = "Eraser";
-"searchModeFastTitle" = "Fast search";
-"Fast search" = "Fast search";
-"searchModePreciseTitle" = "Precise search";
-"Precise search" = "Precise search";
+"playbackSpeedSliderTitle" = "Playback speed";
+"Playback speed" = "Playback speed";
 "clipTransitionSpecialButtonTitle" = "Edit selected clip transition";
 "Edit selected clip transition" = "Edit selected clip transition";
 "clipTransitionRevealTitle" = "Reveal";
