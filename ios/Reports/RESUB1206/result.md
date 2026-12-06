@@ -59,3 +59,11 @@ Choose the build; record on the iPad; fill the placeholders and paste the notes;
   the sample project's Mac path. Notes section 1 now lists only what the recording shows.
 - Not covered: physical-device recording (another session notes the owner recorded 387 on the iPad; that file
   is not in this tree), video export.
+
+## App Store Connect prepared for resubmission (2026-12-06 22:00 KST, owner: "시물레이터 녹화")
+- API (`ios/Reports/FREREL1201/asc.py` under python3.14), evidence in `asc2/`:
+  version `f131e20c…` versionString 00.03.78 → 00.03.79 (200), build 385 → 387 `6f0882a8…` (204),
+  review notes = `review_notes_en.txt` (200, 3,925 chars), recording uploaded as review attachment
+  `c6519098…` (10,803,932 bytes, md5 checked, state COMPLETE).
+- Readback: 00.03.79 PREPARE_FOR_SUBMISSION with 387; review submission `ef6779ae…` still UNRESOLVED_ISSUES.
+- Remaining: submit for review — needs the owner's explicit word.
