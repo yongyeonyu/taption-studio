@@ -141,11 +141,12 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
     static var factoryDefaultRate: CGFloat {
         normalizedRate(CGFloat(TaptionFactoryDefaults.current.trackpadDetailSearchRate))
     }
-    /// The app-run playback search mode is an explicit x0.5 contract and must
-    /// not inherit the user's legacy one-gesture detail-search setting.
-    static let selectedModeRate = defaultRate
-    static let selectedModeSpeedMultiplier =
-        TouchWidgetTrackpadPreciseScrubPolicy.selectedModeSpeedMultiplier
+    /// SPDSLD1205 (owner 2026-12-05): the slow search a stationary hold turns
+    /// on runs at the Settings "Detail Search Rate", exactly as its label
+    /// reads. It used to be a fixed x0.5 with a 2x multiplier that ignored
+    /// the setting.
+    static var selectedModeRate: CGFloat { initialRate }
+    static let selectedModeSpeedMultiplier: CGFloat = 1
     private static let settingsKey = "editor.trackpad.detailSearchRate"
 
     /// Input snapshots this persisted setting on gesture begin so a setting

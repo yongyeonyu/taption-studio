@@ -362,4 +362,31 @@ struct SubtitleEditHistoryTests {
         #expect(redone?.subtitleStyle == afterStyle)
     }
 
+    @Test func translationTextEditIsOneEntryThatReversesOnUndoAndSurvivesCoding() throws {
+        let subtitles = [SubtitleSegment(index: 1, start: 1, end: 2, text: "원문")]
+        let edit = SubtitleTranslationTextEdit(
+            trackID: UUID(),
+            changes: [.init(cueID: subtitles[0].id, before: "old", after: "new")]
+        )
+        var history = SubtitleEditHistory()
+        history.registerChange(
+            before: subtitles, after: subtitles,
+            translationTextEdit: SubtitleTranslationTextEdit(trackID: edit.trackID, changes: [])
+        )
+        #expect(!history.canUndo)
+        history.registerChange(before: subtitles, after: subtitles, translationTextEdit: edit)
+        #expect(history.undoCount == 1)
+        history = try JSONDecoder().decode(SubtitleEditHistory.self, from: JSONEncoder().encode(history))
+
+        let undoResult = history.undo(current: subtitles, currentNLE: nil)
+        let undone = try #require(undoResult)
+        #expect(undone.translationTextEdit == edit.reversed)
+        #expect(undone.translationTextEdit?.changes.first?.after == "old")
+        #expect(!undone.changesSubtitles && undone.subtitles == subtitles)
+        let redoResult = history.redo(current: subtitles, currentNLE: nil)
+        let redone = try #require(redoResult)
+        #expect(redone.translationTextEdit == edit)
+        #expect(!redone.changesSubtitles && redone.subtitles == subtitles)
+        #expect(history.undoCount == 1 && history.redoCount == 0)
+    }
 }

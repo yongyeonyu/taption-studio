@@ -179,8 +179,13 @@ extension ContentViewModel {
         let subtitlesBeforeRestore = subtitles
         if restore.changesSubtitles, let replacement = restore.subtitleReplacement {
             commitSubtitles(previousSubtitles, replacingBeforeRange: replacement.currentRange)
-        } else {
+        } else if restore.translationTextEdit == nil {
             subtitles = previousSubtitles
+        }
+        // A translation-only entry must not republish the source subtitles:
+        // that advances the source revision and makes the track stale.
+        if let translationTextEdit = restore.translationTextEdit {
+            restoreSubtitleTranslationTexts(translationTextEdit)
         }
         if let nleSnapshot = restore.nleSnapshot {
             restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_undo", restoresPlayback: false)
@@ -262,8 +267,11 @@ extension ContentViewModel {
         let subtitlesBeforeRestore = subtitles
         if restore.changesSubtitles, let replacement = restore.subtitleReplacement {
             commitSubtitles(nextSubtitles, replacingBeforeRange: replacement.currentRange)
-        } else {
+        } else if restore.translationTextEdit == nil {
             subtitles = nextSubtitles
+        }
+        if let translationTextEdit = restore.translationTextEdit {
+            restoreSubtitleTranslationTexts(translationTextEdit)
         }
         if let markers = restore.markers {
             timelineMarkers = TimelineMarkerStore(markers: markers)
@@ -403,6 +411,22 @@ extension ContentViewModel {
             after: subtitles,
             beforeSubtitleStyle: before.normalized,
             afterSubtitleStyle: after.normalized,
+            navigationAnchor: subtitleHistoryNavigationAnchor
+        )
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = nil
+    }
+
+    /// Registers a translation-review apply in the shared history: an empty
+    /// subtitle splice plus the changed translated texts, so one Undo restores
+    /// the previous translation without touching the source subtitles.
+    func registerSubtitleTranslationTextEdit(_ edit: SubtitleTranslationTextEdit) {
+        guard !edit.changes.isEmpty else { return }
+        subtitleEditHistory.registerChange(
+            before: subtitles,
+            after: subtitles,
+            translationTextEdit: edit,
             navigationAnchor: subtitleHistoryNavigationAnchor
         )
         canUndoSubtitleEdit = isSubtitleUndoAvailable

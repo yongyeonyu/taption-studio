@@ -310,6 +310,16 @@ claim is admitted by this boundary alone.
   validated coordinator result, selects an active translated presentation, and
   forwards project save/open/export to the dedicated owners. Source edits mark
   prior tracks stale before they can be displayed or exported.
+- Translation review apply (`FEAT-028` Phase 3, `BYOA1204P3`):
+  `replaceReviewedSubtitleTranslationTrack` replaces the reviewed track and
+  registers the changed translated texts as one entry of the shared edit
+  history (`SubtitleTranslationTextEdit` in `SubtitleEditHistory.swift`:
+  track ID plus before/after text of the changed cues only).
+  `restoreSubtitleTranslationTexts` is the only Undo/Redo writer. It is all or
+  nothing, and leaves a removed, regenerated or since-changed track as it is.
+  It never changes source subtitles, cue IDs, timing, the source revision or
+  a track's stale state. Other translation-state changes (enable, target,
+  provider, generated tracks) are still outside the history.
 - `SubtitleTranslationSRTExporter.swift` owns translated-only and
   translation-first/original-in-parentheses rendering, exact source cue order
   and timecodes, localized filename suffixes, UTF-8 validation, collision

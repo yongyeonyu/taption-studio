@@ -136,6 +136,75 @@ extension ContentViewModel {
         return true
     }
 
+    /// Replaces one track with its reviewed copy (`FEAT-028` Phase 3). Only an
+    /// existing, current track with the same ID and source is accepted, so the
+    /// source subtitles never change; the state is saved like any other edit
+    /// and the changed translated texts are one Undo step.
+    @discardableResult
+    func replaceReviewedSubtitleTranslationTrack(
+        _ track: SubtitleTranslationTrack
+    ) -> Bool {
+        var state = subtitleTranslationState
+        guard let index = state.tracks.firstIndex(where: { $0.id == track.id }),
+              !state.tracks[index].isStale,
+              state.tracks[index].cues.map(\.sourceSegment)
+                == track.cues.map(\.sourceSegment),
+              track.validates(
+                sourceSegments: subtitles,
+                sourceRevision: subtitleSourceRevision
+              ) else { return false }
+        let edit = SubtitleTranslationTextEdit(
+            trackID: track.id,
+            changes: zip(state.tracks[index].cues, track.cues).compactMap { old, new in
+                old.translatedText == new.translatedText ? nil : .init(
+                    cueID: old.id, before: old.translatedText, after: new.translatedText
+                )
+            }
+        )
+        state.tracks[index] = track
+        publishSubtitleTranslationState(state)
+        registerSubtitleTranslationTextEdit(edit)
+        return true
+    }
+
+    /// Undo/Redo of a review apply: installs the recorded translated texts in
+    /// the same track. All or nothing; a track that was removed or regenerated,
+    /// or whose text no longer matches the entry, is left as it is. Revision,
+    /// stale state, source segments and the source subtitles are not touched.
+    func restoreSubtitleTranslationTexts(_ edit: SubtitleTranslationTextEdit) {
+        var state = subtitleTranslationState
+        guard let index = state.tracks.firstIndex(where: { $0.id == edit.trackID }) else { return }
+        let track = state.tracks[index]
+        var replacements: [UUID: SubtitleTranslationTextEdit.Change] = [:]
+        for change in edit.changes { replacements[change.cueID] = change }
+        var matched = 0
+        let cues = track.cues.map { cue -> SubtitleTranslationCue in
+            guard let change = replacements[cue.id],
+                  cue.translatedText == change.before else { return cue }
+            matched += 1
+            return SubtitleTranslationCue(
+                sourceSegment: cue.sourceSegment,
+                translatedText: change.after,
+                requestSucceeded: cue.requestSucceeded,
+                failureDetail: cue.failureDetail
+            )
+        }
+        guard matched == replacements.count, matched == edit.changes.count else { return }
+        state.tracks[index] = SubtitleTranslationTrack(
+            id: track.id,
+            sourceTrackID: track.sourceTrackID,
+            sourceRevision: track.sourceRevision,
+            sourceLanguage: track.sourceLanguage,
+            targetLanguageTag: track.targetLanguageTag,
+            providerID: track.providerID,
+            outputStyle: track.outputStyle,
+            createdAt: track.createdAt,
+            isStale: track.isStale,
+            cues: cues
+        )
+        publishSubtitleTranslationState(state)
+    }
+
     func activeSubtitleTranslationSegments() -> [SubtitleSegment]? {
         guard subtitleTranslationState.isEnabled,
               let track = subtitleTranslationState.activeTrack,

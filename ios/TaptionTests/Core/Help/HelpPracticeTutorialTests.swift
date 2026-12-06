@@ -163,8 +163,8 @@ struct HelpPracticeTutorialTests {
             "repeatPlayback": Row(
                 pass: Action(change: { $0.isLoopPlaybackActive = true }),
                 wrong: [Action(change: { $0.isPlaying = true })]),
-            "searchMode": Row(
-                pass: Action(change: { $0.searchMode = "precise" }),
+            "playbackSpeed": Row(
+                pass: Action(change: { $0.playbackRate = 1.5 }),
                 wrong: [Action(change: widget("precise_scrub", then: { $0.searchMode = "precise" }), gesture: .slowSearch)]),
             "controlColumnMove": Row(
                 pass: Action(change: { $0.controlColumnSide = "left" }),

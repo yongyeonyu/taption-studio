@@ -34,6 +34,17 @@ Clip edit, touch widget, transitions, undo/redo, signed time editing and silence
 
 ## Clip Edit touch-widget mode boundary
 
+`LAYDRG1205` (owner decision 2026-12-05): the mode has no entry point any more.
+A held clip body reorders in place: `NLEClipStripView+InPlaceReorder.swift`
+owns the gesture, `Core/Engine/Policy/NLEClipInPlaceReorderPolicy.swift` the
+slot and edge-scroll decisions, and `ContentView` opens the reorder session
+below without setting `isClipReorderModeActive`, so no mode presentation
+mounts. Lift, live preview, one commit on release, no-op on return and cancel
+on interruption follow `docs/product_behavior/TIMELINE_LAYERS_DESIGN.md`. The
+session, preview and confirm/cancel ownership described below is unchanged and
+still in use; the thumbnail panel and the mode's layout branches are
+unreachable and await removal (`ACTION_ITEMS.md` Housekeeping).
+
 Stable clip IDs and source-owned subtitle words/VAD are the prepared ownership
 data; only affected ranges are reprojected. Navigation never implicitly
 reorders; confirm remains the only durable document/Undo/save transaction.
@@ -383,6 +394,18 @@ position is reconciliation, with its existing fallback used before native mount.
   earlier builds (container points under the old keys) decode as centred;
   scale, fit, size and aspect keep their values.
 
+## Translation-text Undo entry (`BYOA1204P3`)
+
+- `SubtitleEditHistory.swift` stores an optional `SubtitleTranslationTextEdit`
+  on an entry with an empty subtitle splice; older persisted histories decode
+  without it. Undo returns it reversed, Redo as recorded.
+- `ContentViewModel+SubtitleEdit.swift` registers it
+  (`registerSubtitleTranslationTextEdit`) and, on Undo/Redo, hands it to the
+  translation owner instead of reassigning `subtitles`: reassigning advances
+  the source revision and would make the track stale. Owner and rules:
+  [`speech-analysis.md`](speech-analysis.md) "Subtitle translation-track
+  ownership".
+
 ## Undo/Redo navigation boundary
 
 - `SubtitleEditHistory.swift` owns an optional navigation anchor on each history
@@ -485,19 +508,28 @@ position is reconciliation, with its existing fallback used before native mount.
   document owners. The trackpad package has no mutable project state or
   persistence and cannot commit a gesture more than once.
 
-## Search mode picker boundary (`PLAYRT1129`)
+## Playback speed slider boundary (`SPDSLD1205`)
 
-- Holding Play for one second shows the icon-only fast (`hare.fill`) and
-  precise (`tortoise.fill`) buttons, paused or playing
-  (`TimelinePlayheadKnobModeStore.isSearchModePickerPresented`). Only the main
-  footer transport passes a placement; edit-mode transports show none.
-- A button selects the existing search mode; the lit button, or any return to
-  normal search, closes the picker. Fast search is the trackpad shuttle (speed
-  follows the slide distance, release stops); precise is the slow scrub.
-- `PlaybackSearchModePickerLayoutPolicy` owns where the buttons sit. Constant-
-  rate playback and its trackpad rate slide were removed (owner 2026-12-04).
-- The held-double-tap fast search and the stationary-hold precise search on
-  the trackpad are unchanged and share the same mode store.
+- Holding Play for one second shows or hides the playback speed slider, paused
+  or playing (`PlaybackRateStore.isSliderPresented`). Only the main footer
+  transport passes a placement; edit-mode transports show none. It replaced
+  the hare/tortoise search-mode picker (`PLAYRT1129`, owner 2026-12-05).
+- `PlaybackRateStore.shared` owns the session-only speed (a launch starts at
+  1x). `VideoPlaybackUXController` subscribes to it, sets the player's
+  `defaultRate` and live rate, and keeps speech pitch (every player item uses the
+  spectral algorithm, which covers the whole range).
+- `PlaybackSpeedSliderPolicy` owns the stops (0.1x to 4.0x, 40 equal steps) and
+  the touch mapping: the right end is always the fastest. The slider never
+  reads `invertsTrackpadDirection` or the layout direction.
+  `PlaybackSpeedSliderLayoutPolicy` owns where it sits.
+- `PlaybackSpeedSliderOverlay` draws from the editor canvas root above the
+  trackpad; its whole card takes the touch, so a finger on it never scrubs.
+- The held-double-tap fast search and the stationary-hold slow search on the
+  trackpad keep their own mode store. Both follow Settings: direction from
+  `invertsTrackpadDirection` (the same signed function as panning), fast-search
+  top speed from `fastSearchMaximumRate`, and slow-search speed from the
+  "Detail Search Rate" (`TrackpadPreciseScrubRatePolicy.selectedModeRate`
+  reads the configured rate; no extra multiplier).
 
 ## Clip body release boundary (`WAVJMP1129`)
 

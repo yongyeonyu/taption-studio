@@ -1,12 +1,13 @@
 # Monetization And Help Policy
 
 ## 목적
-- 첫 공개 출시(iPad)는 **출시 기념 무료**다(오너 결정 2026-12-01, `FREREL1201`).
-  모든 기능을 열고 인앱 구매·구독·광고가 없다. 가격은 App Store Connect에서 대표님이
-  정하며, 이후 유료 전환(전 계획: US$14.99, iPhone 출시 때 US$19.99)도 같은 곳에서 한다.
+- 첫 공개 출시(iPad)는 **paid upfront 유료 앱**이다(오너 결정 2026-12-06, `RESUB1206`;
+  2026-12-01의 출시 기념 무료 결정 `FREREL1201`을 대체한다). 모든 기능을 열고 인앱
+  구매·구독·광고가 없다. 가격은 App Store Connect에서 대표님이 정한다(2026-12-04 읽은 값:
+  한국 22,000원, 미국 US$14.99).
   광고 기반 플랜은 존재하지 않으며, 광고 기능의 재도입·제안은 금지다(오너 확정).
   수익화는 유료/프리미엄만 검토한다.
-- `PaidPublicReleasePolicy.isPaidUpfrontApp=true`는 무료 출시에서도 그대로 둔다.
+- `PaidPublicReleasePolicy.isPaidUpfrontApp=true`는 그대로 둔다.
   이 값이 `isPremiumActive`로 이어져 모든 기능을 여는 스위치이므로, 끄면 기능이 잠긴다.
 - 릴리즈에서 광고, 광고 동의, ATT, `Remove Ads` IAP를 사용자에게 노출하지 않는다.
 - Help 메뉴는 대표님, 사용자, App Store 심사자가 모두 현재 기능을 이해할 수 있는 기준 문서 역할을 한다.
@@ -31,7 +32,7 @@
 - 앱 타깃에는 `FirstPublicReleasePolicy`, `MonetizationState`,
   `MonetizationPolicy`, `RemoveAdsStoreKitClient` 또는 AdMob adapter를 두지
   않는다.
-- App Store metadata는 `Free (launch promotion)`, IAP `None`을 따른다. App Store
+- App Store metadata는 `Paid upfront`, IAP `None`을 따른다. App Store
   Connect 가격은 2026-12-01에 무료로 바꿨다(`FREREL1201`). 개인정보 라벨은
   문제 신고가 PostHog로 가므로 "진단 정보, 수집함, 신원과 연결 안 함"이다
   (`BGXPOS1126`; 소스의 `AppStoreSubmissionMetadata.privacyLabel` 문자열은 아직
@@ -56,7 +57,7 @@
   파이프라인으로 앱 번들 리소스가 된다. `ios/Taption/Core/Common/Help/HelpContent.swift`의
   `fallbackTopics`는 생성 리소스를 못 읽을 때만 쓰는 fail-safe이며 copy의 원본이 아니다.
 - Help 첫 화면에는 현재 가능한 기능과 제한사항을 짧게 보여준다.
-- Help에는 FINALiER가 출시 기념 무료이고 광고·인앱 구매가 없으며 자동자막 / Auto Caption을 기본 포함한다는 점을 설명한다.
+- Help에는 FINALiER가 유료 앱이고 광고·인앱 구매가 없으며 자동자막 / Auto Caption을 기본 포함한다는 점을 설명한다.
 - Export Help는 SRT, video, subtitle-overlay/burn-in export, cancel/retry 상태,
   실패·취소 파일 미노출 조건을 설명한다.
 - App Store 공개 설명은 현재 소스 copy와 현재 릴리즈 노트를 기준으로 한다.

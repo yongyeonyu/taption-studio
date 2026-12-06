@@ -27,8 +27,8 @@ struct HelpTourCatalogTests {
         for id in ["scrub", "slowSearch", "fastSearch", "keyboardScrub"] {
             #expect(try #require(HelpTourCatalog.step(id)).startsInNormalSearchMode, "\(id)")
         }
-        // The search-mode step changes the mode itself, so it must keep what it finds.
-        #expect(try !#require(HelpTourCatalog.step("searchMode")).startsInNormalSearchMode)
+        // The speed step does not move the playhead, so it keeps the mode it finds.
+        #expect(try !#require(HelpTourCatalog.step("playbackSpeed")).startsInNormalSearchMode)
     }
 
     @Test func everyStepHasAuthoredCopyInEnglishAndKorean() {
@@ -121,7 +121,7 @@ struct HelpTourCatalogTests {
             ("specialSkip", [.specialPrevious, .specialNext]),
             ("specialPlayRepeat", [.specialPlayback, .specialRepeat]),
             ("specialMarkerSpeaker", [.specialMarkerMemo, .specialSpeakerExpression]),
-            ("specialClipEdit", [.specialClipReorder, .specialClipTransition]),
+            ("specialClipEdit", [.specialClipTransition]),
             ("specialHistory", [.specialUndo, .specialRedo]),
             ("clip", [.clipTimeline]),
             ("subtitleSegment", [.subtitleTrack]),
@@ -144,7 +144,7 @@ struct HelpTourCatalogTests {
             ("sliceSubtitle", .slice), ("sliceClip", .slice), ("handleSlice", nil),
             ("scissorsTarget", nil), ("scissorsCut", nil), ("eraserTarget", nil), ("eraser", nil),
             ("undo", .twoFingerUndo), ("redo", .threeFingerRedo), ("alignBoundary", .twoFingerAlign), ("alignTiming", nil),
-            ("play", nil), ("repeatPlayback", nil), ("searchMode", nil), ("controlColumnMove", nil),
+            ("play", nil), ("repeatPlayback", nil), ("playbackSpeed", nil), ("controlColumnMove", nil),
             ("subtitleMoveMode", nil), ("marker", nil), ("expression", nil),
             ("pencil", nil), ("keyboardScrub", .scrub), ("keyboardToolbar", nil),
             ("timelineSelect", nil), ("timelineTrim", nil), ("timelineHoldSelect", nil),

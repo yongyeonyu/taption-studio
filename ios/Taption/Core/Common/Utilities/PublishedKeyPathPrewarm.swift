@@ -37,6 +37,7 @@ enum PublishedKeyPathPrewarm {
         all += PhoneEditorToolsExpansionStore.publishedKeyPathsForPrewarm()
         all += PhoneSubtitleRowsStore.publishedKeyPathsForPrewarm()
         all += PhoneToolDockStore.publishedKeyPathsForPrewarm()
+        all += PlaybackRateStore.publishedKeyPathsForPrewarm()
         all += ReviewPackageCoordinator.publishedKeyPathsForPrewarm()
         all += SRTDocumentPreviewCoordinator.publishedKeyPathsForPrewarm()
         all += StylePresetLibraryCoordinator.publishedKeyPathsForPrewarm()

@@ -349,6 +349,9 @@ struct EditorCanvasView: View {
     var onDeleteSelectedNLEClipInReorderMode: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}
     var onConfirmNLEClipReorderMode: () -> Void = {}
+    var onBeginNLEClipInPlaceReorder: (String) -> Bool = { _ in false }
+    var onMoveNLEClipInPlaceReorder: (String, Int) -> Bool = { _, _ in false }
+    var onEndNLEClipInPlaceReorder: (_ cancelled: Bool) -> Void = { _ in }
     /// Sources the 영상 정보 popup reads metadata from, paired with the runtime
     /// asset the model resolved for each of them. A closure, not a value: the
     /// card asks for it once when it appears, so a heavily split timeline never
@@ -1315,13 +1318,14 @@ struct EditorCanvasView: View {
                     } ?? [:]
                 )
             }
-            .overlayPreferenceValue(PlaybackSearchModePickerAnchorKey.self) { anchor in
-                // PLAYRT1129: fast/precise search buttons above every editor lane.
+            .overlayPreferenceValue(PlaybackSpeedSliderAnchorKey.self) { anchor in
+                // SPDSLD1205: the playback speed slider above every editor lane.
                 if let anchor {
                     GeometryReader { root in
-                        PlaybackSearchModePickerOverlay(
+                        PlaybackSpeedSliderOverlay(
                             anchor: anchor,
-                            rootOrigin: root.frame(in: .global).origin
+                            rootOrigin: root.frame(in: .global).origin,
+                            rootSize: root.size
                         )
                     }
                 }

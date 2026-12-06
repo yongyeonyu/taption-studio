@@ -389,16 +389,15 @@ struct TrackpadSpecialTouchAreaViewTests {
 
         #expect(source.contains("let rowCount = max(rows.count + (showsHistoryRow ? 2 : 1), 1)"))
         #expect(source.contains("clipReorderControlRow(rowHeight: rowHeight)"))
-        #expect(source.contains("button.trackpad.clip_reorder.begin"))
+        // LAYDRG1205: a held clip body reorders in place, so the Clip Edit
+        // entry button is gone and the row keeps only the transition button.
+        #expect(!source.contains("button.trackpad.clip_reorder.begin"))
         #expect(source.contains("button.trackpad.clip_transition.edit"))
         #expect(!source.contains("rectangle.2.swap"))
-        #expect(source.contains("Image(systemName: \"film\")"))
-        #expect(source.contains("Image(systemName: \"pencil\")"))
-        #expect(source.contains("ZStack(alignment: .bottomTrailing)"))
-        #expect(source.contains(".frame(width: 20, height: 20)"))
+        #expect(!source.contains("clipEditModeGlyph"))
         #expect(source.contains("Image(systemName: \"slider.horizontal.3\")"))
-        #expect(source.contains("diagnosticsAction: \"clip_reorder_begin\""))
-        #expect(source.contains("action: onBeginClipReorderMode"))
+        #expect(!source.contains("diagnosticsAction: \"clip_reorder_begin\""))
+        #expect(!source.contains("onBeginClipReorderMode"))
         #expect(!source.contains("button.trackpad.clip_reorder.cancel"))
         #expect(!source.contains("button.trackpad.clip_reorder.confirm"))
         #expect(source.contains("&& !isClipReorderModeActive"))

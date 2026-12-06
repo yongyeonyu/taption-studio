@@ -106,6 +106,7 @@ extension ContentViewModel {
             undoDepth: subtitleUndoCount,
             redoDepth: subtitleRedoCount,
             searchMode: "\(TimelinePlayheadKnobModeStore.shared.playbackSearchMode)",
+            playbackRate: Double(PlaybackRateStore.shared.rate),
             sliceTarget: "\(editorInterfaceSettings.playheadSliceAction)",
             eraserTarget: "\(editorInterfaceSettings.playheadEraserTarget)",
             isKeyboardVisible: isKeyboardVisible,
@@ -162,6 +163,9 @@ extension ContentViewModel {
         style: SubtitleStyleSettings
     ) {
         TimelinePlayheadKnobModeStore.shared.setPlaybackSearchMode(searchMode)
+        // The speed tried in the tutorial does not follow the reader out of it.
+        PlaybackRateStore.shared.resetToNormal()
+        PlaybackRateStore.shared.hideSlider()
         applyEditorInterfaceSettings(settings)
         exitEditorSession()
         // The sample's speakers, avatars and any expression chosen stay out of the next project.

@@ -358,6 +358,9 @@ final class ClipReorderModeCoordinator: ObservableObject {
     private(set) var expectedTimelineRevision: Int?
     private(set) var expectedSubtitleSourceRevision: Int?
     private(set) var usedProjectionCache = false
+    /// LAYDRG1205: whether this session ever applied a move. A lift that
+    /// never moved closes without restoring a document it did not touch.
+    private(set) var didApplyMove = false
     private var policySnapshot: NLEClipEditSessionEngineAdapter.Snapshot?
     private var thumbnailsByID: [String: ClipReorderThumbnailDescriptor] = [:]
     /// Hidden clips (FEAT-027) the session carries but never presents.
@@ -468,6 +471,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         }
         thumbnailsByID = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
         self.documentSnapshot = documentSnapshot
+        didApplyMove = false
         hiddenClipIDs = sessionHiddenClipIDs
         self.expectedTimelineRevision = expectedTimelineRevision
         expectedSubtitleSourceRevision = documentSnapshot.subtitleSourceRevision
@@ -658,6 +662,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         frameSubscription = nil
         documentPreviewScheduler.cancel()
         documentSnapshot = nil
+        didApplyMove = false
         hiddenClipIDs.removeAll()
         expectedTimelineRevision = nil
         expectedSubtitleSourceRevision = nil
@@ -715,6 +720,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
               let updated = policySnapshot else {
             return false
         }
+        didApplyMove = true
         publish(snapshot: updated, activeClipID: clipID, draggedClipID: clipID)
         return true
     }

@@ -362,7 +362,10 @@ extension EditorCanvasView {
             onResetNLEClipReorderMode: onResetNLEClipReorderMode,
             onDeleteSelectedNLEClipInReorderMode: onDeleteSelectedNLEClipInReorderMode,
             onCancelNLEClipReorderMode: onCancelNLEClipReorderMode,
-            onConfirmNLEClipReorderMode: onConfirmNLEClipReorderMode
+            onConfirmNLEClipReorderMode: onConfirmNLEClipReorderMode,
+            onBeginNLEClipInPlaceReorder: onBeginNLEClipInPlaceReorder,
+            onMoveNLEClipInPlaceReorder: onMoveNLEClipInPlaceReorder,
+            onEndNLEClipInPlaceReorder: onEndNLEClipInPlaceReorder
         )
     }
 

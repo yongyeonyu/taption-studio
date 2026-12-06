@@ -402,6 +402,7 @@ struct FooterVideoTransportControlsView: View {
     @Environment(\.displayScale) private var displayScale
     @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
+    @ObservedObject private var rateStore = PlaybackRateStore.shared
     @State private var repositionTranslation: CGFloat = 0
     /// The eraser target is persisted in `EditorInterfaceSettings`; the local
     /// override only bridges the frame between a long-press toggle and the
@@ -488,10 +489,10 @@ struct FooterVideoTransportControlsView: View {
         )
     }
 
-    /// PLAYRT1129: the fast/precise buttons show on the main footer transport
-    /// only, after a one-second hold on Play.
-    private var searchModePickerPlacement: PlaybackShuttleGuidePlacement? {
-        guard knobModeStore.isSearchModePickerPresented, isVideoLoaded else { return nil }
+    /// SPDSLD1205: the playback speed slider shows on the main footer
+    /// transport only, after a one-second hold on Play.
+    private var speedSliderPlacement: PlaybackShuttleGuidePlacement? {
+        guard rateStore.isSliderPresented, isVideoLoaded else { return nil }
         return shuttleGuidePlacement
     }
 
@@ -592,23 +593,21 @@ struct FooterVideoTransportControlsView: View {
                 iconScale: 0.70,
                 iconScaleX: knobModeStore.playbackSearchMode.playIconScale.width,
                 iconScaleY: knobModeStore.playbackSearchMode.playIconScale.height,
-                longPressToggle: knobModeStore.toggleSearchModePicker,
+                longPressToggle: rateStore.toggleSlider,
                 longPressToggleDuration: 1,
                 action: onTogglePlayback
             )
-            // PLAYRT1129: the fast/precise stack draws in the editor canvas
-            // root (`PlaybackSearchModePickerOverlay`), above the trackpad, so it
-            // stays touchable outside the bottom-menu band.
+            // SPDSLD1205: the speed slider draws in the editor canvas root
+            // (`PlaybackSpeedSliderOverlay`), above the trackpad, so its touches
+            // change the speed instead of reaching the trackpad.
             .background {
                 GeometryReader { proxy in
                     Color.clear.preference(
-                        key: PlaybackSearchModePickerAnchorKey.self,
-                        value: searchModePickerPlacement.map {
-                            PlaybackSearchModePickerAnchor(
+                        key: PlaybackSpeedSliderAnchorKey.self,
+                        value: speedSliderPlacement.map {
+                            PlaybackSpeedSliderAnchor(
                                 playButtonFrame: proxy.frame(in: .global),
                                 isAbove: $0 == .above,
-                                spacingScale: buttonSpacing / max(1, resolvedButtonSize),
-                                iconFontScale: iconFontSize / max(1, resolvedButtonSize),
                                 buttonInsetScale: WidgetRepositionGesturePolicy.transportInnerVerticalPadding
                                     / max(1, resolvedButtonSize),
                                 fastGuideVisible: activeSpeedGuidePlacement != nil
@@ -1737,91 +1736,129 @@ private struct TransportEraserModeIcon: View {
     }
 }
 
-/// PLAYRT1129: where the main transport's Play button is on screen while the
-/// fast/precise buttons should show. Scales are relative to the button size,
+/// SPDSLD1205: where the main transport's Play button is on screen while the
+/// speed slider should show. The inset scale is relative to the button size,
 /// so the overlay follows the transport's `scaleEffect`.
-struct PlaybackSearchModePickerAnchor: Equatable {
+struct PlaybackSpeedSliderAnchor: Equatable {
     let playButtonFrame: CGRect
     let isAbove: Bool
-    let spacingScale: CGFloat
-    let iconFontScale: CGFloat
     let buttonInsetScale: CGFloat
     let fastGuideVisible: Bool
 }
 
-struct PlaybackSearchModePickerAnchorKey: PreferenceKey {
-    static var defaultValue: PlaybackSearchModePickerAnchor? = nil
+struct PlaybackSpeedSliderAnchorKey: PreferenceKey {
+    static var defaultValue: PlaybackSpeedSliderAnchor? = nil
 
     static func reduce(
-        value: inout PlaybackSearchModePickerAnchor?,
-        nextValue: () -> PlaybackSearchModePickerAnchor?
+        value: inout PlaybackSpeedSliderAnchor?,
+        nextValue: () -> PlaybackSpeedSliderAnchor?
     ) {
         value = value ?? nextValue()
     }
 }
 
-/// PLAYRT1129: the icon-only fast (`hare.fill`) and precise (`tortoise.fill`)
-/// search buttons, stacked fast-over-precise on the transport's collision-safe side.
-/// Drawn from the editor canvas root so nothing above the bottom-menu band
-/// (trackpad, timeline) takes their touches.
-struct PlaybackSearchModePickerOverlay: View {
-    let anchor: PlaybackSearchModePickerAnchor
-    /// Global origin of the coordinate space this overlay is laid out in.
+/// SPDSLD1205: the playback speed slider. Its whole card takes the touch, so
+/// a finger on it changes the speed and never reaches the trackpad under it.
+/// The right end is the fastest whatever the trackpad direction setting or the
+/// layout direction says. Drawn from the editor canvas root so nothing above
+/// the bottom-menu band (trackpad, timeline) takes its touches.
+struct PlaybackSpeedSliderOverlay: View {
+    let anchor: PlaybackSpeedSliderAnchor
+    /// Global origin and size of the coordinate space this overlay is laid out in.
     let rootOrigin: CGPoint
-    @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
+    let rootSize: CGSize
+    @ObservedObject private var rateStore = PlaybackRateStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
-    private var buttonSize: CGFloat { anchor.playButtonFrame.height }
-    private var spacing: CGFloat { buttonSize * anchor.spacingScale }
+    private typealias Policy = PlaybackSpeedSliderPolicy
+    private typealias Layout = PlaybackSpeedSliderLayoutPolicy
 
     var body: some View {
         let frame = anchor.playButtonFrame
-        VStack(spacing: spacing) {
-            modeButton(.fast)
-            modeButton(.precise)
-        }
-        .padding(PlaybackSearchModePickerLayoutPolicy.stackPadding)
-        .background(
+        let width = Layout.width(availableWidth: rootSize.width)
+        let trackWidth = Layout.trackWidth(sliderWidth: width)
+        let inset = Layout.horizontalInset
+        let axisY = Layout.height / 2 + 2
+        let palette = editorInterfaceSettings.palette
+        let ink = palette.controlIslandPrimaryText
+        let accent = palette.playbackSearchModeAccent(.normal)
+        let thumbX = inset + Policy.x(of: rateStore.rate, trackWidth: trackWidth)
+        ZStack {
             RoundedRectangle(
                 cornerRadius: TaptionDesignMetrics.cardCornerRadius,
                 style: .continuous
             )
-            .fill(editorInterfaceSettings.palette.controlIslandBackground)
+            .fill(palette.controlIslandBackground)
+
+            Rectangle()
+                .fill(ink)
+                .frame(width: trackWidth, height: 1)
+                .position(x: inset + trackWidth / 2, y: axisY)
+
+            ForEach(0..<Policy.stopCount, id: \.self) { index in
+                let isMajor = Policy.isMajorStop(index)
+                let x = inset + Policy.x(ofIndex: index, trackWidth: trackWidth)
+                Rectangle()
+                    .fill(ink.opacity(isMajor ? 1 : 0.55))
+                    .frame(width: 1, height: isMajor ? 12 : 6)
+                    .position(x: x, y: axisY)
+                if isMajor {
+                    Text(Policy.label(for: Policy.rate(atIndex: index)))
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(ink)
+                        .frame(width: 34, height: 11)
+                        .position(x: x, y: Layout.height - 9)
+                }
+            }
+
+            Capsule()
+                .fill(accent)
+                .frame(width: 6, height: 24)
+                .position(x: thumbX, y: axisY)
+
+            Text(Policy.label(for: rateStore.rate))
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundStyle(accent)
+                .frame(width: 40, height: 13)
+                .position(x: thumbX, y: 10)
+        }
+        .frame(width: width, height: Layout.height)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                .onChanged { value in
+                    rateStore.setRate(
+                        Policy.rate(atX: value.location.x - inset, trackWidth: trackWidth)
+                    )
+                }
         )
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("group.video.search_mode")
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(appUILocalization.text(AppUIStrings.playbackSpeedSliderTitle))
+        .accessibilityValue(Policy.label(for: rateStore.rate))
+        .accessibilityAdjustableAction { direction in
+            let index = Policy.index(of: rateStore.rate)
+            switch direction {
+            case .increment: rateStore.setRate(Policy.rate(atIndex: index + 1))
+            case .decrement: rateStore.setRate(Policy.rate(atIndex: index - 1))
+            @unknown default: break
+            }
+        }
+        .accessibilityIdentifier("slider.video.playback_speed")
         .position(
-            x: frame.midX - rootOrigin.x,
-            y: PlaybackSearchModePickerLayoutPolicy.stackCenterY(
+            x: Layout.centerX(
+                playButtonMidX: frame.midX - rootOrigin.x,
+                sliderWidth: width,
+                availableWidth: rootSize.width
+            ),
+            y: Layout.centerY(
                 playButtonMinY: frame.minY,
                 playButtonMaxY: frame.maxY,
                 isAbove: anchor.isAbove,
-                buttonSize: buttonSize,
-                spacing: spacing,
-                buttonInset: buttonSize * anchor.buttonInsetScale,
+                buttonInset: frame.height * anchor.buttonInsetScale,
                 fastGuideVisible: anchor.fastGuideVisible
             ) - rootOrigin.y
-        )
-    }
-
-    private func modeButton(_ mode: PlaybackSearchMode) -> some View {
-        let isFast = mode == .fast
-        return VideoTransportButton(
-            title: appUILocalization.text(
-                isFast ? AppUIStrings.searchModeFastTitle : AppUIStrings.searchModePreciseTitle
-            ),
-            symbolName: isFast ? "hare.fill" : "tortoise.fill",
-            accessibilityID: isFast ? "button.video.search.fast" : "button.video.search.precise",
-            isEnabled: true,
-            accentColor: editorInterfaceSettings.palette.playbackSearchModeAccent(mode),
-            filledAccentInkColor: editorInterfaceSettings.palette.playbackStopInk,
-            showsAccent: true,
-            fillsAccentBackground: knobModeStore.playbackSearchMode == mode,
-            size: buttonSize,
-            iconFontSize: buttonSize * anchor.iconFontScale,
-            iconScale: 0.62,
-            action: { knobModeStore.pickSearchMode(mode) }
         )
     }
 }

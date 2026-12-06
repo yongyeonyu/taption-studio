@@ -817,8 +817,7 @@ enum AppUIStrings {
     static let unsupportedTransitionImportMessage =
         "{count} unsupported transition(s) were replaced with hard cuts at {locations}."
     static let videoTransportEraserMenuTitle = "Eraser"
-    static let searchModeFastTitle = "Fast search"
-    static let searchModePreciseTitle = "Precise search"
+    static let playbackSpeedSliderTitle = "Playback speed"
     /// Phase 2 (batch 2026-08-04 #10): accessibility label of the phone
     /// video-corner speaker toggle that presents the volume slider.
     static let videoPanelVolumeToggleTitle = "Show volume"

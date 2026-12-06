@@ -1,0 +1,77 @@
+// swift-interface-format-version: 1.0
+// swift-compiler-version: Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)
+// swift-module-flags: -target arm64-apple-ios18.0-macabi -enable-objc-interop -enable-library-evolution -language-mode 6 -O -module-name TaptionWaveformRuntime
+// swift-module-flags-ignorable:  -formal-cxx-interoperability-mode=off -interface-compiler-version 6.4.2
+import CoreGraphics
+import Foundation
+import Swift
+import _Concurrency
+import _StringProcessing
+import _SwiftConcurrencyShims
+public struct WaveformRasterPixelWindow : Swift::Equatable, Swift::Sendable {
+  public let startX: CoreFoundation::CGFloat
+  public let width: CoreFoundation::CGFloat
+  public init(startX: CoreFoundation::CGFloat, width: CoreFoundation::CGFloat)
+  public static func == (a: TaptionWaveformRuntime::WaveformRasterPixelWindow, b: TaptionWaveformRuntime::WaveformRasterPixelWindow) -> Swift::Bool
+}
+public enum WaveformRasterSafeWindowPolicy {
+  public static let defaultMaximumRasterPixelWidth: CoreFoundation::CGFloat
+  public static func isRasterSafe(width: CoreFoundation::CGFloat, displayScale: CoreFoundation::CGFloat, maximumRasterPixelWidth: CoreFoundation::CGFloat = defaultMaximumRasterPixelWidth) -> Swift::Bool
+  public static func rasterSafeWidth(viewportWidth: CoreFoundation::CGFloat, displayScale: CoreFoundation::CGFloat, maximumRasterPixelWidth: CoreFoundation::CGFloat = defaultMaximumRasterPixelWidth) -> CoreFoundation::CGFloat
+  public static func rasterSafeTiles(_ window: TaptionWaveformRuntime::WaveformRasterPixelWindow, displayScale: CoreFoundation::CGFloat, maximumRasterPixelWidth: CoreFoundation::CGFloat = defaultMaximumRasterPixelWidth) -> [TaptionWaveformRuntime::WaveformRasterPixelWindow]
+  public static func rasterSafeWindow(_ window: TaptionWaveformRuntime::WaveformRasterPixelWindow, contentOffsetX: CoreFoundation::CGFloat, viewportWidth: CoreFoundation::CGFloat, contentWidth: CoreFoundation::CGFloat, displayScale: CoreFoundation::CGFloat, maximumRasterPixelWidth: CoreFoundation::CGFloat = defaultMaximumRasterPixelWidth) -> TaptionWaveformRuntime::WaveformRasterPixelWindow
+}
+public struct WaveformRetainedPageWindow : Swift::Equatable, Swift::Sendable {
+  public let originX: CoreFoundation::CGFloat
+  public let width: CoreFoundation::CGFloat
+  public init(originX: CoreFoundation::CGFloat, width: CoreFoundation::CGFloat)
+  public static func == (a: TaptionWaveformRuntime::WaveformRetainedPageWindow, b: TaptionWaveformRuntime::WaveformRetainedPageWindow) -> Swift::Bool
+}
+public struct WaveformRetainedPageGeometry : Swift::Equatable, Swift::Sendable {
+  public let originX: CoreFoundation::CGFloat
+  public let contentWidth: CoreFoundation::CGFloat
+  public let totalFrames: Swift::Int
+  public let contentOffsetX: CoreFoundation::CGFloat
+  public init(originX: CoreFoundation::CGFloat = 0, contentWidth: CoreFoundation::CGFloat, totalFrames: Swift::Int, contentOffsetX: CoreFoundation::CGFloat = 0)
+  public var pointsPerFrame: CoreFoundation::CGFloat {
+    get
+  }
+  public func contentX(forFrame frame: Swift::Double) -> CoreFoundation::CGFloat
+  public func screenX(forFrame frame: Swift::Double) -> CoreFoundation::CGFloat
+  public func pageLocalX(forFrame frame: Swift::Double) -> CoreFoundation::CGFloat
+  public static func == (a: TaptionWaveformRuntime::WaveformRetainedPageGeometry, b: TaptionWaveformRuntime::WaveformRetainedPageGeometry) -> Swift::Bool
+}
+public struct WaveformRetainedPageContentTransform : Swift::Equatable, Swift::Sendable {
+  public static let identity: TaptionWaveformRuntime::WaveformRetainedPageContentTransform
+  public let scaleX: CoreFoundation::CGFloat
+  public let translationX: CoreFoundation::CGFloat
+  public init(scaleX: CoreFoundation::CGFloat, translationX: CoreFoundation::CGFloat)
+  public var presentsUnscaled: Swift::Bool {
+    get
+  }
+  public func screenX(forPageLocalX pageLocalX: CoreFoundation::CGFloat) -> CoreFoundation::CGFloat
+  public static func == (a: TaptionWaveformRuntime::WaveformRetainedPageContentTransform, b: TaptionWaveformRuntime::WaveformRetainedPageContentTransform) -> Swift::Bool
+}
+public struct WaveformRetainedPagePresentation : Swift::Equatable, Swift::Sendable {
+  public let window: TaptionWaveformRuntime::WaveformRetainedPageWindow
+  public let contentOffsetX: CoreFoundation::CGFloat
+  public let pageLocalTranslationX: CoreFoundation::CGFloat
+  public let hostTranslationX: CoreFoundation::CGFloat
+  public let correctionX: CoreFoundation::CGFloat
+  public init(window: TaptionWaveformRuntime::WaveformRetainedPageWindow, contentOffsetX: CoreFoundation::CGFloat, pageLocalTranslationX: CoreFoundation::CGFloat, hostTranslationX: CoreFoundation::CGFloat, correctionX: CoreFoundation::CGFloat)
+  public static func == (a: TaptionWaveformRuntime::WaveformRetainedPagePresentation, b: TaptionWaveformRuntime::WaveformRetainedPagePresentation) -> Swift::Bool
+}
+public enum WaveformRetainedPagePlan {
+  public static let minimumResidentViewportCount: CoreFoundation::CGFloat
+  public static let maximumResidentViewportCount: CoreFoundation::CGFloat
+  public static let defaultRefreshSafetyViewportCount: CoreFoundation::CGFloat
+  public static let defaultContentWidthMatchTolerance: CoreFoundation::CGFloat
+  public static func clampedResidentViewportCount(_ count: CoreFoundation::CGFloat) -> CoreFoundation::CGFloat
+  public static func symmetricTrailingViewportCount(residentViewportCount count: CoreFoundation::CGFloat) -> CoreFoundation::CGFloat
+  public static func residentWindow(contentOffsetX: CoreFoundation::CGFloat, viewportWidth: CoreFoundation::CGFloat, contentWidth: CoreFoundation::CGFloat, residentViewportCount: CoreFoundation::CGFloat, trailingViewportCount: CoreFoundation::CGFloat) -> TaptionWaveformRuntime::WaveformRetainedPageWindow?
+  public static func exactPresentation(window: TaptionWaveformRuntime::WaveformRetainedPageWindow, contentOffsetX: CoreFoundation::CGFloat) -> TaptionWaveformRuntime::WaveformRetainedPagePresentation
+  public static func canReuseWindow(_ window: TaptionWaveformRuntime::WaveformRetainedPageWindow, contentOffsetX: CoreFoundation::CGFloat, viewportWidth: CoreFoundation::CGFloat, contentWidth: CoreFoundation::CGFloat, refreshSafetyViewportCount: CoreFoundation::CGFloat = defaultRefreshSafetyViewportCount) -> Swift::Bool
+  public static func uncoveredViewportRatio(window: TaptionWaveformRuntime::WaveformRetainedPageWindow, contentOffsetX: CoreFoundation::CGFloat, viewportWidth: CoreFoundation::CGFloat, contentWidth: CoreFoundation::CGFloat) -> Swift::Double
+  public static func presentsCurrentGeometry(pageWidth: CoreFoundation::CGFloat, pageContentWidth: CoreFoundation::CGFloat, presentedContentWidth: CoreFoundation::CGFloat, isRasterStale: Swift::Bool, uncoveredViewportRatio: Swift::Double, contentWidthMatchTolerance: CoreFoundation::CGFloat = defaultContentWidthMatchTolerance) -> Swift::Bool
+  public static func staleContentTransform(pageGeometry: TaptionWaveformRuntime::WaveformRetainedPageGeometry, currentGeometry: TaptionWaveformRuntime::WaveformRetainedPageGeometry) -> TaptionWaveformRuntime::WaveformRetainedPageContentTransform
+}
