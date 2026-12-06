@@ -68,7 +68,8 @@ During a gesture:
   the viewport scrolls continuously at a fixed `360 pt/s` toward that edge.
   Holding without movement never starts the clock. Leaving the band, releasing
   or cancelling stops the clock immediately.
-  Clip movement does not inherit this subtitle-specific speed contract.
+  A lifted clip body follows the same hold, band and speed values
+  (`NLEClipInPlaceReorderPolicy`, `TIMELINE_LAYERS_DESIGN.md` stage 1).
 
 The immediate visible state includes the complete subtitle block: fill and
 border, subtitle text, arrows, attached diamonds and guide lines, snap/merge

@@ -17,7 +17,7 @@ nonisolated enum HelpTourCatalog {
         .tell("specialSkip", chapter: .navigation, anchors: [.specialPrevious, .specialNext], prefersLeadingCard: true),
         .tell("specialPlayRepeat", chapter: .tools, anchors: [.specialPlayback, .specialRepeat], prefersLeadingCard: true),
         .tell("specialMarkerSpeaker", chapter: .tools, anchors: [.specialMarkerMemo, .specialSpeakerExpression], prefersLeadingCard: true),
-        .tell("specialClipEdit", chapter: .timeline, anchors: [.specialClipReorder, .specialClipTransition], prefersLeadingCard: true),
+        .tell("specialClipEdit", chapter: .timeline, anchors: [.specialClipTransition], prefersLeadingCard: true),
         .tell("specialHistory", chapter: .history, anchors: [.specialUndo, .specialRedo], prefersLeadingCard: true, hasPhoneDetail: true),
         .tell("clip", chapter: .timeline, anchors: [.clipTimeline]),
         .tell("subtitleSegment", chapter: .timeline, anchors: [.subtitleTrack]),
@@ -111,9 +111,9 @@ nonisolated enum HelpTourCatalog {
         .do("repeatPlayback", chapter: .tools, anchors: [.specialRepeat],
             preview: "help-touch-widget-slide-22",
             result: .loopPlaybackToggled),
-        .do("searchMode", chapter: .tools, anchors: [.playbackTransport],
+        .do("playbackSpeed", chapter: .tools, anchors: [.playbackTransport],
             preview: "help-touch-widget-slide-17",
-            result: .both(.searchModeChanged, .notViaTouchWidget)),
+            result: .playbackSpeedChanged),
         .do("controlColumnMove", chapter: .tools, anchors: [.specialPlayback, .specialColumn],
             preview: "help-touch-widget-slide-19",
             result: .controlColumnMoved),
@@ -150,7 +150,7 @@ nonisolated enum HelpTourCatalog {
         .do("timelineHoldSelect", chapter: .timeline, anchors: [.subtitleTrack],
             preview: nil,
             result: .selectionActionOpened("timeline")),
-        .do("clipReorder", chapter: .timeline, anchors: [.specialClipReorder, .clipTimeline],
+        .do("clipReorder", chapter: .timeline, anchors: [.clipTimeline],
             preview: nil,
             result: .clipOrderChanged, setup: .twoClips),
         .do("clipTransition", chapter: .timeline, anchors: [.specialClipTransition, .clipTimeline],
@@ -468,7 +468,7 @@ nonisolated struct HelpTourCondition: Sendable {
     static let subtitleBoundariesChanged = HelpTourCondition(name: "subtitleBoundariesChanged") {
         $0.subtitleBoundaries != $1.subtitleBoundaries
     }
-    static let searchModeChanged = HelpTourCondition(name: "searchModeChanged") { $0.searchMode != $1.searchMode }
+    static let playbackSpeedChanged = HelpTourCondition(name: "playbackSpeedChanged") { $0.playbackRate != $1.playbackRate }
     static let sliceTargetChanged = HelpTourCondition(name: "sliceTargetChanged") { $0.sliceTarget != $1.sliceTarget }
     static let eraserTargetChanged = HelpTourCondition(name: "eraserTargetChanged") { $0.eraserTarget != $1.eraserTarget }
     /// The keyboard came up during the step.

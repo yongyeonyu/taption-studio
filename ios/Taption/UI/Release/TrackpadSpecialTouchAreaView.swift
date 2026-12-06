@@ -334,8 +334,6 @@ struct TrackpadSpecialTouchAreaView: View {
     /// disables the feature for this instance.
     var onEnterControlColumnReposition: (() -> Void)? = nil
     var isClipReorderModeActive = false
-    var canBeginClipReorderMode = false
-    var onBeginClipReorderMode: () -> Void = {}
     var canEditSelectedClipTransition = false
     var onEditSelectedClipTransition: () -> Void = {}
     var canUndo = false
@@ -545,18 +543,6 @@ struct TrackpadSpecialTouchAreaView: View {
         HStack(spacing: 0) {
             clipReorderControlButton(
                 enabled: isEnabled
-                    && canBeginClipReorderMode
-                    && !isClipReorderModeActive,
-                accessibilityID: "button.trackpad.clip_reorder.begin",
-                accessibilityLabel: AppUIStrings.clipReorderModeButtonTitle,
-                diagnosticsAction: "clip_reorder_begin",
-                action: onBeginClipReorderMode
-            ) {
-                clipEditModeGlyph
-            }
-            .helpCoreTutorialAnchor(.specialClipReorder)
-            clipReorderControlButton(
-                enabled: isEnabled
                     && canEditSelectedClipTransition
                     && !isClipReorderModeActive,
                 accessibilityID: "button.trackpad.clip_transition.edit",
@@ -570,18 +556,6 @@ struct TrackpadSpecialTouchAreaView: View {
             .helpCoreTutorialAnchor(.specialClipTransition)
         }
         .frame(height: rowHeight)
-    }
-
-    private var clipEditModeGlyph: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Image(systemName: "film")
-                .font(.system(size: 16, weight: .bold))
-                .frame(width: 18, height: 18)
-            Image(systemName: "pencil")
-                .font(.system(size: 7, weight: .black))
-                .offset(x: 2, y: 2)
-        }
-        .frame(width: 20, height: 20)
     }
 
     private func clipReorderControlButton<Icon: View>(

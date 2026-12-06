@@ -752,8 +752,8 @@
 "Apple services and network recipients\nPhotos or Files actions may retrieve an item from an Apple-managed location, including an iCloud-hosted asset, when you select it. Explicit exports or shares send the selected file or package to the app or recipient you choose. FINALiER does not control copies retained by Apple or that recipient." = "Apple 서비스 및 네트워크 수신자\n사진 또는 파일 작업에서 항목을 선택하면 iCloud에 호스팅된 항목을 포함해 Apple이 관리하는 위치에서 항목을 가져올 수 있습니다. 명시적으로 내보내거나 공유하면 선택한 파일 또는 패키지가 사용자가 선택한 앱이나 수신자에게 전송됩니다. FINALiER는 Apple 또는 수신자가 보관하는 복사본을 통제하지 않습니다.";
 "help-privacy-policy-slide-6.description" = "권한\n사진 보관함, 음성 인식 및 마이크 접근 권한은 관련 기능을 사용할 때만 요청합니다. 권한을 거부해도 해당 기능과 관련 없는 로컬 편집은 계속 사용할 수 있습니다.";
 "Permissions\nPhoto Library, Speech Recognition, and Microphone access are requested only when the related feature is used. Denying a permission leaves unrelated local editing available, subject to the feature's requirements." = "권한\n사진 보관함, 음성 인식 및 마이크 접근 권한은 관련 기능을 사용할 때만 요청합니다. 권한을 거부해도 해당 기능과 관련 없는 로컬 편집은 계속 사용할 수 있습니다.";
-"help-privacy-policy-slide-7.description" = "구매·광고·분석\nFINALiER는 출시 기념으로 무료입니다. 이 릴리스에는 인앱 구매, 구독, 광고, 광고 SDK 또는 ATT·광고 동의 흐름이 없습니다.";
-"Purchases, advertising and analytics\nFINALiER is free as a launch promotion. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow." = "구매·광고·분석\nFINALiER는 출시 기념으로 무료입니다. 이 릴리스에는 인앱 구매, 구독, 광고, 광고 SDK 또는 ATT·광고 동의 흐름이 없습니다.";
+"help-privacy-policy-slide-7.description" = "구매·광고·분석\nFINALiER는 유료 앱으로 판매됩니다. 이 릴리스에는 인앱 구매, 구독, 광고, 광고 SDK 또는 ATT·광고 동의 흐름이 없습니다.";
+"Purchases, advertising and analytics\nFINALiER is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow." = "구매·광고·분석\nFINALiER는 유료 앱으로 판매됩니다. 이 릴리스에는 인앱 구매, 구독, 광고, 광고 SDK 또는 ATT·광고 동의 흐름이 없습니다.";
 "help-privacy-policy-slide-8.description" = "진단 및 지원\n진단 정보는 기본적으로 기기에 남습니다. 문제 신고 전송에 동의하면 앱은 이전 24시간의 진단 자료를 최대 1MB의 비식별화된 텍스트로 만들어, FINALiER가 신고를 받는 서비스인 PostHog로 암호화된 연결을 통해 보냅니다. 신고에는 사용자와 연결되지 않는 임의의 신고 ID가 붙으며, 연결 과정에서 PostHog가 IP 주소를 기록할 수 있습니다. 대신 파일 공유를 선택하면 앱은 gzip 파일을 만들고 공유 시트가 닫히면 삭제하며, 앱에 남은 미완료 사본은 24시간 후 제거합니다. 공유한 앱과 수신자는 각자의 정책에 따라 사본을 보관할 수 있습니다. 개인정보 문의 및 삭제 요청(신고 ID 포함): support@bokkiyaw.com.";
 "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to send a problem report, the app sends a sanitized text report of up to 1 MB from the previous 24 hours over an encrypted connection to PostHog, the service FINALiER uses to receive reports, under a random report ID that is not linked to you; PostHog may record the connection's IP address. If you choose Share File instead, the app creates a gzip file, deletes it after the share sheet closes and removes abandoned app-owned copies after 24 hours; the apps you share with and the recipient may retain copies under their policies. Privacy contact and deletion requests, with the report ID: support@bokkiyaw.com." = "진단 및 지원\n진단 정보는 기본적으로 기기에 남습니다. 문제 신고 전송에 동의하면 앱은 이전 24시간의 진단 자료를 최대 1MB의 비식별화된 텍스트로 만들어, FINALiER가 신고를 받는 서비스인 PostHog로 암호화된 연결을 통해 보냅니다. 신고에는 사용자와 연결되지 않는 임의의 신고 ID가 붙으며, 연결 과정에서 PostHog가 IP 주소를 기록할 수 있습니다. 대신 파일 공유를 선택하면 앱은 gzip 파일을 만들고 공유 시트가 닫히면 삭제하며, 앱에 남은 미완료 사본은 24시간 후 제거합니다. 공유한 앱과 수신자는 각자의 정책에 따라 사본을 보관할 수 있습니다. 개인정보 문의 및 삭제 요청(신고 ID 포함): support@bokkiyaw.com.";
 "help-privacy-policy-slide-9.description" = "보관·삭제 및 권리\n로컬 프로젝트와 모델 데이터는 사용자가 삭제하거나 관련 앱 데이터를 비울 때까지 남습니다. 학습된 음성 및 화자 프로필은 설정에서 삭제할 수 있습니다. 로컬 사본을 삭제해도 Apple, 메일 제공자 또는 수신자의 사본은 삭제되지 않습니다. 거주 지역의 관련 법률에 따라 개발자가 보유한 개인정보의 열람·정정·삭제·처리 제한을 요구하거나 개인정보 보호기관에 신고할 권리가 있을 수 있습니다. 요청은 support@bokkiyaw.com으로 보내십시오.";
@@ -1402,7 +1402,7 @@
 "help.tutorial.core.welcome.title" = "편집기에 오신 것을 환영합니다";
 "help.tutorial.core.welcome.body" = "클립과 자막은 타임라인에 블록으로 나타납니다. 이 안내는 핵심 편집만 짧게 알려 드립니다.";
 "help.tutorial.core.playback.title" = "재생 조작";
-"help.tutorial.core.playback.body" = "재생, 프레임 이동, 건너뛰기, 자르기 버튼은 이 줄에 모여 있습니다. 재생 버튼을 1초 동안 누르면 토끼와 거북이 버튼이 나옵니다. 토끼를 켜고 터치패드를 옆으로 밀면 많이 밀수록 빠르게 움직이고, 손을 떼면 멈춥니다. 거북이를 켜면 천천히 움직여 정확한 위치를 찾을 수 있습니다. 켜진 버튼을 다시 누르면 보통으로 돌아옵니다.";
+"help.tutorial.core.playback.body" = "재생, 프레임 이동, 건너뛰기, 자르기 버튼은 이 줄에 모여 있습니다. 재생 버튼을 1초 동안 누르면 속도 막대가 나옵니다. 막대를 오른쪽으로 밀면 빠르게, 왼쪽으로 밀면 느리게 재생합니다(0.1배~4배). 재생 버튼을 다시 1초 동안 누르면 막대가 사라집니다.";
 "help.tutorial.core.specialColumn.title" = "스페셜 버튼";
 "help.tutorial.core.specialColumn.body" = "오른쪽 열은 지금 선택한 항목에 쓰는 버튼을 모아 둔 곳입니다. 다음 단계에서 버튼을 묶음별로 설명합니다.";
 "help.tutorial.core.zoomButtons.title" = "확대와 축소";
@@ -1471,8 +1471,8 @@
 "help.practice.alignBoundary.point" = "플레이헤드를 자막 경계에서 조금 옮긴 뒤 두 손가락으로 빠르게 두 번 누르세요.";
 "help.practice.handleSlice.what" = "플레이헤드 손잡이로 자막을 분할해 보세요.";
 "help.practice.handleSlice.point" = "손잡이를 자막 쪽으로 끌어 걸리는 곳에서 뗀 뒤, 분할 창에서 확인을 누르세요.";
-"help.practice.searchMode.what" = "재생 버튼으로 탐색 모드를 바꿔 보세요.";
-"help.practice.searchMode.point" = "재생 버튼을 꾹 누르세요.";
+"help.practice.playbackSpeed.what" = "재생 버튼으로 재생 속도를 바꿔 보세요.";
+"help.practice.playbackSpeed.point" = "재생 버튼을 1초 동안 누른 뒤, 나오는 막대를 옆으로 미세요. 오른쪽이 빠르게입니다.";
 "help.practice.scissorsTarget.what" = "가위로 자를 대상을 바꿔 보세요.";
 "help.practice.scissorsTarget.point" = "가위 버튼을 꾹 누르면 대상이 자막과 클립 사이에서 바뀝니다.";
 "help.practice.scissorsCut.what" = "가위로 잘라 보세요.";
@@ -5239,10 +5239,8 @@
 "Timeline Range" = "타임라인 범위";
 "videoTransportEraserMenuTitle" = "지우개";
 "Eraser" = "지우개";
-"searchModeFastTitle" = "빠른 탐색";
-"Fast search" = "빠른 탐색";
-"searchModePreciseTitle" = "정밀 탐색";
-"Precise search" = "정밀 탐색";
+"playbackSpeedSliderTitle" = "재생 속도";
+"Playback speed" = "재생 속도";
 "clipTransitionSpecialButtonTitle" = "선택한 클립 전환 편집";
 "Edit selected clip transition" = "선택한 클립 전환 편집";
 "clipTransitionRevealTitle" = "리빌";
@@ -6038,6 +6036,27 @@
 "audioEnhancementCancelTitle" = "취소";
 "sourceSubtitleRecognitionIncompleteMessage" = "추가 원본 자막 인식을 완료하지 못했습니다. 기존 자막은 유지됩니다.";
 "Additional source caption recognition couldn't finish. Existing captions are preserved." = "추가 원본 자막 인식을 완료하지 못했습니다. 기존 자막은 유지됩니다.";
+"autoTranslationAIReviewTitle" = "AI로 번역 검토";
+"Review Translation with AI" = "AI로 번역 검토";
+"autoTranslationAIReviewDetail" = "선택한 번역과 원본 자막을 내 키로 Claude에 보내고 고쳐 쓴 번역을 제안받습니다. 적용하기 전에는 아무것도 바뀌지 않습니다. 원본 자막, 타이밍, 화자는 그대로입니다.";
+"Sends the selected translation and its original subtitles to Claude with your key and shows suggested rewrites. Nothing changes until you apply them. Original subtitles, timing and speakers stay the same." = "선택한 번역과 원본 자막을 내 키로 Claude에 보내고 고쳐 쓴 번역을 제안받습니다. 적용하기 전에는 아무것도 바뀌지 않습니다. 원본 자막, 타이밍, 화자는 그대로입니다.";
+"autoTranslationAIReviewPrepareTitle" = "보낼 내용 확인";
+"autoTranslationAIReviewSummaryTemplate" = "{value1}줄({value2}자)을 Claude에 보냅니다. 요금은 내 API 계정에 청구됩니다.";
+"{value1} lines ({value2} characters) will be sent to Claude. Your API account is billed." = "{value1}줄({value2}자)을 Claude에 보냅니다. 요금은 내 API 계정에 청구됩니다.";
+"autoTranslationAIReviewConsentMessage" = "먼저 AI 설정에서 ‘이 프로젝트에서 외부 AI 허용’을 켜세요.";
+"Turn on Allow External AI for This Project in AI settings first." = "먼저 AI 설정에서 ‘이 프로젝트에서 외부 AI 허용’을 켜세요.";
+"autoTranslationAIReviewRunningTemplate" = "검토 중: {value2}개 중 {value1}개";
+"Reviewing: {value1} of {value2}" = "검토 중: {value2}개 중 {value1}개";
+"autoTranslationAIReviewNoChangesMessage" = "제안된 수정이 없습니다.";
+"No rewrites suggested." = "제안된 수정이 없습니다.";
+"autoTranslationAIReviewPartialTemplate" = "중간에 멈췄습니다. {value2}개 중 {value1}개 묶음을 마쳤습니다.";
+"autoTranslationAIReviewApplyTemplate" = "{value1}개 적용";
+"autoTranslationAIReviewAppliedTemplate" = "번역 {value1}줄을 고쳤습니다.";
+"Rewrote {value1} translated lines." = "번역 {value1}줄을 고쳤습니다.";
+"autoTranslationAIReviewStaleMessage" = "번역이나 자막이 바뀌어 적용하지 않았습니다. 다시 실행하세요.";
+"The translation or subtitles changed, so nothing was applied. Run it again." = "번역이나 자막이 바뀌어 적용하지 않았습니다. 다시 실행하세요.";
+"autoTranslationAIReviewCancelledMessage" = "번역 검토를 취소했습니다.";
+"Translation review cancelled." = "번역 검토를 취소했습니다.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "마이크 파형";

@@ -38,15 +38,17 @@ package, never app code.
 - Neither app writes a second copy of a kit algorithm. If the kit does not expose
   what one app needs, extend the kit — the sibling app then gets the same
   behaviour by construction.
-- FINALiER does not grow general multitrack editing (`FEAT-011`): overlay,
-  music/SFX lanes, ducking and transition authoring stay in BOKKI. Conversely
-  BOKKI does not grow the caption/speech pipeline.
-- Text stickers and decoration (`FEAT-034`) are the owner's exception to the
-  overlay rule above (2026-12-05): both apps show them, so their data, rules and
-  drawing live in the kit and each app adds only its own screens. FINALiER state
-  belongs to `UI/Release/Features/Decor/`, reached through one thin
-  `ContentViewModel+Decor.swift` bridge; timeline bars belong to the multi-layer
-  timeline owner, which consumes `DecorLayerBar`.
+- Owner decision 2026-12-05 (`LAYDRG1205`): FINALiER grows timeline layers
+  (overlay lanes and sound lanes, any number of them) in stages; the record is
+  `docs/product_behavior/TIMELINE_LAYERS_DESIGN.md`. This replaces the earlier
+  rule that overlay and music/SFX lanes stay in BOKKI. Lane data is a kit
+  format change with both readers, never an app-private key. Conversely BOKKI
+  does not grow the caption/speech pipeline.
+- Text stickers and decoration (`FEAT-034`, owner 2026-12-05): both apps show
+  them, so their data, rules and drawing live in the kit and each app adds only
+  its own screens. FINALiER state belongs to `UI/Release/Features/Decor/`,
+  reached through one thin `ContentViewModel+Decor.swift` bridge; timeline bars
+  belong to the multi-layer timeline owner, which consumes `DecorLayerBar`.
 - A format change needs both readers. `readableSchemas` is a set, and an older
   reader must treat a missing optional key as its documented default
   (`is_deleted` absent means "nothing was deleted").
