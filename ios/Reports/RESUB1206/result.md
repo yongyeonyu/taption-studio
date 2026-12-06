@@ -67,3 +67,15 @@ Choose the build; record on the iPad; fill the placeholders and paste the notes;
   `c6519098…` (10,803,932 bytes, md5 checked, state COMPLETE).
 - Readback: 00.03.79 PREPARE_FOR_SUBMISSION with 387; review submission `ef6779ae…` still UNRESOLVED_ISSUES.
 - Remaining: submit for review — needs the owner's explicit word.
+
+## Edited recording and resubmission (2026-12-06 23:06 KST, owner: "1" = replace the attachment and submit)
+- Owner asked for cuts, speed-up and a promo look. `FINALiER_review_recording_387_edit.mp4` (52.5 s, 1920x1440, 4.9 MB)
+  built by `edit_build.sh` from take1 plus take2 (11 s of playback, recorded 22:13 because take1 has no playback).
+  Home project-location line blurred; the Auto Caption result (Korean text for the English clip on the simulator) cut.
+  The Photos picker and the Files save sheet are not captured by `simctl recordVideo`, so they are absent.
+- ASC: notes line 1 updated (3,980 chars); old attachment `c6519098…` deleted (204); new attachment `598f7106…`
+  uploaded, md5 checked, COMPLETE.
+- Submit: first PATCH `submitted` returned 409 "Version is not ready"; the rejected item had to be marked
+  `resolved` first (PATCH reviewSubmissionItems → READY_FOR_REVIEW), then submit returned 200,
+  review submission `ef6779ae…` WAITING_FOR_REVIEW, submittedDate 2026-12-06T14:06:40Z.
+- Readback: version 00.03.79 with 387, state WAITING_FOR_REVIEW.
