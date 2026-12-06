@@ -34,3 +34,28 @@ Choose the build; record on the iPad; fill the placeholders and paste the notes;
 - `sim1` was interrupted when the earlier session ended (`** BUILD INTERRUPTED **`); it is not evidence.
 - Not run: the test with the fix disabled (the change is copy plus its pinned test), any device check.
 - 387 (`00.03.79`, cut on `claude/project-thread-1ekwyj` from `fdb6b7c87`) is owned by the upload thread; its log stopped after the Release stack gate at 03:15 KST.
+
+## 387 delivered; App Store Connect read (2026-12-06 11:24–11:40 KST)
+- 00.03.79 (387) TestFlight delivery VERIFIED, build and import VALID
+  (`/Volumes/TaptionScratch2/FREREL1205/wt/ios/Reports/TestFlight/00.03.79-387.json`,
+  delivery `6f0882a8-f782-48ca-94e8-d21cb01c847e`). Internal-disk build folder (11 GB) deleted after the run.
+- Owner: 387 installed from TestFlight on the iPad and recorded (2026-12-06).
+- ASC read only (`asc/`): version `f131e20c…` is still `00.03.78`, REJECTED, build 385 attached,
+  old review notes; review submission `ef6779ae…` UNRESOLVED_ISSUES.
+- iPad for the notes: iPad Pro (12.9-inch) (6th generation), iPadOS 27.3 (devicectl).
+- To resubmit: version string → 00.03.79, attach 387, notes with the recording URL, submit.
+  Each needs the owner's word; the recording URL comes from the owner.
+
+## Simulator recording of 387 (2026-12-06 21:37–21:43 KST)
+- Owner chose option 2: submit a simulator screen recording, notes say "screen recording" without a physical-device claim.
+- Build: `git archive 2820a268a` snapshot at `/Volumes/TaptionScratch2/RESUB1206/src387`, Release-iphonesimulator,
+  `00.03.79 (387)`, installed on `SPKLAN1128-iPad` (iOS 27.0, landscape).
+- File: `FINALiER_review_recording_387.mov` (beside this report and in `/Volumes/TaptionScratch2/RESUB1206/rec/take1.mov`),
+  H.264, 2752x2064 after rotation, 291.6 s, 10.8 MB. Frames at 3/60/120/180/250/285 s checked (`rec/grid.jpg`).
+- Shows: Home with recent projects, the built-in English sample, playback, a subtitle text edit (undo badge 2),
+  SRT export saved to Files ("SRT saved"), a video opened from Photos and appended, on-device Auto Caption
+  (Small Multilingual) running to 35 %.
+- Weak points: Auto Caption on the simulator writes Korean text for the English clip; the Home screen shows
+  the sample project's Mac path. Notes section 1 now lists only what the recording shows.
+- Not covered: physical-device recording (another session notes the owner recorded 387 on the iPad; that file
+  is not in this tree), video export.

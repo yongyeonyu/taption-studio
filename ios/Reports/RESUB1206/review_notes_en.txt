@@ -1,8 +1,8 @@
 FINALiER: answers to the Guideline 2.1 information request
 
 1. SCREEN RECORDING
-Link: [RECORDING_URL]
-Recorded on a physical iPad ([IPAD_MODEL], iPadOS [VERSION]) with this build, starting from app launch: welcome screen, built-in sample, playback, subtitle text and timing edits, split, on-device Auto Caption, opening a video from Photos, SRT and video export.
+Attached to this reply: FINALiER_review_recording_387.mov (4 min 52 s).
+Screen recording of this build (iPad, iPadOS 27.0), starting from the Home screen: opening the built-in sample project, playback, editing a subtitle line, exporting an SRT file to Files, opening a video from Photos, and running on-device Auto Caption.
 Not shown because the app has none: accounts (no registration, login or deletion); content shared between users (no feed, chat or uploads, so no reporting or blocking); paid content inside the app (no in-app purchase or subscription).
 
 2. PURPOSE AND AUDIENCE
