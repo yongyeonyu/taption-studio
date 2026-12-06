@@ -108,3 +108,38 @@ struct DecorExportOverlayTests {
             [.text, .background, .system, .decor])
     }
 }
+
+/// TXTDCR1205: handwriting keeps where, how large and how fast it was written.
+struct DecorHandwritingCaptureTests {
+    @Test func theDrawingIsCutToItsInkAndKeepsSizeTimingAndPressure() throws {
+        typealias Sample = DecorHandwritingCapture.RawStroke.Sample
+        let stroke = DecorHandwritingCapture.RawStroke(
+            tool: .pen, colorHex: "#FF0000", width: 10,
+            samples: [
+                Sample(x: 100, y: 100, time: 0, force: 0.5),
+                Sample(x: 300, y: 200, time: 0.25, force: 1),
+            ])
+        let drawing = try #require(DecorHandwritingCapture.drawing(
+            from: [stroke], canvasSize: CGSize(width: 800, height: 450), playback: .asWritten))
+
+        // Ink is 200 x 100 points plus 10 of room on every side.
+        #expect(abs(drawing.widthFraction - 220.0 / 800) < 0.0001)
+        #expect(abs(drawing.aspectRatio - 220.0 / 120) < 0.0001)
+        let points = drawing.strokes[0].points
+        #expect(abs(points[0].x - 10.0 / 220) < 0.0001)
+        #expect(abs(points[1].y - 110.0 / 120) < 0.0001)
+        #expect(points.map(\.timeMS) == [0, 250])
+        #expect(points.map(\.force) == [0.5, 1])
+        // 10 points on an 800-point page is 48 on the 3840 reference canvas.
+        #expect(abs(drawing.strokes[0].width - 48) < 0.0001)
+        #expect(drawing.playback == .asWritten)
+    }
+
+    @Test func anEmptyPageMakesNoDrawing() {
+        #expect(DecorHandwritingCapture.drawing(
+            from: [], canvasSize: CGSize(width: 800, height: 450), playback: .none) == nil)
+        let empty = DecorHandwritingCapture.RawStroke(tool: .pen, colorHex: "#FFFFFF", width: 6, samples: [])
+        #expect(DecorHandwritingCapture.drawing(
+            from: [empty], canvasSize: CGSize(width: 800, height: 450), playback: .none) == nil)
+    }
+}

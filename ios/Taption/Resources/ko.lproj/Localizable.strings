@@ -4475,6 +4475,31 @@
 "Remove From My Stickers" = "내 스티커에서 지우기";
 "decorSaveToMyStickersAccessibilityTitle" = "내 스티커에 저장";
 "Save to My Stickers" = "내 스티커에 저장";
+"decorHandwritingTitle" = "손글씨";
+"Handwriting" = "손글씨";
+"decorHandwritingOpenAccessibilityTitle" = "손글씨 쓰기";
+"Write by Hand" = "손글씨 쓰기";
+"decorHandwritingPenTitle" = "펜";
+"Pen" = "펜";
+"decorHandwritingPencilTitle" = "연필";
+"Pencil" = "연필";
+"decorHandwritingMarkerTitle" = "마커";
+"decorHandwritingCrayonTitle" = "크레용";
+"Crayon" = "크레용";
+"decorHandwritingHighlighterTitle" = "형광펜";
+"Highlighter" = "형광펜";
+"decorHandwritingCancelTitle" = "손글씨 취소";
+"Cancel Handwriting" = "손글씨 취소";
+"decorHandwritingUndoStrokeTitle" = "마지막 획 지우기";
+"Undo Last Stroke" = "마지막 획 지우기";
+"decorHandwritingClearTitle" = "손글씨 모두 지우기";
+"Clear Handwriting" = "손글씨 모두 지우기";
+"decorHandwritingDoneTitle" = "손글씨를 영상에 넣기";
+"Add Handwriting to Video" = "손글씨를 영상에 넣기";
+"decorHandwritingWidthTitle" = "선 굵기";
+"Line Width" = "선 굵기";
+"decorHandwritingReplayTitle" = "쓴 그대로 재생";
+"Replay as Written" = "쓴 그대로 재생";
 
 /* Screen: subtitles */
 "bilingualSubtitlePreparingMessage" = "이중 언어 자막 준비 중...";

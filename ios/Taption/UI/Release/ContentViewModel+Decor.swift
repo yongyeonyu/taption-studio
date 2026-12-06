@@ -29,7 +29,8 @@ extension ContentViewModel {
             duplicate: { [weak self] id in self?.duplicateDecorItem(id) },
             restack: { [weak self] id, move in self?.restackDecorItem(id, move) },
             library: DecorLibraryStore.shared,
-            addFromSubtitle: { [weak self] in self?.addDecorStickerFromSubtitleAtPlayhead() != nil }
+            addFromSubtitle: { [weak self] in self?.addDecorStickerFromSubtitleAtPlayhead() != nil },
+            addDrawing: { [weak self] drawing in self?.addDecorDrawingAtPlayhead(drawing) }
         )
     }
 
@@ -75,6 +76,20 @@ extension ContentViewModel {
             sticker.text = words
         }
         return addDecorItem(content: .text(sticker), startFrame: start, frameCount: end - start)
+    }
+
+    /// Handwriting starts at the playhead and stays long enough to be written
+    /// out and then read: its replay plus two seconds, at least three seconds.
+    @discardableResult
+    func addDecorDrawingAtPlayhead(_ drawing: DecorDrawing) -> String {
+        let fps = decorFPS
+        let replay = drawing.playback == .none
+            ? 0 : DecorDrawingPlayback.replayFrames(drawing, framesPerSecond: fps)
+        return addDecorItem(
+            content: .drawing(drawing),
+            startFrame: videoState.currentFrame,
+            frameCount: max(Int((fps * 3).rounded()), replay + Int((fps * 2).rounded()))
+        )
     }
 
     /// Commits a new decoration document as one undoable edit.

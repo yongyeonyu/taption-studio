@@ -15,6 +15,7 @@ struct DecorTabBinding {
     let library: DecorLibraryStore
     /// False when no caption with text is under the playhead.
     let addFromSubtitle: () -> Bool
+    let addDrawing: (DecorDrawing) -> Void
 }
 
 /// Small pictures of the built-in stickers, drawn once by the same renderer
@@ -63,6 +64,7 @@ struct DecorTabView: View {
     @State private var draftText = ""
     @State private var draftTextItemID: String?
     @FocusState private var isTextFocused: Bool
+    @State private var isHandwritingPresented = false
 
     init(binding: DecorTabBinding) {
         self.binding = binding
@@ -88,6 +90,13 @@ struct DecorTabView: View {
                     _ = binding.addFromSubtitle()
                 }
             }
+            HStack(spacing: 8) {
+                sectionTitle(AppUIStrings.decorHandwritingTitle)
+                Spacer(minLength: 0)
+                iconButton("pencil.and.scribble", AppUIStrings.decorHandwritingOpenAccessibilityTitle, "handwriting") {
+                    isHandwritingPresented = true
+                }
+            }
             if !library.templates.isEmpty {
                 section(AppUIStrings.decorMyStickersTitle, templates: library.templates, removable: true)
             }
@@ -97,6 +106,15 @@ struct DecorTabView: View {
         }
         .onChange(of: decor.selectedItemID) { _, _ in syncDraftText() }
         .onAppear(perform: syncDraftText)
+        .sheet(isPresented: $isHandwritingPresented) {
+            DecorHandwritingSheet(
+                onDone: { drawing in
+                    isHandwritingPresented = false
+                    binding.addDrawing(drawing)
+                },
+                onCancel: { isHandwritingPresented = false }
+            )
+        }
     }
 
     private func syncDraftText() {
