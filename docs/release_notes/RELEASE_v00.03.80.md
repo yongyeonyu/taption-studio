@@ -1,18 +1,22 @@
-# Taption 00.03.79 (387)
+# Taption 00.03.80 (388)
 
-- Release app version: `00.03.79`
-- Document version: `00.03.79-ios`
-- App build number: `387`
-- Candidate source: `main` at `fdb6b7c87` plus this version cut. iPad-only,
-  paid upfront (owner 2026-12-06, `RESUB1206`; replaces the launch-free plan).
-  Resubmission candidate after the 2.1 information request. TestFlight upload
-  and iPad install requested by the owner on 2026-12-05/06 (`FREREL1205`).
-  386 was cut (`e944a4ae0`) but never uploaded. Later source changes need the
-  next cut.
+- Release app version: `00.03.80`
+- Document version: `00.03.80-ios`
+- App build number: `388`
+- Candidate source: `main` at `8c6e8c5fa` (387 cut merged with `2cce38604`)
+  plus this version cut. iPad-only, paid upfront (`RESUB1206`). TestFlight
+  candidate after 387, requested by the owner on 2026-12-06 (`FREREL1205`).
+  387 (00.03.79) stays the App Review resubmission build. Later source changes
+  need the next cut.
 
 ## Changes
 
-385 이후 추가된 변경:
+387 이후 추가된 변경:
+
+- **변경**: 재생 버튼을 1초 누르면 토끼·거북이 대신 속도 슬라이더가 나옵니다. 오른쪽이 항상 빠르고 x0.1~x4.0을 40단계로 고릅니다. 느린 탐색은 설정의 세밀 탐색 속도를 따릅니다. (`SPDSLD1205`)
+- **변경**: 클립 이름 막대를 0.4초 누르면 그 자리에서 클립 순서를 바꿉니다. 손을 뗄 때 한 번만 저장되고, 제자리로 돌아오면 아무것도 바뀌지 않습니다. 특수 열의 클립 편집 버튼은 없앴습니다. (`LAYDRG1205`)
+
+387의 변경(385 이후):
 
 - **변경**: 눈금자를 짧게 탭하면 빨간 마커가 생기고 메모 창이 열립니다. 끌면 마커 없이 위치만 옮깁니다. (`BUG-014`)
 - **수정**: 타임라인 끝에서 다음 프레임을 눌러도 끝을 넘지 않습니다. (`BUG-012`)
@@ -146,6 +150,7 @@
 
 ## Evidence status
 
+- 388: 387 이후 앱 소스 변경은 위 두 건입니다. 이 컷 트리의 시뮬레이터 전체 단위 테스트와 Release 스택 게이트 결과는 `ios/Reports/IPDXCU1201/result.md`, TestFlight 판정은 `ios/Reports/TestFlight/00.03.80-388.json`에 남습니다.
 - 387: 385 이후 앱 소스 변경은 위 항목입니다. `fdb6b7c87` 트리 자체의 전체 단위 테스트는 돌리지 않았습니다. `6f3e4f95c` 소스로 시뮬레이터 전체 단위 테스트 9,209개 통과·실패 0, Release 스택 게이트 896 KB 통과 (`ios/Reports/IPDXCU1201/result.md`). `2ceb1065b` iPad UI 테스트 5개 중 4개 통과(실패 1건은 덮어쓰기 단계의 기존 미결 항목, `head1205`). 이 후보의 Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.79-387.json`에 남습니다.
 - 385: 384 이후 앱 소스 변경은 위 세 건입니다. `RVNOTE1202` 심사 메모 테스트는 수정을 끄면 실패합니다(`ios/Reports/RVNOTE1202/result.md`). `DSGNRC1201` 테스트 결과는 그 보고서에 적습니다. 이 후보의 Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.78-385.json`에 남습니다.
 - 383 후보 트리(`98f0d92ac`, 버전 컷 전): 시뮬레이터 전체 단위 테스트 Swift Testing 8559개(679 묶음, 알려진 문제 1건) 통과, XCTest 673개 실패 0(27개 건너뜀) (`ios/Reports/FREREL1201/full1.log`).
@@ -164,6 +169,10 @@
 
 ## Candidate-specific unproved gates
 
+- 388에서 새로 열린 실기 항목:
+  - 재생 길게 누름 속도 슬라이더의 손 느낌과 음높이 유지 (`SPDSLD1205`).
+  - 클립 이름 막대 길게 눌러 순서 바꾸기, 가장자리 자동 스크롤, 되돌리기 (`LAYDRG1205`).
+  - TestFlight로 받은 이 빌드의 설치, 실행, 영상 열기(iPad).
 - 387에서 새로 열린 실기 항목:
   - 도움말의 유료 출시 문구 (`RESUB1206`).
   - 시작 로고 애니메이션이 끊김 없이 나오는지 (`SPLFST1130`).

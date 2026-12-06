@@ -369,7 +369,9 @@ licences proved separately before it enters the app.
   features, no in-app purchase; replaces the 2026-12-01 launch-free plan
   (`FREREL1201`). Help and App Store copy say so; the owner sets the price in
   App Store Connect (read 2026-12-04: KR 22,000원, US$14.99). Resubmission
-  candidate 00.03.79 (387, `FREREL1205`); 386 was cut but never uploaded.
+  candidate 00.03.79 (387, `FREREL1205`, VALID 2026-12-06); 386 was cut but
+  never uploaded. 00.03.80 (388) adds the speed slider and in-place clip
+  reorder for TestFlight only.
   `isPaidUpfrontApp` stays `true` (it unlocks every feature).
 - The app target is iPad-only (`TARGETED_DEVICE_FAMILY = 2`); the
   `Taption Tests` host keeps `"1,2"` for iPhone measurement. iPhone source
