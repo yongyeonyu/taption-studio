@@ -497,6 +497,50 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(selected[idA]?.placement == .exterior)
     }
 
+    /// SILARW1205: a silence row's arrows were drawn but had no touch target.
+    @Test func silenceRowGetsTheSameInteractiveArrowsAsASubtitle() {
+        let blocks = [
+            input(id: idA, startX: 0, endX: 400),
+            input(id: gapID, startX: 400, endX: 700, isGap: true),
+            input(id: idB, startX: 700, endX: 1_100)
+        ]
+        let interaction = SubtitleSegmentArrowVisibilityPolicy
+            .interactiveArrowVisibilityByID(
+                orderedBlocks: blocks,
+                arrowWidth: arrowWidth
+            )
+        #expect(interaction[gapID] == interaction[idA])
+        #expect(interaction[gapID]?.showsStartArrow == true)
+        #expect(interaction[gapID]?.showsEndArrow == true)
+
+        // The lane's gap overlay opens its arrow strips from this result.
+        let visibility = interaction[gapID] ?? .hidden
+        let rects = TimelineSubtitleSegmentTouchSelectionPolicy.gapArrowPassThroughRects(
+            gapRect: CGRect(x: 400, y: 0, width: 300, height: 64),
+            arrowTouchWidth: arrowWidth + 16,
+            showsStartArrow: visibility.showsStartArrow,
+            showsEndArrow: visibility.showsEndArrow
+        )
+        #expect(rects.count == 2)
+    }
+
+    @Test func narrowSilenceRowFollowsTheSubtitleWidthRule() {
+        let narrow = input(id: gapID, startX: 400, endX: 406, isGap: true)
+        let idle = SubtitleSegmentArrowVisibilityPolicy
+            .interactiveArrowVisibilityByID(
+                orderedBlocks: [narrow],
+                arrowWidth: arrowWidth
+            )
+        let selected = SubtitleSegmentArrowVisibilityPolicy
+            .interactiveArrowVisibilityByID(
+                orderedBlocks: [narrow],
+                arrowWidth: arrowWidth,
+                selectedSegmentID: gapID
+            )
+        #expect(idle[gapID]?.showsAnyArrow == false)
+        #expect(selected[gapID]?.placement == .exterior)
+    }
+
     @Test func diamondHandlesAreNeverGatedByArrowVisibility() throws {
         // The boundary diamond must survive a per-side arrow hide. The
         // renderer now mirrors the retained-lane contract (see
