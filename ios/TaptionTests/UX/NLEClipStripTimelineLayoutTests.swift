@@ -1688,7 +1688,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("originEchoOpacity"))
         #expect(waveformSource.contains("allowsHitTesting(false)"))
         #expect(surfaceSource.contains("sourceBoundaryArrowLayer"))
-        #expect(surfaceSource.contains("SubtitleBoundaryArrowShape("))
+        #expect(surfaceSource.contains("boundaryCentredHandlePath("))
         #expect(surfaceSource.contains("hidesTrimArrowsDuringPreview"))
         #expect(timelineSource.contains("activeTrimInteractionState.phase != .editingPreview"))
     }

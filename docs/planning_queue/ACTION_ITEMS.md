@@ -1388,6 +1388,13 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   (`BackgroundBurnedExportJobStore`, unreadable manifest must not delete the job).
   The "Completed 100%" chip leaves the top bar once the video is in Photos or its
   detail sheet is closed (`BGXPOS1126`).
+- [ ] **SEGPRO1205 segment look** (first candidate that carries it). On the
+  subtitle lane at three zoom steps (close, normal, fully zoomed out), light
+  and dark theme: idle segments show no handles, the selected one shows the
+  end-cap pair; an idle edge still trims and shows its handle while pressed;
+  speaker colour stripe on idle segments and coloured bars when zoomed out;
+  silence is dashed and no longer black; the typing-effect glyph sits above
+  the left handle and still toggles (`ios/Reports/SEGPRO1205/result.md`).
 - [ ] **BGXPOS1126 problem report Send.** Settings → Report → consent → Send on
   the iPad; the `bug_report_submitted` event with the shown report ID is read
   back in PostHog; Upload is absent; airplane mode shows the failure alert.

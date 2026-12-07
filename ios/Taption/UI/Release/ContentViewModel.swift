@@ -979,7 +979,8 @@ final class ContentViewModel: ObservableObject {
                 endFrame: previousPresentation.endFrame,
                 isGap: previousPresentation.isGap,
                 text: text,
-                textTone: previousPresentation.textTone
+                textTone: previousPresentation.textTone,
+                speakerColorHex: previousPresentation.speakerColorHex
             )
             return TimelineCache(
                 signature: TimelineCacheSignature(

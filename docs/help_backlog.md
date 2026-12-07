@@ -192,3 +192,23 @@ AI 탭은 Release 빌드에서 닫혀 있고 Debug 실행 인자
 
 코드: `Core/Release/ExternalAI/ExternalAITransport.swift` (`ExternalAITransportFailure`),
 문구는 위 세 `*Strings.swift`와 `Language/screens/video_analysis.json`.
+
+## Subtitle segment look (SEGPRO1205, in source 2026-12-05 on branch `claude/project-thread-wnk7af`, not yet on a device)
+
+Owner chose "시안 B" 2026-12-05. Mockup: https://claude.ai/artifact/DckiyPL6PzkvLUmu1FJ2Ma.
+Source of truth: `docs/product_behavior/SUBTITLE_SEGMENT_UX_SCENARIO.md` "Boundary arrows".
+
+Help will need to explain:
+
+- Handles (the end-caps with a small chevron) appear only on the selected
+  segment and the one under the playhead. Other segments look clean, but their
+  left and right edges can still be dragged to trim; the handle appears while
+  the edge is pressed.
+- The thin coloured stripe on the left of a segment is the speaker's colour.
+  When the timeline is zoomed far out, segments become bars in that colour, so
+  who speaks where is visible at a glance. No stripe when speakers are off or
+  the line has no speaker.
+- A dashed box is silence (no subtitle). Tapping it selects it and the outline
+  turns solid.
+- The small typing-effect mark sits at the top-left of a segment, above the
+  left handle. Tapping it turns the effect on or off as before.
