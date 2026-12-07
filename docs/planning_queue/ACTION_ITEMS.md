@@ -1266,6 +1266,11 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   segment's arrow inward at both ends: only the silence shrinks, the
   neighbouring subtitle stays, and a new silence fills the gap; Undo restores
   it (`ios/Reports/SILSHR1130/result.md`).
+- [ ] **SILARW1205 silence arrows respond.** On a silence segment at least
+  as wide as two arrows, press and drag each arrow: inward shrinks only the
+  silence, outward pushes the neighbour like a subtitle arrow, Undo restores.
+  The "+" in the middle still adds a subtitle and a hold in the middle still
+  moves the silence (`ios/Reports/SILARW1205/result.md`).
 - [ ] **PROPTS1130 short subtitles and grouped moves.** Shrink or move the
   end of a subtitle shorter than 0.1 s: no overlap with its neighbour. On a
   59.94 fps video, change a subtitle's length: no overlap warning. After 자막

@@ -349,7 +349,10 @@ nonisolated enum SubtitleSegmentArrowVisibilityPolicy {
     ) -> [UUID: SubtitleSegmentArrowSideVisibility] {
         var visibility: [UUID: SubtitleSegmentArrowSideVisibility] = [:]
         visibility.reserveCapacity(orderedBlocks.count)
-        for block in orderedBlocks where !block.isGap {
+        // SILARW1205: silence rows are included. The retained scene draws
+        // their arrows by the same width rule, and a row left out here had
+        // visible arrows with no touch target.
+        for block in orderedBlocks {
             guard let placement = resolvedArrowPlacement(
                 segmentWidth: block.width,
                 arrowWidth: arrowWidth,

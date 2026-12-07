@@ -476,6 +476,11 @@ position is reconciliation, with its existing fallback used before native mount.
   (`resolvedSilenceBoundaryAdjustment`, `silenceShrinkIsLocalTrim`). The lane's
   gap overlay leaves the strips under a silence row's arrows unclaimed
   (`gapArrowPassThroughRects`). Proof: `SilenceRowShrinkLocalTrimTests`.
+- Silence rows get the same arrow touch targets as subtitles (SILARW1205).
+  `SubtitleSegmentArrowVisibilityPolicy.interactiveArrowVisibilityByID`
+  resolves a silence row by the subtitle width rule; that result mounts the
+  row's arrow handles and opens the overlay's arrow strips. Diamonds stay
+  with real subtitles. Proof: `SubtitleSegmentArrowVisibilityPolicyTests`.
 - `AISSProjectTimelineFrameSidecarStore` owns native-project persistence of
   silence UUID, order and frame range. Canonical SRT/FCPXML remains real-cue
   truth and therefore omits silence rows while retaining the moved cue timing.
