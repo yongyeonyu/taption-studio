@@ -124,7 +124,7 @@ Each line is something that already went wrong here once.
 - A product choice the item marks "owner": `W8`, `W12`, `W13`, the choices in
   `PERSONALIZATION_AI_DESIGN.md` section 9.
 
-### Phase 0 — Submit the first public release (iPad, free)
+### Phase 0 — Submit the first public release (iPad, paid)
 
 **Start when:** now. **Items:** `RB-002`, `PV-004`, `W2`–`W4`, `W7`, checklist 2C.
 
@@ -363,12 +363,15 @@ licences proved separately before it enters the app.
 - Source done. The only open gate is the installed-candidate physical motion
   proof owned by `PV-006`.
 
-### RB-002 — Cut the first public candidate (iPad-only, launch-free)
+### RB-002 — Cut the first public candidate (iPad-only, paid upfront)
 
-- Release plan (owner, 2026-12-01, `FREREL1201`): ship **this week, free as a
-  launch promotion**, all features, no in-app purchase. Help and App Store copy
-  say so; the price is set to Free in App Store Connect by the owner. The
-  earlier plan (US$14.99, US$19.99 with iPhone) is the later paid step.
+- Release plan (owner, 2026-12-06, `RESUB1206`): **paid upfront**, all
+  features, no in-app purchase; replaces the 2026-12-01 launch-free plan
+  (`FREREL1201`). Help and App Store copy say so; the owner sets the price in
+  App Store Connect (read 2026-12-04: KR 22,000원, US$14.99). Resubmission
+  candidate 00.03.79 (387, `FREREL1205`, VALID 2026-12-06); 386 was cut but
+  never uploaded. 00.03.80 (388) adds the speed slider and in-place clip
+  reorder for TestFlight only.
   `isPaidUpfrontApp` stays `true` (it unlocks every feature).
 - The app target is iPad-only (`TARGETED_DEVICE_FAMILY = 2`); the
   `Taption Tests` host keeps `"1,2"` for iPhone measurement. iPhone source
@@ -397,8 +400,8 @@ licences proved separately before it enters the app.
 - Review submission waits until the candidate is checked on the iPad. Korean
   App Store description, keywords and subtitle: the draft is
   `ios/Reports/REL1116ALL/appstore_ko_draft.md`; enter and save only after
-  the owner logs in and says so. Price (Free), build selection and review notes need the owner's word; a
-  free app needs no paid-apps agreement.
+  the owner logs in and says so. Price, build selection and review notes need the owner's word; a paid
+  app needs the Paid Apps agreement active in App Store Connect.
 - Freeze the source scope only after the release blockers close, reconcile
   active worktrees, then cut once immediately before the requested physical
   install, archive or TestFlight cycle. Every piece of evidence must name the
@@ -528,6 +531,9 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 
 ### PV-007 — Clip Reorder scrolling and delayed lift
 
+- Superseded 2026-12-05 (`LAYDRG1205`): Clip Edit mode has no entry button any
+  more, so the mode checks below cannot be run. The replacement is the
+  in-place clip reorder check in checklist 2A.
 - Source done (`UI/Release/Features/ClipReorderMode/`). On a device: slow and
   fast swipes from selected/unselected thumbnails and subtitle columns, the
   0.5-second lift and red border, seek tracking, reversal, first/last bounds,
@@ -745,6 +751,14 @@ gates here.
 
 ### In source, open gates only
 
+- **LAYDRG1205 unified clip drag and timeline layers** (record
+  `docs/product_behavior/TIMELINE_LAYERS_DESIGN.md`,
+  `ios/Reports/LAYDRG1205/result.md`): stage 1 (hold a clip body to reorder
+  in place, Clip Edit entry removed) is in source with simulator unit tests
+  only; the gesture itself has never run on a device (checklist 2A). Stages 2
+  to 5 (kit format, sound lanes, overlay lanes, polish) are not started. Ask
+  the owner free or Pro before stage 3. Magnet release factor is ported with
+  stage 3.
 - **CANVENC1201 canvas export and BOKKI HEVC settings** (ADR
   `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`,
   `ios/Reports/CANVENC1201/`): physical export proof (checklist below);
@@ -1061,8 +1075,8 @@ gates here.
 ### Not started — audio and voice
 
 - **FEAT-011 Limited audio lanes and voice synthesis**: Original, Narration,
-  AI Voice and Music/SFX lanes only (general multitrack stays in BOKKI Editor,
-  `FEATURE_BOUNDARIES.md`); non-destructive effects; providers behind
+  AI Voice and Music/SFX lanes (lane model and drawing now belong to
+  `LAYDRG1205` stage 3, `TIMELINE_LAYERS_DESIGN.md`); non-destructive effects; providers behind
   `VoiceSynthesisEngine`. Provider choice is blocked on `EXP-002`.
 - **FEAT-025 TTS and Voice Profile workflow**: capability-driven controls,
   consented guided enrollment with quality checks, encrypted profile data and
@@ -1124,6 +1138,17 @@ needs representative device evidence before any merge decision.
   gone. Kept: `design/finalier-raycast-on-linear`.
 - `ios/Packages/TaptionVideoOutputKit/Package.resolved` is untracked and must
   not be committed.
+- `LAYDRG1205`: Clip Edit mode is unreachable but its presentation code is
+  still in the tree: `ClipReorderTouchpadView` and
+  `ClipReorderThumbnailProvider.swift`, the `clipReorderModePresentation`
+  branches in `VideoTimelinePanels.swift`,
+  `TimelineLandscapeEditingFrameControls.swift`, `TrackpadSpecialTouchAreaView.swift`
+  and `EditorCanvasView*`, the mode callbacks in `TimelineContexts.swift` and
+  `ContentView.swift`, the strings `clipReorderModeButtonTitle`,
+  `clipReorderModeHint` and the thumbnail-panel titles, and the tests that pin
+  them. Remove them in one change with one timeline writer; keep
+  `ClipReorderModeCoordinator`, the session engine and
+  `ContentViewModel+NLEClipReorderMode.swift`, which in-place reorder uses.
 - Work-volume integrity (`IPDSIM1202`, 2026-12-02): three compiled objects on
   `TaptionScratch2` were found damaged in four hours, one of them after it had
   already linked. All work images are HFS+ sparse bundles on the ExFAT
@@ -1192,6 +1217,17 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
 
 **Release gate order: PV-006 → PV-001 → RB-003 → PV-003 → PV-004.**
 
+- [ ] **LAYDRG1205 in-place clip reorder.** Project with three or more clips
+  and subtitles. Hold a clip's name bar 0.4 s: one haptic, a tinted copy
+  follows the finger. Drag past a neighbour: clips, waveform and subtitles
+  shift live; release: the order stays, one Undo restores it, Redo reapplies.
+  Lift and release without moving, and drag out and back: nothing changes and
+  no undo step appears. Hold in the left and right fifth of the screen: steady
+  scrolling, and a drop after scrolling lands where shown. A short drag without
+  the hold still scrubs; trim arrows and transition handles still work. Order
+  that breaks a transition: the question appears, Cancel restores. Lock the
+  screen mid-drag: entry order returns. Portrait and landscape. The special
+  column shows no Clip Edit button and its transition button still opens.
 - [ ] **PV-006 retained page and waveform cache.** Settled playback, rapid
   two-way touch and trackpad drag, pinch release, memory-pressure contraction on
   long media: no blank lane, stale raster, frame drift or resolution downgrade.
@@ -1357,6 +1393,13 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   (`BackgroundBurnedExportJobStore`, unreadable manifest must not delete the job).
   The "Completed 100%" chip leaves the top bar once the video is in Photos or its
   detail sheet is closed (`BGXPOS1126`).
+- [ ] **SEGPRO1205 segment look** (first candidate that carries it). On the
+  subtitle lane at three zoom steps (close, normal, fully zoomed out), light
+  and dark theme: idle segments show no handles, the selected one shows the
+  end-cap pair; an idle edge still trims and shows its handle while pressed;
+  speaker colour stripe on idle segments and coloured bars when zoomed out;
+  silence is dashed and no longer black; the typing-effect glyph sits above
+  the left handle and still toggles (`ios/Reports/SEGPRO1205/result.md`).
 - [ ] **BGXPOS1126 problem report Send.** Settings → Report → consent → Send on
   the iPad; the `bug_report_submitted` event with the shown report ID is read
   back in PostHog; Upload is absent; airplane mode shows the failure alert.
@@ -1382,7 +1425,7 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
 - [ ] **PV-008 edits during a cut analysis.** Cancel after an edit; trim and
   reorder during the run; redo after the undos; a timeline that already had
   hidden clips. Then decide the two open behaviors listed in `ACTION_ITEMS.md`.
-- [ ] **PV-007 Clip Reorder.** Slow/fast swipes from selected and unselected
+- [ ] **PV-007 Clip Reorder (superseded by the LAYDRG1205 item in 2A; cannot be entered any more).** Slow/fast swipes from selected and unselected
   thumbnails and subtitle columns, 0.5 s lift and red border, seek tracking,
   reversal, first/last bounds, edge auto-scroll, no blank thumbnails, 213-clip
   responsiveness; playback widget hidden for the whole mode; Reset states.

@@ -117,11 +117,27 @@ struct SubtitleBoundaryArrowHandleView: View {
             if !liveOverlayOwnsVisual
                 && longPressRouting.route != .reorder
                 && (showsVisual || isExteriorPlacement || isInteractionActive) {
-                SubtitleBoundaryArrowShape(edge: glyphEdge)
+                // SEGPRO1205: same end-cap as the retained lane, so a press
+                // on an idle (unpainted) edge shows the handle it trims with.
+                SubtitleBoundaryHandleEndCapShape(
+                    edge: glyphEdge,
+                    hugsMinX: (edge == .start) != isExteriorPlacement
+                )
                     .fill(Color(arrowVisualState.fill))
                     .overlay(
-                        SubtitleBoundaryArrowShape(edge: glyphEdge)
-                            .stroke(Color.black.opacity(0.94), lineWidth: isInteractionActive ? 1.4 : 1)
+                        SubtitleBoundaryHandleEndCapShape(
+                            edge: glyphEdge,
+                            hugsMinX: (edge == .start) != isExteriorPlacement
+                        )
+                            .stroke(
+                                Color.black.opacity(0.94),
+                                style: StrokeStyle(
+                                    lineWidth: SubtitleSegmentVisualContract
+                                        .boundaryHandleStrokeWidth,
+                                    lineCap: .round,
+                                    lineJoin: .round
+                                )
+                            )
                     )
                     .frame(
                         width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
@@ -554,6 +570,22 @@ struct SubtitleBoundaryArrowHandleView: View {
         let targetX = max(0, min(contentWidth, locationX - offset))
         let frame = Int((targetX / max(contentWidth, 1) * CGFloat(max(totalFrames, 1))).rounded())
         return FrameClockSync.clampedFrame(frame, totalFrames: max(totalFrames, 1))
+    }
+}
+
+/// SwiftUI wrapper of the retained lane's end-cap handle path.
+struct SubtitleBoundaryHandleEndCapShape: Shape {
+    let edge: SubtitleBoundaryEdge
+    let hugsMinX: Bool
+
+    func path(in rect: CGRect) -> Path {
+        Path(
+            SubtitleSegmentVisualContract.boundaryHandlePath(
+                edge: edge,
+                hugsMinX: hugsMinX,
+                in: rect
+            )
+        )
     }
 }
 

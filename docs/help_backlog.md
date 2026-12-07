@@ -2,6 +2,56 @@
 
 Notes for the final Help rewrite. One section per feature; each work thread appends its own. The app Help is not edited from here.
 
+## Clip drag unification and timeline layers (LAYDRG1205: stage 1 in source 2026-12-05, not yet on a device; layers not implemented)
+
+Owner decisions 2026-12-05: track count is unlimited, the separate Clip Edit
+mode is deleted and clips reorder in place, drag unification ships before
+layers. Plan: https://claude.ai/artifact/SR9jwCAAPApAViEcrxnpZQ. Source of
+truth for stage 1: `ios/Reports/LAYDRG1205/result.md` (branch
+`claude/project-thread-9xgkkm` until merged). Do not write Help from the
+"later stages" list before that behavior ships.
+
+Stage 1, Help will need to explain:
+
+- Clip reorder on the main timeline: hold a clip's name bar for 0.4 s to lift
+  it (one haptic tick, a highlighted copy follows the finger), drag sideways to
+  change its order, release to place it. The other clips, the waveform and the
+  subtitles shift live while dragging. A short drag without the hold still
+  scrubs. Same rule as subtitle segments.
+- Returning the clip to where it started, or lifting without moving, changes
+  nothing and adds no undo step. One placed reorder is one undo step.
+- Dragging into the left or right fifth of the screen scrolls the timeline at a
+  fixed speed.
+- If the new order breaks a transition between two clips, the app asks before
+  removing that transition; Cancel puts the clips back.
+- Not available while playing, while a batch job or an export locks the
+  document, when there is only one clip, or (overview zoom) on clips whose name
+  bar is not drawn: select the clip first or zoom in.
+- The Clip Edit button (film with pencil) in the special column is gone, with
+  its thumbnail panel. The row now holds only the transition button.
+- Stale Help to rewrite: tour card "specialClipEdit" and hands-on step
+  "clipReorder" still describe the Clip Edit button (`help.tutorial.core.*`,
+  `help.practice.clipReorder.what`, `help.practice.clipReorder.point`). Only
+  their anchors were changed so they no longer point at a missing button; the
+  hands-on step still completes when the clip order changes.
+- Keyboard: the existing move-clip-left/right shortcuts are unchanged.
+
+Later stages (not implemented), Help will need to explain once shipped:
+
+- Magnet: what a dragged piece sticks to (cut boundary, playhead, layer edge),
+  that it holds until pulled clearly away, and the single haptic tick.
+- Layers: overlay lanes (video, pictures) above the main clip, sound lanes
+  (music, effects, narration) below, with no fixed limit on their number; how
+  to add, move, trim and delete a piece.
+- Moving a clip between the main track and an overlay lane.
+- Overlay position and size on the preview (drag, two-finger pinch).
+- Sound piece volume and fades.
+- Vertical scrolling of lanes and folding a lane; lane header buttons (mute,
+  hide, lock) are icon-only, so Help carries their meaning.
+- Export: a project with layers is re-encoded where layers overlap; a project
+  without layers keeps lossless smart-cut. Originals are never changed.
+- Opening the same project in BOKKI Editor and back.
+
 ## Playback speed bar and search speeds (SPDSLD1205, implemented 2026-12-05, not yet on a device)
 
 Source of truth: `docs/project_reference/boundaries/editor-timeline.md`
@@ -142,6 +192,26 @@ AI 탭은 Release 빌드에서 닫혀 있고 Debug 실행 인자
 
 코드: `Core/Release/ExternalAI/ExternalAITransport.swift` (`ExternalAITransportFailure`),
 문구는 위 세 `*Strings.swift`와 `Language/screens/video_analysis.json`.
+
+## Subtitle segment look (SEGPRO1205, in source 2026-12-05 on branch `claude/project-thread-wnk7af`, not yet on a device)
+
+Owner chose "시안 B" 2026-12-05. Mockup: https://claude.ai/artifact/DckiyPL6PzkvLUmu1FJ2Ma.
+Source of truth: `docs/product_behavior/SUBTITLE_SEGMENT_UX_SCENARIO.md` "Boundary arrows".
+
+Help will need to explain:
+
+- Handles (the end-caps with a small chevron) appear only on the selected
+  segment and the one under the playhead. Other segments look clean, but their
+  left and right edges can still be dragged to trim; the handle appears while
+  the edge is pressed.
+- The thin coloured stripe on the left of a segment is the speaker's colour.
+  When the timeline is zoomed far out, segments become bars in that colour, so
+  who speaks where is visible at a glance. No stripe when speakers are off or
+  the line has no speaker.
+- A dashed box is silence (no subtitle). Tapping it selects it and the outline
+  turns solid.
+- The small typing-effect mark sits at the top-left of a segment, above the
+  left handle. Tapping it turns the effect on or off as before.
 
 ## Silence segments: resize with the arrows (SILARW1205)
 

@@ -106,6 +106,101 @@ struct ContentView: View {
         model.endNLEClipReorderPreviewSession()
     }
 
+    /// LAYDRG1205: a held clip body opens the same cancelable reorder session
+    /// Clip Edit used, without its mode presentation.
+    private func beginNLEClipInPlaceReorder(clipID: String) -> Bool {
+        guard !batchCaptionQueue.isForegroundDocumentLocked,
+              !model.isSubtitleVideoExportInProgress,
+              !isClipReorderModeActive else {
+            return false
+        }
+        guard clipReorderModeCoordinator.begin(
+            documentSnapshot: model.makeNLEClipReorderDocumentSnapshot(),
+            clips: model.nleTimelineDrawnClips,
+            preferredClipID: clipID,
+            projectionCache: model.nleClipEditProjectionCache,
+            speechTimelineAnalysis: model.transcriptStore.snapshot.analysis,
+            expectedTimelineRevision: model.nleTimelineClipsRevision
+        ) else {
+            return false
+        }
+        model.recordNLEClipEditProjectionCacheUse(
+            used: clipReorderModeCoordinator.usedProjectionCache
+        )
+        if let snapshot = clipReorderModeCoordinator.documentSnapshot {
+            model.beginNLEClipReorderPreviewSession(from: snapshot)
+        }
+        return true
+    }
+
+    private func moveNLEClipInPlaceReorder(clipID: String, to targetIndex: Int) -> Bool {
+        guard !isClipReorderModeActive,
+              !batchCaptionQueue.isForegroundDocumentLocked,
+              clipReorderModeCoordinator.moveForLivePreview(
+                  clipID: clipID,
+                  to: targetIndex
+              ) else {
+            return false
+        }
+        clipReorderModeCoordinator.scheduleCurrentDocumentOrderPreview {
+            orderedClipIDs,
+            activeClipID in
+            applyScheduledNLEClipReorderPreview(
+                orderedClipIDs: orderedClipIDs,
+                activeClipID: activeClipID
+            )
+        }
+        return true
+    }
+
+    /// Release commits the displayed order once. A cancelled gesture, a lift
+    /// that returned to its entry slot, and a conflict all restore the entry
+    /// document; a lift that never moved closes without touching it.
+    private func endNLEClipInPlaceReorder(cancelled: Bool) {
+        guard !isClipReorderModeActive,
+              clipReorderModeCoordinator.presentation.isActive else {
+            return
+        }
+        guard clipReorderModeCoordinator.didApplyMove else {
+            endNLEClipReorderModeAfterDocumentRestore()
+            return
+        }
+        guard !cancelled, !batchCaptionQueue.isForegroundDocumentLocked else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        clipReorderModeCoordinator.flushScheduledDocumentPreview()
+        guard clipReorderModeCoordinator.presentation.isActive else { return }
+        clipReorderModeCoordinator.endDrag()
+        guard clipReorderModeCoordinator.presentation.hasChanges,
+              let snapshot = clipReorderModeCoordinator.documentSnapshot else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        guard model.settleNLEClipReorderPreview(from: snapshot) else {
+            endNLEClipReorderModeAfterDocumentRestore()
+            return
+        }
+        clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
+            model.subtitleSourceRevision
+        )
+        guard !clipReorderModeCoordinator.hasDocumentConflict(
+            currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
+            timelineRevision: model.nleTimelineClipsRevision,
+            subtitleSourceRevision: model.subtitleSourceRevision
+        ) else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        let invalidatedTransitionCount = model
+            .invalidatedNLEClipTransitionCount(afterReorderFrom: snapshot)
+        if invalidatedTransitionCount > 0 {
+            pendingClipReorderTransitionRemovalCount = invalidatedTransitionCount
+        } else {
+            commitNLEClipReorderModeIfPossible()
+        }
+    }
+
     private func commitNLEClipReorderModeIfPossible() {
         guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
             clipReorderModeCoordinator.finish()
@@ -3238,6 +3333,9 @@ struct ContentView: View {
                     commitNLEClipReorderModeIfPossible()
                 }
             },
+            onBeginNLEClipInPlaceReorder: { beginNLEClipInPlaceReorder(clipID: $0) },
+            onMoveNLEClipInPlaceReorder: { moveNLEClipInPlaceReorder(clipID: $0, to: $1) },
+            onEndNLEClipInPlaceReorder: { endNLEClipInPlaceReorder(cancelled: $0) },
             resolveVideoInfoSourceReferences: { model.videoInfoSourceReferences },
             selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,

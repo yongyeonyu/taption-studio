@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// JAM1125A01 (owner 2026-11-27): a timeline subtitle segment with the typing
-/// effect shows a typewriter icon at its top-left corner. A tap opens the same
+/// effect shows a typewriter icon above its left boundary handle. A tap opens the same
 /// settings popup as the editor's speaker popup. Icon-only; its meaning is in
 /// the accessibility label.
 struct SubtitleTypingEffectTimelineBadge: View {
@@ -21,7 +21,8 @@ struct SubtitleTypingEffectTimelineBadge: View {
             Image(systemName: "keyboard")
                 .font(.system(size: SubtitleTypingEffectTimelineBadgeMetrics.glyphSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.typingEffectTextAccent)
-                .padding(SubtitleTypingEffectTimelineBadgeMetrics.inset)
+                .padding(.leading, SubtitleTypingEffectTimelineBadgeMetrics.leadingInset)
+                .padding(.top, SubtitleTypingEffectTimelineBadgeMetrics.topInset)
                 .frame(
                     width: SubtitleTypingEffectTimelineBadgeMetrics.hitSize,
                     height: SubtitleTypingEffectTimelineBadgeMetrics.hitSize,
@@ -92,8 +93,15 @@ struct SubtitleTypingEffectTimelineBadgeLayer: View {
 }
 
 nonisolated enum SubtitleTypingEffectTimelineBadgeMetrics {
-    static let glyphSize: CGFloat = 12
-    static let inset: CGFloat = 4
+    /// SEGPRO1205 (owner 2026-12-05: "왼쪽 화살표 부분 위에 넣어줘", "크기에
+    /// 맞춰서"): the icon sits in the left handle's column, directly above the
+    /// handle bar, and is as wide as that bar. The bar is the leading
+    /// `boundaryHandleBarWidthRatio` of the 24 pt handle box, which starts
+    /// `leadingInset` (the handle's interior inset) from the segment edge and
+    /// is vertically centred, so the icon clears it at every segment height.
+    static let glyphSize: CGFloat = 9
+    static let leadingInset: CGFloat = 3
+    static let topInset: CGFloat = 5
     static let hitSize: CGFloat = 28
     /// Narrower segments keep their pixels for the caption text.
     static let minimumBlockWidth: CGFloat = 40

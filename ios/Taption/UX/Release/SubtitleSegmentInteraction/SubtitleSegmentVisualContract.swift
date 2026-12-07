@@ -114,6 +114,129 @@ nonisolated enum SubtitleSegmentVisualContract {
         max(0, lineWidth) / 2
     }
 
+    // MARK: - Boundary handles (SEGPRO1205, owner 2026-12-05 "시안 B")
+
+    /// A boundary handle is painted only on the highlighted segment, the way
+    /// touch editors show trim handles on the selected clip. This decides
+    /// paint only: handle visibility, placement and hit targets stay owned by
+    /// `SubtitleSegmentArrowVisibilityPolicy`, so an idle segment's edge is
+    /// still trimmable and still starts Reorder after the 0.4 s hold.
+    static func paintsBoundaryHandle(
+        isHighlighted: Bool,
+        isLiveMove: Bool
+    ) -> Bool {
+        isHighlighted || isLiveMove
+    }
+
+    /// End-cap geometry inside the fixed `SubtitleBoundaryArrowMetrics` box.
+    static let boundaryHandleBarWidthRatio: CGFloat = 0.5
+    static let boundaryHandleChevronReachRatio: CGFloat = 0.42
+    static let boundaryHandleCornerRadius: CGFloat = 3
+    static let boundaryHandleStrokeWidth: CGFloat = 1.5
+
+    /// End-cap handle path: a rounded bar on one side of `rect` with a
+    /// chevron that points away from the segment (`.start` points left).
+    /// The chevron is an open sub-path, so its implicit fill disappears into
+    /// the bar's own fill and only its two strokes read.
+    ///
+    /// `hugsMinX` picks the side of `rect` the bar sits on, so the bar can
+    /// touch its boundary for interior, exterior and boundary-centred boxes.
+    static func boundaryHandlePath(
+        edge: SubtitleBoundaryEdge,
+        hugsMinX: Bool,
+        in rect: CGRect
+    ) -> CGPath {
+        let box = CGRect(
+            x: rect.minX,
+            y: rect.minY,
+            width: max(1, rect.width),
+            height: max(1, rect.height)
+        )
+        let barWidth = box.width * boundaryHandleBarWidthRatio
+        let bar = CGRect(
+            x: hugsMinX ? box.minX : box.maxX - barWidth,
+            y: box.minY,
+            width: barWidth,
+            height: box.height
+        )
+        let path = CGMutablePath()
+        let radius = min(boundaryHandleCornerRadius, barWidth / 2)
+        path.addRoundedRect(in: bar, cornerWidth: radius, cornerHeight: radius)
+        let reach = barWidth * boundaryHandleChevronReachRatio
+        let direction: CGFloat = edge == .start ? -1 : 1
+        let tipX = bar.midX + direction * reach / 2
+        let tailX = bar.midX - direction * reach / 2
+        path.move(to: CGPoint(x: tailX, y: bar.midY - reach))
+        path.addLine(to: CGPoint(x: tipX, y: bar.midY))
+        path.addLine(to: CGPoint(x: tailX, y: bar.midY + reach))
+        return path
+    }
+
+    /// A handle box centred on its boundary (live trim, origin echo) keeps
+    /// the bar on the segment side of that boundary.
+    static func boundaryCentredHandlePath(
+        edge: SubtitleBoundaryEdge,
+        in rect: CGRect
+    ) -> CGPath {
+        boundaryHandlePath(edge: edge, hugsMinX: edge == .end, in: rect)
+    }
+
+    // MARK: - Speaker colour (SEGPRO1205)
+
+    /// Width of the leading speaker stripe on an idle subtitle segment.
+    static let speakerStripeWidth: CGFloat = 3
+    /// Narrower segments keep their pixels for the body; the stripe would be
+    /// most of the block.
+    static let speakerStripeMinimumSegmentWidth: CGFloat = 14
+
+    /// The stripe marks who speaks on idle segments only. A highlighted or
+    /// moving segment already carries its own state colour on that edge.
+    static func showsSpeakerStripe(
+        hasSpeakerColor: Bool,
+        isGap: Bool,
+        isHighlighted: Bool,
+        isLiveMove: Bool,
+        usesDenseLine: Bool,
+        segmentWidth: CGFloat
+    ) -> Bool {
+        hasSpeakerColor
+            && !isGap
+            && !isHighlighted
+            && !isLiveMove
+            && !usesDenseLine
+            && segmentWidth >= speakerStripeMinimumSegmentWidth
+    }
+
+    /// `#RRGGBB` (the stored speaker colour format) to a display colour.
+    static func speakerColor(hex: String?) -> CGColor? {
+        guard var raw = hex?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return nil }
+        if raw.hasPrefix("#") { raw.removeFirst() }
+        guard raw.count == 6, let value = UInt32(raw, radix: 16) else {
+            return nil
+        }
+        return CGColor(
+            srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
+            green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+
+    /// SEGPRO1205: an idle silence outline is dashed. The pattern is shorter
+    /// than the boundary-adjusted alert dash so the two never read alike.
+    static let silenceOutlineDashPattern: [CGFloat] = [2, 2]
+    static let silenceOutlineLayerDashPattern: [NSNumber] =
+        silenceOutlineDashPattern.map { NSNumber(value: Double($0)) }
+
+    static func usesSilenceDashedOutline(
+        isGap: Bool,
+        isHighlighted: Bool,
+        isLiveMove: Bool
+    ) -> Bool {
+        isGap && !isHighlighted && !isLiveMove
+    }
+
     static let boundaryDashPattern: [CGFloat] = [4, 3]
     static let diamondGuideDashPattern: [CGFloat] = [2, 4]
     static let boundaryLayerDashPattern: [NSNumber] = boundaryDashPattern.map {
