@@ -172,6 +172,9 @@ extension TimelineSegmentSurfaceHostUIView {
         /// a SwiftUI subtree or discards the segment's hit geometry.
         private let densityFillLayer = CALayer()
         private let bodyOutlineLayer = CAShapeLayer()
+        /// SEGPRO1205: leading speaker-colour stripe of an idle subtitle.
+        private let speakerStripeLayer = CALayer()
+        private var speakerColor: CGColor?
         private let startTopDiamondLayer = CAShapeLayer()
         private let startBottomDiamondLayer = CAShapeLayer()
         private let endTopDiamondLayer = CAShapeLayer()
@@ -228,6 +231,8 @@ extension TimelineSegmentSurfaceHostUIView {
         /// cached bit still permits the A/B fallback and exact write skipping.
         private var appliedBoundaryArrowVisibility:
             SubtitleSegmentArrowSideVisibility?
+        private var appliedBoundaryHandlePathPlacement:
+            SubtitleSegmentArrowPlacement?
         private var appliedShowsStartDiamond: Bool?
         private var appliedShowsEndDiamond: Bool?
         private var appliedOwnsStartSeam: Bool?
@@ -271,6 +276,7 @@ extension TimelineSegmentSurfaceHostUIView {
                 SubtitleSegmentVisualContract.inactiveHandleZ
             diamondChromeRootLayer.actions = Self.disabledActions
             rootLayer.addSublayer(densityFillLayer)
+            rootLayer.addSublayer(speakerStripeLayer)
             rootLayer.addSublayer(bodyOutlineLayer)
             rootLayer.addSublayer(livePreviewOutlineLayer)
             rootLayer.addSublayer(livePreviewStartBoundaryLayer)
@@ -325,6 +331,9 @@ extension TimelineSegmentSurfaceHostUIView {
             densityFillLayer.anchorPoint = .zero
             densityFillLayer.isHidden = true
             densityFillLayer.actions = Self.disabledActions
+            speakerStripeLayer.anchorPoint = .zero
+            speakerStripeLayer.isHidden = true
+            speakerStripeLayer.actions = Self.disabledActions
             for diamondLayer in [
                 startTopDiamondLayer,
                 startBottomDiamondLayer,
@@ -579,6 +588,21 @@ extension TimelineSegmentSurfaceHostUIView {
 
         var visualLODForTesting: SegmentTimelineSubtitleVisualLODStyle? {
             rootLayer.isHidden ? nil : appliedVisualLOD
+        }
+
+        var bodyOutlineDashPatternForTesting: [NSNumber]? {
+            bodyOutlineLayer.lineDashPattern
+        }
+
+        var speakerStripeForTesting: (isHidden: Bool, color: CGColor?) {
+            (
+                isHidden: speakerStripeLayer.isHidden,
+                color: speakerStripeLayer.backgroundColor
+            )
+        }
+
+        var arrowStrokeColorsForTesting: (start: CGColor?, end: CGColor?) {
+            (start: startArrowLayer.strokeColor, end: endArrowLayer.strokeColor)
         }
 
         var bodyOutlineStyleForTesting: (
@@ -886,6 +910,12 @@ extension TimelineSegmentSurfaceHostUIView {
             configuredSubtitleMoveTextColor =
                 config.subtitleMoveTextColor.cgColor
             isGap = segment.isGap
+            speakerColor = segment.isGap
+                ? nil
+                : SubtitleSegmentVisualContract.speakerColor(
+                    hex: segment.speakerColorHex
+                )
+            speakerStripeLayer.backgroundColor = speakerColor
             applyHighlight(
                 false,
                 config: config,
@@ -939,24 +969,14 @@ extension TimelineSegmentSurfaceHostUIView {
             applyLineTextStyle()
             syncLineLayerStrings()
 
-            startArrowLayer.fillColor = config.arrowIdleFillColor.cgColor
-            startArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
-            startArrowLayer.lineWidth = 1
-            startArrowLayer.contentsScale = max(1, config.displayScale)
-            startArrowLayer.path = Self.arrowPath(
-                edge: .start,
-                width: config.arrowWidth,
-                height: config.arrowHeight
-            )
-            endArrowLayer.fillColor = config.arrowIdleFillColor.cgColor
-            endArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
-            endArrowLayer.lineWidth = 1
-            endArrowLayer.contentsScale = max(1, config.displayScale)
-            endArrowLayer.path = Self.arrowPath(
-                edge: .end,
-                width: config.arrowWidth,
-                height: config.arrowHeight
-            )
+            for arrowLayer in [startArrowLayer, endArrowLayer] {
+                arrowLayer.lineWidth =
+                    SubtitleSegmentVisualContract.boundaryHandleStrokeWidth
+                arrowLayer.contentsScale = max(1, config.displayScale)
+            }
+            applyBoundaryHandlePaint(config: config)
+            appliedBoundaryHandlePathPlacement = nil
+            applyBoundaryHandlePaths(placement: .interior, config: config)
             for guideLayer in [startGuideLayer, endGuideLayer] {
                 guideLayer.strokeColor = config.diamondGuideColor.cgColor
                 guideLayer.contentsScale = max(1, config.displayScale)
@@ -1346,6 +1366,13 @@ extension TimelineSegmentSurfaceHostUIView {
                 visualLOD: visualLOD
             )
             densityFillLayer.frame = localBodyRect
+            speakerStripeLayer.frame = CGRect(
+                x: 0,
+                y: 0,
+                width: SubtitleSegmentVisualContract.speakerStripeWidth,
+                height: rect.height
+            )
+            applySpeakerStripeVisibility(segmentWidth: rect.width)
             applyBodyOutline(
                 rect: localBodyRect,
                 ownsStartSeam: ownsStartSeam,
@@ -1383,6 +1410,10 @@ extension TimelineSegmentSurfaceHostUIView {
                 )
                 startArrowLayer.bounds = arrowBounds
                 endArrowLayer.bounds = arrowBounds
+                applyBoundaryHandlePaths(
+                    placement: boundaryArrowVisibility.placement,
+                    config: config
+                )
                 let centerOffset = SubtitleSegmentArrowVisibilityPolicy
                     .arrowCenterOffsetFromBoundary(
                         placement: boundaryArrowVisibility.placement,
@@ -1827,7 +1858,10 @@ extension TimelineSegmentSurfaceHostUIView {
                 ? UIColor.clear.cgColor
                 : resolvedFillColor.cgColor
             densityFillLayer.isHidden = !usesDenseLine
-            densityFillLayer.backgroundColor = resolvedFillColor.cgColor
+            densityFillLayer.backgroundColor =
+                (highlighted || liveMoveStyle ? nil : speakerColor)?
+                    .copy(alpha: CGFloat(clampedBodyContentOpacity))
+                ?? resolvedFillColor.cgColor
             let strokeColor = highlighted
                 ? config.selectedStrokeColor
                 : isGap
@@ -1838,6 +1872,16 @@ extension TimelineSegmentSurfaceHostUIView {
             ).cgColor
             rootLayer.borderWidth = 0
             bodyOutlineLayer.strokeColor = strokeColor.cgColor
+            // SEGPRO1205: an idle silence reads as an empty slot, so its
+            // outline is dashed; the selected one keeps the solid emphasis.
+            bodyOutlineLayer.lineDashPattern = SubtitleSegmentVisualContract
+                .usesSilenceDashedOutline(
+                    isGap: isGap,
+                    isHighlighted: highlighted,
+                    isLiveMove: liveMoveStyle
+                )
+                ? SubtitleSegmentVisualContract.silenceOutlineLayerDashPattern
+                : nil
             bodyOutlineLayer.lineWidth = usesDenseLine
                 ? min(visualLOD.lineThickness, 1 / max(1, config.displayScale))
                 : SubtitleSegmentVisualContract.segmentOutlineWidth(
@@ -1868,12 +1912,76 @@ extension TimelineSegmentSurfaceHostUIView {
                     )
                 )
             }
-            let arrowFillColor = highlighted
+            applyBoundaryHandlePaint(config: config)
+            // Selection and playhead emphasis toggle with an unchanged rect,
+            // so the stripe follows the highlight here as well as on resize.
+            applySpeakerStripeVisibility(
+                segmentWidth: appliedRect?.width ?? 0
+            )
+            applyLineTextStyle()
+        }
+
+        private func applySpeakerStripeVisibility(segmentWidth: CGFloat) {
+            speakerStripeLayer.isHidden = !SubtitleSegmentVisualContract
+                .showsSpeakerStripe(
+                    hasSpeakerColor: speakerColor != nil,
+                    isGap: isGap,
+                    isHighlighted: isHighlighted,
+                    isLiveMove: appliedLiveMoveStyle,
+                    usesDenseLine: appliedVisualLOD?.mode == .line,
+                    segmentWidth: segmentWidth
+                )
+        }
+
+        /// SEGPRO1205 (owner 2026-12-05, "시안 B"): a boundary handle is
+        /// painted only on the highlighted segment. The layers stay mounted
+        /// and positioned for every width-eligible segment, so visibility,
+        /// placement and the page's hit targets are unchanged; an idle
+        /// segment simply paints nothing there.
+        private func applyBoundaryHandlePaint(
+            config: TimelineSegmentSurfaceLayerConfig
+        ) {
+            let paints = SubtitleSegmentVisualContract.paintsBoundaryHandle(
+                isHighlighted: isHighlighted,
+                isLiveMove: appliedLiveMoveStyle
+            )
+            let arrowFillColor = isHighlighted
                 ? config.arrowFillColor
                 : config.arrowIdleFillColor
-            startArrowLayer.fillColor = arrowFillColor.cgColor
-            endArrowLayer.fillColor = arrowFillColor.cgColor
-            applyLineTextStyle()
+            let fill = paints ? arrowFillColor.cgColor : UIColor.clear.cgColor
+            let stroke = paints
+                ? config.arrowStrokeColor.cgColor
+                : UIColor.clear.cgColor
+            for arrowLayer in [startArrowLayer, endArrowLayer] {
+                arrowLayer.fillColor = fill
+                arrowLayer.strokeColor = stroke
+            }
+        }
+
+        /// The handle hugs its own boundary: an interior handle sits on the
+        /// boundary side of its box, an exterior one (selected micro segment)
+        /// is mirrored so it still touches the boundary from outside.
+        private func applyBoundaryHandlePaths(
+            placement: SubtitleSegmentArrowPlacement,
+            config: TimelineSegmentSurfaceLayerConfig
+        ) {
+            guard appliedBoundaryHandlePathPlacement != placement else {
+                return
+            }
+            appliedBoundaryHandlePathPlacement = placement
+            let interior = placement == .interior
+            startArrowLayer.path = Self.arrowPath(
+                edge: .start,
+                hugsMinX: interior,
+                width: config.arrowWidth,
+                height: config.arrowHeight
+            )
+            endArrowLayer.path = Self.arrowPath(
+                edge: .end,
+                hugsMinX: !interior,
+                width: config.arrowWidth,
+                height: config.arrowHeight
+            )
         }
 
         func hide() {
@@ -1902,57 +2010,15 @@ extension TimelineSegmentSurfaceHostUIView {
 
         private static func arrowPath(
             edge: SubtitleBoundaryEdge,
+            hugsMinX: Bool,
             width: CGFloat,
             height: CGFloat
         ) -> CGPath {
-            let rect = CGRect(
-                x: 0,
-                y: 0,
-                width: max(1, width),
-                height: max(1, height)
+            SubtitleSegmentVisualContract.boundaryHandlePath(
+                edge: edge,
+                hugsMinX: hugsMinX,
+                in: CGRect(x: 0, y: 0, width: width, height: height)
             )
-            let centerY = rect.midY
-            let headX = edge == .start ? rect.minX : rect.maxX
-            let neckX = edge == .start
-                ? rect.minX
-                    + rect.width
-                    * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
-                : rect.maxX
-                    - rect.width
-                    * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
-            let tailX = edge == .start ? rect.maxX : rect.minX
-            let shaftHalfHeight =
-                rect.height * SubtitleBoundaryArrowMetrics.shaftHalfHeightRatio
-            let points = [
-                CGPoint(x: headX, y: centerY),
-                CGPoint(x: neckX, y: rect.minY),
-                CGPoint(x: neckX, y: centerY - shaftHalfHeight),
-                CGPoint(x: tailX, y: centerY - shaftHalfHeight),
-                CGPoint(x: tailX, y: centerY + shaftHalfHeight),
-                CGPoint(x: neckX, y: centerY + shaftHalfHeight),
-                CGPoint(x: neckX, y: rect.maxY)
-            ]
-            // Owner batch 2026-08-04 #5: soften every angular corner with the
-            // same 1.2 pt radius `SubtitleBoundaryArrowShape` already uses, so
-            // the retained CAShapeLayer arrows and the SwiftUI fallback stay
-            // pixel-identical.
-            let cornerRadius: CGFloat = 1.2
-            let path = CGMutablePath()
-            path.move(
-                to: CGPoint(
-                    x: (points[points.count - 1].x + points[0].x) / 2,
-                    y: (points[points.count - 1].y + points[0].y) / 2
-                )
-            )
-            for index in 0..<points.count {
-                path.addArc(
-                    tangent1End: points[index],
-                    tangent2End: points[(index + 1) % points.count],
-                    radius: cornerRadius
-                )
-            }
-            path.closeSubpath()
-            return path
         }
 
         private static func diamondPath(in rect: CGRect) -> CGPath {

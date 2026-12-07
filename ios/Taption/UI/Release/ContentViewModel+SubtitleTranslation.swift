@@ -338,11 +338,20 @@ extension ContentViewModel {
                 sourceSegments: subtitles,
                 sourceRevision: subtitleSourceRevision
               ) else { return nil }
-        return track.id.uuidString.utf8.reduce(
+        // The translated text is part of the token: a review apply and its
+        // Undo/Redo change only that text, with the same track ID and source
+        // revision, and retained preview/timeline rows are keyed by this value.
+        var revision = track.id.uuidString.utf8.reduce(
             subtitleSourceRevision &* 1_000_003
         ) { partial, byte in
             partial &* 31 &+ Int(byte)
         }
+        for cue in track.cues {
+            revision = cue.translatedText.utf8.reduce(revision &* 1_000_003) {
+                $0 &* 31 &+ Int($1)
+            }
+        }
+        return revision
     }
 
     func invalidateSubtitleTranslationTracksIfNeeded() {

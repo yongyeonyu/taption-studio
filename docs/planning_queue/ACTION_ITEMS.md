@@ -124,7 +124,7 @@ Each line is something that already went wrong here once.
 - A product choice the item marks "owner": `W8`, `W12`, `W13`, the choices in
   `PERSONALIZATION_AI_DESIGN.md` section 9.
 
-### Phase 0 — Submit the first public release (iPad, free)
+### Phase 0 — Submit the first public release (iPad, paid)
 
 **Start when:** now. **Items:** `RB-002`, `PV-004`, `W2`–`W4`, `W7`, checklist 2C.
 
@@ -316,9 +316,9 @@ Phase 4 step 2 is in source. **Items:** `FEAT-032`, `FEAT-028` Phases 2–6,
    Phase 3 (translation review of the active track) core and a DEBUG-only
    section in the translation tab are in source
    (`ios/Reports/BYOA1204P3/result.md`); apply is saved and is one Undo
-   step (Redo applies it again). Left: see the screen (including that the
-   preview and timeline redraw after apply and Undo), real key check,
-   Release gate.
+   step (Redo applies it again). The redraw token of the preview and
+   timeline now follows the translated text (unit-tested). Left: see the
+   screen (apply, Undo and Redo each redraw), real key check, Release gate.
 4. `FEAT-015` translation tracks derive from the Transcript snapshot and
    never overwrite the source.
 
@@ -363,12 +363,15 @@ licences proved separately before it enters the app.
 - Source done. The only open gate is the installed-candidate physical motion
   proof owned by `PV-006`.
 
-### RB-002 — Cut the first public candidate (iPad-only, launch-free)
+### RB-002 — Cut the first public candidate (iPad-only, paid upfront)
 
-- Release plan (owner, 2026-12-01, `FREREL1201`): ship **this week, free as a
-  launch promotion**, all features, no in-app purchase. Help and App Store copy
-  say so; the price is set to Free in App Store Connect by the owner. The
-  earlier plan (US$14.99, US$19.99 with iPhone) is the later paid step.
+- Release plan (owner, 2026-12-06, `RESUB1206`): **paid upfront**, all
+  features, no in-app purchase; replaces the 2026-12-01 launch-free plan
+  (`FREREL1201`). Help and App Store copy say so; the owner sets the price in
+  App Store Connect (read 2026-12-04: KR 22,000원, US$14.99). Resubmission
+  candidate 00.03.79 (387, `FREREL1205`, VALID 2026-12-06); 386 was cut but
+  never uploaded. 00.03.80 (388) adds the speed slider and in-place clip
+  reorder for TestFlight only.
   `isPaidUpfrontApp` stays `true` (it unlocks every feature).
 - The app target is iPad-only (`TARGETED_DEVICE_FAMILY = 2`); the
   `Taption Tests` host keeps `"1,2"` for iPhone measurement. iPhone source
@@ -397,8 +400,8 @@ licences proved separately before it enters the app.
 - Review submission waits until the candidate is checked on the iPad. Korean
   App Store description, keywords and subtitle: the draft is
   `ios/Reports/REL1116ALL/appstore_ko_draft.md`; enter and save only after
-  the owner logs in and says so. Price (Free), build selection and review notes need the owner's word; a
-  free app needs no paid-apps agreement.
+  the owner logs in and says so. Price, build selection and review notes need the owner's word; a paid
+  app needs the Paid Apps agreement active in App Store Connect.
 - Freeze the source scope only after the release blockers close, reconcile
   active worktrees, then cut once immediately before the requested physical
   install, archive or TestFlight cycle. Every piece of evidence must name the
@@ -1273,6 +1276,11 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   segment's arrow inward at both ends: only the silence shrinks, the
   neighbouring subtitle stays, and a new silence fills the gap; Undo restores
   it (`ios/Reports/SILSHR1130/result.md`).
+- [ ] **SILARW1205 silence arrows respond.** On a silence segment at least
+  as wide as two arrows, press and drag each arrow: inward shrinks only the
+  silence, outward pushes the neighbour like a subtitle arrow, Undo restores.
+  The "+" in the middle still adds a subtitle and a hold in the middle still
+  moves the silence (`ios/Reports/SILARW1205/result.md`).
 - [ ] **PROPTS1130 short subtitles and grouped moves.** Shrink or move the
   end of a subtitle shorter than 0.1 s: no overlap with its neighbour. On a
   59.94 fps video, change a subtitle's length: no overlap warning. After 자막
@@ -1395,6 +1403,13 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   (`BackgroundBurnedExportJobStore`, unreadable manifest must not delete the job).
   The "Completed 100%" chip leaves the top bar once the video is in Photos or its
   detail sheet is closed (`BGXPOS1126`).
+- [ ] **SEGPRO1205 segment look** (first candidate that carries it). On the
+  subtitle lane at three zoom steps (close, normal, fully zoomed out), light
+  and dark theme: idle segments show no handles, the selected one shows the
+  end-cap pair; an idle edge still trims and shows its handle while pressed;
+  speaker colour stripe on idle segments and coloured bars when zoomed out;
+  silence is dashed and no longer black; the typing-effect glyph sits above
+  the left handle and still toggles (`ios/Reports/SEGPRO1205/result.md`).
 - [ ] **BGXPOS1126 problem report Send.** Settings → Report → consent → Send on
   the iPad; the `bug_report_submitted` event with the shown report ID is read
   back in PostHog; Upload is absent; airplane mode shows the failure alert.

@@ -66,8 +66,7 @@ extension SubtitleFrameTrackView {
         arrowVisibility: [UUID: SubtitleSegmentArrowSideVisibility]
     ) -> [VisibleBlockLayout] {
         layouts.compactMap { layout in
-            guard !layout.block.segment.isGap,
-                  arrowVisibility[layout.block.segment.id]?.showsAnyArrow == true
+            guard arrowVisibility[layout.block.segment.id]?.showsAnyArrow == true
             else { return nil }
             guard layout.showsStartDiamond || layout.showsEndDiamond else { return layout }
             return VisibleBlockLayout(

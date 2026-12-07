@@ -160,10 +160,15 @@ AI 탭은 Release 빌드에서 닫혀 있고 Debug 실행 인자
 - 보내는 것: 허용한 프로젝트의 자막 글(번역 검토는 번역 글 + 원본 자막 글)뿐입니다.
 - 보내지 않는 것: 영상, 소리, 프로젝트 파일. 연결 확인도 자막을 보내지 않습니다.
 - 받는 곳은 `api.anthropic.com` 한 곳이고, 캐시·쿠키·자격 증명 저장 없이 보냅니다.
-- **확인 필요(저장소에 근거 없음):** "Anthropic은 API 데이터로 학습하지 않는다",
-  "30일 안에 삭제한다"는 문장은 도움말에 쓰기 전에 Anthropic 공식 약관에서 다시
-  확인해야 합니다. 정책 문서도 제공자 보관·학습 조건을 1차 자료로 확인하는 것을
-  출시 조건으로 둡니다.
+- **제공자 조건(출처, 2026-12-04 확인):**
+  - 학습 금지: Anthropic Commercial Terms B항 "Anthropic may not train models on
+    Customer Content from Services."
+    <https://www.anthropic.com/legal/commercial-terms>
+  - 보관: API 입력·출력은 30일 안에 삭제됩니다. 예외로 이용 정책 위반으로 표시된
+    내용은 최대 2년 보관될 수 있습니다.
+    <https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data>
+  - 도움말에 쓸 때는 이 두 출처와 예외를 함께 적고, 약관이 바뀌었는지 출시 전에
+    다시 확인합니다.
 - 코드: `Core/Release/ExternalAI/ExternalAITransport.swift`
   (`ExternalAIEphemeralHTTPClient`), 감사 `ios/Scripts/audit_external_ai_subtitle_review_policy.py`.
 
@@ -187,3 +192,36 @@ AI 탭은 Release 빌드에서 닫혀 있고 Debug 실행 인자
 
 코드: `Core/Release/ExternalAI/ExternalAITransport.swift` (`ExternalAITransportFailure`),
 문구는 위 세 `*Strings.swift`와 `Language/screens/video_analysis.json`.
+
+## Subtitle segment look (SEGPRO1205, in source 2026-12-05 on branch `claude/project-thread-wnk7af`, not yet on a device)
+
+Owner chose "시안 B" 2026-12-05. Mockup: https://claude.ai/artifact/DckiyPL6PzkvLUmu1FJ2Ma.
+Source of truth: `docs/product_behavior/SUBTITLE_SEGMENT_UX_SCENARIO.md` "Boundary arrows".
+
+Help will need to explain:
+
+- Handles (the end-caps with a small chevron) appear only on the selected
+  segment and the one under the playhead. Other segments look clean, but their
+  left and right edges can still be dragged to trim; the handle appears while
+  the edge is pressed.
+- The thin coloured stripe on the left of a segment is the speaker's colour.
+  When the timeline is zoomed far out, segments become bars in that colour, so
+  who speaks where is visible at a glance. No stripe when speakers are off or
+  the line has no speaker.
+- A dashed box is silence (no subtitle). Tapping it selects it and the outline
+  turns solid.
+- The small typing-effect mark sits at the top-left of a segment, above the
+  left handle. Tapping it turns the effect on or off as before.
+
+## Silence segments: resize with the arrows (SILARW1205)
+
+- A silence segment has the same two edge arrows as a subtitle segment. They
+  appear when the segment is wide enough for both.
+- Drag an arrow inward: only the silence shrinks; the neighbouring subtitle
+  stays and the freed time shows as a new silence segment.
+- Drag an arrow outward: the silence grows and pushes its neighbour, like a
+  subtitle arrow.
+- The middle of the silence keeps its own actions: tap "+" to add a subtitle
+  there, hold to move the silence.
+- A silence segment too narrow for its arrows: zoom in first.
+- Undo restores each change.

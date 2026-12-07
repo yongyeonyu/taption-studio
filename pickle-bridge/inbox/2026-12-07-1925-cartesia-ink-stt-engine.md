@@ -1,0 +1,61 @@
+---
+id: 2026-12-07-1925-cartesia-ink-stt-engine
+created_at: 2026-12-07T19:25+09:00
+status: pending
+title: Cartesia Ink STT를 자막 생성 엔진으로 추가 (BYOK·클라우드 경로)
+from: 비야
+request_id: FNR1207A01
+basis: 대표님 직접 지시 (2026-12-07 19:23 통화 "카테시아 음성 인식 모델 적용하는 것도 올려 줘")
+---
+
+## 배경
+
+- 대표님이 보유한 **Cartesia `Scale` 플랜 12개월 무료** 그랜트(계정 `bokki@bokkiyaw.com`, 조직 `org_3MLrFLAMHGwFTYBwptGboW8hbxf`, ~2027-12-04까지)에 **Ink STT**가 포함돼 있다. 월 8,000,000 모델 크레딧을 TTS·STT가 함께 쓰고, STT는 오디오 1초당 3크레딧이면 월 약 740시간 규모다. 초과과금은 OFF다.
+- 즉 **추가 비용 0원으로** FINALiER의 자막 생성 후보 엔진이 하나 늘어난다. ElevenLabs Scribe를 붙이지 못했을 때의 실질 대안이자, 지금은 아예 없는 클라우드 STT 경로다.
+- FINALiER의 현재 주 엔진은 **온디바이스 WhisperKit**이고, 앱스토어 심사 메모·제품 문구가 "미디어가 기기를 떠나지 않는다(no upload)"를 전면에 세우고 있다. 클라우드 엔진을 넣는 일은 그 약속과 부딪히므로, **기본값은 온디바이스 그대로 두고 사용자가 명시적으로 고를 때만 클라우드를 쓰는 구조**로 만든다(아래 5번·6번).
+
+## 먼저 확인할 것 (코딩 전)
+
+1. Cartesia 공식 문서에서 **단어(word) 단위 타임스탬프를 실제로 주는 모델·파라미터**를 확인한다. `ink-whisper` 배치 인식 + `timestamp_granularities: ["word"]` 조합으로 알고 있으나, 문서로 확정하기 전에는 그렇게 단정하지 않는다. 스트리밍 계열 모델이 타임스탬프를 안 주면 배치 경로만 쓴다.
+2. 배치 업로드 **파일 크기·길이·포맷 제한**과 지원 오디오 포맷(m4a/wav/mp3) 확인.
+3. 응답에 **화자 분리(diarization)나 구두점 복원** 옵션이 있는지 확인 — 있으면 후처리 부담이 줄어든다.
+4. 호출 단가가 정말 초당 3크레딧인지 대시보드 요율과 대조한다. 확인 못 하면 그 수치를 코드·주석·문서 어디에도 쓰지 않는다.
+
+## 할 일
+
+1. **백엔드 추가** — `ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionBackendCatalog.swift`
+   - `WhisperRecognitionBackendID`에 `cartesiaInk`를 추가하고, descriptor를 넣는다(`supportsTimestamps: true`, `supportsStreaming: false`, `isPrimaryV1Candidate: false`).
+   - `WhisperRecognitionNetworkPolicy`에 클라우드 런타임용 케이스가 없다. `networkRuntimeRequired` 같은 케이스를 새로 만들어 이 백엔드에 붙인다. 기존 `notAllowedForV1`을 재활용해 "못 쓰는 엔진"처럼 보이게 만들지 말 것.
+2. **런타임** — `Core/Release/Speech/` 아래에 `CartesiaInkRecognitionRuntime.swift`를 만든다.
+   - 입력: 기존 `WhisperRecognitionAudioExtractor`가 뽑은 오디오. **16kHz mono**로 맞춰 올린다.
+   - 출력: 단어 타임스탬프 배열. 기존 `TranscriptSnapshotStore`·`SubtitleTimingPolicy`·`SubtitleTimingRefinementPipeline`이 먹는 형태로 변환해, 엔진이 바뀌어도 하류 파이프라인은 손대지 않게 한다.
+   - 진행률 콜백과 취소(Task cancellation)를 기존 `WhisperRecognitionRuntimeActivity` 패턴에 맞춘다.
+3. **키 관리(BYOK)** — API 키는 **저장소·Info.plist·빌드 스크립트에 절대 넣지 않는다.** 사용자가 앱 안에서 자기 키를 넣거나, 사업자 크레딧을 쓰는 키를 기기 키체인에 넣는 방식. 키가 없으면 이 엔진은 선택 목록에서 "키 필요"로 보이고 절대 크래시·빈 결과로 이어지지 않게 한다.
+4. **실패 시 폴백** — 네트워크 없음·401·429·타임아웃·5xx 각각에 대해 사용자 문구를 따로 두고, 실패하면 **온디바이스 WhisperKit으로 자동 폴백**하고 그 사실을 조용히(토스트 한 줄) 알린다. 클라우드 실패가 자막 없는 결과로 끝나면 안 된다.
+5. **선택 UI** — Auto Caption 설정 화면에서 엔진을 고를 때, 클라우드 엔진에는 **"오디오가 Cartesia 서버로 전송됩니다"를 한 번 명시적으로 확인**받는 단계를 둔다. 기본값은 절대 클라우드가 되지 않는다.
+6. **프라이버시 문구 정합** — 이 엔진이 들어가면 "미디어가 기기를 떠나지 않는다"는 현재 문구와 앱스토어 개인정보 라벨이 어긋난다. **문구·라벨을 어떻게 바꿀지는 대표님 결정 사항**이므로, 코드에 손대기 전에 아래 세 안을 비교해 `ios/Reports/FNR1207A01/privacy-options.md`로 정리해 보고만 한다(임의로 고르지 말 것).
+   - A안: 온디바이스 전용 유지, 클라우드는 이번에 넣지 않음
+   - B안: 클라우드는 "베타·선택"으로 넣고 문구를 "기본은 온디바이스, 선택 시 전송"으로 수정
+   - C안: 클라우드 기본 + 온디바이스 폴백 (권장하지 않음 — 현재 셀링 포인트를 잃는다)
+7. **테스트** — `ios/TaptionTests`에 ① 키 없음 ② 정상 응답 → 타임스탬프 변환 정확성(고정 fixture JSON) ③ 401/429/타임아웃 폴백 ④ 기존 WhisperKit 경로 회귀 없음, 네 가지 케이스를 넣는다. 네트워크는 목(mock)으로만 두고 **실제 API를 때리는 테스트는 만들지 않는다**.
+
+## 확인 기준
+
+- `build_lock.sh` 규약과 외장 DerivedData 원칙을 지켜 빌드한다.
+- 기존 Auto Caption 회귀 테스트(`AutoCaptionSettingsUITests`, `BatchCaptionQueueUITests`)가 그대로 통과한다.
+- 키가 없는 신규 설치에서 Auto Caption이 지금과 완전히 동일하게 동작한다.
+- 위 6번 `privacy-options.md`가 없으면 이 작업은 `blocked`로 두고 회신한다.
+
+## 하지 말 것
+
+- 실제 Cartesia API를 호출해 크레딧을 쓰는 수동 테스트(대표님 승인 전에는 금지). 문서 확인과 mock 테스트까지만.
+- 홈페이지(`bokkiyaw-site`)·App Store Connect·TestFlight 업로드·심사 제출·가격 변경. 이 지시서의 범위 밖이다.
+- 프라이버시 문구·개인정보 라벨을 마음대로 고치는 것(6번 참고, 대표님 결정).
+- API 키를 어떤 파일에도 적는 것.
+
+## 참고
+
+- `docs/planning_queue/ACTION_ITEMS.md`, `docs/planning_queue/test.md`
+- `pickle-bridge/README.md`의 규약(회신 형식·`done/` 보존)
+- 관련 기존 코드: `Core/Release/Speech/Whisper/`(카탈로그·오디오 추출·타임아웃/진행률 패턴), `Core/Release/Speech/TranscriptSnapshotStore.swift`, `Core/Release/Speech/SubtitleTimingPolicy.swift`
+- 대표님 보유 크레딧 출처는 사내 노션 `📊 BOKKIYAW 전체 API · 스타트업 크레딧 현황`의 Cartesia 항목이다(세부 값은 이 문서에만 적는다).

@@ -1,14 +1,36 @@
-# Taption 00.03.78 (385)
+# Taption 00.03.80 (388)
 
-- Release app version: `00.03.78`
-- Document version: `00.03.78-ios`
-- App build number: `385`
-- Candidate source: `main` at `8aafd2c20` plus this version cut. First public
-  App Store candidate, iPad-only, free as a launch promotion (owner 2026-12-01,
-  `FREREL1201`). TestFlight upload and App Store release preparation
-  requested by the owner on 2026-12-02. Later source changes need the next cut.
+- Release app version: `00.03.80`
+- Document version: `00.03.80-ios`
+- App build number: `388`
+- Candidate source: `main` at `8c6e8c5fa` (387 cut merged with `2cce38604`)
+  plus this version cut. iPad-only, paid upfront (`RESUB1206`). TestFlight
+  candidate after 387, requested by the owner on 2026-12-06 (`FREREL1205`).
+  387 (00.03.79) stays the App Review resubmission build. Later source changes
+  need the next cut.
 
 ## Changes
+
+387 이후 추가된 변경:
+
+- **변경**: 재생 버튼을 1초 누르면 토끼·거북이 대신 속도 슬라이더가 나옵니다. 오른쪽이 항상 빠르고 x0.1~x4.0을 40단계로 고릅니다. 느린 탐색은 설정의 세밀 탐색 속도를 따릅니다. (`SPDSLD1205`)
+- **변경**: 클립 이름 막대를 0.4초 누르면 그 자리에서 클립 순서를 바꿉니다. 손을 뗄 때 한 번만 저장되고, 제자리로 돌아오면 아무것도 바뀌지 않습니다. 특수 열의 클립 편집 버튼은 없앴습니다. (`LAYDRG1205`)
+
+387의 변경(385 이후):
+
+- **변경**: 눈금자를 짧게 탭하면 빨간 마커가 생기고 메모 창이 열립니다. 끌면 마커 없이 위치만 옮깁니다. (`BUG-014`)
+- **수정**: 타임라인 끝에서 다음 프레임을 눌러도 끝을 넘지 않습니다. (`BUG-012`)
+- **수정**: 가위·지우개 버튼을 길게 누르면 대상이 바뀌고, 손을 뗄 때 다른 동작이 함께 실행되지 않습니다. (`BUG-013`)
+- **변경**: 재생 버튼을 1초 누르면 토끼·거북이 손가락 속도 탐색을 고릅니다. 재생 중 빠르게·느리게 버튼은 없앴습니다. (`PLAYRT1129`)
+- **변경**: 시작 로고 조립 애니메이션을 다시 보여 주고, 그 아래에서 편집 화면을 미리 불러옵니다. (`SPLFST1130`)
+- **수정**: 영상과 다른 비율의 캔버스에서 내보낸 영상이 미리보기와 같은 위치에 나옵니다. HEVC 내보내기 비트레이트와 키프레임 간격을 BOKKI Encoder 기준으로 맞췄습니다. (`CANVENC1201`)
+- **새 기능(숨김)**: 본인 Claude 키로 자막 다듬기·번역 검토 제안을 받는 기능의 핵심 코드를 넣었습니다. Release에서는 AI 탭이 닫혀 있습니다. (`BYOA1204P2`, `BYOA1204P3`)
+- **변경**: 첫 출시는 유료 앱입니다. 도움말과 App Store 설명의 "출시 기념 무료" 문구를 유료 출시에 맞게 바꿨습니다. 기능 제한, 인앱 구매, 광고는 없습니다. (`RESUB1206`)
+- **새 기능(숨김)**: 번역 탭의 AI 번역 검토 구역과 그 적용의 한 단계 되돌리기. Release에서는 보이지 않습니다. (`BYOA1204P3`)
+- 내부: Mac Catalyst용 AOM·WebM·파형 런타임 조각을 추가했습니다. iPad 앱 동작은 그대로입니다. (`MACCAT1205`)
+- **변경**: 진단 로그 묶음과 iCloud 폴더 이름을 FINALiERLogs로 바꿨습니다. 00.03.78까지 만든 묶음도 계속 세고 정리합니다. 도움말 문구 1줄. (`RESUB1204A`)
+
+385까지의 변경:
 
 384 이후 추가된 변경:
 
@@ -18,7 +40,7 @@
 
 384의 변경(382 이후):
 
-- **변경**: 첫 공개 출시는 출시 기념 무료입니다. 도움말 개인정보 안내와 App Store 설명·심사 메모를 "출시 기념 무료"로 바꿨습니다. 기능 제한, 인앱 구매, 광고는 없습니다. (`FREREL1201`)
+- **변경**(385 당시, 387에서 유료로 되돌림): 첫 공개 출시는 출시 기념 무료였습니다. 도움말 개인정보 안내와 App Store 설명·심사 메모를 "출시 기념 무료"로 바꿨습니다. 기능 제한, 인앱 구매, 광고는 없습니다. (`FREREL1201`)
 - **새 기능**: 군말·무음 팝업을 자르지 않고 닫으면 고른 자르기 후보가 파형 위 빨간 줄무늬로 남습니다. 타임라인을 편집하면 사라지고, 팝업을 다시 열면 새 결과로 바뀝니다. (`STRIPE1201`)
 - 문서: 릴레이 월 예산 경합 상한을 받아들이기로 기록했습니다(`BUG-009`). 스마트 컷 최대 메모리를 iPad에서 쟀습니다(`SMCMEM1201`).
 
@@ -128,6 +150,8 @@
 
 ## Evidence status
 
+- 388: 387 이후 앱 소스 변경은 위 두 건입니다. 이 컷 트리의 시뮬레이터 전체 단위 테스트와 Release 스택 게이트 결과는 `ios/Reports/IPDXCU1201/result.md`, TestFlight 판정은 `ios/Reports/TestFlight/00.03.80-388.json`에 남습니다.
+- 387: 385 이후 앱 소스 변경은 위 항목입니다. `fdb6b7c87` 트리 자체의 전체 단위 테스트는 돌리지 않았습니다. `6f3e4f95c` 소스로 시뮬레이터 전체 단위 테스트 9,209개 통과·실패 0, Release 스택 게이트 896 KB 통과 (`ios/Reports/IPDXCU1201/result.md`). `2ceb1065b` iPad UI 테스트 5개 중 4개 통과(실패 1건은 덮어쓰기 단계의 기존 미결 항목, `head1205`). 이 후보의 Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.79-387.json`에 남습니다.
 - 385: 384 이후 앱 소스 변경은 위 세 건입니다. `RVNOTE1202` 심사 메모 테스트는 수정을 끄면 실패합니다(`ios/Reports/RVNOTE1202/result.md`). `DSGNRC1201` 테스트 결과는 그 보고서에 적습니다. 이 후보의 Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.78-385.json`에 남습니다.
 - 383 후보 트리(`98f0d92ac`, 버전 컷 전): 시뮬레이터 전체 단위 테스트 Swift Testing 8559개(679 묶음, 알려진 문제 1건) 통과, XCTest 673개 실패 0(27개 건너뜀) (`ios/Reports/FREREL1201/full1.log`).
 - `STRIPE1201`: 관련 묶음 617개 통과, 수정을 끄면 줄무늬 테스트 실패 (`ios/Reports/STRIPE1201/result.md`).
@@ -145,6 +169,17 @@
 
 ## Candidate-specific unproved gates
 
+- 388에서 새로 열린 실기 항목:
+  - 재생 길게 누름 속도 슬라이더의 손 느낌과 음높이 유지 (`SPDSLD1205`).
+  - 클립 이름 막대 길게 눌러 순서 바꾸기, 가장자리 자동 스크롤, 되돌리기 (`LAYDRG1205`).
+  - TestFlight로 받은 이 빌드의 설치, 실행, 영상 열기(iPad).
+- 387에서 새로 열린 실기 항목:
+  - 도움말의 유료 출시 문구 (`RESUB1206`).
+  - 시작 로고 애니메이션이 끊김 없이 나오는지 (`SPLFST1130`).
+  - 터치 위젯을 두 번 누른 채 끌 때 빠른 탐색, 기존 마커 탭 → 메모, 가위·지우개·재생 길게 누름의 손 느낌.
+  - 다른 비율 캔버스에서 내보낸 영상 위치와 HEVC 화질 (`CANVENC1201`).
+  - 진단 로그가 FINALiERLogs 폴더로 저장되는지 (`RESUB1204A`).
+  - TestFlight로 받은 이 빌드의 설치, 실행, 영상 열기(iPad).
 - 385에서 새로 열린 실기 항목:
   - 카드·시트 모서리와 그림자 없는 카드가 어두운 배경에서 구분되는지 (`DSGNRC1201`).
   - 세로·가로·정사각 영상에서 미리보기가 가운데 오고 옆 컨트롤이 가장자리에 붙는지 (`PRVCTR1201`).
