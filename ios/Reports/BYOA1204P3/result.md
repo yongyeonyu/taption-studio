@@ -242,3 +242,65 @@ no-op, 2 of 26 tests fail as expected
 `undoLeavesARemovedOrChangedTrackAlone()` with 3). The file was restored from
 a copy; `shasum -c translation.sha` reports OK. The shared DerivedData holds
 that mutant build; the next build in the lane recompiles the file.
+
+---
+
+# Part 4: preview and timeline redraw after apply, Undo and Redo (2026-12-06)
+
+Owner decision 2026-12-06 02:01 KST ("지금 고침"): close the "Screen redraw"
+gap listed under "Not proved" above.
+
+## Cause
+
+`ContentViewModel.subtitleTranslationPresentationRevision` was folded from the
+source revision and the track ID only. A review apply and its Undo/Redo change
+only the translated text, with the same track ID and source revision, so the
+token did not change. `ContentView` passes it on as the subtitle presentation
+revision that keys the retained editor, timeline and clip-reorder thumbnail
+rows, so those could keep the old translated text.
+
+## Solution
+
+- `UI/Release/ContentViewModel+SubtitleTranslation.swift`: the token also
+  folds every cue's translated text, in cue order. Nothing else changed: it is
+  still nil without an enabled, valid active track, and the consumers in
+  `ContentView.swift` are untouched. The cost is one pass over the active
+  track's text per read, the same order as the `validates` call beside it.
+- `docs/help_backlog.md` BYOA section 5: the "확인 필요" sentence is replaced
+  by the two sources (checked 2026-12-04): Anthropic Commercial Terms, section
+  B (no training on Customer Content) and the Privacy Center retention article
+  (30 days, up to 2 years for content flagged for a usage-policy violation).
+- `docs/planning_queue/ACTION_ITEMS.md`: status line of the Phase 3 item.
+
+## Acceptance criteria and test
+
+`ExternalAITranslationReviewSessionTests/presentationRevisionFollowsTheTranslatedTextThroughApplyUndoAndRedo()`:
+the token changes on apply, returns to the original value on Undo and to the
+applied value on Redo, with the same track ID and source revision.
+
+## Evidence (simulator, same lane and flags as Part 3)
+
+- Lock: `build_lock.sh`; the run waited behind another session's TestFlight
+  build. `simredraw.sh` → `sim1204p3redraw.xcresult`, `sim1204p3redraw.log`:
+  **Passed, 123 of 123 in 20 suites, 0 failed, 0 skipped** (xcresult summary);
+  the new test appears as passed. Suites: the Part 3 list without the three
+  selected `ContentViewModelTests` cases.
+- Negative control, same script → `sim1204p3redrawneg.xcresult`: with the cue
+  loop emptied (`track.cues.prefix(0)`), 1 of 8 tests fails as expected, the
+  new test at `applied != original` (both `8845851103547637016`). The `sed`
+  pattern also matched the cue loop in `effectiveSubtitlePresentationSnapshot`;
+  the failing expectation reads the token only, so the control still isolates
+  the fix. The file was restored from a copy; `shasum -c translation.redraw.sha`
+  reports OK. The shared DerivedData holds that mutant build; the next build
+  in the lane recompiles the file.
+- Policy audit from the repository root: `policy_audit_redraw.json`,
+  `status: pass`. `validate_documentation.py`: OK.
+
+## Not proved
+
+- **On-screen redraw.** No simulator capture: a review proposal in the app
+  needs a stored Claude key (there is no sample reviewer in the DEBUG preview),
+  and a key is the owner's to enter. The unit test proves the token; that the
+  preview and timeline visibly redraw on apply, Undo and Redo stays an iPad or
+  simulator check with a real key (ACTION_ITEMS owner checklist).
+- Real Claude key, iPad device, Release gate review (unchanged).
