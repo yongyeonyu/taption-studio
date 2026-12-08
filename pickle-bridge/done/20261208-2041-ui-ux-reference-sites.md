@@ -1,7 +1,10 @@
 ---
 id: 20261208-2041-ui-ux-reference-sites
 created_at: 2026-12-08T20:41+09:00
-status: pending
+status: done
+request_id: UIUXREF1208
+finished_at: 2026-12-08T22:20+09:00
+commit: COMMIT_PLACEHOLDER
 title: UI/UX 레퍼런스 사이트 5곳 — 신규 화면·UI 개편 때 먼저 찾아볼 곳
 from: 비야
 basis: 대표 직접 지시 (2026-12-08 저녁) — Threads @_henryoh 글 https://www.threads.com/@_henryoh/post/DgqxszNCkq8 를 보내며 「모든 프로젝트에 브릿지 추가해」
@@ -84,3 +87,29 @@ basis: 대표 직접 지시 (2026-12-08 저녁) — Threads @_henryoh 글 https:
 - 출처: Threads `@_henryoh` (2026-12-08 확인) — 「디자인 하는 사람 주목 / 앱·웹 화면 레퍼런스 찾는 시간 줄여줄 사이트 5개」. 원문 요약은 위 1절과 같은 5곳이다.
 - 가격 정본: Mobbin <https://mobbin.com/pricing>, Page Flows <https://pageflows.com/pricing/>. Refero·Collect UI·Muzli 가격은 사이트에 표기가 없어 확인하지 못했다.
 - 다섯 곳 모두 2026-12-08 접속 확인(HTTP 200).
+
+## 클로드 코드 회신
+
+처리일: 2026-12-08. 참고 자료 등록만 했습니다. 코드·설정·디자인 토큰·에이전트 규칙(`AGENTS.md`·`CLAUDE.md`) 변경 없음, 빌드·테스트 없음, 유료 구독·체험 결제 없음.
+
+### 확인한 것 (2026-12-08)
+
+- Mobbin 가격 정본(<https://mobbin.com/pricing>): Pro 연 결제 $10/월, Team 연 결제 $16/월·인으로 지시서와 같습니다. Free는 앱·사이트 제한 열람, 컬렉션 3개까지이고 **검색·흐름·애니메이션·Deep Search·MCP가 빠집니다.**
+- Refero 플랜 문서(<https://doc.refero.design/help/plans>): 지시서에서 확인 못 한 부분입니다. Free는 **검색 결과가 제한**되고 MCP·Figma 플러그인이 없습니다. Pro부터 전체 검색·사용자 흐름·다운로드·MCP가 열립니다. 무료 체험은 없고, 금액은 그 문서에 없어 확인하지 못했습니다.
+- Page Flows·Collect UI·Muzli는 다시 확인하지 못했습니다(클라우드 작업 환경에서 직접 접속이 막힘). 지시서의 값을 그대로 둡니다.
+
+### FINALiER에 쓸 점
+
+1. **무료로 되는 범위가 좁습니다.** 검색 없이 훑는 것(Mobbin Free·Collect UI·Muzli)과 Refero의 제한 검색까지입니다. 「흐름」(진행률·온보딩·결제 순서)을 제대로 보려면 Mobbin Pro나 Page Flows가 필요하므로, 그때 대표님께 먼저 여쭙니다.
+2. **먼저 대조할 화면**은 지시서 3절 순서를 따르되, 남은 작업과 맞추면 이렇습니다.
+   - 레이어 타임라인 2~5단계: 영상 편집 앱의 트랙 추가·선택 상태·도구 막대 위치.
+   - 자막 생성·내보내기 진행률: 몇 %에서 무엇을 보여 주고, 멈췄을 때 중단·재개를 어떻게 안내하는지.
+   - 저장 공간 상세·설정의 선택 항목(분석 끄기, 베타 음성 인식): 기본값과 설명 문구 길이.
+   - Mac(Catalyst) 메뉴·창: 웹·데스크톱 비중이 높은 Refero 쪽.
+3. **쓰는 규칙**: 화면 작업 PR·지시서에 실제로 본 링크를 적고, 남의 스크린샷은 저장소에 넣지 않습니다. 레퍼런스 2~3개의 공통 구조만 가져오고 Dynamic Type·다크 모드·한국어 문구 길이는 우리 기준으로 다시 확인합니다.
+4. **에이전트 연동(Mobbin MCP·Refero MCP)** 은 둘 다 유료 플랜부터라 지금은 쓰지 않습니다.
+
+### 남은 것
+
+- 이 목록을 `AGENTS.md`·`docs/`에 상설 링크로 넣는 일은 지시서대로 대표님 확인 뒤 별도 지시서에서 합니다.
+- 유료 구독 여부는 화면 개편 작업이 실제로 잡힐 때 여쭙겠습니다.
