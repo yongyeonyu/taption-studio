@@ -12,9 +12,14 @@ nonisolated enum AppleSpeechAutoCaptionBackend: String, Codable, Equatable, Send
     case sfSpeechRecognizerOnDevice
     case sfSpeechRecognizerServer
     case unsupported
+    /// Chunks from the opt-in cloud engine (FNR1207A01). They ride the same
+    /// chunk-to-subtitle path as the Apple engine.
+    case cartesiaInk
 
     var sourceLabel: String {
         switch self {
+        case .cartesiaInk:
+            return "Cartesia Ink"
         case .speechTranscriber:
             return "Apple Speech"
         case .dictationTranscriber:

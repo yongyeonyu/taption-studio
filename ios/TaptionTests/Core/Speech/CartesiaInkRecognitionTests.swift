@@ -1,3 +1,4 @@
+@preconcurrency import AVFoundation
 import Foundation
 import Testing
 @testable import Taption
@@ -335,5 +336,148 @@ import Testing
         #expect(!CartesiaInkSendSummary.sendsVideo)
         #expect(!CartesiaInkSendSummary.sendsFileOrProjectName)
         #expect(CartesiaInkSendSummary.destinationName == "Cartesia")
+    }
+
+    // MARK: Run gate (stage 2)
+
+    private final class MemoryCredentials: CartesiaInkCredentialStoring, @unchecked Sendable {
+        private let lock = NSLock()
+        private var key: String?
+        init(key: String? = nil) { self.key = key }
+        func readKey() -> String? { lock.withLock { key } }
+        func saveKey(_ key: String) throws { lock.withLock { self.key = key } }
+        func deleteKey() throws { lock.withLock { key = nil } }
+    }
+
+    @MainActor
+    private static func gate(
+        key: String?, selected: Bool, suite: String, runtime: CartesiaInkRecognitionRuntime = .init()
+    ) throws -> CartesiaInkRunGate {
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let selection = CartesiaInkSelectionStore(defaults: defaults)
+        selection.isCloudEngineSelected = selected
+        return CartesiaInkRunGate(
+            selection: selection, credentials: MemoryCredentials(key: key), runtime: runtime
+        )
+    }
+
+    @Test @MainActor func theGateAsksBeforeSendingAndStaysOnDeviceOtherwise() throws {
+        let suite = "CartesiaInkTests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let project = UUID()
+        // Default state: not selected, whatever else is true.
+        #expect(try Self.gate(key: Self.testKey, selected: false, suite: suite)
+            .route(projectID: project, sendConfirmed: true) == .onDevice(.notSelected))
+        // Selected without a key: the on-device run, "key needed".
+        #expect(try Self.gate(key: nil, selected: true, suite: suite)
+            .route(projectID: project, sendConfirmed: true) == .onDevice(.keyRequired))
+        let ready = try Self.gate(key: Self.testKey, selected: true, suite: suite)
+        #expect(ready.route(projectID: nil, sendConfirmed: true) == .onDevice(.noProject))
+        #expect(ready.route(projectID: project, sendConfirmed: false)
+            == .askBeforeSending(needsProjectConsent: true))
+        ready.selection.setConsent(true, projectID: project)
+        #expect(ready.route(projectID: project, sendConfirmed: false)
+            == .askBeforeSending(needsProjectConsent: false))
+        #expect(ready.route(projectID: project, sendConfirmed: true) == .cloud)
+    }
+
+    @Test @MainActor func aConfirmationIsGoodForOneRunOnly() throws {
+        let suite = "CartesiaInkTests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let gate = try Self.gate(key: Self.testKey, selected: true, suite: suite)
+        let confirmedRun = UUID(), laterRun = UUID()
+        // Nothing armed: every run is on-device.
+        #expect(gate.consumeArmedRun(currentGeneration: confirmedRun) == nil)
+
+        gate.arm(CartesiaInkArmedRun(restart: {}))
+        gate.bindArmedRun(toGeneration: confirmedRun)
+        #expect(gate.consumeArmedRun(currentGeneration: confirmedRun) != nil)
+        // Consumed: the fallback restart and any later run are on-device.
+        #expect(gate.consumeArmedRun(currentGeneration: confirmedRun) == nil)
+
+        // A confirmation never carries over to another run (for example a queue run).
+        gate.arm(CartesiaInkArmedRun(restart: {}))
+        gate.bindArmedRun(toGeneration: confirmedRun)
+        #expect(gate.consumeArmedRun(currentGeneration: laterRun) == nil)
+        #expect(gate.consumeArmedRun(currentGeneration: confirmedRun) == nil)
+
+        // Armed but never bound to a started run: not usable.
+        gate.arm(CartesiaInkArmedRun(restart: {}))
+        #expect(gate.consumeArmedRun(currentGeneration: confirmedRun) == nil)
+        gate.arm(CartesiaInkArmedRun(restart: {}))
+        gate.bindArmedRun(toGeneration: nil)
+        #expect(gate.consumeArmedRun(currentGeneration: nil) == nil)
+    }
+
+    private static func cafFile(seconds: Double = 0.5) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CartesiaInkTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("WhisperRecognition-test.caf")
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        let frames = AVAudioFrameCount(16_000 * seconds)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        let samples = try #require(buffer.floatChannelData?[0])
+        for index in 0 ..< Int(frames) { samples[index] = sin(Float(index) * 0.05) * 0.4 }
+        try file.write(from: buffer)
+        return url
+    }
+
+    @Test func theExtractedAudioIsRepackagedAsWAVWithTheSameLength() throws {
+        let caf = try Self.cafFile()
+        defer { try? FileManager.default.removeItem(at: caf.deletingLastPathComponent()) }
+        let wav = caf.deletingPathExtension().appendingPathExtension("cartesia.wav")
+        try CartesiaInkAudioPackager.writeWAV(from: caf, to: wav)
+        let header = try Data(contentsOf: wav).prefix(12)
+        #expect(String(decoding: header.prefix(4), as: UTF8.self) == "RIFF")
+        #expect(String(decoding: header.suffix(4), as: UTF8.self) == "WAVE")
+        let written = try AVAudioFile(forReading: wav)
+        #expect(written.length == 8_000)
+        #expect(written.fileFormat.sampleRate == 16_000)
+        #expect(written.fileFormat.channelCount == 1)
+        #expect(CartesiaInkRequestBuilder.contentType(forFileExtension: wav.pathExtension) == "audio/wav")
+    }
+
+    @Test @MainActor func theGateSendsWAVAndReturnsChunksForTheSubtitlePath() async throws {
+        let suite = "CartesiaInkTests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let caf = try Self.cafFile()
+        defer { try? FileManager.default.removeItem(at: caf.deletingLastPathComponent()) }
+        let wav = caf.deletingPathExtension().appendingPathExtension("cartesia.wav")
+        let calls = Calls()
+        let gate = try Self.gate(
+            key: Self.testKey, selected: true, suite: suite, runtime: Self.runtime(calls: calls)
+        )
+        let output = try await gate.transcribe(
+            extractedAudioURL: caf, wavURL: wav, localeIdentifier: "ko-KR", mediaDurationSeconds: 9.5
+        )
+        #expect(calls.count == 1)
+        let body = try #require(calls.firstBody)
+        #expect(body.range(of: Data("filename=\"audio.wav\"".utf8)) != nil)
+        #expect(body.range(of: Data("RIFF".utf8)) != nil)
+        #expect(output.chunks.map(\.text) == ["안녕하세요.", "오늘은 자막을 만들어 봅니다", "그리고 내보냅니다"])
+        #expect(output.chunks.map(\.startTime) == [0.48, 1.90, 5.10])
+        #expect(output.chunks.allSatisfy { $0.backend == .cartesiaInk && $0.isFinal })
+        #expect(output.resolvedLocaleIdentifier == "ko")
+        #expect(AppleSpeechAutoCaptionBackend.cartesiaInk.sourceLabel == "Cartesia Ink")
+
+        // Without a key the gate fails before packaging or sending anything.
+        let noKeyCalls = Calls()
+        let noKey = try Self.gate(
+            key: nil, selected: true, suite: suite, runtime: Self.runtime(calls: noKeyCalls)
+        )
+        await #expect(throws: CartesiaInkRecognitionError.missingKey) {
+            _ = try await noKey.transcribe(
+                extractedAudioURL: caf, wavURL: wav, localeIdentifier: "ko-KR", mediaDurationSeconds: 1
+            )
+        }
+        #expect(noKeyCalls.count == 0)
+    }
+
+    @Test func thePromptRoundsTheLengthToWholeMinutes() {
+        #expect(CartesiaInkSendPrompt(audioDurationSeconds: 5, needsProjectConsent: true).roundedMinutes == 1)
+        #expect(CartesiaInkSendPrompt(audioDurationSeconds: 150, needsProjectConsent: false).roundedMinutes == 3)
     }
 }

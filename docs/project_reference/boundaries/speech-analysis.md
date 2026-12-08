@@ -802,3 +802,17 @@ resolution -> exact-cut finalizer once -> publish`.
   analysis evidence; they do not mutate source audio or outrank a final cut.
 - Speaker recognition remains attribution-only and cannot change subtitle text,
   timing, order or the final boundary decision.
+- Opt-in cloud recognition (`FNR1207A01`, owner 2026-12-08, beta):
+  `Core/Release/Speech/CartesiaInkRecognitionRuntime.swift` owns the request
+  to Cartesia, response parsing, word-to-chunk mapping, the WAV repackaging of
+  the extracted audio, failure causes and the fallback decision;
+  `CartesiaInkRoutePolicy.swift` owns the user's key (Keychain, this device
+  only), the engine choice, per-project consent and the route decision.
+  `UI/Release/Features/CloudRecognition/CartesiaInkRunGate.swift` owns run-time
+  state: the single confirmed (armed) run, bound to one combined-run
+  generation, and the view-model entry `startCombinedAutoCaptionRunThroughCloudGate`.
+  A cloud run rides the chunk path of
+  `ContentViewModel+AppleSpeechTranscriberRecognition.swift` (one request, one
+  task); on failure that run ends as failed and the same combined run is
+  started again on the device. Queue runs and every other caller are never
+  armed. `ContentViewModel` holds only the gate and the prompt value.

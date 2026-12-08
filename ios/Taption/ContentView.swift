@@ -1246,8 +1246,40 @@ struct ContentView: View {
         mainNavigationAlertBaseUnerased.stackErased()
     }
 
-    private var mainNavigationAlertBaseUnerased: some View {
+    /// FNR1207A01: the summary the user confirms before audio is sent.
+    private var mainNavigationCartesiaSendPromptBase: some View {
         mainNavigationLumaPromptBase
+            .alert(
+                appUILocalization.text(AppUIStrings.cartesiaSendPromptTitle),
+                isPresented: Binding(
+                    get: { model.cartesiaInkSendPrompt != nil },
+                    set: { if !$0, model.cartesiaInkSendPrompt != nil { model.cancelCartesiaInkSendPrompt() } }
+                )
+            ) {
+                Button(appUILocalization.text(AppUIStrings.cartesiaSendPromptSendButton)) {
+                    model.confirmCartesiaInkSend()
+                }
+                Button(appUILocalization.text(AppUIStrings.cartesiaSendPromptOnDeviceButton)) {
+                    model.runOnDeviceInsteadOfCartesiaInk()
+                }
+                Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
+                    model.cancelCartesiaInkSendPrompt()
+                }
+            } message: {
+                Text(
+                    appUILocalization.text(
+                        AppUIStrings.cartesiaSendPromptMessage,
+                        replacements: [
+                            "{minutes}": String(model.cartesiaInkSendPrompt?.roundedMinutes ?? 1)
+                        ]
+                    )
+                )
+            }
+            .stackErased()
+    }
+
+    private var mainNavigationAlertBaseUnerased: some View {
+        mainNavigationCartesiaSendPromptBase
                 .alert(
                     appUILocalization.text(AppUIStrings.lumaExportConfirmTitle),
                     isPresented: $isLumaExportActionSheetPresented
@@ -2908,18 +2940,22 @@ struct ContentView: View {
                     return
                 }
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                model.startCombinedAutoCaptionMenuRun(
-                    powerAuthorization: authorization,
-                    translationRunner: { request in
-                        await subtitleTranslationCoordinator.run(request)
-                    },
-                    translationProgress: {
-                        subtitleTranslationCoordinator.presentation.overallProgress
-                    },
-                    translationCancellation: {
-                        subtitleTranslationCoordinator.cancel()
-                    }
-                )
+                // FNR1207A01: asks before a cloud send when the user chose the
+                // cloud engine; otherwise starts the run as before.
+                model.startCombinedAutoCaptionRunThroughCloudGate {
+                    model.startCombinedAutoCaptionMenuRun(
+                        powerAuthorization: authorization,
+                        translationRunner: { request in
+                            await subtitleTranslationCoordinator.run(request)
+                        },
+                        translationProgress: {
+                            subtitleTranslationCoordinator.presentation.overallProgress
+                        },
+                        translationCancellation: {
+                            subtitleTranslationCoordinator.cancel()
+                        }
+                    )
+                }
             },
             onStartSilencePreparedAutoCaption: { authorization in
                 guard !batchCaptionQueue.isPanelPresentedInEditor,

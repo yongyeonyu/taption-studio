@@ -1466,6 +1466,10 @@ final class ContentViewModel: ObservableObject {
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let whisperSTT2CandidatePrewarmRuntime = WhisperKitRecognitionRuntime()
     let appleSpeechTranscriberRecognitionRuntime = AppleSpeechTranscriberRecognitionRuntime()
+    /// FNR1207A01: opt-in cloud recognition. State and rules live in
+    /// `CartesiaInkRunGate`; the view model only shows the prompt.
+    let cartesiaInkRunGate = CartesiaInkRunGate()
+    @Published var cartesiaInkSendPrompt: CartesiaInkSendPrompt?
 
     init(
         previewMode: Bool = false,

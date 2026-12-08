@@ -2,7 +2,7 @@
 
 PostHog 사용 통계가 든 첫 빌드를 제출하기 **전에** 바꿉니다. 이 세션은 App
 Store Connect, 심사 노트, 공개 페이지를 바꾸지 않았습니다. Cartesia
-(FNR1207A01) 작업이 끝나면 그 항목을 이 목록에 합칩니다.
+(FNR1207A01) 항목과 합친 목록은 `ios/Reports/FNR1207A01/asc-changes.md`입니다.
 
 ## 1. 앱이 수집하는 개인정보 (App Privacy)
 
