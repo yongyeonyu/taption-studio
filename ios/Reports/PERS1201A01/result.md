@@ -94,7 +94,32 @@ Owner approval 2026-12-08: "0~1단계 착수". Plan: `plan.md`.
   the PIN lock and the file-identity binding disabled failed 4 of them;
   restored. Test PINs and keys are random per run; none is in a file.
 
+## U6. Delegation envelope (6.3)
+
+- `PersonalizationDelegationSeal`: one-time job key, payload under AES-256-GCM
+  bound to the job id, job key sealed to the worker public key with HPKE
+  (X25519, HKDF-SHA256, ChaCha20-Poly1305; the suite is named in the
+  envelope), one-time reply key authenticated with the job key so a relay
+  cannot swap it, reply opened only for its job. Payload limit 4 MiB (4.2).
+- Format only: no transport, no caller, no worker key in the repository.
+- Choice made here: HPKE (RFC 9180) from CryptoKit rather than a hand-built
+  ECDH composition. The worker side must use the same suite; the tests play
+  the worker with the same system primitives.
+- Evidence: `unit-03`, 41 tests in 6 suites passed, 6 of them
+  `PersonalizationDelegationSealTests`. `unit-02` had crashed in one of them:
+  the test flipped index 0 of a ciphertext whose storage did not start at 0;
+  the test now uses `startIndex` and the envelope stores rebased copies.
+  `probe-02` with the reply's job binding disabled failed that test; restored.
+
 ## Remaining gates
 
-- Unit U6 in `plan.md`.
-- No device, relay, GPU or real-data step is part of this approval.
+- Stages 0-1 of the directive are in source. All of it is off: no screen, no
+  automatic collection, no transfer.
+- Outside this repository: the Mac studio default base model
+  (`Ai-Subtitle-Studio`), written in the directive reply.
+- The owner's word, not part of this approval: relay deployment and secrets,
+  GPU or credit use, sending real pairs, review submission, turning automatic
+  collection on, physical-device proof.
+- Open for a later stage: Secure Enclave wrap over the PIN wrap, the proper
+  noun tagger that writes `rejectReason`, 4.4 promotion in the correction
+  accumulator, pinning a worker public key.

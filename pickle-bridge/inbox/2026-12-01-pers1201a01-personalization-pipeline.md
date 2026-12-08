@@ -518,3 +518,10 @@ v1의 7절은 "복호화는 앱이 한다"였는데 4절은 "서버 GPU가 학�
 - U1 (0단계, G1 중 이 저장소 몫): 모델 표가 이 저장소 안에서도 세 곳(`subtitle-learning-model-matrix.json`, `tools/subtitle_learning_trainer/catalog.py`, `AIModelCatalogStore.swift`)에 따로 있었습니다. 값은 같았고, 일치를 강제하는 `ios/Scripts/audit_subtitle_learning_model_table.py` 를 추가해 TestFlight 사전 점검에 걸었습니다(게이트 `learning_model_table`).
 - **다른 저장소에 필요한 변경 (여기서는 하지 않음)**: `Ai-Subtitle-Studio/core/personalization/text_lora_runner.py` 의 기본 베이스를 `mlx-community/Meta-Llama-3.1-8B-Instruct-4bit` 에서 `mlx-community/Qwen3-1.7B-4bit` @ `3b1b1768f8f8cf8351c712464f906e86c2b8269e` (고메모리 `mlx-community/Qwen3-4B-4bit` @ `4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25`)로 바꾸고, 어댑터 manifest 의 `base_model.id` 를 `qwen3-1.7b-4bit` / `qwen3-4b-4bit`, 런타임 버전을 MLX Swift `0.31.6` / mlx-swift-lm `3.31.4` 로 적어야 iPad 가 받습니다. 그 저장소가 이 표를 직접 읽게 하려면 위 매트릭스 JSON 을 기준으로 삼으면 됩니다.
 - KDF: Argon2id 는 Apple 시스템 API 에 없고 새 패키지를 넣지 않으므로 6.2 의 대체안 PBKDF2-HMAC-SHA256 600,000회로 구현합니다. KDF 종류와 파라미터는 봉투에 기록해 나중에 바꿀 수 있게 합니다.
+
+### 2026-12-08: 0~1단계 구현 완료 (PR 45~49)
+
+- U1 모델 표 게이트(PR 45), U2 워커 필드와 U3 맥 도구 노이즈 필터(PR 46), U4 앱 패키지 쌍 스키마 v2와 필터(PR 47), U5 키 금고와 파일 암호화(PR 48), U6 위임 봉투 형식(PR 49). 근거와 남은 것: `ios/Reports/PERS1201A01/result.md`.
+- 전부 꺼져 있습니다. 화면, 자동 수집, 전송 코드가 없고 출시 빌드 동작은 그대로입니다.
+- 지시서와 다르게 한 것: (1) KDF 는 PBKDF2 (Argon2id 는 시스템 API 에 없음). (2) 복구 키 표기는 Base32 52자 (26자는 16바이트만 담음). (3) 4.3 의 "세션 30분 초과"를 담을 필드가 4.2 표에 없어 `editSessionSeconds` 를 추가. (4) "고유명사만 바뀐 수정" 판정은 태거가 필요해 공용 필터에 넣지 않고, 앱이 쌍을 쓸 때 `rejectReason` 으로 남기면 맥 도구가 그대로 따르게 함 (태거 연결은 수집 단계에서). (5) 위임 봉투의 워커 공개키 봉인은 HPKE (X25519, HKDF-SHA256, ChaCha20-Poly1305). 워커를 만들 때 같은 묶음을 써야 합니다.
+- 다른 저장소 몫은 위 2026-12-08 첫 회신의 `Ai-Subtitle-Studio` 기본 베이스 교체 하나입니다.
