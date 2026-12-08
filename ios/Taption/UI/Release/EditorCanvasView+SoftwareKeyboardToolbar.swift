@@ -244,6 +244,13 @@ extension EditorCanvasView {
                     textInputNavigationController.insertSoftwareKeyboardArt(
                         lines, for: session.targetSegmentID, replacing: typedRange
                     )
+                },
+                onRemoveKaomojiSearch: { range in
+                    guard !isDocumentEditingBlocked, !isPlaying,
+                          pendingSubtitleSplitDraft == nil else { return }
+                    textInputNavigationController.removeSoftwareKeyboardTypedSearch(
+                        range, for: session.targetSegmentID
+                    )
                 }
             )
             .frame(width: 0, height: 0)

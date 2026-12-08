@@ -24,6 +24,10 @@ struct KaomojiPickerView: View {
     var onPickArt: ([String], NSRange?) -> Void = { _, _ in }
     /// The edited subtitle's text and caret; nil when it cannot be read.
     var searchContext: () -> (text: String, selection: NSRange)? = { nil }
+    /// `KAOCLR1208`: the anchor the typed word is measured from, reported
+    /// whenever it changes, so the presenter can take the word out again if
+    /// the picker closes without a pick.
+    var onSearchAnchorChange: (KaomojiPickerSearchAnchor?) -> Void = { _ in }
 
     @State private var searchAnchor: KaomojiPickerSearchAnchor?
     @State private var typed: KaomojiPickerSearchPolicy.Typed?
@@ -123,6 +127,7 @@ struct KaomojiPickerView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.kaomoji_picker")
         .onAppear { _ = refreshTypedSearch() }
+        .onChange(of: searchAnchor, initial: true) { _, anchor in onSearchAnchorChange(anchor) }
         .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { _ in
             _ = refreshTypedSearch()
         }
