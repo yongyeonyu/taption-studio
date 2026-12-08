@@ -355,15 +355,26 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   A progressive packet, newer generation, source/project replacement, text
   edit, cancellation or memory pressure invalidates stale work with zero
   document mutation.
-- Automatic scan findings come only from deterministic rules and
+- Automatic scan findings come first from deterministic rules and
   `UITextChecker`, which can return exact UTF-16 word ranges and actionable
   replacements without sending data off device. The existing capability-gated
   Apple Foundation Models request remains an on-demand sentence provider after
-  a marked word is opened. A separately selectable local-LLM provider must be
-  injected through this owner and fails closed unless `AI8R4M2Q7V` has admitted
-  its exact runtime, weights, quantization, license, checksum, storage/deletion,
-  memory, thermal and cancellation contract; no second model copy or network
-  fallback is allowed.
+  a marked word is opened.
+- Owner decision 2026-12-08 (`QWNOPN1208`): the downloaded local model is the
+  default corrector for subtitle text. The shared scan coordinator runs it as a
+  second pass after the deterministic findings are shown and merges what it
+  adds; it never removes or replaces a deterministic finding.
+  `Core/Release/AI/LocalLLMPolishRuntime.swift` asks the model through the
+  package runtime already admitted for translation (pinned catalog entry,
+  checksum, memory floor, thermal refusal, cancellation); there is no second
+  model copy, no download from this path and no network.
+  `Core/Release/AI/LocalLLMProofreadingProvider.swift` turns a polished line
+  into candidates only for words changed in place: a rewritten, re-spaced or
+  re-ordered line yields nothing, and the coordinator validates range and word
+  again. The pass waits while recognition or export holds priority, adds
+  nothing when no model is installed or the device is under the memory floor,
+  and unloads the model when it ends. A proposal changes text only when the
+  user picks it in the popup.
 - `UI/Release/Features/SubtitleProofreading/SubtitleProofreadingCoordinator.swift`
   owns exactly one transient session: segment ID, source revision/text, UTF-16
   range, glyph anchor, language, candidates, request generation and task
