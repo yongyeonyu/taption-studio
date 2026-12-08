@@ -91,6 +91,11 @@ class ComposeDeviceBezelTests(unittest.TestCase):
         self.assertEqual(output.getpixel((4, 4)), (1, 1, 2))
         self.assertEqual(output.getpixel((1376, 1032)), SHOT[:3])
 
+    def test_suffix_names_the_output_without_a_leading_hyphen(self) -> None:
+        shot = self.write_shot("shot.png", (1600, 1200))
+        self.assertEqual(self.run_tool("--suffix", "silver", str(shot)).returncode, 0)
+        self.assertTrue((self.tmp / "out" / "shot-silver.png").exists())
+
     def test_opaque_screen_needs_screen_rect(self) -> None:
         opaque = make_bezel()
         ImageDraw.Draw(opaque).rectangle(SCREEN_BOX, fill=(0, 0, 0, 255))

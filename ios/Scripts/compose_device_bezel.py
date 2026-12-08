@@ -205,7 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("screenshots", nargs="+", type=Path, help="screenshot PNG files")
     parser.add_argument("--bezel", required=True, type=Path, help="Apple product bezel PNG")
     parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument("--suffix", default="-bezel", help="added to each output file name")
+    parser.add_argument("--suffix", default="bezel", help="added to each output file name after a hyphen")
     parser.add_argument("--screen-rect", type=parse_rect, help="X,Y,WIDTH,HEIGHT when the bezel screen is opaque")
     parser.add_argument("--allow-crop", action="store_true", help="crop a screenshot whose shape differs")
     parser.add_argument("--canvas", type=parse_size, help="WIDTHxHEIGHT of the final image, e.g. 2752x2064")
@@ -245,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.background is not None and args.background[3] == 255:
             # App Store Connect rejects screenshots that carry an alpha channel.
             result = result.convert("RGB")
-        output = args.output_dir / f"{path.stem}{args.suffix}.png"
+        output = args.output_dir / f"{path.stem}-{args.suffix.lstrip('-')}.png"
         result.save(output)
         print(f"{output} {result.width}x{result.height}")
     return 0
