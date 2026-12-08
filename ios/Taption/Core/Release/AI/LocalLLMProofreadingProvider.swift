@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSpeechRuntimeKit
 import TaptionSubtitlePolicy
 
 /// Turns the local model's polished lines into word-level proofreading

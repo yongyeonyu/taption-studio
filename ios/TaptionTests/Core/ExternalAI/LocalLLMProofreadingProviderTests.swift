@@ -96,15 +96,17 @@ struct LocalLLMProofreadingProviderTests {
                 suggestions: [suggestion], sources: [source]
             )
         }
+        let deterministic = [candidate(first, "돼요", .deterministicRule)]
+        let local = [
+            candidate(second, "receive", .localLLM), candidate(first, "돼요", .localLLM),
+            // Not a word of the cue: dropped by the coordinator's own check.
+            SubtitleProofreadingWordCandidate(
+                segmentID: id, sourceText: text, language: nil, wordRange: second,
+                originalWord: "other", suggestions: ["x"], sources: [.localLLM])
+        ]
         let coordinator = SubtitleProofreadingScanCoordinator(
-            automaticProvider: { _ in [candidate(first, "돼요", .deterministicRule)] },
-            localLLMProvider: { _ in
-                [candidate(second, "receive", .localLLM), candidate(first, "돼요", .localLLM),
-                 // Not a word of the cue: dropped by the coordinator's own check.
-                 SubtitleProofreadingWordCandidate(
-                    segmentID: id, sourceText: text, language: nil, wordRange: second,
-                    originalWord: "other", suggestions: ["x"], sources: [.localLLM])]
-            }
+            automaticProvider: { _ in deterministic },
+            localLLMProvider: { _ in local }
         )
         coordinator.scan(SubtitleProofreadingScanSnapshot(
             sourceName: "fixture.mov", sourceRevision: 1,
