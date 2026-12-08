@@ -72,10 +72,7 @@ nonisolated struct KaomojiLibrary: Equatable, Sendable {
         in categoryID: String?,
         categoryDisplayName: (Category) -> String = { $0.name }
     ) -> [Item] {
-        let terms = query
-            .split(whereSeparator: \.isWhitespace)
-            .map { Self.normalized(String($0)) }
-            .filter { !$0.isEmpty }
+        let terms = PickerSearchText.terms(query)
         var seen = Set<String>()
         var result: [Item] = []
         if terms.isEmpty {
@@ -87,10 +84,11 @@ nonisolated struct KaomojiLibrary: Equatable, Sendable {
             return result
         }
         for category in categories {
-            let categoryNames = [category.name, categoryDisplayName(category)].map(Self.normalized)
+            let categoryNames = [category.name, categoryDisplayName(category)]
             for item in category.items {
-                let haystack = item.tags.map(Self.normalized) + [Self.normalized(item.text)] + categoryNames
-                let matches = terms.allSatisfy { term in haystack.contains { $0.contains(term) } }
+                let matches = PickerSearchText.matches(
+                    terms: terms, fields: item.tags + [item.text] + categoryNames
+                )
                 if matches, seen.insert(item.text).inserted {
                     result.append(item)
                 }
@@ -127,10 +125,6 @@ nonisolated struct KaomojiLibrary: Equatable, Sendable {
             }
             .prefix(limit)
             .map { $0 }
-    }
-
-    private static func normalized(_ value: String) -> String {
-        value.precomposedStringWithCanonicalMapping.lowercased()
     }
 }
 

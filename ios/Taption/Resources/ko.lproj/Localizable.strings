@@ -2351,6 +2351,8 @@
 "kaomoji.picker.title" = "카오모지";
 "kaomojiPickerSearchPrompt" = "감정이나 동물로 검색";
 "kaomoji.picker.search" = "감정이나 동물로 검색";
+"kaomojiPickerSearchTypePrompt" = "입력해서 찾기";
+"kaomoji.picker.search_prompt" = "입력해서 찾기";
 "kaomojiPickerNoResults" = "검색과 맞는 카오모지가 없습니다.";
 "kaomoji.picker.no_results" = "검색과 맞는 카오모지가 없습니다.";
 "kaomojiPickerClose" = "닫기";

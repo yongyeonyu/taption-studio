@@ -225,19 +225,24 @@ extension EditorCanvasView {
                     )
                 },
                 kaomojiLibrary: KaomojiLibrary.bundled,
-                onInsertKaomoji: { text in
+                kaomojiSearchContext: {
+                    textInputNavigationController.softwareKeyboardSnippetContext(
+                        for: session.targetSegmentID
+                    )
+                },
+                onInsertKaomoji: { text, typedRange in
                     guard !isDocumentEditingBlocked, !isPlaying,
                           pendingSubtitleSplitDraft == nil else { return }
                     textInputNavigationController.insertSoftwareKeyboardSnippet(
-                        text, for: session.targetSegmentID
+                        text, for: session.targetSegmentID, replacing: typedRange
                     )
                 },
                 artLibrary: FeaturePhoneArtLibrary.bundled,
-                onInsertArt: { lines in
+                onInsertArt: { lines, typedRange in
                     guard !isDocumentEditingBlocked, !isPlaying,
                           pendingSubtitleSplitDraft == nil else { return }
                     textInputNavigationController.insertSoftwareKeyboardArt(
-                        lines, for: session.targetSegmentID
+                        lines, for: session.targetSegmentID, replacing: typedRange
                     )
                 }
             )

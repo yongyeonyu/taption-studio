@@ -63,6 +63,21 @@
       "emitSource": false
     },
     {
+      "variable": "kaomojiPickerSearchTypePrompt",
+      "key": "kaomoji.picker.search_prompt",
+      "source": "Type to search",
+      "eng": "Type to search",
+      "kor": "입력해서 찾기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false
+    },
+    {
       "variable": "kaomojiPickerNoResults",
       "key": "kaomoji.picker.no_results",
       "source": "No kaomoji match this search.",

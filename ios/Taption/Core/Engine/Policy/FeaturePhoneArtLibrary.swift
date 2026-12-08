@@ -57,6 +57,24 @@ nonisolated struct FeaturePhoneArtLibrary: Equatable, Sendable {
         categories.filter { categoryID == nil || $0.id == categoryID }.flatMap(\.items)
     }
 
+    /// `KAOSRC1208`: arts whose name, tags or category name (data or
+    /// displayed) contain every term of `query`, in every category.
+    func items(
+        matching query: String,
+        categoryDisplayName: (Category) -> String = { $0.name }
+    ) -> [Item] {
+        let terms = PickerSearchText.terms(query)
+        guard !terms.isEmpty else { return items }
+        return categories.flatMap { category in
+            category.items.filter { item in
+                PickerSearchText.matches(
+                    terms: terms,
+                    fields: [item.name] + item.tags + [category.name, categoryDisplayName(category)]
+                )
+            }
+        }
+    }
+
     /// A tag searches every category.
     func items(taggedWith tag: String) -> [Item] {
         items.filter { $0.tags.contains(tag) }
