@@ -4,7 +4,7 @@ created_at: 2026-12-08T20:41+09:00
 status: done
 request_id: UIUXREF1208
 finished_at: 2026-12-08T22:20+09:00
-commit: COMMIT_PLACEHOLDER
+commit: 4c960cf
 title: UI/UX 레퍼런스 사이트 5곳 — 신규 화면·UI 개편 때 먼저 찾아볼 곳
 from: 비야
 basis: 대표 직접 지시 (2026-12-08 저녁) — Threads @_henryoh 글 https://www.threads.com/@_henryoh/post/DgqxszNCkq8 를 보내며 「모든 프로젝트에 브릿지 추가해」
