@@ -39,6 +39,12 @@ Pre-flight and the archive script both run `check_posthog_local_key.sh`
 send neither usage statistics nor problem reports. The check prints only
 whether the key is present. Simulator and test builds do not need the file.
 
+Pre-flight also runs `audit_subtitle_learning_model_table.py` (gate
+`learning_model_table`, exit 10): the subtitle-learning base-model rows in the
+admission matrix, the Mac trainer catalog and the app catalog must be the same
+table (`PERS1201A01` G1), because the app rejects an adapter whose base model
+id, revision or MLX versions differ from its own.
+
 Stages 2–4 run under the shared build lock (`build_lock.sh`), released before
 upload so a long upload does not block another build.
 
