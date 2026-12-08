@@ -260,6 +260,101 @@ struct SubtitleSoftwareKeyboardToolbarTests {
         #expect(fixture.delegate.changes >= 2)
     }
 
+    /// `KAOSRC1208`: the search word typed after the picker opened is replaced
+    /// by the pick, so the kaomoji lands at the caret the picker opened on and
+    /// the subtitle stays in editing.
+    @Test func pickAfterTypedSearchLandsAtTheOriginalCaretAndKeepsEditing() throws {
+        let fixture = Fixture(text: "가👋나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: 0)
+        let opened = try #require(fixture.controller.softwareKeyboardSnippetContext(for: fixture.id))
+        #expect(opened.text == "가👋나")
+        #expect(opened.selection == NSRange(location: 1, length: 0))
+        let anchor = KaomojiPickerSearchAnchor(text: opened.text, selection: opened.selection)
+
+        // The keyboard types the search word into the subtitle itself.
+        fixture.textView.insertText("고양이")
+        #expect(fixture.textView.isFirstResponder)
+        let now = try #require(fixture.controller.softwareKeyboardSnippetContext(for: fixture.id))
+        let typed = try #require(
+            KaomojiPickerSearchPolicy.typed(since: anchor, text: now.text, selection: now.selection)
+        )
+        #expect(typed.query == "고양이")
+        #expect(typed.range == NSRange(location: 1, length: 3))
+
+        let changes = fixture.delegate.changes
+        #expect(fixture.controller.insertSoftwareKeyboardSnippet("(=^・ω・^=)", for: fixture.id, replacing: typed.range))
+        // The search word is gone; the kaomoji sits where the caret was.
+        #expect(fixture.textView.text == "가(=^・ω・^=)👋나")
+        let caret = ("가(=^・ω・^=)" as NSString).length
+        #expect(fixture.textView.selectedRange == NSRange(location: caret, length: 0))
+        #expect(fixture.controller.synchronizedTextState?.text == "가(=^・ω・^=)👋나")
+        #expect(fixture.controller.synchronizedTextState?.selectedRange == fixture.textView.selectedRange)
+        #expect(fixture.delegate.changes > changes)
+        #expect(fixture.textView.isFirstResponder)
+        #expect(fixture.controller.softwareKeyboardSnippetContext(for: fixture.id)?.text == "가(=^・ω・^=)👋나")
+    }
+
+    @Test func pickAfterTypedSearchReplacesAHangulSyllableStillBeingComposed() throws {
+        let fixture = Fixture(text: "가나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: 0)
+        // What a Korean keyboard leaves while "토끼" is one vowel short.
+        fixture.textView.setMarkedText("톢", selectedRange: NSRange(location: 1, length: 0))
+        try #require(fixture.textView.text == "가톢나")
+        #expect(fixture.controller.insertSoftwareKeyboardSnippet(
+            "(・x・)", for: fixture.id, replacing: NSRange(location: 1, length: 1)
+        ))
+        #expect(fixture.textView.text == "가(・x・)나")
+        #expect(fixture.textView.markedTextRange == nil)
+        #expect(fixture.controller.synchronizedTextState?.text == "가(・x・)나")
+        #expect(fixture.textView.isFirstResponder)
+    }
+
+    @Test func artPickAfterTypedSearchReplacesTheWordAndKeepsItsOwnLines() throws {
+        let fixture = Fixture(text: "가나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: 0)
+        fixture.textView.insertText("토끼")
+        let lines = ["{\\___/}", "( • ㅁ•)", "/ >🐰"]
+        #expect(fixture.controller.insertSoftwareKeyboardArt(
+            lines, for: fixture.id, replacing: NSRange(location: 1, length: 2)
+        ))
+        let text = try #require(fixture.textView.text)
+        #expect(!text.contains("토끼"))
+        #expect(text.hasPrefix("가"))
+        #expect(text.hasSuffix("나"))
+        #expect(text.contains(lines.joined(separator: "\n")))
+        // The same result as picking at that caret with nothing typed.
+        let plain = Fixture(text: "가나")
+        defer { plain.close() }
+        try #require(plain.textView.isFirstResponder)
+        plain.textView.selectedRange = NSRange(location: 1, length: 0)
+        #expect(plain.controller.insertSoftwareKeyboardArt(lines, for: plain.id))
+        #expect(plain.textView.text == text)
+        #expect(fixture.controller.synchronizedTextState?.text == text)
+        #expect(fixture.textView.isFirstResponder)
+    }
+
+    @Test func pickWithARangeOutsideTheTextIsRejectedAndChangesNothing() throws {
+        let fixture = Fixture(text: "AB")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: 0)
+        for range in [NSRange(location: 3, length: 0), NSRange(location: 1, length: 2), NSRange(location: -1, length: 1)] {
+            #expect(!fixture.controller.insertSoftwareKeyboardSnippet("(^o^)", for: fixture.id, replacing: range))
+            #expect(!fixture.controller.insertSoftwareKeyboardArt(["a", "b"], for: fixture.id, replacing: range))
+        }
+        #expect(fixture.textView.text == "AB")
+        #expect(fixture.textView.selectedRange == NSRange(location: 1, length: 0))
+        #expect(fixture.controller.softwareKeyboardSnippetContext(for: UUID()) == nil)
+        fixture.textView.resignFirstResponder()
+        #expect(fixture.controller.softwareKeyboardSnippetContext(for: fixture.id) == nil)
+    }
+
     @Test func kaomojiSnippetRejectsStaleTargetLockedTextUnfocusedInputAndEmptyText() throws {
         let fixture = Fixture(text: "AB")
         defer { fixture.close() }

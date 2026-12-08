@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "2e7f2b7935a8e291545d4d47",
+  "signature": "1eae9c9c8c9fcc4004eb0179",
   "languageFields": [
     "eng",
     "kor",
@@ -22719,6 +22719,22 @@
       "source": "Search by feeling or animal",
       "eng": "Search by feeling or animal",
       "kor": "감정이나 동물로 검색",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "emitSource": false,
+      "screen": "kaomoji"
+    },
+    {
+      "variable": "kaomojiPickerSearchTypePrompt",
+      "key": "kaomoji.picker.search_prompt",
+      "source": "Type to search",
+      "eng": "Type to search",
+      "kor": "입력해서 찾기",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

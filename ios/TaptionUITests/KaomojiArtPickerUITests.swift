@@ -10,8 +10,9 @@ final class KaomojiArtPickerUITests: XCTestCase {
     private static let artName = "모나"
     private static let artText = "  ∧_∧\n( ´∀`)\n( つ⊂)"
 
+    /// Launches the example project with the playing preview not waited on.
     @MainActor
-    func testTextArtAndKaomojiGoIntoTheSubtitleBeingTyped() throws {
+    private func launchEditor() throws -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = try hostApplication()
@@ -27,11 +28,16 @@ final class KaomojiArtPickerUITests: XCTestCase {
         // non-data value in the argument domain reads as "docked at home".
         app.launchArguments.append(contentsOf: ["-editor.subtitleKeyboardToolbar.placement.v1", "home"])
         app.launch()
-        defer { app.terminate() }
         // The playing preview never reports idle; each step would wait 60 s.
         app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
-        // The example project's first caption; its text button starts typing.
+        return app
+    }
+
+    /// Starts typing the example project's first caption; returns the toolbar
+    /// smiley and the subtitle's text view.
+    @MainActor
+    private func startTyping(in app: XCUIApplication) -> (smiley: XCUIElement, field: XCUIElement) {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Subtitle 2,")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 120), "No subtitle row appeared")
         let smiley = app.buttons["button.subtitle_keyboard.kaomoji"].firstMatch
@@ -46,6 +52,73 @@ final class KaomojiArtPickerUITests: XCTestCase {
         let field = app.textViews.matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "field.")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "No text field in the edit session")
+        return (smiley, field)
+    }
+
+    /// `KAOSRC1208`: with the picker open, a word typed on the same keyboard
+    /// is the search word; the pick replaces it and typing goes on.
+    @MainActor
+    func testTypedWordSearchesAndThePickReplacesIt() throws {
+        let app = try launchEditor()
+        defer { app.terminate() }
+        let (smiley, field) = startTyping(in: app)
+        let original = field.value as? String ?? ""
+        let popup = app.descendants(matching: .any)["popup.kaomoji_picker"].firstMatch
+        let search = app.descendants(matching: .any)["field.kaomoji_picker.search"].firstMatch
+        let chip = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.kaomoji_picker.tag.")).firstMatch
+
+        // Kaomoji by a Korean tag.
+        smiley.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 10), "Picker did not open")
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "No search word shown in the picker")
+        XCTAssertTrue(chip.exists, "Tag chips must show before a word is typed")
+        app.typeText("고양이")
+        XCTAssertTrue(waitForValue(of: search, containing: "고양이"),
+                      "The typed word is not the search word: \(String(describing: search.value))")
+        XCTAssertTrue(popup.exists, "Typing must not close the picker")
+        XCTAssertGreaterThan(app.keyboards.count, 0, "The keyboard must stay up while searching")
+        attach("search-01-kaomoji-query")
+        let item = app.descendants(matching: .any)["grid.kaomoji_picker.items"].buttons.firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "No kaomoji found for the word")
+        item.tap()
+        XCTAssertTrue(waitUntilGone(popup), "Picker must close after a pick")
+        let inserted = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let value = field.value as? String ?? ""
+            return !value.contains("고양이") && value.count > original.count
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [inserted], timeout: 10), .completed,
+                       "The pick did not replace the search word: \(String(describing: field.value))")
+        let afterKaomoji = field.value as? String ?? ""
+        XCTAssertGreaterThan(app.keyboards.count, 0, "The keyboard must stay up")
+        attach("search-02-kaomoji-inserted")
+
+        // Text art by its name, in the same edit session.
+        XCTAssertTrue(smiley.waitForExistence(timeout: 5), "Toolbar gone after the pick")
+        smiley.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 10), "Picker did not reopen")
+        app.buttons["button.kaomoji_picker.mode.art"].firstMatch.tap()
+        app.typeText(Self.artName)
+        XCTAssertTrue(waitForValue(of: search, containing: Self.artName), "The art search word is not shown")
+        let art = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Text art: \(Self.artName),")).firstMatch
+        XCTAssertTrue(art.waitForExistence(timeout: 10), "Art \(Self.artName) not found by name")
+        attach("search-03-art-query")
+        art.tap()
+        XCTAssertTrue(waitUntilGone(popup), "Picker must close after a pick")
+        XCTAssertTrue(waitForValue(of: field, containing: Self.artText),
+                      "Art or its indentation missing: \(String(describing: field.value))")
+        let afterArt = field.value as? String ?? ""
+        XCTAssertFalse(afterArt.contains(Self.artName), "The art search word stayed in the subtitle: \(afterArt)")
+        XCTAssertGreaterThan(app.keyboards.count, 0, "The keyboard must stay up")
+        attach("search-04-art-inserted")
+    }
+
+    @MainActor
+    func testTextArtAndKaomojiGoIntoTheSubtitleBeingTyped() throws {
+        let app = try launchEditor()
+        defer { app.terminate() }
+        let (smiley, field) = startTyping(in: app)
 
         // Text art.
         smiley.tap()

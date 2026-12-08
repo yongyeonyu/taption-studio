@@ -195,17 +195,25 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   `Core/Engine/Policy/KaomojiPickerPanelPlacementPolicy.swift`. The data model
   is `Core/Engine/Policy/KaomojiLibrary.swift` over the bundled
   `KaomojiLibrary.json` (CC BY 4.0, `fontvibe-kaomoji` notice). Browsing is by
-  category and tag chips only: the picker has no text field, because another
-  field taking first responder ends the subtitle edit session. A pick calls
-  `EditorTextInputNavigationController.insertSoftwareKeyboardSnippet`, which
-  inserts plain text at the caret; no project schema or state is added.
+  category, tag chips and a typed word. The picker has no text field, because
+  another field taking first responder ends the subtitle edit session. Typed
+  search (`KAOSRC1208`) therefore reads the subtitle's own text view: the
+  picker takes an anchor (the text on both sides of the caret) when it opens,
+  `Core/Engine/Policy/KaomojiPickerSearchPolicy.swift` returns what was typed
+  between the two halves since, and `PickerSearchText` matches it by Hangul
+  jamo so a syllable still being composed already finds its word. The view
+  owns the anchor as transient state; a moved caret, a line break or more than
+  24 UTF-16 units starts a new anchor. A pick calls
+  `EditorTextInputNavigationController.insertSoftwareKeyboardSnippet(_:for:replacing:)`,
+  which replaces the typed range (or inserts at the caret) with plain text; no
+  project schema or state is added.
   `KaomojiTextProtection` (same file) finds bundled kaomoji inside caption
   text: `SubtitleLintEngine` ignores their brackets for the bracket warning and
   the ellipsis hygiene rule skips them; typed brackets and the text around a
   kaomoji are checked as before.
   Proof: `KaomojiLibraryTests`, `KaomojiSRTRoundTripTests`,
   `KaomojiTextProtectionTests`, `KaomojiPickerPanelPlacementPolicyTests`,
-  `SubtitleSoftwareKeyboardToolbarTests`.
+  `KaomojiPickerSearchPolicyTests`, `SubtitleSoftwareKeyboardToolbarTests`.
 - Text art (`ART1125A01`, `FEAT-030`): the same picker has a "Text Art" tab
   over `Core/Engine/Policy/FeaturePhoneArtLibrary.swift` and
   `FeaturePhoneArt.json`. A pick inserts the art on its own lines

@@ -46,9 +46,11 @@ struct SubtitleKeyboardFloatingToolbar: View {
     let onAction: (SubtitleSoftwareKeyboardAction) -> Void
     /// `KAO1125A01`: nil hides the kaomoji button (library missing).
     var kaomojiLibrary: KaomojiLibrary? = nil
-    var onInsertKaomoji: (String) -> Void = { _ in }
+    /// `KAOSRC1208`: the edited subtitle's text and caret, for typed search.
+    var kaomojiSearchContext: () -> (text: String, selection: NSRange)? = { nil }
+    var onInsertKaomoji: (String, NSRange?) -> Void = { _, _ in }
     var artLibrary: FeaturePhoneArtLibrary? = nil
-    var onInsertArt: ([String]) -> Void = { _ in }
+    var onInsertArt: ([String], NSRange?) -> Void = { _, _ in }
     let onInteractiveFrame: (CGRect) -> Void
     let onPlacementChange: (SubtitleKeyboardToolbarPlacement?) -> Void
 
@@ -110,18 +112,19 @@ struct SubtitleKeyboardFloatingToolbar: View {
                     library: kaomojiLibrary,
                     settings: settings,
                     localization: localization,
-                    onPick: { text in
+                    onPick: { text, typedRange in
                         // One insert per open: the picker closes so the next
                         // keystroke goes on typing the subtitle.
                         isKaomojiOpen = false
-                        onInsertKaomoji(text)
+                        onInsertKaomoji(text, typedRange)
                     },
                     onClose: { isKaomojiOpen = false },
                     artLibrary: artLibrary,
-                    onPickArt: { lines in
+                    onPickArt: { lines, typedRange in
                         isKaomojiOpen = false
-                        onInsertArt(lines)
-                    }
+                        onInsertArt(lines, typedRange)
+                    },
+                    searchContext: kaomojiSearchContext
                 )
                 .frame(width: panel.width, height: panel.height)
                 .position(x: panel.midX, y: panel.midY)
@@ -178,9 +181,11 @@ struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
     let onPressEnded: () -> Void
     let onAction: (SubtitleSoftwareKeyboardAction) -> Void
     var kaomojiLibrary: KaomojiLibrary? = nil
-    var onInsertKaomoji: (String) -> Void = { _ in }
+    /// `KAOSRC1208`: the edited subtitle's text and caret, for typed search.
+    var kaomojiSearchContext: () -> (text: String, selection: NSRange)? = { nil }
+    var onInsertKaomoji: (String, NSRange?) -> Void = { _, _ in }
     var artLibrary: FeaturePhoneArtLibrary? = nil
-    var onInsertArt: ([String]) -> Void = { _ in }
+    var onInsertArt: ([String], NSRange?) -> Void = { _, _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -248,6 +253,7 @@ struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
                     onPressEnded: host.onPressEnded,
                     onAction: host.onAction,
                     kaomojiLibrary: host.kaomojiLibrary,
+                    kaomojiSearchContext: host.kaomojiSearchContext,
                     onInsertKaomoji: host.onInsertKaomoji,
                     artLibrary: host.artLibrary,
                     onInsertArt: host.onInsertArt,

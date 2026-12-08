@@ -2351,6 +2351,8 @@
 "kaomoji.picker.title" = "Kaomoji";
 "kaomojiPickerSearchPrompt" = "Search by feeling or animal";
 "kaomoji.picker.search" = "Search by feeling or animal";
+"kaomojiPickerSearchTypePrompt" = "Type to search";
+"kaomoji.picker.search_prompt" = "Type to search";
 "kaomojiPickerNoResults" = "No kaomoji match this search.";
 "kaomoji.picker.no_results" = "No kaomoji match this search.";
 "kaomojiPickerClose" = "Close";

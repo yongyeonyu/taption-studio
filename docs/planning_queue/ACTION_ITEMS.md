@@ -838,9 +838,16 @@ gates here.
   kaomoji no longer raises the "Contains a bracket" warning and keeps its own
   `…` under the ellipsis hygiene rule; the bridge directive is answered and in
   `pickle-bridge/done/`. Open: the iPad box, an
-  owner or legal read of the dataset's folk-tradition position, tag chips
-  only (Korean tags in an English UI; owner to choose whether a typed search
-  is wanted), no picker with a hardware keyboard.
+  owner or legal read of the dataset's folk-tradition position, Korean tags
+  in an English UI, no picker with a hardware keyboard.
+  - Typed search (`KAOSRC1208`, owner decision 2026-12-08), in source: with
+    the picker open, a word typed on the same keyboard is the search word. It
+    is typed into the subtitle, shown in the picker's tag row, matched against
+    kaomoji text, tags and category names (text art: name, tags, category),
+    and replaced by the pick. No second text field: one would take the
+    keyboard from the subtitle and end the edit. Open: the iPad box below,
+    and the owner's choice between this and a real search field
+    (`ios/Reports/KAOSRC1208/result.md`).
 - **FEAT-030 Feature-phone multi-line text art** (`ART1125A01`, bridge
   `pickle-bridge/done/2026-11-25-1028-featurephone-art.md`): an art tab in the
   FEAT-029 picker over `FeaturePhoneArt.json` (26 items); the line switches to a
@@ -1382,6 +1389,17 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   the kaomoji is unchanged (`ios/Reports/KAO1125A01/result.md`). From the
   build after 388: a caption holding only a picked kaomoji such as `(＾▽＾)`
   shows no bracket warning, and one with `(웃음)` beside it still does.
+- [ ] **KAOSRC1208 typed kaomoji search** (build after 388). While typing a
+  subtitle with the Korean software keyboard, put the caret in the middle of
+  the text, open the smiley picker and type `고양이`: the picker's tag row shows
+  the word while it is still being composed and lists cat kaomoji; the word
+  also shows in the subtitle and the preview. Tap one: the word is gone, the
+  kaomoji sits where the caret was, the keyboard stays and typing goes on.
+  One Undo, then another: note what each removes. Same on the Text Art tab
+  with `토끼`. Also: an English word, a word with no result, the picker closed
+  without a pick (the word stays in the subtitle), dictation or a suggestion
+  bar pick as the word, light and dark, VoiceOver reading the search word
+  (`ios/Reports/KAOSRC1208/result.md`).
 - [ ] **ART1125A01 text art** (next build with FEAT-030). While typing a
   subtitle, open the smiley picker, choose Text Art, filter by category and
   tag, tap an art: it goes in on its own lines with indentation. Check the
