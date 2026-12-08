@@ -823,6 +823,16 @@ gates here.
   device build size and main-stack gate; Neural Speaker Model download,
   verify, run and delete on a physical iPad, and an upgrade from an install
   made with 0.15.5 (checklist 2A).
+- **CTR1208A03 Cohere Transcribe, optional engine, beta**
+  (`ios/Reports/CTR1208A03/result.md`, `plan.md`; owner 2026-12-08: Nano and
+  2.0, subtitle times from speech sections with the limit stated): in source
+  with mock tests only. No model was downloaded or run. Open, each after
+  telling the owner first: real-model measurement on Korean, English and
+  Japanese clips (CER, time, peak memory, heat, repetition, token-limit
+  sections); the 2.0 memory gate (devices sold with 12 GB or more, check at
+  10 GiB reported) measured on an iPad; download, verify, delete and a run on
+  a device (checklist 2A); a UI test of the settings section; Help text from
+  `docs/help_backlog.md`; App Store description review.
 - **CANVENC1201 canvas export and BOKKI HEVC settings** (ADR
   `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`,
   `ios/Reports/CANVENC1201/`): physical export proof (checklist below);
@@ -1680,6 +1690,11 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   holds the model from a 0.15.5 build, update and run without downloading
   again; speaker labels on the owner's two-voice media match the previous
   build (`ios/Reports/CTR1208A03/result.md`).
+- [ ] **CTR1208A03 Cohere Transcribe (Beta).** Settings > AI > Providers:
+  download Nano, turn it on, run Auto Caption on real speech and read the
+  subtitles and their times; the fallback line when the model is deleted;
+  the 2.0 row on an 8 GB and on a 12 GB or larger iPad; delete frees the
+  space. Tell the owner before the first download.
 
 #### 2B. iPhone (not in the first public release; do before iPhone ships)
 

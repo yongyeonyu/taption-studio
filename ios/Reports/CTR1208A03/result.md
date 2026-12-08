@@ -96,5 +96,90 @@ App size, Debug simulator `Taption.app`: 809,160 KB → 811,712 KB
 
 ## Stage 2 — Cohere Transcribe as an optional engine
 
-Plan and the owner's decisions: [`plan.md`](plan.md). Results are added
-below when stage 2 is built and tested.
+Owner decisions (2026-12-08): a feature the user can choose; both Nano and
+2.0, with 2.0 limited to devices with enough memory; subtitle times from
+speech sections with the limit stated on the choice screen. Plan and the
+options that were put to the owner: [`plan.md`](plan.md).
+
+### Cause
+
+FINALiER had no way to use Cohere Transcribe 2.0. The Core ML conversions
+return text only (no word timestamps), so the engine could not simply
+replace the default one.
+
+### Solution
+
+- **Optional, beta, off by default.** Settings > AI > Providers gets a
+  "Cohere Transcribe (Beta)" section with one row per model: size, status,
+  Download / Cancel / Delete, and "Use … for Auto Caption". The default
+  engine is unchanged and still runs whenever no model is chosen, the model
+  is missing, or the device is refused. Caption queue runs always use the
+  default engine.
+- **Models are not bundled and the app owns them.** Two pinned sets:
+  Nano `q8` (529,794,507 bytes) and 2.0 `f16` (4,255,175,806 bytes), each
+  11 files with size and SHA-256 per file, pinned to a repository revision.
+  Free space is checked against the chosen model's own size before the first
+  byte; files are verified in a staging folder before they are published;
+  the digests are checked again before every run. FluidAudio's own download
+  is never called: it only receives the verified directory.
+- **2.0 is gated.** It can be chosen on devices sold with 12 GB of memory or
+  more (check: 10 GiB reported, because devices report less than their
+  nominal size). Other devices see the reason and no download button.
+  Rationale: 4.2 GB resident is documented for a Mac run; no iPad
+  measurement exists yet, so the threshold is provisional.
+- **Times come from the app's speech sections.** One decode per section; a
+  section longer than 35 s uses 35 s windows with 5 s overlap, joined at the
+  longest shared run (a seam with no shared run keeps both texts and is
+  counted). Sentence edges inside one section are placed by character share
+  and marked estimated. The chunks enter the existing chunk-to-subtitle
+  path as an engine without word timestamps, so word-level features take
+  their existing "no word evidence" branch. The choice screen says so.
+- **Repetition and token limit.** A looping or cut-short window is decoded
+  again with a repetition penalty and a no-repeat rule; if still cut short it
+  is split at its quietest point; anything still incomplete is counted and
+  reported to the user after the run ("Cohere stopped early in N sections").
+- **Failure.** Missing or unverifiable model, refused device, unknown speech
+  sections or a model error give one line and the same run starts again on
+  the default engine. A user stop does not fall back.
+- **Owners** are in `docs/project_reference/CODEMAP.md` (row `CTR1208A03`)
+  with a worked example in `FEATURE_BOUNDARIES.md`. Nothing is written to
+  the project format. `ContentViewModel` gained one stored `let` (the run
+  gate) and no `@Published` property.
+- **Copy**: 25 strings in `Language/screens/settings.json`, English source
+  with authored Korean. Help text is queued in `docs/help_backlog.md` only.
+- **Notice**: `Cohere-Transcribe-Apache-2.0.txt`, the notice index and one
+  entry in `HelpNoticeCatalog` (the bundled notice files must equal that
+  list; its count test moved from 14 to 15).
+
+### Acceptance criteria and evidence
+
+| Criterion | Result |
+|---|---|
+| App builds with the engine | Met: `s2a.log` build succeeded |
+| Mock tests cover plan, seam, repetition, times, run, retry/split, fallback, catalog pins, device gate, storage preflight, installer, selection, run gate | Met: `CohereTranscribeTests` 29 tests passed (`s2a.xcresult`) |
+| A test fails without its fix | Met: with the precision folder removed from the download URL, `downloadURLsArePinnedToTheRevisionAndThePrecisionFolder` and `theInstallerRefusesFiles…` failed (`s2-mutation.log`); the fix was restored byte for byte |
+| Suites that pin the edited files still pass | Met: 14 suites, 287 tests, 286 passed in `s2a`; the one failure, `NLEClipStripTimelineLayoutTests/denseClipInteractionWindowsStayInside240HzBudget()` (a 4.167 ms timing budget, Mac load average 114), passed when run again in `s2-mutation` |
+| Default engine unchanged when nothing is chosen | Met in tests: a fresh install has no choice and the gate never arms |
+| No model downloaded, no device, no upload | Met |
+
+`ContentViewModelTests` (45 files) was not run; its pins on the two
+recognition files are in functions this change does not touch.
+
+Debug simulator `Taption.app` after stage 2: 812,536 KB (+824 KB over
+stage 1).
+
+### Remaining gates (stage 2)
+
+1. Real-model runs, after telling the owner first: Korean, English and
+   Japanese clips (CER, time, peak memory, heat, repetition, token-limit
+   sections, subtitle count). Nothing here says how accurate the engine is.
+2. The 2.0 memory gate measured on an iPad, and what `physicalMemory`
+   actually reports on 8 GB and 12 GB devices.
+3. Download, verify, cancel, delete and one run on a physical iPad; the
+   4.3 GB download has no resume.
+4. The settings section was compiled but never seen on screen: a UI test
+   and a look on a device.
+5. The combined run with a real model end to end (gate → VAD → decode →
+   subtitles → fallback restart) is covered only piece by piece by mocks.
+6. Help text, App Store description review, and the full unit suite and
+   Release stack gate before any upload.

@@ -603,6 +603,10 @@ extension ContentViewModel {
                 self.statusMessage = AppUIStrings.autoCaptionComplete(
                     rowCount: self.subtitles.count
                 )
+                // CTR1208A03: sections the Cohere engine stopped early in.
+                if let notice = self.cohereTranscribeRunGate.takeCompletionNotice() {
+                    self.statusMessage = notice
+                }
             }
             let captionRunFailed = !self.autoCaptionMenuRunState.failures.isEmpty
             let captionRunMilliseconds = max(0, Int(((runTerminalUptime - runStartedAt) * 1_000).rounded()))

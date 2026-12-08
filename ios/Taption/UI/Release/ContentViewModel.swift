@@ -1469,6 +1469,9 @@ final class ContentViewModel: ObservableObject {
     /// FNR1207A01: opt-in cloud recognition. State and rules live in
     /// `CartesiaInkRunGate`; the view model only shows the prompt.
     let cartesiaInkRunGate = CartesiaInkRunGate()
+    /// CTR1208A03: optional on-device Cohere engine. Choice, readiness and
+    /// the armed run live in `CohereTranscribeRunGate`.
+    let cohereTranscribeRunGate = CohereTranscribeRunGate()
     @Published var cartesiaInkSendPrompt: CartesiaInkSendPrompt?
 
     init(

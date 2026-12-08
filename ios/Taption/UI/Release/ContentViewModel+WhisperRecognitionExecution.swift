@@ -210,9 +210,21 @@ extension ContentViewModel {
         if let cloudRun = cartesiaInkRunGate.consumeArmedRun(
             currentGeneration: combinedAutoCaptionMenuRunGenerationID
         ) {
+            cohereTranscribeRunGate.disarm()
             startAppleSpeechTranscriberRecognition(
                 powerAuthorization: authorization,
                 cloudRun: cloudRun
+            )
+            return
+        }
+        // CTR1208A03: the user's optional on-device engine, armed only for a
+        // run started from the Auto Caption menu while its model is ready.
+        if let cohereRun = cohereTranscribeRunGate.consumeArmedRun(
+            currentGeneration: combinedAutoCaptionMenuRunGenerationID
+        ) {
+            startAppleSpeechTranscriberRecognition(
+                powerAuthorization: authorization,
+                cohereRun: cohereRun
             )
             return
         }
