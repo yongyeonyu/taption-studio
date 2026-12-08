@@ -214,6 +214,7 @@ extension EditorCanvasView {
                 guard !isDocumentEditingBlocked else { return }
                 onEditSpeakerAvatar(segmentID, lineIndex, choice, scope)
             },
+            decorCanvas: isDocumentEditingBlocked ? decorCanvas?.readOnly : decorCanvas,
             onTogglePlayback: {
                 if isEditingOrRetainingKeyboard(editorUIMode: editorUIMode) {
                     togglePlaybackFromSubtitleEditingTimeline()

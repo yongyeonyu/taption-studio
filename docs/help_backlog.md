@@ -225,3 +225,23 @@ Help will need to explain:
   there, hold to move the silence.
 - A silence segment too narrow for its arrows: zoom in first.
 - Undo restores each change.
+
+## 꾸미기: text stickers, emoji and handwriting (TXTDCR1205, in source 2026-12-08, not yet on a device)
+
+- Where: subtitle style panel, 꾸미기 tab. Subtitles stay as they are; a
+  sticker is a separate item on top of the video.
+- Add: tap a text sticker, emoji or shape; it starts at the playhead and
+  lasts three seconds. 자막으로 스티커 만들기 copies the caption under the
+  playhead into a sticker over the same time; the caption stays.
+- Edit on the video: tap to select, drag to move, pinch to resize, two-finger
+  rotate; it snaps to the centre and to other stickers. The tab edits the
+  selected sticker's text, colour, size, opacity and entrance animation, and
+  can duplicate, bring forward/back, lock, keep or delete it.
+- 손글씨: write with Apple Pencil or a finger (pen, pencil, marker, crayon,
+  highlighter; colour and line width); 쓴 그대로 재생 replays it stroke by
+  stroke at the speed it was written.
+- 내 스티커: the bookmark keeps the selected sticker for every project; hold
+  one to remove it.
+- Export: stickers are burned into the exported video exactly as the
+  preview shows them. Undo/redo covers every change.
+- Emoji artwork: Microsoft Fluent Emoji (MIT), listed in the notices.

@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import TaptionCoreEngine
 import TaptionFileSupportKit
+import FinalierDecorKit
 import FinalierProjectFormatKit
 
 // MARK: - JSON slot bridge
@@ -136,6 +137,8 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
     let speechRanges: [WaveformSpeechRange]
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let subtitleTypingEffect: SubtitleTypingEffectSettings
+    /// TXTDCR1205: text stickers and decoration, saved as their own blob.
+    let decorDocument: DecorDocument
     let waveformVADSettings: WaveformVADSensitivitySettings
     let waveformVADEnabled: Bool
     let waveformVADNoiseSuppressionEnabled: Bool
@@ -170,6 +173,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         speechRanges: [WaveformSpeechRange] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
         subtitleTypingEffect: SubtitleTypingEffectSettings = .empty,
+        decorDocument: DecorDocument = DecorDocument(),
         waveformVADSettings: WaveformVADSensitivitySettings = .default,
         waveformVADEnabled: Bool = false,
         waveformVADNoiseSuppressionEnabled: Bool = false,
@@ -199,6 +203,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         self.speechRanges = speechRanges
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         self.subtitleTypingEffect = subtitleTypingEffect
+        self.decorDocument = decorDocument
         self.waveformVADSettings = waveformVADSettings
         self.waveformVADEnabled = waveformVADEnabled
         self.waveformVADNoiseSuppressionEnabled = waveformVADNoiseSuppressionEnabled
@@ -480,7 +485,8 @@ nonisolated enum FinalierDocumentMapper {
     /// `settings.json` key set is the format kit's shared contract.
     static func assetState(
         from decoded: FinalierDecodedDocument,
-        subtitleTypingEffect: SubtitleTypingEffectSettings = .empty
+        subtitleTypingEffect: SubtitleTypingEffectSettings = .empty,
+        decorDocument: DecorDocument = DecorDocument()
     ) -> TaptionFCPXMLProjectAssetState {
         let timeline = decoded.timeline
         let settings = decoded.settings
@@ -500,7 +506,8 @@ nonisolated enum FinalierDocumentMapper {
             referenceTracks: settings.referenceTracks,
             clipTransitions: timeline.clipTransitions ?? [],
             clipTransitionDetails: timeline.clipTransitionDetails ?? [],
-            subtitleTypingEffect: subtitleTypingEffect
+            subtitleTypingEffect: subtitleTypingEffect,
+            decorDocument: decorDocument
         )
     }
 }

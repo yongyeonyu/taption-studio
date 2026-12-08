@@ -949,7 +949,7 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportValidationError.missingVideoSource
         }
 
-        guard containsRenderableSubtitle(in: subtitles) else {
+        guard containsRenderableSubtitle(in: subtitles) || renderResources?.decorData != nil else {
             throw BurnedSubtitleVideoExportValidationError.noSubtitles
         }
 
@@ -982,7 +982,7 @@ enum BurnedSubtitleVideoExportRenderer {
             duration: plan.duration,
             renderResources: renderResources
         )
-        guard !cues.isEmpty else {
+        guard !cues.isEmpty || renderResources?.decorData != nil else {
             throw BurnedSubtitleVideoExportValidationError.noSubtitles
         }
         let (outputURL, diagnostics) = try await render(
@@ -1206,7 +1206,7 @@ enum BurnedSubtitleVideoExportRenderer {
         guard let source else {
             throw BurnedSubtitleVideoExportValidationError.missingVideoSource
         }
-        guard containsRenderableSubtitle(in: subtitles) else {
+        guard containsRenderableSubtitle(in: subtitles) || renderResources?.decorData != nil else {
             throw BurnedSubtitleVideoExportValidationError.noSubtitles
         }
         let asset = try await source.loadAsset()
@@ -1242,7 +1242,7 @@ enum BurnedSubtitleVideoExportRenderer {
             duration: plan.duration,
             renderResources: renderResources
         )
-        guard !cues.isEmpty else {
+        guard !cues.isEmpty || renderResources?.decorData != nil else {
             throw BurnedSubtitleVideoExportValidationError.noSubtitles
         }
         return try await renderAV1(
@@ -3839,6 +3839,9 @@ enum BurnedSubtitleVideoExportRenderer {
         let renderRect: CGRect
         let canvasSettings: VideoCanvasDisplaySettings
         let compositionPlan: ExportOverlayCompositionPlan
+        /// TXTDCR1205: decoration drawn under every subtitle layer. nil when
+        /// the project has none, which leaves this timeline as it was.
+        private let decorOverlay: DecorExportOverlay?
 
         private let signatures: [String]
         private let renderedCues: [SubtitleVideoExportRenderedCue]
@@ -3875,8 +3878,10 @@ enum BurnedSubtitleVideoExportRenderer {
             renderSize: CGSize,
             canvasSettings: VideoCanvasDisplaySettings = .default,
             compositionPlan: ExportOverlayCompositionPlan? = nil,
+            decorOverlay: DecorExportOverlay? = nil,
             capacity: Int
         ) {
+            self.decorOverlay = decorOverlay
             self.startTimes = startTimes
             self.endTimes = endTimes
             self.startFrames = startFrames
@@ -3965,7 +3970,7 @@ enum BurnedSubtitleVideoExportRenderer {
         /// supports overlapping future payloads without changing frame lookup or
         /// source-over ordering.
         private func compositedOverlay(atFrame frame: Int) -> CIImage? {
-            var result: CIImage?
+            var result: CIImage? = decorOverlay?.overlay(atFrame: frame)
             for layer in compositionPlan.activeLayers(at: frame) {
                 guard let cueIndex = cueIndexByLayerID[layer.stableID],
                       let image = positionedOverlay(
@@ -4196,6 +4201,8 @@ enum BurnedSubtitleVideoExportRenderer {
             renderSize: renderSize,
             canvasSettings: plan.canvasSettings,
             compositionPlan: compositionPlan,
+            decorOverlay: DecorExportOverlay.make(
+                data: renderResources?.decorData, fps: plan.fps, renderSize: renderSize),
             capacity: 24
         )
     }

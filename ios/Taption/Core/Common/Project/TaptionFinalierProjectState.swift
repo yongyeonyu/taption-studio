@@ -1,5 +1,6 @@
 import Foundation
 import TaptionCoreEngine
+import FinalierDecorKit
 import FinalierProjectFormatKit
 
 /// Project-scoped user settings that travel inside `settings.json` of a
@@ -191,6 +192,8 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
     let clipTransitions: [NLEClipTransition]
     let clipTransitionDetails: [NLEClipTransitionDetails]
     let subtitleTypingEffect: SubtitleTypingEffectSettings
+    /// TXTDCR1205: text stickers and decoration of the opened project.
+    let decorDocument: DecorDocument
 
     init(
         editEnvironment: TaptionEditEnvironment,
@@ -208,7 +211,8 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
         referenceTracks: [ReferenceTrackState],
         clipTransitions: [NLEClipTransition] = [],
         clipTransitionDetails: [NLEClipTransitionDetails] = [],
-        subtitleTypingEffect: SubtitleTypingEffectSettings = .empty
+        subtitleTypingEffect: SubtitleTypingEffectSettings = .empty,
+        decorDocument: DecorDocument = DecorDocument()
     ) {
         self.editEnvironment = editEnvironment
         self.subtitleStyle = subtitleStyle
@@ -228,5 +232,6 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
         self.clipTransitions = clipTransitions
         self.clipTransitionDetails = clipTransitionDetails
         self.subtitleTypingEffect = subtitleTypingEffect
+        self.decorDocument = decorDocument
     }
 }

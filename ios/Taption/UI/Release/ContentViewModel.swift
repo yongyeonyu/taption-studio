@@ -246,6 +246,9 @@ final class ContentViewModel: ObservableObject {
     /// JAM1125A01: lines that show the jamo typing effect. Value owner:
     /// `SubtitleTypingEffectSettings`; this property only composes it.
     @Published var subtitleTypingEffect = SubtitleTypingEffectSettings.empty
+    /// TXTDCR1205: text stickers and decoration. State owner is
+    /// `DecorCoordinator`; this model only composes it (`ContentViewModel+Decor`).
+    let decor = DecorCoordinator()
     @Published var subtitles: [SubtitleSegment] {
         didSet {
             trackpadSegmentBoundaryIndexCache = nil
@@ -2849,6 +2852,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
             || hasUnsavedSubtitleTypingEffectChanges
+            || decor.hasUnsavedChanges
             || hasUnsavedProjectUserSettingsChanges
     }
 
@@ -2867,6 +2871,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
             || hasUnsavedSubtitleTypingEffectChanges
+            || decor.hasUnsavedChanges
     }
 
     var subtitleVideoExportLoadedVideoWidth: Int? {

@@ -58,6 +58,7 @@ extension ContentViewModel {
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
             || hasUnsavedSubtitleTypingEffectChanges
+            || decor.hasUnsavedChanges
             || hasUnsavedProjectUserSettingsChanges
             || hasUnpublishedAudioEnhancementAsset
     }

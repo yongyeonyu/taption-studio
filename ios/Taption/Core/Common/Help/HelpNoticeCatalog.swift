@@ -99,6 +99,11 @@ enum HelpNoticeCatalog {
             fileNames: ["fontvibe-kaomoji-CC-BY-4.0.txt"]
         ),
         Definition(
+            id: "fluent-emoji",
+            displayName: "Fluent Emoji",
+            fileNames: ["FluentEmoji-MIT.txt"]
+        ),
+        Definition(
             id: "d2coding",
             displayName: "D2Coding",
             fileNames: ["D2Coding-OFL-1.1.txt"]

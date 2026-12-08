@@ -1,4 +1,5 @@
 import Foundation
+import FinalierDecorKit
 import TaptionCoreEngine
 import FinalierProjectFormatKit
 
@@ -212,6 +213,7 @@ extension ContentViewModel {
                 speechRanges: waveformSpeechRanges,
                 videoCanvasDisplaySettings: videoCanvasDisplaySettings,
                 subtitleTypingEffect: subtitleTypingEffect.pruned(to: subtitles),
+                decorDocument: decor.document,
                 waveformVADSettings: editorInterfaceSettings.effectiveWaveformVADSettings,
                 waveformVADEnabled: editorInterfaceSettings.waveformVADEnabled,
                 waveformVADNoiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled,
@@ -372,6 +374,7 @@ extension ContentViewModel {
         let markers: [TaptionProjectMarkerRecord]
         let canvas: VideoCanvasDisplaySettings
         var typingEffect: SubtitleTypingEffectSettings = .empty
+        var decorDocument = DecorDocument()
         let userSettings: TaptionProjectUserSettingsAsset
     }
 
@@ -391,6 +394,7 @@ extension ContentViewModel {
             markers: currentProjectMarkersForPersistence(),
             canvas: videoCanvasDisplaySettings,
             typingEffect: subtitleTypingEffect,
+            decorDocument: decor.document,
             userSettings: currentProjectUserSettingsAsset
         )
     }
@@ -412,6 +416,7 @@ extension ContentViewModel {
         savedMarkers = capture.markers
         savedVideoCanvasDisplaySettings = capture.canvas
         savedSubtitleTypingEffect = capture.typingEffect
+        decor.markSaved(capture.decorDocument)
         savedProjectUserSettings = capture.userSettings
         // The published snapshot was built from the working set.
         hasUnpublishedAudioEnhancementAsset = false

@@ -1,6 +1,7 @@
 import Foundation
 import TaptionFileSupportKit
 import FinalierPackageIO
+import FinalierDecorKit
 import FinalierProjectFormatKit
 
 // MARK: - Registry
@@ -97,6 +98,9 @@ nonisolated struct FinalierOpenedProject: Sendable {
     /// JAM1125A01. `.empty` when the generation has no typing-effect blob or
     /// it does not decode.
     var subtitleTypingEffect: SubtitleTypingEffectSettings = .empty
+    /// TXTDCR1205. Empty when the generation has no decoration blob or the
+    /// blob is from a schema this build cannot read.
+    var decorDocument = DecorDocument()
     /// Lowercase media id -> resolved file URL (possibly missing on disk).
     let mediaURLByID: [String: URL]
     /// Media ids whose bookmark/path no longer resolves to a file.
@@ -376,6 +380,14 @@ nonisolated enum FinalierProjectStore {
                 )
             )
         }
+        if !snapshot.decorDocument.isEmpty {
+            blobs.append(
+                FinalierBlobInput(
+                    role: FinalierProjectPaths.decorRole,
+                    source: .data(try DecorDocumentCodec.encode(snapshot.decorDocument))
+                )
+            )
+        }
         let stagedAvatar = snapshot.stagedSpeakerAvatarAssets
         let workingFiles = FinalierProjectPaths.blobWorkingFiles(
             in: workingDirectory,
@@ -502,6 +514,9 @@ nonisolated enum FinalierProjectStore {
                     package: package,
                     generation: generation
                 ) : nil
+                let decorDocument = generation.blobs.first {
+                    $0.role == FinalierProjectPaths.decorRole
+                }.flatMap { try? DecorDocumentCodec.decode(package.readBlob($0)) }
                 var urls: [String: URL] = [:]
                 var unresolved = Set<String>()
                 for record in decoded.mediaCatalog.records {
@@ -532,6 +547,7 @@ nonisolated enum FinalierProjectStore {
                     },
                     recognitionBaseline: baseline.flatMap { $0.isValid ? $0 : nil },
                     subtitleTypingEffect: typingEffect ?? .empty,
+                    decorDocument: decorDocument ?? DecorDocument(),
                     mediaURLByID: urls,
                     unresolvedMediaIDs: unresolved,
                     undecodableGenerationIDs: readable.skippedGenerationIDs
@@ -651,7 +667,8 @@ nonisolated enum FinalierProjectStore {
             let reserved: Set<String> = [
                 FinalierProjectPaths.speechTimelineAnalysisRole,
                 FinalierProjectPaths.recognitionBaselineRole,
-                FinalierProjectPaths.subtitleTypingEffectRole
+                FinalierProjectPaths.subtitleTypingEffectRole,
+                FinalierProjectPaths.decorRole
             ]
             for blob in generation.blobs where !reserved.contains(blob.role) {
                 guard let relative = FinalierProjectPaths.workingRelativePath(forBlobRole: blob.role) else {
