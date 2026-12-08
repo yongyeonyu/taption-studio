@@ -607,6 +607,13 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 - Run both engines on the same two-similar-voice media and labeled sidecar on
   one candidate. Close only when each log proves the requested engine ran,
   measurement is complete and subtitle text/order/ids/timing stay exact.
+- `FNR1206A01` (bridge, in `pickle-bridge/inbox/`, owner 2026-12-06) rides on
+  this run: the WhisperX stage table is confirmed from source
+  (`ios/Reports/FNR1206A01/result.md`, interim, 2026-12-08); its device part
+  adds word and caption boundary error against a hand-timed reference, peak
+  RSS, RTF, thermal state, cancel, offline and first-download time to the
+  two-engine run. Not started: the owner is told before a device is used.
+  Media and labels needed are listed in that report.
 
 ### BUG-003 — Reopened-project video-info diagnostics on a device
 
