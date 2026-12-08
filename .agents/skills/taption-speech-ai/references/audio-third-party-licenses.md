@@ -31,8 +31,8 @@
     RNNoise RNN VAD 코드/가중치의 BSD notice. 즉 packaged 오디오 third-party 경계는
     VAD 하나가 아니라 둘이며, 유료·클로즈드소스 배포 판정은 동일(BSD/Apache-2.0,
     copyleft 없음)하다.
-- **선택형 화자 인식:** `FluidAudio` 0.15.5
-  (commit `19600a485baa4998812e4654b70d2bab8f2c9949`, Apache-2.0)와
+- **선택형 화자 인식:** `FluidAudio` 0.18.6
+  (commit `c95fd7a2b744a70d6c58631093d5b6f8eabc81cd`, Apache-2.0)와
   `FluidInference/speaker-diarization-coreml` revision
   `1ed7a662fdc7109e36d822db793ee6eebdaf8594`(CC BY 4.0)을 사용한다.
   내장 음향 엔진은 first-party이고 다운로드가 없으며, 선택형 모델 가중치는 사용자가
@@ -77,8 +77,8 @@
 - WebRTC patents grant: [webrtc.github.io/webrtc-org/license/additional-ip-grant](https://webrtc.github.io/webrtc-org/license/additional-ip-grant/)
 - `libfvad` repository: [github.com/dpirch/libfvad](https://github.com/dpirch/libfvad)
 - `libfvad` public header: [github.com/dpirch/libfvad/blob/master/include/fvad.h](https://github.com/dpirch/libfvad/blob/master/include/fvad.h)
-- `FluidAudio` v0.15.5 license:
-  [github.com/FluidInference/FluidAudio/blob/v0.15.5/LICENSE](https://github.com/FluidInference/FluidAudio/blob/v0.15.5/LICENSE)
+- `FluidAudio` v0.18.6 license:
+  [github.com/FluidInference/FluidAudio/blob/v0.18.6/LICENSE](https://github.com/FluidInference/FluidAudio/blob/v0.18.6/LICENSE)
 - FluidInference speaker-diarization Core ML model card:
   [huggingface.co/FluidInference/speaker-diarization-coreml](https://huggingface.co/FluidInference/speaker-diarization-coreml)
 - CC BY 4.0 legal code:

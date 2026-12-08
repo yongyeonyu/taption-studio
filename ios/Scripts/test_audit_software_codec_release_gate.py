@@ -48,7 +48,7 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             "Open Source Notices dav1d 1.5.2 libwebm 1.0.0.32 libvpx 1.15.2 "
             "Opus 1.5.2 BSD 2-Clause BSD 3-Clause AOM Patent License "
             "WhisperKit Argmax OSS 1.0.0 OpenAI Whisper libfvad first-party code "
-            "Neural Speaker Model FluidAudio 0.15.5 fastcluster VBx "
+            "Neural Speaker Model FluidAudio 0.18.6 fastcluster VBx "
             "Apache License 2.0 CC BY 4.0\n",
             encoding="utf-8",
         )

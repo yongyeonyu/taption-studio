@@ -98,7 +98,7 @@ nonisolated enum SpeakerDiarizationEngineArtifacts {
     /// the nine non-LFS files were fetched and hashed directly.
     ///
     /// This is the file set `FluidAudio.ModelNames.OfflineDiarizer.requiredModels`
-    /// declares at tag v0.15.5 — deliberately NOT the whole repository, which
+    /// declares at tag v0.18.6 — deliberately NOT the whole repository, which
     /// also carries plots, `.mlpackage` sources and the frame-based streaming
     /// models the offline route never loads (129.2 MB total vs 21.6 MB here).
     static let fluidAudioPyannoteCommunity1 = SpeakerDiarizationEngineArtifactManifest(

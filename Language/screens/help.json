@@ -1083,9 +1083,9 @@
     },
     {
       "variable": "help-open-source-licenses-slide-1.description",
-      "source": "Original notice browser\nChoose a bundled component to read every notice file included for that component. Only release-reviewed, commercially compatible components with all required files are shown. Release components: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.15.5. Apple frameworks, FINALiER code, test-only dependencies, and separate external encoder EH9K4M2Q7V are not listed here.",
-      "eng": "Original notice browser\nChoose a bundled component to read every notice file included for that component. Only release-reviewed, commercially compatible components with all required files are shown. Release components: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.15.5. Apple frameworks, FINALiER code, test-only dependencies, and separate external encoder EH9K4M2Q7V are not listed here.",
-      "kor": "원문 고지 브라우저\n번들된 구성요소를 선택하면 해당 구성요소에 포함된 모든 고지 원문을 읽을 수 있습니다. 필수 파일이 모두 있고 이번 릴리스에서 상업적으로 호환되는 것으로 검토된 구성요소만 표시합니다. 릴리스 구성요소: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.15.5. Apple 프레임워크, FINALiER 코드, 테스트 전용 의존성 및 별도 외부 인코더 EH9K4M2Q7V는 표시하지 않습니다.",
+      "source": "Original notice browser\nChoose a bundled component to read every notice file included for that component. Only release-reviewed, commercially compatible components with all required files are shown. Release components: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.18.6. Apple frameworks, FINALiER code, test-only dependencies, and separate external encoder EH9K4M2Q7V are not listed here.",
+      "eng": "Original notice browser\nChoose a bundled component to read every notice file included for that component. Only release-reviewed, commercially compatible components with all required files are shown. Release components: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.18.6. Apple frameworks, FINALiER code, test-only dependencies, and separate external encoder EH9K4M2Q7V are not listed here.",
+      "kor": "원문 고지 브라우저\n번들된 구성요소를 선택하면 해당 구성요소에 포함된 모든 고지 원문을 읽을 수 있습니다. 필수 파일이 모두 있고 이번 릴리스에서 상업적으로 호환되는 것으로 검토된 구성요소만 표시합니다. 릴리스 구성요소: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.18.6. Apple 프레임워크, FINALiER 코드, 테스트 전용 의존성 및 별도 외부 인코더 EH9K4M2Q7V는 표시하지 않습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

@@ -119,8 +119,8 @@ nonisolated enum SpeakerDiarizationEngineCatalog {
             codeLicense: "Apache-2.0",
             modelLicense: "CC-BY-4.0",
             requiresAttributionNotice: true,
-            packageVersion: "0.15.5",
-            packageRevision: "19600a485baa4998812e4654b70d2bab8f2c9949",
+            packageVersion: "0.18.6",
+            packageRevision: "c95fd7a2b744a70d6c58631093d5b6f8eabc81cd",
             // Linked and called: see `FluidAudioSpeakerDiarizer` and the
             // routing in `ContentViewModel+SpeakerDiarization`.
             isRuntimeBound: true

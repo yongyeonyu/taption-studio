@@ -392,7 +392,7 @@ struct HelpContentTests {
             "dependency-taptionwebmcodecs": "1.1.1",
             "dependency-taption-waveform-runtime": "01.09.00",
             "dependency-swift-package-argmax-oss-swift": "1.0.0",
-            "dependency-swift-package-fluidaudio": "0.15.5",
+            "dependency-swift-package-fluidaudio": "0.18.6",
             "dependency-swift-package-swift-argument-parser": "1.8.2",
             "dependency-swift-package-swift-custom-dump": "1.6.1",
             "dependency-swift-package-swift-snapshot-testing": "1.19.2",

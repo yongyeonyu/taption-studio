@@ -816,6 +816,13 @@ gates here.
   to 5 (kit format, sound lanes, overlay lanes, polish) are not started. Ask
   the owner free or Pro before stage 3. Magnet release factor is ported with
   stage 3.
+- **CTR1208A03 FluidAudio 0.18.6** (`ios/Reports/CTR1208A03/result.md`): the
+  pin is 0.18.6 with the `Diarizer` trait only (the default `TTS` trait
+  bundles GPL-derived data and must stay off). Simulator proof: same speaker
+  labels as 0.15.5 on the proof clip, 110 focused tests passed. Open: Release
+  device build size and main-stack gate; Neural Speaker Model download,
+  verify, run and delete on a physical iPad, and an upgrade from an install
+  made with 0.15.5 (checklist 2A).
 - **CANVENC1201 canvas export and BOKKI HEVC settings** (ADR
   `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`,
   `ios/Reports/CANVENC1201/`): physical export proof (checklist below);
@@ -1668,6 +1675,11 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   keep one in 내 스티커 and relaunch. Reopen the project, then export a burned
   video and compare a frame with the preview. Note whether the panel hides
   the video while the tab is open.
+- [ ] **CTR1208A03 Neural Speaker Model on FluidAudio 0.18.6.** On the iPad:
+  download, verify, run and delete the model; on an install that already
+  holds the model from a 0.15.5 build, update and run without downloading
+  again; speaker labels on the owner's two-voice media match the previous
+  build (`ios/Reports/CTR1208A03/result.md`).
 
 #### 2B. iPhone (not in the first public release; do before iPhone ships)
 

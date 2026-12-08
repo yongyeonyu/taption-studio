@@ -345,7 +345,7 @@ enum HelpContent {
             slides: [
                 (
                     imageName: nil,
-                    description: "Original notice browser\nChoose a bundled component to read every notice file included for that component. Only release-reviewed, commercially compatible components with all required files are shown. Release components: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.15.5. Apple frameworks, FINALiER code, test-only dependencies, and separate external encoder EH9K4M2Q7V are not listed here."
+                    description: "Original notice browser\nChoose a bundled component to read every notice file included for that component. Only release-reviewed, commercially compatible components with all required files are shown. Release components: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.18.6. Apple frameworks, FINALiER code, test-only dependencies, and separate external encoder EH9K4M2Q7V are not listed here."
                 )
             ]
         )
