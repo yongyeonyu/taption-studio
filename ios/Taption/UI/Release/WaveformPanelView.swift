@@ -88,6 +88,12 @@ struct WaveformPanelView: View {
     ) -> Bool = { _, _ in false }
     /// Owner 349: delete a same-source cut boundary at the given seam frame.
     var onDeleteNLEClipCutBoundary: (Int) -> Void = { _ in }
+    /// LAYDRG1205: a held clip body reorders in place. Begin opens the
+    /// cancelable reorder session, move publishes a drawn-clip slot, end
+    /// commits once (or restores the entry order when cancelled).
+    var onBeginNLEClipInPlaceReorder: (String) -> Bool = { _ in false }
+    var onMoveNLEClipInPlaceReorder: (String, Int) -> Bool = { _, _ in false }
+    var onEndNLEClipInPlaceReorder: (_ cancelled: Bool) -> Void = { _ in }
     /// Owner 2026-07-25 ("컷 길이 조정 자석 스냅"): static magnet targets for a
     /// clip-trim boundary drag (subtitle edges, cut/clip boundaries, VAD, ends
     /// — playhead merged live by the drag session). Called ONCE per drag at
@@ -1508,7 +1514,14 @@ struct WaveformPanelView: View {
                         onClipTrimLivePreviewEvent,
                     resolveClipTrimContext: { clipID, edge in
                         resolveClipTrimInteractionContext(clipID: clipID, edge: edge)
-                    }
+                    },
+                    onBeginClipReorder: { clipID in
+                        guard onBeginNLEClipInPlaceReorder(clipID) else { return false }
+                        onClipSliceEditTargetActivated()
+                        return true
+                    },
+                    onMoveClipReorder: onMoveNLEClipInPlaceReorder,
+                    onEndClipReorder: onEndNLEClipInPlaceReorder
                 )
                 .frame(width: layout.contentWidth, height: waveformHeight)
                 .zIndex(1)

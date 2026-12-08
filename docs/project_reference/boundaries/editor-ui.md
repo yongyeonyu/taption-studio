@@ -195,12 +195,25 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   `Core/Engine/Policy/KaomojiPickerPanelPlacementPolicy.swift`. The data model
   is `Core/Engine/Policy/KaomojiLibrary.swift` over the bundled
   `KaomojiLibrary.json` (CC BY 4.0, `fontvibe-kaomoji` notice). Browsing is by
-  category and tag chips only: the picker has no text field, because another
-  field taking first responder ends the subtitle edit session. A pick calls
-  `EditorTextInputNavigationController.insertSoftwareKeyboardSnippet`, which
-  inserts plain text at the caret; no project schema or state is added.
+  category, tag chips and a typed word. The picker has no text field, because
+  another field taking first responder ends the subtitle edit session. Typed
+  search (`KAOSRC1208`) therefore reads the subtitle's own text view: the
+  picker takes an anchor (the text on both sides of the caret) when it opens,
+  `Core/Engine/Policy/KaomojiPickerSearchPolicy.swift` returns what was typed
+  between the two halves since, and `PickerSearchText` matches it by Hangul
+  jamo so a syllable still being composed already finds its word. The view
+  owns the anchor as transient state; a moved caret, a line break or more than
+  24 UTF-16 units starts a new anchor. A pick calls
+  `EditorTextInputNavigationController.insertSoftwareKeyboardSnippet(_:for:replacing:)`,
+  which replaces the typed range (or inserts at the caret) with plain text; no
+  project schema or state is added.
+  `KaomojiTextProtection` (same file) finds bundled kaomoji inside caption
+  text: `SubtitleLintEngine` ignores their brackets for the bracket warning and
+  the ellipsis hygiene rule skips them; typed brackets and the text around a
+  kaomoji are checked as before.
   Proof: `KaomojiLibraryTests`, `KaomojiSRTRoundTripTests`,
-  `KaomojiPickerPanelPlacementPolicyTests`, `SubtitleSoftwareKeyboardToolbarTests`.
+  `KaomojiTextProtectionTests`, `KaomojiPickerPanelPlacementPolicyTests`,
+  `KaomojiPickerSearchPolicyTests`, `SubtitleSoftwareKeyboardToolbarTests`.
 - Text art (`ART1125A01`, `FEAT-030`): the same picker has a "Text Art" tab
   over `Core/Engine/Policy/FeaturePhoneArtLibrary.swift` and
   `FeaturePhoneArt.json`. A pick inserts the art on its own lines
@@ -212,7 +225,14 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   proposes nothing, and rows are left-aligned in a monospaced block
   (`Core/Release/Export/FeaturePhoneArtFont.swift`: the bundled D2Coding 1.3.2,
   Menlo only if it cannot be loaded) shrunk to fit. Proof:
-  `FeaturePhoneArtCueTests`, `FeaturePhoneArtD2CodingTests`.
+  `FeaturePhoneArtCueTests`, `FeaturePhoneArtD2CodingTests`,
+  `FeaturePhoneArtAllArtsTests` (all 26 in the burned-in raster; no prose
+  warning on art: `SubtitleLintEngine.isTextArt`, `reportsCanvasWrap`).
+  SRT shape warning: the main SRT save (`completeSRTSaveSuccess`) and, through
+  `Core/Engine/Policy/TextArtSRTExportNotice.swift` (`ARTSRT1208`), the saved
+  Final Cut Pro bundle, the translation SRT export and the queue's SRT output
+  choose their completion notice by whether the exported captions hold art;
+  no state is stored (`TextArtSRTExportNoticeTests`).
 - `VideoPlayerPanelView.swift` owns the weak, view-lifetime control exclusion
   registry. The toolbar opts out of the window-level video pan/tap owner only
   within its live bounds; no persisted interaction region is introduced.

@@ -14,14 +14,16 @@ extension ContentViewModel {
     }
 
     func startAppleSpeechTranscriberRecognition(
-        powerAuthorization: AutoCaptionPowerRunAuthorization? = nil
+        powerAuthorization: AutoCaptionPowerRunAuthorization? = nil,
+        cloudRun: CartesiaInkArmedRun? = nil
     ) {
         let powerAuthorization = powerAuthorization ?? AutoCaptionPowerRunPolicy.authorization(
             route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
             requestedCutPrecisionStep: clipAnalysisPrecisionStep
         )
         let modelID = WhisperRecognitionModelID.appleSpeechTranscriber
-        guard whisperMenuModelIsReadyForRecognition(modelID) else {
+        // The cloud engine needs no Apple speech assets on the device.
+        guard cloudRun != nil || whisperMenuModelIsReadyForRecognition(modelID) else {
             rejectWhisperMenuAction(
                 "start_recognition",
                 modelID: modelID,
@@ -206,7 +208,8 @@ extension ContentViewModel {
                 requestID: requestID,
                 concurrentCutAnalysisTask: concurrentCutAnalysisTask,
                 concurrentCutAnalysisRequestID: concurrentCutAnalysisRequestID,
-                mediaSourceRevision: mediaSourceRevision
+                mediaSourceRevision: mediaSourceRevision,
+                cloudRun: cloudRun
             )
         }
     }
@@ -220,7 +223,8 @@ extension ContentViewModel {
         requestID: UUID,
         concurrentCutAnalysisTask: Task<Void, Never>?,
         concurrentCutAnalysisRequestID: UUID?,
-        mediaSourceRevision: UUID
+        mediaSourceRevision: UUID,
+        cloudRun: CartesiaInkArmedRun? = nil
     ) async {
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
         defer { finishWhisperRecognitionRequest(requestID) }
@@ -239,8 +243,10 @@ extension ContentViewModel {
         defer { STTWindowAccuracyProbe.shared.finish(jobID: probeJobID) }
 
         do {
-            guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
-                throw AppleSpeechTranscriberRecognitionError.permissionDenied
+            if cloudRun == nil {
+                guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
+                    throw AppleSpeechTranscriberRecognitionError.permissionDenied
+                }
             }
             try checkWhisperRecognitionRequest(requestID)
             let vadTask = Task { @MainActor in
@@ -299,7 +305,9 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .recognizing,
                 progressFraction: 0.2,
-                detailText: "Apple Speech transcribing"
+                detailText: cloudRun == nil
+                    ? "Apple Speech transcribing"
+                    : AppUIStrings.cartesiaSendingDetail
             )
             updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
@@ -307,12 +315,27 @@ extension ContentViewModel {
             )
 
             let localeIdentifier = whisperRecognitionResolvedLocaleIdentifier()
-            let output = try await appleSpeechTranscriberRecognitionRuntime.transcribe(
-                audioURL: extractionResult.audioURL,
-                requestedLocaleIdentifier: localeIdentifier,
-                jobID: probeJobID,
-                mediaDurationSeconds: duration
-            )
+            let output: AppleSpeechTranscriberRecognitionOutput
+            if cloudRun != nil {
+                // Extracted audio only, to Cartesia, with the user's key.
+                let wavURL = extractionResult.audioURL
+                    .deletingPathExtension()
+                    .appendingPathExtension("cartesia.wav")
+                temporaryAudioURLs.append(wavURL)
+                output = try await cartesiaInkRunGate.transcribe(
+                    extractedAudioURL: extractionResult.audioURL,
+                    wavURL: wavURL,
+                    localeIdentifier: localeIdentifier,
+                    mediaDurationSeconds: duration
+                )
+            } else {
+                output = try await appleSpeechTranscriberRecognitionRuntime.transcribe(
+                    audioURL: extractionResult.audioURL,
+                    requestedLocaleIdentifier: localeIdentifier,
+                    jobID: probeJobID,
+                    mediaDurationSeconds: duration
+                )
+            }
             try checkWhisperRecognitionRequest(requestID)
 
             // Automatic uses the device language only as a decoder hint. Once
@@ -381,7 +404,9 @@ extension ContentViewModel {
             )
             await applyWhisperProgressiveSnapshotPreparingOffMain(
                 packet,
-                sourceLabel: AppleSpeechAutoCaptionBackend.speechTranscriber.sourceLabel,
+                sourceLabel: (cloudRun == nil
+                    ? AppleSpeechAutoCaptionBackend.speechTranscriber
+                    : AppleSpeechAutoCaptionBackend.cartesiaInk).sourceLabel,
                 bypassPlaybackCoalescing: true,
                 recognitionRequestID: requestID
             )
@@ -529,12 +554,26 @@ extension ContentViewModel {
                 )
             )
             statusMessage = error.localizedDescription
+            // FNR1207A01: a cloud run that failed ends here like any failed
+            // run, then the same request starts again on the on-device engine
+            // with a one-line notice. A cloud failure never ends without
+            // subtitles being attempted on the device.
+            if let cloudRun,
+               case let .runOnDevice(notice, reason) = CartesiaInkFallbackPolicy.decision(for: error) {
+                statusMessage = notice
+                logAutomation("cartesia_ink_fallback_on_device", fields: [
+                    "reason": .string(reason),
+                    "status": .string("fallback")
+                ])
+                scheduleCartesiaInkOnDeviceFallback(cloudRun, notice: notice)
+            }
             logAutomation(
                 "apple_speechtranscriber_recognition_failed",
                 fields: [
                     "model_id": .string(
                         WhisperRecognitionModelID.appleSpeechTranscriber.rawValue
                     ),
+                    "cloud_engine": .bool(cloudRun != nil),
                     "error": .string(String(describing: error)),
                     "removed_temporary_row_count": .int(removedTemporaryRows),
                     "status": .string("failed")

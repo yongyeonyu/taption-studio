@@ -720,7 +720,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipKeyboardEditPolicy.moveTargetIndex(sourceIndex: 2, clipCount: 3, offset: 1) == nil)
     }
 
-    @Test func clipStripBodyOnlySelectsAndSeeksWhileReorderStaysOnTheSpecialButton() throws {
+    @Test func clipStripBodyTapSelectsAndSeeksAndAHeldBodyReordersInPlace() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let specialSource = try sourceText(
@@ -759,8 +759,16 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(bodyTapSource.contains("NLEClipTapSeekPolicy.targetFrame("))
         #expect(!source.contains("onBeginClipReorderMode"))
         #expect(!waveformSource.contains("onBeginNLEClipReorderMode"))
-        #expect(specialSource.contains("button.trackpad.clip_reorder.begin"))
-        #expect(specialSource.contains("action: onBeginClipReorderMode"))
+        #expect(!specialSource.contains("button.trackpad.clip_reorder.begin"))
+        #expect(!specialSource.contains("onBeginClipReorderMode"))
+        // LAYDRG1205: the held clip body reorders in place under the subtitle
+        // segment hold contract; the tap/scrub body gesture itself is unchanged.
+        #expect(source.contains("clipBodyReorderGesture(block: block, visualWidth: visualWidth)"))
+        let reorderSource = try sourceText(
+            "Taption/UI/Release/NLEClipStripView+InPlaceReorder.swift"
+        )
+        #expect(reorderSource.contains("minimumDuration: NLEClipInPlaceReorderPolicy.activationDuration"))
+        #expect(reorderSource.contains("onEndClipReorder(cancelled)"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
         #expect(source.contains("x: leadingPlacement.touchTargetCenterX"))
         #expect(source.contains("x: trailingPlacement.touchTargetCenterX"))
@@ -1680,7 +1688,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("originEchoOpacity"))
         #expect(waveformSource.contains("allowsHitTesting(false)"))
         #expect(surfaceSource.contains("sourceBoundaryArrowLayer"))
-        #expect(surfaceSource.contains("SubtitleBoundaryArrowShape("))
+        #expect(surfaceSource.contains("boundaryCentredHandlePath("))
         #expect(surfaceSource.contains("hidesTrimArrowsDuringPreview"))
         #expect(timelineSource.contains("activeTrimInteractionState.phase != .editingPreview"))
     }

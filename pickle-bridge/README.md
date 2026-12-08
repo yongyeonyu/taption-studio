@@ -5,7 +5,7 @@
 - 이 폴더는 앱 소스·빌드 스크립트와 무관합니다. 오가는 것은 `pickle-bridge/` 안의 Markdown 문서뿐입니다.
 - 작업 규칙은 `AGENTS.md`가 먼저입니다. 요청 ID(10자리) 추적, `ios/Reports/<ID>/result.md`, `docs/planning_queue/ACTION_ITEMS.md` 업데이트, `build_lock.sh` · 외장 DerivedData 원칙을 따릅니다.
 - 완료된 브리지 문서는 삭제하지 않고 `done/`에 보존합니다.
-- 이 저장소는 비공개이지만, API 키·토큰·비밀번호 등 민감 정보는 문서에 직접 적지 않습니다.
+- API 키·토큰·비밀번호는 물론, 계정 이메일·조직/계정 ID·결제 정보 같은 개인정보도 문서에 직접 적지 않습니다(대표님 지시 2026-12-08). 필요하면 "사내 노션 참조"처럼 위치만 적습니다. 커밋 전 검사(`scripts/hooks/check_sensitive.sh`)와 GitHub 검사가 이를 막습니다.
 
 ## 1. 구조
 

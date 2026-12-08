@@ -1,23 +1,36 @@
 import SwiftUI
+import UIKit
 
 /// `KAO1125A01`: browse the bundled kaomoji by category or Korean tag and pick
 /// one. The view only reports the pick; the presenter inserts it at the caret
 /// of the subtitle being edited.
 ///
-/// It has no text field on purpose: it opens while a subtitle is being typed,
-/// and any other field taking first responder ends that edit session
-/// (`SubtitleMultilineTextInputView` blocked resign → software-keyboard Hide).
-/// Search is a tap on a tag instead.
+/// It has no text field of its own on purpose: it opens while a subtitle is
+/// being typed, and any other field taking first responder ends that edit
+/// session (`SubtitleMultilineTextInputView` blocked resign → software-keyboard
+/// Hide). Search is a tap on a tag, or (`KAOSRC1208`) a word typed on the same
+/// keyboard: it goes into the subtitle, the picker reads it back as the search
+/// word (`KaomojiPickerSearchPolicy`), and a pick replaces it.
 struct KaomojiPickerView: View {
     let library: KaomojiLibrary
     let settings: EditorInterfaceSettings
     let localization: AppUILocalization
-    let onPick: (String) -> Void
+    /// The picked text, and the typed search word's range to replace (nil
+    /// when nothing was typed).
+    let onPick: (String, NSRange?) -> Void
     let onClose: () -> Void
     /// `FEAT-030`: nil hides the text-art tab (library missing).
     var artLibrary: FeaturePhoneArtLibrary? = nil
-    var onPickArt: ([String]) -> Void = { _ in }
+    var onPickArt: ([String], NSRange?) -> Void = { _, _ in }
+    /// The edited subtitle's text and caret; nil when it cannot be read.
+    var searchContext: () -> (text: String, selection: NSRange)? = { nil }
+    /// `KAOCLR1208`: the anchor the typed word is measured from, reported
+    /// whenever it changes, so the presenter can take the word out again if
+    /// the picker closes without a pick.
+    var onSearchAnchorChange: (KaomojiPickerSearchAnchor?) -> Void = { _ in }
 
+    @State private var searchAnchor: KaomojiPickerSearchAnchor?
+    @State private var typed: KaomojiPickerSearchPolicy.Typed?
     @State private var showsArt = false
     @State private var tag: String?
     @State private var categoryID: String?
@@ -33,8 +46,39 @@ struct KaomojiPickerView: View {
         return library.categories.first?.id
     }
 
+    private var query: String { typed?.query ?? "" }
+
+    /// Reads the subtitle again: the word typed since the picker opened, or a
+    /// new anchor at the caret when the text no longer fits the old one.
+    private func refreshTypedSearch() -> KaomojiPickerSearchPolicy.Typed? {
+        guard let context = searchContext() else {
+            searchAnchor = nil
+            typed = nil
+            return nil
+        }
+        if let searchAnchor,
+           let found = KaomojiPickerSearchPolicy.typed(
+            since: searchAnchor, text: context.text, selection: context.selection
+           ) {
+            typed = found
+            return found
+        }
+        searchAnchor = KaomojiPickerSearchAnchor(text: context.text, selection: context.selection)
+        typed = nil
+        return nil
+    }
+
+    /// The range a pick replaces: the typed word, read at the moment of the pick.
+    private func typedRangeForPick() -> NSRange? {
+        guard let found = refreshTypedSearch(), found.range.length > 0 else { return nil }
+        return found.range
+    }
+
     private var visibleArts: [FeaturePhoneArtLibrary.Item] {
         guard let art else { return [] }
+        if !query.isEmpty {
+            return art.items(matching: query) { categoryName(key: $0.localizationKey, fallback: $0.name) }
+        }
         if let tag { return art.items(taggedWith: tag) }
         return art.items(in: selectedCategoryID)
     }
@@ -47,6 +91,11 @@ struct KaomojiPickerView: View {
     }
 
     private var visibleItems: [KaomojiLibrary.Item] {
+        if !query.isEmpty {
+            return library.items(matching: query, in: nil) {
+                categoryName(key: $0.localizationKey, fallback: $0.name)
+            }
+        }
         if let tag { return library.items(taggedWith: tag) }
         return library.items(matching: "", in: selectedCategoryID)
     }
@@ -77,6 +126,11 @@ struct KaomojiPickerView: View {
         // A container keeps each control's own identifier under the popup's.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.kaomoji_picker")
+        .onAppear { _ = refreshTypedSearch() }
+        .onChange(of: searchAnchor, initial: true) { _, anchor in onSearchAnchorChange(anchor) }
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { _ in
+            _ = refreshTypedSearch()
+        }
     }
 
     private var header: some View {
@@ -126,7 +180,18 @@ struct KaomojiPickerView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(palette.mutedText)
                     .accessibilityHidden(true)
-                ForEach(tags, id: \.self) { value in
+                // The search word is typed on the subtitle's own keyboard.
+                Text(query.isEmpty
+                     ? localization.text(key: "kaomoji.picker.search_prompt", source: "")
+                     : query)
+                    .font(.subheadline.weight(query.isEmpty ? .regular : .semibold))
+                    .foregroundStyle(query.isEmpty ? palette.mutedText : palette.accentPrimary)
+                    .lineLimit(1)
+                    .padding(.trailing, 4)
+                    .accessibilityLabel(localization.text(key: "kaomoji.picker.search", source: ""))
+                    .accessibilityValue(query)
+                    .accessibilityIdentifier("field.kaomoji_picker.search")
+                ForEach(query.isEmpty ? tags : [], id: \.self) { value in
                     chip("#\(value)", selected: value == tag,
                          id: "button.kaomoji_picker.tag.\(value)") {
                         tag = value == tag ? nil : value
@@ -135,7 +200,6 @@ struct KaomojiPickerView: View {
                 }
             }
         }
-        .accessibilityLabel(localization.text(key: "kaomoji.picker.search", source: ""))
     }
 
     private func chip(
@@ -173,7 +237,7 @@ struct KaomojiPickerView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
                         ForEach(visibleItems, id: \.self) { item in
                             Button {
-                                onPick(item.text)
+                                onPick(item.text, typedRangeForPick())
                             } label: {
                                 Text(item.text)
                                     .font(.system(size: 17))
@@ -197,12 +261,24 @@ struct KaomojiPickerView: View {
         .frame(maxHeight: .infinity)
     }
 
+    @ViewBuilder
     private var artGrid: some View {
+        if visibleArts.isEmpty {
+            Text(localization.text(key: "kaomoji.picker.no_results", source: ""))
+                .font(.subheadline)
+                .foregroundStyle(palette.mutedText)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            artList
+        }
+    }
+
+    private var artList: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8) {
                 ForEach(visibleArts) { item in
                     Button {
-                        onPickArt(item.lines)
+                        onPickArt(item.lines, typedRangeForPick())
                     } label: {
                         Text(item.text)
                             .font(.custom(FeaturePhoneArtFont.resolvedName, fixedSize: 12))

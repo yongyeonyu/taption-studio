@@ -349,6 +349,9 @@ struct EditorCanvasView: View {
     var onDeleteSelectedNLEClipInReorderMode: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}
     var onConfirmNLEClipReorderMode: () -> Void = {}
+    var onBeginNLEClipInPlaceReorder: (String) -> Bool = { _ in false }
+    var onMoveNLEClipInPlaceReorder: (String, Int) -> Bool = { _, _ in false }
+    var onEndNLEClipInPlaceReorder: (_ cancelled: Bool) -> Void = { _ in }
     /// Sources the 영상 정보 popup reads metadata from, paired with the runtime
     /// asset the model resolved for each of them. A closure, not a value: the
     /// card asks for it once when it appears, so a heavily split timeline never
@@ -434,6 +437,9 @@ struct EditorCanvasView: View {
         _ choice: SpeakerAvatarEditChoice,
         _ scope: SpeakerAvatarEditScope
     ) -> Void = { _, _, _, _ in }
+    /// TXTDCR1205: decoration drawn over the video; nil keeps it off.
+    var decorCanvas: DecorCanvasBinding? = nil
+    var decorTab: DecorTabBinding? = nil
     let onPrepareTimelineNavigationMemorySnapshot: () -> Void
     let onTimelineInteractionAnchorFrame: () -> Int
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool, Bool) -> Void

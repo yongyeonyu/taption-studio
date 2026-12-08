@@ -30,6 +30,7 @@ package, never app code.
 | FINALiER (this repo) | Caption and subtitle pipeline, speech analysis, smart-cut (lossless) export, project browser and package persistence. |
 | BOKKI Editor (`~/Documents/BOKKI Editor`) | Multi-track NLE editing: video/overlay/audio lanes, per-clip volume and speed, transitions, its own cut engine and rendered verifier. |
 | `finalier-kit` (`~/Documents/finalier-kit`, shared) | `timeline.json` clip record and schema names, `FinalierTimelineMapping`/`FinalierTimelineGeometry` (deleted-clip display), `settings.json` keys, package layout and codec. |
+| `finalier-kit` → `FinalierDecorKit` / `FinalierDecorRenderKit` (shared, `FEAT-034`) | Text stickers and decoration: the `decor.json` document and codec, animation, cut/attachment and handwriting-replay rules, built-in presets, and the one text-layout and drawing path both apps use. Contract: `docs/product_behavior/TEXT_STICKER_DECOR_DESIGN.md`. |
 
 - The kit is consumed as a git-tracked symlink (`ios/Packages/FinalierProjectFormatKit`
   → `../../../finalier-kit`). A format change is therefore a kit commit and a
@@ -37,9 +38,17 @@ package, never app code.
 - Neither app writes a second copy of a kit algorithm. If the kit does not expose
   what one app needs, extend the kit — the sibling app then gets the same
   behaviour by construction.
-- FINALiER does not grow general multitrack editing (`FEAT-011`): overlay,
-  music/SFX lanes, ducking and transition authoring stay in BOKKI. Conversely
-  BOKKI does not grow the caption/speech pipeline.
+- Owner decision 2026-12-05 (`LAYDRG1205`): FINALiER grows timeline layers
+  (overlay lanes and sound lanes, any number of them) in stages; the record is
+  `docs/product_behavior/TIMELINE_LAYERS_DESIGN.md`. This replaces the earlier
+  rule that overlay and music/SFX lanes stay in BOKKI. Lane data is a kit
+  format change with both readers, never an app-private key. Conversely BOKKI
+  does not grow the caption/speech pipeline.
+- Text stickers and decoration (`FEAT-034`, owner 2026-12-05): both apps show
+  them, so their data, rules and drawing live in the kit and each app adds only
+  its own screens. FINALiER state belongs to `UI/Release/Features/Decor/`,
+  reached through one thin `ContentViewModel+Decor.swift` bridge; timeline bars
+  belong to the multi-layer timeline owner, which consumes `DecorLayerBar`.
 - A format change needs both readers. `readableSchemas` is a set, and an older
   reader must treat a missing optional key as its documented default
   (`is_deleted` absent means "nothing was deleted").

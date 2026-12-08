@@ -226,6 +226,42 @@ data as a side effect of training.
   provider secret or app model. It rejects incompatible or unsigned release
   artifacts and leaves the active artifact unchanged after a failed job.
   Legacy learning files are never decoded into this schema.
+- Edit pairs (`PERS1201A01`, dataset schema v2): `SubtitleLearningEditPair`
+  and `SubtitleLearningDatasetManifestV2` add the edit history of a pair
+  (pair and hashed project identity, engine, confidence, word times, edit and
+  undo counts, review state) to the v1 fields, and `SubtitleLearningNoiseFilter`
+  owns the hard exclusions: a reverted edit, no edit, a rewrite, a mixed
+  session, low Whisper confidence, another script, a repeated pair, and a
+  digits-or-symbols-only change seen once. An excluded pair is kept with its
+  reason and never enters a training split; validation runs the filter again
+  on what was stored. The trainer's `noise_filter.py` applies the same rules
+  and two shared fixtures pin the verdicts and the digest. The manual Export
+  Dataset button still writes schema v1. Nothing collects pairs
+  automatically, and no pair leaves the device: both stay the owner's word.
+- Personalization key vault (`PERS1201A01` section 6):
+  `Core/Release/Security/` owns the key hierarchy and file encryption of
+  personalization data. `PersonalizationKeyVault` wraps a random master key
+  once under a key derived from the 6-digit PIN (PBKDF2-HMAC-SHA256, 600,000
+  iterations, recorded in the vault record so the KDF can change) and once
+  under a 32-byte recovery key (`PersonalizationRecoveryKey`, shown once as
+  Crockford Base32). A PIN change re-wraps the master key only. Wrong PINs
+  are counted in the record: from the fifth each costs a growing delay, the
+  tenth locks the PIN and only the recovery key opens the vault.
+  `PersonalizationEnvelopeCrypto` encrypts each file with AES-256-GCM, a
+  fresh nonce and the file's user, kind and id as authenticated data.
+  `PersonalizationKeyVaultStore` is the one file that holds the record; the
+  PIN, the master key and the recovery key are stored nowhere and logged
+  nowhere. System APIs only (CryptoKit, CommonCrypto, Security). No screen
+  and no caller exists yet: the feature stays off.
+- Delegation envelope (`PERS1201A01` section 6.3):
+  `PersonalizationDelegationSeal` builds the format for one remote training
+  job: the job's data under a one-time job key (AES-256-GCM), the job key
+  sealed to the worker's public key (HPKE with X25519, HKDF-SHA256 and
+  ChaCha20-Poly1305, CryptoKit), and a one-time reply key the worker seals
+  the adapter back to. The master key, PIN and recovery key are not part of
+  it. It sends nothing; the worker public key is a parameter, to be pinned in
+  the bundle when a worker exists, and no key is in the repository. Sending
+  an envelope needs the owner's word and the relay of the later stage.
 - `tools/subtitle_learning_trainer/` is the Mac-local trainer boundary. Its
   `prepare`, `train`, `verify` and `package` commands consume bounded JSONL or
   the iPad's exported dataset manifest and emit one signed manifest covering
@@ -802,3 +838,17 @@ resolution -> exact-cut finalizer once -> publish`.
   analysis evidence; they do not mutate source audio or outrank a final cut.
 - Speaker recognition remains attribution-only and cannot change subtitle text,
   timing, order or the final boundary decision.
+- Opt-in cloud recognition (`FNR1207A01`, owner 2026-12-08, beta):
+  `Core/Release/Speech/CartesiaInkRecognitionRuntime.swift` owns the request
+  to Cartesia, response parsing, word-to-chunk mapping, the WAV repackaging of
+  the extracted audio, failure causes and the fallback decision;
+  `CartesiaInkRoutePolicy.swift` owns the user's key (Keychain, this device
+  only), the engine choice, per-project consent and the route decision.
+  `UI/Release/Features/CloudRecognition/CartesiaInkRunGate.swift` owns run-time
+  state: the single confirmed (armed) run, bound to one combined-run
+  generation, and the view-model entry `startCombinedAutoCaptionRunThroughCloudGate`.
+  A cloud run rides the chunk path of
+  `ContentViewModel+AppleSpeechTranscriberRecognition.swift` (one request, one
+  task); on failure that run ends as failed and the same combined run is
+  started again on the device. Queue runs and every other caller are never
+  armed. `ContentViewModel` holds only the gate and the prompt value.

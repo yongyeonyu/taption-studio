@@ -2489,8 +2489,15 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// `KAO1125A01`: insert a picked snippet (a kaomoji) at the caret of the
     /// subtitle being edited, replacing any selection, as one typing edit.
     /// Same guards as the toolbar actions; the text view keeps first responder.
+    ///
+    /// `KAOSRC1208`: `range` is the search word typed for the picker; the
+    /// snippet replaces it, so it lands where the caret was before the search.
     @discardableResult
-    func insertSoftwareKeyboardSnippet(_ snippet: String, for segmentID: UUID) -> Bool {
+    func insertSoftwareKeyboardSnippet(
+        _ snippet: String,
+        for segmentID: UUID,
+        replacing range: NSRange? = nil
+    ) -> Bool {
         guard !snippet.isEmpty,
               activeSegmentID == segmentID,
               let textView = activeTextView,
@@ -2499,7 +2506,40 @@ final class EditorTextInputNavigationController: ObservableObject {
               !isExplicitKeyboardHideSuppressionActive else {
             return false
         }
+        if let range {
+            guard Self.isValid(range, in: textView.text ?? "") else { return false }
+            if textView.markedTextRange != nil { textView.unmarkText() }
+            textView.selectedRange = range
+        }
         textView.insertText(snippet)
+        if activeSegmentID == segmentID, activeTextView === textView {
+            synchronizeTextState(
+                segmentID: segmentID,
+                text: textView.text ?? "",
+                selectedRange: textView.selectedRange
+            )
+        }
+        return true
+    }
+
+    /// `KAOCLR1208`: take the word typed to search the picker out of the
+    /// subtitle again, as one typing edit, leaving the caret where the word
+    /// began. Same guards as a pick; a syllable still being composed is
+    /// committed first so the whole word goes.
+    @discardableResult
+    func removeSoftwareKeyboardTypedSearch(_ range: NSRange, for segmentID: UUID) -> Bool {
+        guard range.length > 0,
+              activeSegmentID == segmentID,
+              let textView = activeTextView,
+              textView.isFirstResponder,
+              textView.isEditable,
+              !isExplicitKeyboardHideSuppressionActive,
+              Self.isValid(range, in: textView.text ?? "") else {
+            return false
+        }
+        if textView.markedTextRange != nil { textView.unmarkText() }
+        textView.selectedRange = range
+        textView.deleteBackward()
         if activeSegmentID == segmentID, activeTextView === textView {
             synchronizeTextState(
                 segmentID: segmentID,
@@ -2513,15 +2553,35 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// `FEAT-030`: insert a text art on its own lines. Refused when the caption
     /// would exceed the line limit.
     @discardableResult
-    func insertSoftwareKeyboardArt(_ lines: [String], for segmentID: UUID) -> Bool {
+    func insertSoftwareKeyboardArt(
+        _ lines: [String],
+        for segmentID: UUID,
+        replacing range: NSRange? = nil
+    ) -> Bool {
         guard activeSegmentID == segmentID,
               let textView = activeTextView,
+              range.map({ Self.isValid($0, in: textView.text ?? "") }) ?? true,
               let snippet = FeaturePhoneArtPolicy.insertionSnippet(
-                lines, into: textView.text ?? "", selection: textView.selectedRange
+                lines, into: textView.text ?? "", selection: range ?? textView.selectedRange
               ) else {
             return false
         }
-        return insertSoftwareKeyboardSnippet(snippet, for: segmentID)
+        return insertSoftwareKeyboardSnippet(snippet, for: segmentID, replacing: range)
+    }
+
+    /// `KAOSRC1208`: the text and caret of the subtitle being typed, which the
+    /// picker reads to find the search word typed since it opened.
+    func softwareKeyboardSnippetContext(for segmentID: UUID) -> (text: String, selection: NSRange)? {
+        guard activeSegmentID == segmentID,
+              let textView = activeTextView,
+              textView.isFirstResponder else { return nil }
+        return (textView.text ?? "", textView.selectedRange)
+    }
+
+    private static func isValid(_ range: NSRange, in text: String) -> Bool {
+        let length = (text as NSString).length
+        return range.location >= 0 && range.length >= 0
+            && range.location <= length && range.length <= length - range.location
     }
 
     @discardableResult

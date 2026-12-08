@@ -163,6 +163,8 @@ private struct AISettingsCategoryView: View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
             ExternalAIConnectionSectionView(coordinator: externalAIConnection)
 
+            CartesiaInkSettingsSectionView()
+
             ExternalAIPolishSectionView(
                 session: externalAIPolish,
                 document: .init(

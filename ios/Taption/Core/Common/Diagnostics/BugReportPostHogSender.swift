@@ -2,12 +2,18 @@ import Foundation
 
 /// Sends the consented, already sanitized problem report to FINALiER's PostHog
 /// project as one `bug_report_submitted` event (BGXPOS1126). The project key is
-/// PostHog's public, write-only ingestion key. Each report gets a fresh random
-/// distinct ID and no person profile, so reports are not linked to each other
-/// or to a user.
+/// PostHog's write-only ingestion key; it comes from the build (`POSTHOG_API_KEY`
+/// in Info.plist, set by a git-ignored xcconfig) and is never in source
+/// (PHG1208A01). Each report gets a fresh random distinct ID and no person
+/// profile, so reports are not linked to each other or to a user.
 enum BugReportPostHogPolicy {
-    static let captureURL = URL(string: "https://us.i.posthog.com/i/v0/e/")!
-    static let projectAPIKey = "phc_sWiiQ4pogo2wCwmnuBEwSnMNHUNt7AxEoe7mukkkVCQe"
+    static let fallbackCaptureURL = URL(string: "https://us.i.posthog.com/i/v0/e/")!
+    /// Nil in a build made without the local key file: reports cannot be sent.
+    static var projectAPIKey: String? { FinalierAnalytics.Config.bundled?.token }
+    static var captureURL: URL {
+        let host = FinalierAnalytics.Config.bundled?.host ?? "us.i.posthog.com"
+        return URL(string: "https://\(host)/i/v0/e/") ?? fallbackCaptureURL
+    }
     static let eventName = "bug_report_submitted"
     /// PostHog rejects events over 1 MB; the report text keeps headroom for the
     /// other properties and JSON escaping.
@@ -18,6 +24,7 @@ enum BugReportPostHogPolicy {
 struct BugReportPostHogSender {
     enum SendError: Error, Equatable {
         case encodingFailed
+        case missingProjectKey
         case rejected(statusCode: Int)
         case invalidResponse
     }
@@ -27,6 +34,7 @@ struct BugReportPostHogSender {
     var transport: Transport = { request in
         try await URLSession.shared.data(for: request)
     }
+    var projectAPIKey: String? = BugReportPostHogPolicy.projectAPIKey
 
     /// Returns the report ID the user quotes to have the report deleted.
     @discardableResult
@@ -35,10 +43,12 @@ struct BugReportPostHogSender {
         environment: BugReportEnvironment,
         reportID: UUID = UUID()
     ) async throws -> String {
+        guard let projectAPIKey else { throw SendError.missingProjectKey }
         let request = try Self.makeRequest(
             reportText: reportText,
             environment: environment,
-            reportID: reportID
+            reportID: reportID,
+            projectAPIKey: projectAPIKey
         )
         let (_, response) = try await transport(request)
         guard let http = response as? HTTPURLResponse else { throw SendError.invalidResponse }
@@ -51,11 +61,13 @@ struct BugReportPostHogSender {
     static func makeRequest(
         reportText: String,
         environment: BugReportEnvironment,
-        reportID: UUID
+        reportID: UUID,
+        projectAPIKey: String
     ) throws -> URLRequest {
         let (text, truncated) = boundedReportText(reportText)
         var properties: [String: Any] = [
             "$process_person_profile": false,
+            "app": FinalierAnalytics.appName,
             "report_id": reportID.uuidString,
             "report_text": text,
             "report_truncated": truncated,
@@ -71,7 +83,7 @@ struct BugReportPostHogSender {
             properties["free_disk_bytes"] = freeDiskBytes
         }
         let body: [String: Any] = [
-            "api_key": BugReportPostHogPolicy.projectAPIKey,
+            "api_key": projectAPIKey,
             "event": BugReportPostHogPolicy.eventName,
             "distinct_id": reportID.uuidString,
             "timestamp": AutomationLogger.timestampString(from: environment.generatedAt),

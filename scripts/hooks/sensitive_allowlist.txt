@@ -1,0 +1,5 @@
+# Exact values that check_sensitive.sh lets through because they are public by
+# design. One value per line. Adding a line here is an owner decision.
+support@bokkiyaw.com
+hello@bokkiyaw.com
+support@taption.app

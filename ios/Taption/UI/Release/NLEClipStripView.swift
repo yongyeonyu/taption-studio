@@ -654,6 +654,14 @@ struct NLEClipStripView: View {
         String,
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
     ) -> NLEClipTrimInteractionContext? = { _, _ in nil }
+    /// `LAYDRG1205`: a clip body held for the subtitle-segment long-press
+    /// duration lifts and reorders in place. `begin` opens the transient
+    /// reorder session for that clip and returns whether it started; `move`
+    /// reports the drawn-clip index the lifted clip now stands on; `end`
+    /// commits on release (`false`) or restores the entry order (`true`).
+    var onBeginClipReorder: (String) -> Bool = { _ in false }
+    var onMoveClipReorder: (String, Int) -> Bool = { _, _ in false }
+    var onEndClipReorder: (_ cancelled: Bool) -> Void = { _ in }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
@@ -666,6 +674,10 @@ struct NLEClipStripView: View {
     /// the touch and publishes nothing until release.
     @State private var bodyPanYieldsToCanvas = false
     @GestureState private var bodyPanIsActive = false
+    /// `LAYDRG1205`: the lifted clip, from long-press recognition to release.
+    @State var bodyReorder: NLEClipInPlaceReorderDrag?
+    @State var bodyReorderScroll = NLEClipInPlaceReorderScrollState()
+    @GestureState var bodyReorderGestureIsActive = false
     @State private var trimEdgeAutoScrollSession = NLEClipTrimEdgeAutoScrollSession()
     @State private var trimSnapCandidateSession = NLEClipTrimSnapCandidateSession()
     @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
@@ -779,6 +791,10 @@ struct NLEClipStripView: View {
                     .allowsHitTesting(false)
                     .zIndex(31)
                 }
+            }
+
+            if let bodyReorder {
+                clipBodyReorderLiftedChip(bodyReorder)
             }
 
             if NLEClipEdgeAutoScrollProbePolicy.isEnabled,
@@ -1242,10 +1258,20 @@ struct NLEClipStripView: View {
             )
             .accessibilityLabel(block.displayName)
             .simultaneousGesture(clipBodyPanGesture)
+            .simultaneousGesture(
+                clipBodyReorderGesture(block: block, visualWidth: visualWidth)
+            )
             .onChange(of: bodyPanIsActive) { _, active in
                 if !active { finishClipBodyPan() }
             }
-            .onDisappear { finishClipBodyPan() }
+            .onChange(of: bodyReorderGestureIsActive) { _, active in
+                // A gesture the system takes away never reports an end.
+                if !active { finishClipBodyReorder(cancelled: true) }
+            }
+            .onDisappear {
+                finishClipBodyPan()
+                finishClipBodyReorder(cancelled: true)
+            }
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
             .zIndex(0)
 
@@ -1299,6 +1325,7 @@ struct NLEClipStripView: View {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .updating($bodyPanIsActive) { _, active, _ in active = true }
             .onChanged { value in
+                if bodyReorder != nil { return }
                 if bodyPanYieldsToCanvas { return }
                 if bodyPanAnchor == nil {
                     guard NLEClipBodyDragOwnershipPolicy.clipBodyPanPublishes(
@@ -1328,7 +1355,9 @@ struct NLEClipStripView: View {
                 updateClipBodyPan(locationX: value.location.x, finished: false)
             }
             .onEnded { value in
-                updateClipBodyPan(locationX: value.location.x, finished: true)
+                if bodyReorder == nil {
+                    updateClipBodyPan(locationX: value.location.x, finished: true)
+                }
                 if bodyPanAnchor != nil || bodyPanYieldsToCanvas {
                     bodyPanEndedAt = ProcessInfo.processInfo.systemUptime
                 }
@@ -1357,6 +1386,22 @@ struct NLEClipStripView: View {
         )
         bodyPanLastFrame = targetFrame
         onEdgeAutoScrollFrameNudge(targetFrame, finished)
+    }
+
+    /// `LAYDRG1205`: a lift takes the touch from a body pan that had already
+    /// anchored inside the long-press travel allowance. The pan settles where
+    /// it stands and publishes nothing further.
+    func yieldClipBodyPanToReorder() {
+        if let bodyPanLastFrame { onEdgeAutoScrollFrameNudge(bodyPanLastFrame, true) }
+        bodyPanAnchor = nil
+        bodyPanLastFrame = nil
+        bodyPanYieldsToCanvas = false
+    }
+
+    /// The Button action that follows a lifted clip's release must not run
+    /// its select-and-seek-to-clip-start route (`WAVJMP1129`).
+    func markClipBodyReorderEnded() {
+        bodyPanEndedAt = ProcessInfo.processInfo.systemUptime
     }
 
     private func finishClipBodyPan() {

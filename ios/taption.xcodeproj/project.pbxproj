@@ -22,6 +22,12 @@
 		F3A55A010000000000000007 /* FinalierPackageIO in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000006 /* FinalierPackageIO */; };
 		F3A55A010000000000000008 /* FinalierPackageIO in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000006 /* FinalierPackageIO */; };
 		F3A55A010000000000000009 /* FinalierPackageIO in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A010000000000000006 /* FinalierPackageIO */; };
+		F3A55A01000000000000000B /* FinalierDecorKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000A /* FinalierDecorKit */; };
+		F3A55A01000000000000000C /* FinalierDecorKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000A /* FinalierDecorKit */; };
+		F3A55A01000000000000000D /* FinalierDecorKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000A /* FinalierDecorKit */; };
+		F3A55A01000000000000000F /* FinalierDecorRenderKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000E /* FinalierDecorRenderKit */; };
+		F3A55A010000000000000010 /* FinalierDecorRenderKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000E /* FinalierDecorRenderKit */; };
+		F3A55A010000000000000011 /* FinalierDecorRenderKit in Frameworks */ = {isa = PBXBuildFile; productRef = F3A55A01000000000000000E /* FinalierDecorRenderKit */; };
 		F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
@@ -62,6 +68,7 @@
 		F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		FA01D0010000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
+		FB01D0010000000000000003 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = FB01D0010000000000000002 /* PostHog */; };
 		FA01D0010000000000000004 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
 /* End PBXBuildFile section */
 
@@ -88,12 +95,14 @@
 		354C38832FB99B0E0027A7DE /* TaptionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TaptionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		354C388D2FB99B0E0027A7DE /* TaptionUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TaptionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework; sourceTree = "<group>"; };
+		FB01D0010000000000000005 /* Config/PostHog.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/PostHog.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		6CBCA1D097D99B33045C40A2 /* Exceptions for "Taption" folder in "Taption Tests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Core/Common/Diagnostics/FinalierAnalyticsSDK.swift,
 				Info.plist,
 				TaptionApp.swift,
 			);
@@ -187,6 +196,8 @@
 				E7A55A010000000000000004 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000004 /* FinalierProjectFormatKit in Frameworks */,
 				F3A55A010000000000000007 /* FinalierPackageIO in Frameworks */,
+				F3A55A01000000000000000B /* FinalierDecorKit in Frameworks */,
+				F3A55A01000000000000000F /* FinalierDecorRenderKit in Frameworks */,
 				F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000004 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */,
@@ -214,6 +225,8 @@
 				E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000003 /* FinalierProjectFormatKit in Frameworks */,
 				F3A55A010000000000000008 /* FinalierPackageIO in Frameworks */,
+				F3A55A01000000000000000C /* FinalierDecorKit in Frameworks */,
+				F3A55A010000000000000010 /* FinalierDecorRenderKit in Frameworks */,
 				F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000003 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
@@ -228,6 +241,7 @@
 				D4C1D0010000000000000003 /* TaptionAOMCodecs in Frameworks */,
 				F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
 				FA01D0010000000000000003 /* FluidAudio in Frameworks */,
+				FB01D0010000000000000003 /* PostHog in Frameworks */,
 				A9A55A010000000000000003 /* TaptionFileSupportKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -240,6 +254,8 @@
 				E7A55A010000000000000005 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000005 /* FinalierProjectFormatKit in Frameworks */,
 				F3A55A010000000000000009 /* FinalierPackageIO in Frameworks */,
+				F3A55A01000000000000000D /* FinalierDecorKit in Frameworks */,
+				F3A55A010000000000000011 /* FinalierDecorRenderKit in Frameworks */,
 				F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000005 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */,
@@ -282,6 +298,7 @@
 				354C38772FB99B0D0027A7DE /* Products */,
 				704C48204ED6434E7319ADAE /* TaptionTestsApp */,
 				3AD73419CA30E88E5ED94161 /* Frameworks */,
+				FB01D0010000000000000005 /* Config/PostHog.xcconfig */,
 			);
 			sourceTree = "<group>";
 		};
@@ -330,6 +347,8 @@
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* FinalierProjectFormatKit */,
 				F3A55A010000000000000006 /* FinalierPackageIO */,
+				F3A55A01000000000000000A /* FinalierDecorKit */,
+				F3A55A01000000000000000E /* FinalierDecorRenderKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -344,6 +363,7 @@
 				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
 				A9A55A010000000000000002 /* TaptionFileSupportKit */,
 				FA01D0010000000000000002 /* FluidAudio */,
+				FB01D0010000000000000002 /* PostHog */,
 			);
 			productName = Taption;
 			productReference = 354C38762FB99B0D0027A7DE /* Taption.app */;
@@ -371,6 +391,8 @@
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* FinalierProjectFormatKit */,
 				F3A55A010000000000000006 /* FinalierPackageIO */,
+				F3A55A01000000000000000A /* FinalierDecorKit */,
+				F3A55A01000000000000000E /* FinalierDecorRenderKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -433,6 +455,8 @@
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* FinalierProjectFormatKit */,
 				F3A55A010000000000000006 /* FinalierPackageIO */,
+				F3A55A01000000000000000A /* FinalierDecorKit */,
+				F3A55A01000000000000000E /* FinalierDecorRenderKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -521,6 +545,7 @@
 				A9A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionFileSupportKit" */,
 				C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 				FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
+				FB01D0010000000000000001 /* XCRemoteSwiftPackageReference "posthog-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 354C38772FB99B0D0027A7DE /* Products */;
@@ -781,13 +806,14 @@
 		};
 		354C38982FB99B0E0027A7DE /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = FB01D0010000000000000005 /* Config/PostHog.xcconfig */;
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 385;
+				CURRENT_PROJECT_VERSION = 388;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -797,7 +823,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.78;
+				MARKETING_VERSION = 00.03.80;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -813,13 +839,14 @@
 		};
 		354C38992FB99B0E0027A7DE /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = FB01D0010000000000000005 /* Config/PostHog.xcconfig */;
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 385;
+				CURRENT_PROJECT_VERSION = 388;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -829,7 +856,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.78;
+				MARKETING_VERSION = 00.03.80;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -848,11 +875,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 385;
+				CURRENT_PROJECT_VERSION = 388;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 00.03.78;
+				MARKETING_VERSION = 00.03.80;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -870,11 +897,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 385;
+				CURRENT_PROJECT_VERSION = 388;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 00.03.78;
+				MARKETING_VERSION = 00.03.80;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -891,10 +918,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 385;
+				CURRENT_PROJECT_VERSION = 388;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 00.03.78;
+				MARKETING_VERSION = 00.03.80;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -911,10 +938,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 385;
+				CURRENT_PROJECT_VERSION = 388;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 00.03.78;
+				MARKETING_VERSION = 00.03.80;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -936,7 +963,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 385;
+				CURRENT_PROJECT_VERSION = 388;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -946,7 +973,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.78;
+				MARKETING_VERSION = 00.03.80;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -971,7 +998,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 385;
+				CURRENT_PROJECT_VERSION = 388;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -981,7 +1008,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.78;
+				MARKETING_VERSION = 00.03.80;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -1136,6 +1163,14 @@
 				version = 0.15.5;
 			};
 		};
+		FB01D0010000000000000001 /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/PostHog/posthog-ios.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.59.3;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1158,6 +1193,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/FinalierProjectFormatKit" */;
 			productName = FinalierPackageIO;
+		};
+		F3A55A01000000000000000A /* FinalierDecorKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/FinalierProjectFormatKit" */;
+			productName = FinalierDecorKit;
+		};
+		F3A55A01000000000000000E /* FinalierDecorRenderKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/FinalierProjectFormatKit" */;
+			productName = FinalierDecorRenderKit;
 		};
 		F4A55A010000000000000002 /* TaptionVADRuntime */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -1238,6 +1283,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
 			productName = FluidAudio;
+		};
+		FB01D0010000000000000002 /* PostHog */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FB01D0010000000000000001 /* XCRemoteSwiftPackageReference "posthog-ios" */;
+			productName = PostHog;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

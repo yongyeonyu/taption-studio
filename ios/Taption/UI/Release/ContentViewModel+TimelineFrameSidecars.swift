@@ -152,7 +152,8 @@ extension ContentViewModel {
         }
         let assetState = FinalierDocumentMapper.assetState(
             from: decoded,
-            subtitleTypingEffect: opened.subtitleTypingEffect
+            subtitleTypingEffect: opened.subtitleTypingEffect,
+            decorDocument: opened.decorDocument
         )
         let clips = TimelineFrameSidecarIndexBuilder.clips(from: clipRecords)
         let subtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
@@ -227,6 +228,9 @@ extension ContentViewModel {
     ) -> (plan: FCPXMLProjectOpenPlan, diagnostics: ValidatedFrameSidecarOpenDiagnostics)? {
         switch resolution {
         case .opened(let plan, let diagnostics):
+            FinalierAnalytics.feature("project", "open", result: .ok, [
+                "value_bucket": FinalierAnalytics.countBucket(diagnostics.clipRecordCount)
+            ])
             logAutomation(
                 "finalier_project_open_resolved",
                 fields: [
@@ -243,6 +247,7 @@ extension ContentViewModel {
             )
             return (plan, diagnostics)
         case .failed(let failure):
+            FinalierAnalytics.feature("project", "open", result: .fail)
             statusMessage = AppUIStrings.finalierOpenFailureMessage(failure)
             logAutomation(
                 "finalier_project_open_failed",

@@ -103,6 +103,8 @@ nonisolated enum BatchCaptionQueueStrings {
     nonisolated static let exporting = "Exporting"
     nonisolated static let saving = "Saving"
     nonisolated static let completed = "Completed"
+    nonisolated static let completedTextArtSRTWarning =
+        "Completed. Text art can lose its shape in SRT. Burned-in video keeps it."
     nonisolated static let failed = "Failed"
     nonisolated static let paused = "Paused"
     nonisolated static let stopped = "Stopped"

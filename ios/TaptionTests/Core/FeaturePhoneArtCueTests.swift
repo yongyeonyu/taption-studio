@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import TaptionSubtitleLearningKit
 import Testing
 @testable import Taption
 
@@ -180,5 +181,180 @@ struct FeaturePhoneArtCueTests {
             .joined(separator: "\n")
         #expect(snippet(full, at: (full as NSString).length) == nil)
         #expect(snippet("a", at: 5) == nil)
+    }
+}
+
+/// `ART1125A01` completion conditions, checked for all 26 bundled arts: the
+/// burned-in raster keeps the shape, and the caption warnings written for
+/// prose stay off a picture.
+struct FeaturePhoneArtAllArtsTests {
+    private static let binCount = 40
+
+    /// Where the ink sits from left to right, as fractions over `binCount`
+    /// equal slices of the ink's own width. It does not depend on size, line
+    /// spacing or position, only on the columns the glyphs occupy.
+    static func columnProfile(_ image: CGImage) throws -> [Double] {
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        try pixels.withUnsafeMutableBytes { buffer in
+            let context = try #require(CGContext(
+                data: buffer.baseAddress, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        var columns = [Int](repeating: 0, count: width)
+        for row in 0..<height {
+            for column in 0..<width where pixels[(row * width + column) * 4 + 3] > 64 {
+                columns[column] += 1
+            }
+        }
+        let minX = try #require(columns.firstIndex { $0 > 0 })
+        let maxX = try #require(columns.lastIndex { $0 > 0 })
+        let span = Double(maxX - minX + 1)
+        var bins = [Double](repeating: 0, count: binCount)
+        for column in minX...maxX {
+            let bin = min(binCount - 1, Int(Double(column - minX) / span * Double(binCount)))
+            bins[bin] += Double(columns[column])
+        }
+        let total = bins.reduce(0, +)
+        return bins.map { $0 / total }
+    }
+
+    static func inkWidth(_ image: CGImage) throws -> CGFloat {
+        let bands = try FeaturePhoneArtCueTests.inkBands(image)
+        let minX = try #require(bands.map(\.minX).min())
+        let maxX = try #require(bands.map(\.maxX).max())
+        return CGFloat(maxX - minX + 1)
+    }
+
+    /// The reference drawn at the size that makes it as wide as `image`, so
+    /// stroke weight and rasterization are alike on both sides.
+    static func reference(lines: [String], matching image: CGImage) throws -> CGImage {
+        let trial = try referenceImage(lines: lines)
+        let size = 40 * (try inkWidth(image)) / (try inkWidth(trial))
+        return try referenceImage(lines: lines, size: size)
+    }
+
+    static func distance(_ lhs: [Double], _ rhs: [Double]) -> Double {
+        zip(lhs, rhs).reduce(0) { $0 + abs($1.0 - $1.1) }
+    }
+
+    /// The art drawn with plain CoreText in D2Coding, every row from the same
+    /// left edge. Shares no code with the export renderer.
+    static func referenceImage(lines: [String], size: CGFloat = 40) throws -> CGImage {
+        let font = CTFontCreateWithName(FeaturePhoneArtFont.preferredName as CFString, size, nil)
+        let width = Int(size * 60), rowHeight = Int(size * 1.5)
+        let height = rowHeight * (lines.count + 1)
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        for (index, text) in lines.enumerated() {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(
+                string: text,
+                attributes: [
+                    NSAttributedString.Key(kCTFontAttributeName as String): font,
+                    NSAttributedString.Key(kCTForegroundColorAttributeName as String):
+                        CGColor(red: 1, green: 1, blue: 1, alpha: 1)
+                ]
+            ))
+            context.textPosition = CGPoint(x: size, y: CGFloat(height - rowHeight * (index + 1)))
+            CTLineDraw(line, context)
+        }
+        return try #require(context.makeImage())
+    }
+
+    static func burnedIn(_ text: String) throws -> CGImage {
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.alignment = .center
+        settings.isSpeakerEnabled = false
+        settings.isBackgroundEnabled = false
+        settings.isShadowEnabled = false
+        settings.borderWidth = 0
+        // Large glyphs, so the comparison is about columns and not pixels.
+        settings.fontSize = 96
+        let cue = SubtitleVideoExportRenderer.renderedCue(
+            for: FeaturePhoneArtCueTests.segment(text), settings: settings
+        )
+        return try SubtitleVideoExportRenderer.makeOverlayImage(
+            cue: cue, width: 2560, height: 1440, settings: settings
+        )
+    }
+
+    /// Measured 2026-12-08: the 26 intact arts differ from the reference by
+    /// 0.02 to 0.12; the seven arts with indented rows, stripped, by 0.25 to 0.73.
+    static let shapeTolerance = 0.15
+
+    @Test func everyArtKeepsItsShapeInTheBurnedInRaster() throws {
+        let arts = try FeaturePhoneArtCueTests.library().items
+        #expect(arts.count == 26)
+        for art in arts {
+            let cue = SubtitleVideoExportRenderer.renderedCue(
+                for: FeaturePhoneArtCueTests.segment(art.text), settings: .desktopDefault
+            )
+            #expect(cue.isPreformattedArt, "\(art.name)")
+            #expect(cue.lines.map(\.text) == art.lines, "\(art.name)")
+
+            let image = try Self.burnedIn(art.text)
+            let drawn = try Self.columnProfile(image)
+            let reference = try Self.columnProfile(try Self.reference(lines: art.lines, matching: image))
+            let difference = Self.distance(drawn, reference)
+            #expect(difference <= Self.shapeTolerance, "\(art.name) differs by \(difference)")
+        }
+    }
+
+    /// The measure above can fail: an art whose rows lost their indentation is
+    /// far from the burned-in picture of the intact art.
+    @Test func theShapeMeasureRejectsAnArtThatLostItsIndentation() throws {
+        let arts = try FeaturePhoneArtCueTests.library().items.filter { art in
+            art.lines.contains { $0.hasPrefix("  ") }
+        }
+        #expect(!arts.isEmpty)
+        for art in arts {
+            let image = try Self.burnedIn(art.text)
+            let drawn = try Self.columnProfile(image)
+            let stripped = art.lines.map { $0.trimmingCharacters(in: .whitespaces) }
+            let broken = try Self.columnProfile(try Self.reference(lines: stripped, matching: image))
+            let difference = Self.distance(drawn, broken)
+            #expect(difference > 0.22, "\(art.name) differs by only \(difference)")
+        }
+    }
+
+    private let policy = FittedPackagingPolicy(
+        targetCompactCharsMin: 16,
+        targetCompactCharsMax: 20,
+        hardMaxCompactChars: 24,
+        minDurationSec: 0.5,
+        hardMaxDurationSec: 3.2,
+        maxCPS: 10,
+        maxDisplayLines: 1,
+        orphanLineMaxChars: 4,
+        wordGapBreakSec: 0.65,
+        sampleCount: 40
+    )
+
+    @Test func noArtRaisesAProseWarningAndAShortOneStillRaisesDuration() throws {
+        for art in try FeaturePhoneArtCueTests.library().items {
+            let shown = SubtitleSegment(index: 1, start: 0, end: 3, text: art.text)
+            #expect(SubtitleLintEngine.lintDocument([shown], policy: policy)[shown.id] == nil, "\(art.name)")
+            #expect(!SubtitleLintEngine.reportsCanvasWrap(physicalLines: art.lines.count, text: art.text))
+
+            let flash = SubtitleSegment(index: 1, start: 0, end: 0.1, text: art.text)
+            let kinds = SubtitleLintEngine.lintDocument([flash], policy: policy)[flash.id]?.map(\.kind)
+            #expect(kinds == [.tooShortDuration], "\(art.name)")
+        }
+    }
+
+    @Test func anOrdinaryMultiLineCaptionIsStillWarned() {
+        let text = "안녕하세요 (웃음)\n반갑습니다 여러분\n또 만나요 다음에"
+        let kinds = SubtitleLintEngine.lint(text: text, duration: 3, policy: policy).map(\.kind)
+        #expect(kinds.contains(.tooManyLines))
+        #expect(kinds.contains(.bracketUsage))
+        #expect(SubtitleLintEngine.reportsCanvasWrap(physicalLines: 3, text: text))
+        #expect(!SubtitleLintEngine.reportsCanvasWrap(physicalLines: 1, text: text))
     }
 }

@@ -38,7 +38,19 @@ provider_sdk_in_release=false
   and a summary confirmation of each send; on-device speaker separation stays
   the default and nothing is uploaded automatically.
 - Cloud AI is sold as a monthly Pro subscription from the version after the
-  first public release; the first public release ships no cloud AI path.
+  first public release; the first public release ships no cloud AI path
+  except the one below.
+- Owner decision 2026-12-08 (`FNR1207A01`, option B): cloud speech recognition
+  by Cartesia (`ink-whisper`, batch) may ship in this version as a **beta,
+  opt-in** engine. On-device recognition stays the default. Audio is sent only
+  when the user picked the engine, entered their own Cartesia key (kept in the
+  Keychain on the device), consented for the project and confirmed the
+  summary of that send; only extracted audio is sent, and any failure falls
+  back to on-device recognition. The app carries no Cartesia key and uses no
+  relay for it. Cartesia's terms (read 2026-12-08) let it use inputs and
+  outputs to train its models unless the account opted out, state no
+  retention period, and offer zero retention to Enterprise accounts only:
+  the consent text must say so. A live call needs the owner's approval.
 - Subtitle text leaves the device only after per-project consent and a summary
   confirmation of each send.
 - The app bundle carries no provider key, provider SDK or long-lived relay
@@ -52,6 +64,10 @@ provider_sdk_in_release=false
   Attest assertion and a short-lived device token the relay issued.
 - Extracted audio sent to Deepgram through the relay, after the project's
   consent and the per-send summary, without being stored by the relay.
+- Extracted audio sent directly to Cartesia with the user's own key, under
+  the 2026-12-08 decision above (selection, key, project consent, per-send
+  summary). `CartesiaInkRecognitionRuntime.swift` is the only file that names
+  the host.
 - Relay-side provider keys stored only as Worker secrets; relay-side usage
   limits, a monthly budget stop and a response cache keyed by a request hash.
 - Later, a provider request made by the app with the user's own key, kept in
@@ -64,7 +80,8 @@ provider_sdk_in_release=false
 
 - Sending video, waveform images, frame thumbnails, project files, or source
   media URLs to an external AI service; sending audio anywhere but the relay's
-  Deepgram route, or without consent and the per-send summary.
+  Deepgram route or the opt-in Cartesia route, or without consent and the
+  per-send summary; a cloud engine as the default recognition engine.
 - Shipping OpenAI/Gemini/Claude or similar provider SDKs in the app target.
 - Any provider key, or a long-lived relay key or server token, built into the
   app bundle. A provider key is never sent to the app.

@@ -331,14 +331,30 @@ struct BugReportShareTests {
         var requests: [URLRequest] = []
     }
 
-    private static func sender(status: Int, box: RequestBox) -> BugReportPostHogSender {
-        BugReportPostHogSender { request in
-            box.requests.append(request)
-            let response = HTTPURLResponse(
-                url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil
-            )!
-            return (Data("{\"status\":\"Ok\"}".utf8), response)
+    /// A made-up value: the real key is not in source (PHG1208A01).
+    private static let testProjectKey = "test-project-key"
+
+    @Test func aBuildWithoutTheProjectKeySendsNothing() async {
+        let box = RequestBox()
+        var sender = Self.sender(status: 200, box: box)
+        sender.projectAPIKey = nil
+        await #expect(throws: BugReportPostHogSender.SendError.missingProjectKey) {
+            try await sender.send(reportText: "report", environment: Self.environment)
         }
+        #expect(box.requests.isEmpty)
+    }
+
+    private static func sender(status: Int, box: RequestBox) -> BugReportPostHogSender {
+        BugReportPostHogSender(
+            transport: { request in
+                box.requests.append(request)
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil
+                )!
+                return (Data("{\"status\":\"Ok\"}".utf8), response)
+            },
+            projectAPIKey: testProjectKey
+        )
     }
 
     @Test func sendPostsOneAnonymousEventWithTheReviewedText() async throws {
@@ -361,10 +377,11 @@ struct BugReportShareTests {
             JSONSerialization.jsonObject(with: httpBody) as? [String: Any]
         )
         #expect(body["event"] as? String == "bug_report_submitted")
-        #expect((body["api_key"] as? String)?.hasPrefix("phc_") == true)
+        #expect(body["api_key"] as? String == Self.testProjectKey)
         #expect(body["distinct_id"] as? String == reportID.uuidString)
         let properties = try #require(body["properties"] as? [String: Any])
         #expect(properties["$process_person_profile"] as? Bool == false)
+        #expect(properties["app"] as? String == "bokki-studio")
         #expect(properties["report_text"] as? String
             == "schema=taption.external-support.v2\nthermal_state=nominal")
         #expect(properties["report_truncated"] as? Bool == false)

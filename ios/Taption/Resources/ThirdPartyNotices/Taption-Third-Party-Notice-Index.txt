@@ -50,3 +50,13 @@ Bundled help example media
   ElevenLabs premade voices under a paid plan that permits commercial use. They
   contain no third-party footage and no music. Provenance:
   finalier_sample.provenance.json.
+
+Sticker pictures
+- The Decoration tab's emoji stickers are a selection of Microsoft Fluent
+  Emoji (3D set), licensed under the MIT License:
+  FluentEmoji-MIT.txt
+
+Usage analytics
+- The PostHog iOS SDK sends anonymous usage events, licensed under the MIT
+  License:
+  PostHog-iOS-MIT.txt

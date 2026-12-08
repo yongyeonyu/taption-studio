@@ -506,6 +506,9 @@ struct TimelineInteractionCallbacks {
     var onDeleteSelectedNLEClipInReorderMode: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}
     var onConfirmNLEClipReorderMode: () -> Void = {}
+    var onBeginNLEClipInPlaceReorder: (String) -> Bool = { _ in false }
+    var onMoveNLEClipInPlaceReorder: (String, Int) -> Bool = { _, _ in false }
+    var onEndNLEClipInPlaceReorder: (_ cancelled: Bool) -> Void = { _ in }
 
     func togglePlayback(for mode: TimelineInteractionMode) {
         switch mode {

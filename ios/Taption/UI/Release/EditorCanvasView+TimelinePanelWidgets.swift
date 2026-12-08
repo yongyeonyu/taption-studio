@@ -140,6 +140,9 @@ extension EditorCanvasView {
             },
             onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
+            onBeginNLEClipInPlaceReorder: onBeginNLEClipInPlaceReorder,
+            onMoveNLEClipInPlaceReorder: onMoveNLEClipInPlaceReorder,
+            onEndNLEClipInPlaceReorder: onEndNLEClipInPlaceReorder,
             clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates,
             liveScrubAnchorFrame: onTimelineInteractionAnchorFrame,
             speechCleanupCoordinator: speechCleanupCoordinator

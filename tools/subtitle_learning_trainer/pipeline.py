@@ -32,11 +32,13 @@ import zipfile
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
+from . import noise_filter
 from .catalog import DEFAULT_MODEL_ID, ModelSpec, model_spec
 
 
 DATASET_SCHEMA = "taption.subtitle_learning_trainer.dataset.v1"
 IOS_DATASET_SCHEMA = "taption.subtitle_learning_dataset.v1"
+IOS_DATASET_SCHEMA_V2 = noise_filter.DATASET_SCHEMA_V2
 STYLE_SCHEMA = "taption.subtitle_learning_style_policy.v1"
 BOUNDARY_SCHEMA = "taption.subtitle_learning_boundary_timing.v1"
 ADAPTER_SCHEMA = "taption.subtitle_learning_llm_adapter.v1"
@@ -304,6 +306,8 @@ def _read_ios_dataset_manifest(path: Path, language: str) -> tuple[list[dict[str
     manifest supplies it, but is never invented from a frame midpoint.
     """
     manifest = _read_json(path)
+    if isinstance(manifest, dict) and manifest.get("schemaVersion") == IOS_DATASET_SCHEMA_V2:
+        return _read_ios_dataset_manifest_v2(manifest, language)
     if manifest.get("schemaVersion") != IOS_DATASET_SCHEMA:
         raise TrainerError(f"unsupported JSON dataset schema: {path}")
     manifest_language = str(manifest.get("language") or "").strip().lower()
@@ -458,6 +462,220 @@ def _read_ios_dataset_manifest(path: Path, language: str) -> tuple[list[dict[str
     }
 
 
+def _fixed(value: Any, field: str) -> str:
+    """Six-decimal form of a float, as the app writes it into the v2 digest."""
+    return "%.6f" % _finite_number(value, field)
+
+
+def _read_ios_dataset_manifest_v2(
+    manifest: dict[str, Any], language: str
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Convert the app's schema v2 edit-pair manifest into trainer rows.
+
+    The rows keep their edit history, so `prepare_dataset` runs the 4.3 hard
+    exclusions on them again: a pair the app marked rejected stays rejected,
+    and a pair the app should have rejected is still caught here.
+    """
+    manifest_language = str(manifest.get("language") or "").strip().lower()
+    if manifest_language != language:
+        raise TrainerError(
+            f"language mismatch: expected {language}, got {manifest_language or 'missing'}"
+        )
+    dataset_id = str(manifest.get("datasetID") or "").strip()
+    try:
+        uuid.UUID(dataset_id)
+    except (ValueError, AttributeError):
+        raise TrainerError("iPad dataset manifest has an invalid datasetID")
+    source_revision = manifest.get("sourceRevision")
+    if isinstance(source_revision, bool) or not isinstance(source_revision, int) or source_revision < 0:
+        raise TrainerError("iPad dataset manifest has an invalid sourceRevision")
+    examples = manifest.get("examples")
+    if not isinstance(examples, list) or not examples:
+        raise TrainerError("iPad dataset manifest has no examples")
+    fps_value = manifest.get("mediaFPS")
+    fps = _finite_number(fps_value, "mediaFPS") if fps_value is not None else 1.0
+    if fps <= 0:
+        raise TrainerError("iPad dataset manifest mediaFPS must be positive")
+    timebase = manifest.get("timebase") or {"numerator": 1, "denominator": 1}
+    if not isinstance(timebase, dict):
+        raise TrainerError("iPad dataset manifest has invalid timebase metadata")
+
+    def integer(example: dict[str, Any], key: str, index: int) -> int:
+        value = example.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise TrainerError(f"iPad dataset example {index} has an invalid {key}")
+        return value
+
+    def text(example: dict[str, Any], key: str, index: int) -> str:
+        value = example.get(key)
+        if not isinstance(value, str):
+            raise TrainerError(f"iPad dataset example {index} has an invalid {key}")
+        return value
+
+    canonical_examples: list[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
+    for index, example in enumerate(examples, 1):
+        if not isinstance(example, dict):
+            raise TrainerError(f"iPad dataset example {index} is not an object")
+        source_id = text(example, "sourceID", index).strip()
+        raw_text = text(example, "rawText", index)
+        target_text = text(example, "targetText", index)
+        start_frame = integer(example, "startFrame", index)
+        end_frame = integer(example, "endFrame", index)
+        if not source_id or end_frame <= start_frame:
+            raise TrainerError(f"iPad dataset example {index} has invalid source or frame range")
+        project_id = text(example, "projectID", index)
+        if len(project_id) != 64 or any(c not in "0123456789abcdef" for c in project_id):
+            raise TrainerError(f"iPad dataset example {index} has an invalid projectID")
+        split = text(example, "split", index)
+        review_state = text(example, "reviewState", index)
+        if split not in {"train", "validation", "test", "rejected"} or review_state not in {
+            "reviewed", "weak", "rejected"
+        }:
+            raise TrainerError(f"iPad dataset example {index} has an invalid split or reviewState")
+        if not isinstance(example.get("reverted"), bool):
+            raise TrainerError(f"iPad dataset example {index} has an invalid reverted flag")
+        distance, ratio = noise_filter.edit_metrics(raw_text, target_text)
+        if integer(example, "editDistance", index) != distance or _fixed(
+            example.get("editRatio"), "editRatio"
+        ) != "%.6f" % ratio:
+            raise TrainerError(f"iPad dataset example {index} edit metrics do not match its text")
+        words = example.get("rawWords")
+        glossary = example.get("glossaryHits")
+        if not isinstance(words, list) or not isinstance(glossary, list) or not all(
+            isinstance(item, str) for item in glossary
+        ):
+            raise TrainerError(f"iPad dataset example {index} has invalid rawWords or glossaryHits")
+        canonical_words = []
+        for word in words:
+            if not isinstance(word, dict) or not isinstance(word.get("text"), str):
+                raise TrainerError(f"iPad dataset example {index} has an invalid raw word")
+            canonical_word = {
+                "text": word["text"],
+                "start": _fixed(word.get("start"), "rawWords.start"),
+                "end": _fixed(word.get("end"), "rawWords.end"),
+            }
+            if word.get("prob") is not None:
+                canonical_word["prob"] = _fixed(word["prob"], "rawWords.prob")
+            canonical_words.append(canonical_word)
+        canonical: dict[str, Any] = {
+            "id": text(example, "id", index),
+            "sourceID": source_id,
+            "rawText": raw_text,
+            "targetText": target_text,
+            "startFrame": start_frame,
+            "endFrame": end_frame,
+            "split": split,
+            "pairID": text(example, "pairID", index),
+            "projectID": project_id,
+            "language": text(example, "language", index),
+            "sttEngine": text(example, "sttEngine", index),
+            "sttModelVersion": text(example, "sttModelVersion", index),
+            "rawWords": canonical_words,
+            "editCount": integer(example, "editCount", index),
+            "undoCount": integer(example, "undoCount", index),
+            "reverted": example["reverted"],
+            "editDistance": distance,
+            "editRatio": "%.6f" % ratio,
+            "glossaryHits": glossary,
+            "reviewState": review_state,
+        }
+        for key in ("originalStartFrame", "originalEndFrame"):
+            if example.get(key) is not None:
+                canonical[key] = integer(example, key, index)
+        if ("originalStartFrame" in canonical) != ("originalEndFrame" in canonical):
+            raise TrainerError(
+                "iPad dataset originalStartFrame and originalEndFrame must be provided together"
+            )
+        for key in ("speakerTag", "domainTag", "rejectReason"):
+            if example.get(key) is not None:
+                canonical[key] = text(example, key, index)
+        for key in ("avgLogprob", "editSessionSeconds"):
+            if example.get(key) is not None:
+                canonical[key] = _fixed(example[key], key)
+        if split == "rejected" and not str(canonical.get("rejectReason") or "").strip():
+            raise TrainerError(f"iPad dataset example {index} is rejected without a reason")
+        try:
+            uuid.UUID(canonical["id"])
+            uuid.UUID(canonical["pairID"])
+        except ValueError as exc:
+            raise TrainerError(f"iPad dataset example {index} has an invalid id") from exc
+        canonical_examples.append(canonical)
+        row: dict[str, Any] = {
+            "schema": IOS_DATASET_SCHEMA_V2,
+            "source_id": source_id,
+            "language": language,
+            "raw_text": raw_text,
+            "text": target_text,
+            "start": start_frame / fps,
+            "end": end_frame / fps,
+            "fps": fps,
+            "pairID": canonical["pairID"],
+            "editCount": canonical["editCount"],
+            "undoCount": canonical["undoCount"],
+            "reverted": canonical["reverted"],
+            "reviewState": review_state,
+            "sttEngine": canonical["sttEngine"],
+        }
+        for key in ("avgLogprob", "editSessionSeconds"):
+            if example.get(key) is not None:
+                row[key] = float(example[key])
+        if split == "rejected":
+            row["rejectReason"] = canonical["rejectReason"].strip()
+        rows.append(row)
+
+    rejected_count = manifest.get("rejectedExampleCount")
+    if rejected_count != sum(1 for example in canonical_examples if example["split"] == "rejected"):
+        raise TrainerError("iPad dataset manifest rejectedExampleCount does not match its examples")
+    canonical_payload: dict[str, Any] = {
+        "schemaVersion": IOS_DATASET_SCHEMA_V2,
+        "datasetID": dataset_id,
+        "language": language,
+        "sourceRevision": source_revision,
+        "examples": canonical_examples,
+        "sourceKind": str(manifest.get("sourceKind") or "currentProject"),
+        "timebase": {
+            "numerator": int(timebase.get("numerator", 1)),
+            "denominator": int(timebase.get("denominator", 1)),
+        },
+        "rejectedExampleCount": rejected_count,
+    }
+    if fps_value is not None:
+        canonical_payload["mediaFPS"] = "%.6f" % fps
+    if str(manifest.get("manifestDigest") or "") != _sha256_bytes(_canonical_json(canonical_payload)):
+        raise TrainerError("iPad dataset manifest digest mismatch")
+    # Boundary supervision, exactly as for a v1 export: only from adjacent
+    # reviewed cues that carry both the original and the target range.
+    boundary_rows, boundary_metadata = _derive_ios_boundary_rows(
+        examples=[
+            {
+                **example,
+                "groundTruth": "reviewed"
+                if example["reviewState"] == "reviewed" and example["split"] != "rejected"
+                else "weak",
+            }
+            for example in examples
+        ],
+        language=language,
+        fps=fps,
+    )
+    rows_by_key = {(row["source_id"], row["start"], row["end"], row["text"]): row for row in rows}
+    for boundary_row in boundary_rows:
+        base_row = rows_by_key.get(
+            (boundary_row["source_id"], boundary_row["start"], boundary_row["end"], boundary_row["text"])
+        )
+        if base_row is not None:
+            for key in ("boundary_features", "target_ratio", "left_end_frame", "right_start_frame"):
+                base_row[key] = boundary_row[key]
+    return rows, {
+        "dataset_id": dataset_id,
+        "source_revision": source_revision,
+        "source_kind": canonical_payload["sourceKind"],
+        "input_schema": IOS_DATASET_SCHEMA_V2,
+        "boundary_timing": boundary_metadata,
+    }
+
+
 def _read_dataset_input(path: Path, language: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     if path.suffix.lower() == ".json":
         return _read_ios_dataset_manifest(path, language)
@@ -550,6 +768,14 @@ def _language(row: dict[str, Any]) -> str:
 
 def _text(row: dict[str, Any]) -> str:
     for key in ("target_text", "subtitle_text", "text"):
+        value = row.get(key)
+        if isinstance(value, str):
+            return value
+    return ""
+
+
+def _raw_text(row: dict[str, Any]) -> str:
+    for key in ("raw_text", "source_text", "rawText"):
         value = row.get(key)
         if isinstance(value, str):
             return value
@@ -688,11 +914,52 @@ def prepare_dataset(
     accepted: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     seen: set[tuple[str, float, float, str]] = set()
+    # Schema v2 rows carry edit history; they pass the 4.3 hard exclusions
+    # before anything else. Rows without it are prepared exactly as before.
+    has_edit_history = any(
+        isinstance(row, dict) and noise_filter.is_v2_row(row) for row in input_rows
+    )
+    seen_pair_ids: set[str] = set()
+    numeric_key_counts = noise_filter.numeric_symbol_key_counts(
+        language,
+        (
+            (_raw_text(row), _text(row))
+            for row in input_rows
+            if isinstance(row, dict) and noise_filter.is_v2_row(row)
+        ),
+    )
+    filter_reasons: dict[str, int] = {}
     last_cue_by_source: dict[str, tuple[float, float]] = {}
     fps_by_source: dict[str, float] = {}
     for index, row in enumerate(input_rows, 1):
         try:
             normalized = _normalize_row(row, language)
+            if noise_filter.is_v2_row(row):
+                if "reviewState" not in row:
+                    row = {**row, "reviewState": "reviewed" if normalized["human_reviewed"] else "weak"}
+                reason = (
+                    "raw_text_missing"
+                    if not _raw_text(row).strip()
+                    else noise_filter.hard_exclusion(
+                        row,
+                        language=language,
+                        raw_text=_raw_text(row),
+                        target_text=normalized["text"],
+                        seen_pair_ids=seen_pair_ids,
+                        numeric_key_counts=numeric_key_counts,
+                    )
+                )
+                if reason is not None:
+                    filter_reasons[reason] = filter_reasons.get(reason, 0) + 1
+                    entry: dict[str, Any] = {"line": index, "reason": reason}
+                    if reason in noise_filter.DICTIONARY_CANDIDATE_REASONS:
+                        entry["dictionary_candidate"] = True
+                    rejected.append(entry)
+                    continue
+                normalized["human_reviewed"] = True
+                pair_id = str(row.get("pairID") or "").strip().lower()
+                if pair_id:
+                    normalized["pair_id"] = pair_id
             if not normalized["human_reviewed"]:
                 rejected.append({"line": index, "reason": "weak_ground_truth"})
                 continue
@@ -780,6 +1047,16 @@ def prepare_dataset(
     }
     if "boundary_timing" in input_metadata:
         metadata["boundary_timing"] = input_metadata["boundary_timing"]
+    if has_edit_history:
+        metadata["noise_filter"] = {
+            "schema": noise_filter.FILTER_SCHEMA,
+            "rejected_by_reason": dict(sorted(filter_reasons.items())),
+            "dictionary_candidate_count": sum(
+                count
+                for reason, count in filter_reasons.items()
+                if reason in noise_filter.DICTIONARY_CANDIDATE_REASONS
+            ),
+        }
     _write_json(output_dir / "dataset_manifest.json", metadata)
     return metadata
 
@@ -1651,7 +1928,7 @@ def train_pipeline(
     if cancel_marker is not None and cancel_marker.exists():
         raise TrainerCancelled("job cancellation requested")
     if (
-        metadata.get("input_schema") == IOS_DATASET_SCHEMA
+        metadata.get("input_schema") in {IOS_DATASET_SCHEMA, IOS_DATASET_SCHEMA_V2}
         and not any(row.get("boundary_features") and "target_ratio" in row for row in rows)
     ):
         raise TrainerError(

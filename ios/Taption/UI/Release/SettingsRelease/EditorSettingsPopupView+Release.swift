@@ -1601,6 +1601,24 @@ extension EditorSettingsPopupView {
         }
     }
 
+    /// STRGBD1206: every line of what the app stores, so the rows above (which
+    /// each cover one owner) can be compared with the system's app size.
+    var storageBreakdownRow: some View {
+        StorageBreakdownCard(
+            refreshToken: StorageBreakdownRefreshToken(
+                temporaryWorkspaceUsage: temporaryWorkspaceUsage,
+                whisperModelStorageSummary: whisperModelStorageSummary,
+                isLocalModelInstalled:
+                    subtitleLearningLocalModelPresentation.installState == .installed
+            )
+        ) {
+            settingLabelCell(
+                title: uiText(AppUIStrings.settingsStorageBreakdownTitle),
+                detail: uiText(AppUIStrings.settingsStorageBreakdownDetail)
+            )
+        }
+    }
+
     var modelStorageUsageDisplayText: String {
         ByteCountFormatter.string(
             fromByteCount: Int64(whisperModelStorageSummary.totalInstalledByteCount),
@@ -1639,6 +1657,21 @@ extension EditorSettingsPopupView {
                     .accessibilityIdentifier("button.settings.report_problem")
                 }
             }
+        }
+    }
+
+    /// PHG1208A01: anonymous usage statistics, on by default. Off stops the
+    /// SDK at once; problem reports the user sends are not tied to it.
+    var usageStatisticsRow: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.settingsUsageStatisticsTitle),
+            detail: uiText(AppUIStrings.settingsUsageStatisticsDetail),
+            isOn: isUsageSharingEnabled,
+            accessibilityID: "toggle.settings.usage_statistics"
+        ) {
+            let isEnabled = !isUsageSharingEnabled
+            FinalierAnalytics.setUsageSharingEnabled(isEnabled)
+            isUsageSharingEnabled = isEnabled
         }
     }
 
@@ -2004,7 +2037,9 @@ extension EditorSettingsPopupView {
             voiceInputLocaleRow
             temporaryStorageRow
             modelStorageRow
+            storageBreakdownRow
             bugReportRow
+            usageStatisticsRow
             videoExportSettingsSection
             Button {
                 // UXD015H C16: ask first; the confirmation menu is presented by

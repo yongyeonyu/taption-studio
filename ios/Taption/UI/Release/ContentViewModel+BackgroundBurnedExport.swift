@@ -209,7 +209,8 @@ extension ContentViewModel {
                             )
                     ).utf8)).map { String(format: "%02x", $0) }.joined()
                 ),
-                customFontSnapshot: renderResources.customFontSnapshot
+                customFontSnapshot: renderResources.customFontSnapshot,
+                decorData: decorExportData
             )
             let runtimeSource = try await BackgroundBurnedExportRuntime.makeSource(
                 snapshot: snapshot,
@@ -515,6 +516,12 @@ extension ContentViewModel {
         }
         if let styleData = try? encoder.encode(styleSettings.normalized) {
             components.append(SHA256.hash(data: styleData).map { String(format: "%02x", $0) }.joined())
+        }
+        // TXTDCR1205: only a project with decoration gains a component, so a
+        // job for a project without it keeps the identity it always had.
+        if let decorExportData {
+            components.append(
+                "decor=" + SHA256.hash(data: decorExportData).map { String(format: "%02x", $0) }.joined())
         }
         return components.joined(separator: "|")
     }

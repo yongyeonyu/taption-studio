@@ -124,7 +124,7 @@ Each line is something that already went wrong here once.
 - A product choice the item marks "owner": `W8`, `W12`, `W13`, the choices in
   `PERSONALIZATION_AI_DESIGN.md` section 9.
 
-### Phase 0 — Submit the first public release (iPad, free)
+### Phase 0 — Submit the first public release (iPad, paid)
 
 **Start when:** now. **Items:** `RB-002`, `PV-004`, `W2`–`W4`, `W7`, checklist 2C.
 
@@ -346,7 +346,9 @@ checklist 2B, `RB-002` (price and the four audit scripts).
 `FEAT-023` → `FEAT-020` → `FEAT-021`), then export and handoff (`FEAT-010` →
 `FEAT-003` → `FEAT-004` → `FEAT-018`), then audio and voice (`EXP-002`
 decides the provider → `FEAT-011` → `FEAT-025` → `FEAT-026`), then the other
-experiments (`EXP-001`, `EXP-003`, `EXP-004`).
+experiments (`EXP-001`, `EXP-003`, `EXP-004`). `FEAT-036` (on-device
+sticker image generation) is outside this order: it starts only on the
+owner's separate word.
 
 For each: write the design record in `docs/product_behavior/` and register
 owners in `FEATURE_BOUNDARIES.md` before any code; build the data model and
@@ -363,12 +365,15 @@ licences proved separately before it enters the app.
 - Source done. The only open gate is the installed-candidate physical motion
   proof owned by `PV-006`.
 
-### RB-002 — Cut the first public candidate (iPad-only, launch-free)
+### RB-002 — Cut the first public candidate (iPad-only, paid upfront)
 
-- Release plan (owner, 2026-12-01, `FREREL1201`): ship **this week, free as a
-  launch promotion**, all features, no in-app purchase. Help and App Store copy
-  say so; the price is set to Free in App Store Connect by the owner. The
-  earlier plan (US$14.99, US$19.99 with iPhone) is the later paid step.
+- Release plan (owner, 2026-12-06, `RESUB1206`): **paid upfront**, all
+  features, no in-app purchase; replaces the 2026-12-01 launch-free plan
+  (`FREREL1201`). Help and App Store copy say so; the owner sets the price in
+  App Store Connect (read 2026-12-04: KR 22,000원, US$14.99). Resubmission
+  candidate 00.03.79 (387, `FREREL1205`, VALID 2026-12-06); 386 was cut but
+  never uploaded. 00.03.80 (388) adds the speed slider and in-place clip
+  reorder for TestFlight only.
   `isPaidUpfrontApp` stays `true` (it unlocks every feature).
 - The app target is iPad-only (`TARGETED_DEVICE_FAMILY = 2`); the
   `Taption Tests` host keeps `"1,2"` for iPhone measurement. iPhone source
@@ -397,8 +402,8 @@ licences proved separately before it enters the app.
 - Review submission waits until the candidate is checked on the iPad. Korean
   App Store description, keywords and subtitle: the draft is
   `ios/Reports/REL1116ALL/appstore_ko_draft.md`; enter and save only after
-  the owner logs in and says so. Price (Free), build selection and review notes need the owner's word; a
-  free app needs no paid-apps agreement.
+  the owner logs in and says so. Price, build selection and review notes need the owner's word; a paid
+  app needs the Paid Apps agreement active in App Store Connect.
 - Freeze the source scope only after the release blockers close, reconcile
   active worktrees, then cut once immediately before the requested physical
   install, archive or TestFlight cycle. Every piece of evidence must name the
@@ -494,6 +499,24 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   label to "diagnostics collected, not linked", align the public privacy page
   with Help slide 8, and decide PostHog "Anonymize IPs" and the
   screen-recording guidance wording (owner).
+- Usage analytics through the PostHog SDK (`PHG1208A01`, bridge directive in
+  `pickle-bridge/inbox/`; `ios/Reports/PHG1208A01/result.md`; owner changes for
+  App Store Connect in `ios/Reports/PHG1208A01/asc-changes.md`):
+  - OWNER: every checkout that builds a release needs
+    `ios/Config/PostHog.local.xcconfig` with the project key (git-ignored).
+    Without it the build has no key: analytics stay off **and problem reports
+    cannot be sent**. `testflight_preflight.sh` and `archive_testflight.sh`
+    stop when the file or its value is missing.
+  - OWNER: before the first build with this change is submitted, add "Product
+    Interaction — analytics, not linked" (and the Analytics purpose on
+    diagnostics) to the App Store privacy label, and update the review notes
+    and the public privacy page; drafts are in the result file.
+  - Decided (owner 2026-12-08): Settings > System has "Send Anonymous Usage
+    Statistics", on by default; off stops sending at once and is kept across
+    launches. The problem-report sentence now speaks only of the report.
+  - DEVICE: one run on a physical iPad with the key: `app_open` once, three
+    `screen_view` events, one export with `feature_used` and `perf`, one
+    problem report; confirm in PostHog that no file or project name arrived.
 - Legacy name in files the user sees (`ios/Reports/DEVTRI1129/result.md`):
   the diagnostics export names (`TaptionLogs` folder, `TaptionLogs-*.txt`,
   `TaptionSupport-`, `TaptionFinalCutExport-`) and two Settings sentences.
@@ -528,6 +551,9 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 
 ### PV-007 — Clip Reorder scrolling and delayed lift
 
+- Superseded 2026-12-05 (`LAYDRG1205`): Clip Edit mode has no entry button any
+  more, so the mode checks below cannot be run. The replacement is the
+  in-place clip reorder check in checklist 2A.
 - Source done (`UI/Release/Features/ClipReorderMode/`). On a device: slow and
   fast swipes from selected/unselected thumbnails and subtitle columns, the
   0.5-second lift and red border, seek tracking, reversal, first/last bounds,
@@ -599,6 +625,31 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 - Run both engines on the same two-similar-voice media and labeled sidecar on
   one candidate. Close only when each log proves the requested engine ran,
   measurement is complete and subtitle text/order/ids/timing stay exact.
+- `FNR1207A01` (bridge, in `pickle-bridge/inbox/`, Cartesia Ink cloud STT;
+  owner 2026-12-08: option B, beta and opt-in in this version;
+  `ios/Reports/FNR1207A01/result.md`):
+  - Done in source: the engine core, the Settings > AI > Providers section
+    (user key, opt-in switch with the transfer confirmation), the per-send
+    prompt on the Auto Caption menu and the run wiring with the on-device
+    fallback. Mock tests only; no live call was made.
+  - Open: a live call, a UI test of the section and the prompt, and the
+    owner's App Store Connect changes in `ios/Reports/FNR1207A01/asc-changes.md`
+    (merged with the PostHog list). `AppStoreProductPageCopy.swift` still says
+    "Media stays on the device" and "does not upload user media": change it
+    together with the store entry.
+  - Pre-existing: `AutoCaptionSettingsUITests/testSaveRestoresAfterReopenAndRelaunchAndReportsChanges`
+    fails on `origin/main` too (2026-12-08, simulator), and 17
+    `BatchCaptionQueueUITests` need fixtures this simulator does not have.
+  - OWNER: approval for one live call (Cartesia credits), and the dashboard
+    rate check. Cartesia may train on inputs unless the account opted out;
+    zero retention is Enterprise only.
+- `FNR1206A01` (bridge, in `pickle-bridge/inbox/`, owner 2026-12-06) rides on
+  this run: the WhisperX stage table is confirmed from source
+  (`ios/Reports/FNR1206A01/result.md`, interim, 2026-12-08); its device part
+  adds word and caption boundary error against a hand-timed reference, peak
+  RSS, RTF, thermal state, cancel, offline and first-download time to the
+  two-engine run. Not started: the owner is told before a device is used.
+  Media and labels needed are listed in that report.
 
 ### BUG-003 — Reopened-project video-info diagnostics on a device
 
@@ -722,6 +773,18 @@ Open:
   (`sim1204ui`). iPad drag and tap passed 2026-12-04 (`noon1204`). Open: the
   hint's hold-to-delete is still behind that overlay (read from source, not tried).
 
+### BUG-016 — Auto caption stays at 3 % on the iPad (`STT3PC1206`)
+
+- 3 % is "model preparation started". Two causes, both fixed in source: the
+  run inherited the passive prewarm's optional-work gates (heat, open edit,
+  critical interaction), and a cold model load (289 s for Large v3 in the
+  2026-11-29 log) published no progress or status text.
+- Open: the owner's 2026-12-06 occurrence (more than five minutes at 3 %) is
+  not attributed, because the iPad log could not be pulled. On the next
+  occurrence read `whisper_menu_model_prepare_waiting` in the log: it names
+  the touch gate, heat, edit state and the prewarm task. A touch gate that
+  never clears is not fixed. `ios/Reports/STT3PC1206/result.md`.
+
 ## Performance
 
 Physical performance gates are under Physical verification (`PV-006`).
@@ -745,6 +808,14 @@ gates here.
 
 ### In source, open gates only
 
+- **LAYDRG1205 unified clip drag and timeline layers** (record
+  `docs/product_behavior/TIMELINE_LAYERS_DESIGN.md`,
+  `ios/Reports/LAYDRG1205/result.md`): stage 1 (hold a clip body to reorder
+  in place, Clip Edit entry removed) is in source with simulator unit tests
+  only; the gesture itself has never run on a device (checklist 2A). Stages 2
+  to 5 (kit format, sound lanes, overlay lanes, polish) are not started. Ask
+  the owner free or Pro before stage 3. Magnet release factor is ported with
+  stage 3.
 - **CANVENC1201 canvas export and BOKKI HEVC settings** (ADR
   `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`,
   `ios/Reports/CANVENC1201/`): physical export proof (checklist below);
@@ -804,15 +875,28 @@ gates here.
 ### Caption text art (bridge directives, owner released from the freeze 2026-11-28)
 
 - **FEAT-029 Kaomoji picker** (`KAO1125A01`, bridge
-  `pickle-bridge/inbox/2026-11-25-1017-kaomoji-picker.md`): browse
+  `pickle-bridge/done/2026-11-25-1017-kaomoji-picker.md`): browse
   `KaomojiLibrary.json` v2 (452 single-line items, 10 categories) by category
   and Korean tag, insert at the subtitle cursor; plain subtitle text that
   survives SRT export/import; CC BY 4.0 attribution in the third-party notices.
-  In source (`ios/Reports/KAO1125A01/result.md`). Open: the iPad box, an
-  owner or legal read of the dataset's folk-tradition position, tag chips
-  only (Korean tags in an English UI), no picker with a hardware keyboard.
+  In source (`ios/Reports/KAO1125A01/result.md`). 2026-12-08: a bundled
+  kaomoji no longer raises the "Contains a bracket" warning and keeps its own
+  `…` under the ellipsis hygiene rule; the bridge directive is answered and in
+  `pickle-bridge/done/`. Open: the iPad box, an
+  owner or legal read of the dataset's folk-tradition position, Korean tags
+  in an English UI, no picker with a hardware keyboard.
+  - Typed search (`KAOSRC1208`, owner decision 2026-12-08), in source: with
+    the picker open, a word typed on the same keyboard is the search word. It
+    is typed into the subtitle, shown in the picker's tag row, matched against
+    kaomoji text, tags and category names (text art: name, tags, category),
+    and replaced by the pick. No second text field: one would take the
+    keyboard from the subtitle and end the edit. The owner kept this form
+    2026-12-08 and added: closing the picker without a pick takes the typed
+    word out of the subtitle again (`KAOCLR1208`, in source,
+    `ios/Reports/KAOCLR1208/result.md`). Not covered: the picker closing
+    because editing itself ended. Open: the iPad box below.
 - **FEAT-030 Feature-phone multi-line text art** (`ART1125A01`, bridge
-  `pickle-bridge/inbox/2026-11-25-1028-featurephone-art.md`): an art tab in the
+  `pickle-bridge/done/2026-11-25-1028-featurephone-art.md`): an art tab in the
   FEAT-029 picker over `FeaturePhoneArt.json` (26 items); the line switches to a
   monospaced font with a license fit for a paid closed-source app; burned-in
   export only, with an SRT warning or marker; no whitespace sanitizing on art
@@ -828,7 +912,21 @@ gates here.
     tests, burned-in export and SRT warning are not proved on a device.
   - Owner approved the download on 2026-11-29: the unmodified Regular TTF is
     bundled with its OFL notice and a Help notice entry.
-  - Open: picker search is by tag chips only (no name search field).
+  - 2026-12-08: checked against the directive on `92d5b8cbc`. All 26 arts keep
+    their shape in the burned-in raster (simulator, compared with a plain
+    CoreText drawing). A text-art caption no longer raises the prose warnings
+    (length, speed, line count, canvas wrap, bracket, repeat, dash, linguistic);
+    a too-short duration is still reported. The directive is answered and in
+    `pickle-bridge/done/`.
+  - `ARTSRT1208` (2026-12-08), in source: the same SRT warning is in the
+    completion notice of the Final Cut Pro bundle (zip with an SRT sidecar),
+    the translation SRT export and the queue's SRT output, only when the
+    exported captions hold text art (`ios/Reports/ARTSRT1208/result.md`). Not
+    covered: the FCPXML + SRT export without the bundle, and the SRT a batch
+    auto-caption run writes for each video, which has no completion notice.
+  - Decided (owner 2026-12-08): text art uses the bundled D2Coding only;
+    monospaced fonts the user imported are not offered. The 26 arts are drawn
+    to D2Coding's cells.
 
 ### In progress — Mac, iPhone and iPhone Duo support (`MACCAT1205`)
 
@@ -858,6 +956,34 @@ gates here.
   promotion (`CorrectionSuggestionAccumulator`) and the transport/consent
   layer (`ExternalAITransport`, `ExternalAIConsentStoring`) already in source,
   so those are extended, not rebuilt.
+  Owner 2026-12-08: stages 0-1 of the directive are in source (base-model
+  table gate, pair schema v2 and noise filter in the package and the Mac
+  trainer, worker field, key vault and file encryption, delegation envelope
+  format; PRs 45-49); the feature stays off and nothing is collected or sent. Unit list
+  and progress: `ios/Reports/PERS1201A01/plan.md`, `result.md`. Still the
+  owner's word: relay deployment, GPU or credit use, sending real pairs,
+  review submission, turning automatic collection on. Outside this
+  repository and not done here: the Mac studio default base model
+  (`Ai-Subtitle-Studio`, Llama 3.1 8B to Qwen3 1.7B).
+
+- **FEAT-036 On-device sticker image generation** (`STKR1202A01`, bridge
+  `pickle-bridge/done/2026-12-02-stkr1202a01-ondevice-sticker-roadmap.md`,
+  owner 2026-12-02): generate simple sticker images inside the app on the
+  iPad, offline, with no always-on server. Registered only; nothing starts,
+  including model research, before the owner's separate word. Same layer as
+  `FEAT-032` (after-launch work). Shape given by the directive: an
+  open-weight base model with a licence that allows commercial use (licence
+  rechecked when candidates are chosen), a sticker-style LoRA trained on a
+  cloud GPU that runs only while training, Core ML conversion and
+  quantization, the model shipped as a data file, generation on an iPad Pro
+  M2. Not allowed: distilling closed-weight models, training on API output
+  before the terms are checked, an always-on GPU server. First step when
+  started: two or three base-model candidates compared by licence, Core ML
+  convertibility and measured iPad speed, reported to the owner before a
+  choice. Separate from `FEAT-034` (text stickers and decoration, which draw
+  bundled art and generate nothing). Phase 7 rules apply: design record,
+  `FEATURE_BOUNDARIES.md` owners, and code, weight and output licences
+  proved separately (`ios/Reports/STKR1202A01/result.md`).
 
 - **FEAT-005 Canonical Transcript domain**: immutable recognition evidence
   (engine, model hash/version, word timing, confidence, speaker, VAD source)
@@ -1058,11 +1184,26 @@ gates here.
   immutable packet drives preview, reopen and export. No third-party style
   names or copied visual identity.
 
+### In progress — text stickers and decoration (`FEAT-034`, `TXTDCR1205`)
+
+- **FEAT-034 Text stickers and decoration.** Owner decided 2026-12-05: shared
+  package for FINALiER and BOKKI Editor, stages 1 to 3 together (handwriting
+  included), Fluent Emoji, a tab inside the subtitle style panel. Contract and
+  stage list: `docs/product_behavior/TEXT_STICKER_DECOR_DESIGN.md`; evidence:
+  `ios/Reports/TXTDCR1205/result.md`; Help notes: `docs/help_backlog.md`.
+  Separate from `FEAT-008`/`020`/`021`/`023` (motion of the subtitle words
+  themselves). Timeline bars wait for the multi-layer timeline (`LAYDRG1205`).
+  In source 2026-12-08 (save/undo, on-video editing, tab, 60 Fluent emoji,
+  My Stickers, caption to sticker, handwriting, burned export); open: photo
+  cutout and animated stickers, sticker pack export/import, stickers that
+  follow a caption's later edits, keeping stickers aligned after a cut, and
+  the device check in the list below.
+
 ### Not started — audio and voice
 
 - **FEAT-011 Limited audio lanes and voice synthesis**: Original, Narration,
-  AI Voice and Music/SFX lanes only (general multitrack stays in BOKKI Editor,
-  `FEATURE_BOUNDARIES.md`); non-destructive effects; providers behind
+  AI Voice and Music/SFX lanes (lane model and drawing now belong to
+  `LAYDRG1205` stage 3, `TIMELINE_LAYERS_DESIGN.md`); non-destructive effects; providers behind
   `VoiceSynthesisEngine`. Provider choice is blocked on `EXP-002`.
 - **FEAT-025 TTS and Voice Profile workflow**: capability-driven controls,
   consented guided enrollment with quality checks, encrypted profile data and
@@ -1124,6 +1265,17 @@ needs representative device evidence before any merge decision.
   gone. Kept: `design/finalier-raycast-on-linear`.
 - `ios/Packages/TaptionVideoOutputKit/Package.resolved` is untracked and must
   not be committed.
+- `LAYDRG1205`: Clip Edit mode is unreachable but its presentation code is
+  still in the tree: `ClipReorderTouchpadView` and
+  `ClipReorderThumbnailProvider.swift`, the `clipReorderModePresentation`
+  branches in `VideoTimelinePanels.swift`,
+  `TimelineLandscapeEditingFrameControls.swift`, `TrackpadSpecialTouchAreaView.swift`
+  and `EditorCanvasView*`, the mode callbacks in `TimelineContexts.swift` and
+  `ContentView.swift`, the strings `clipReorderModeButtonTitle`,
+  `clipReorderModeHint` and the thumbnail-panel titles, and the tests that pin
+  them. Remove them in one change with one timeline writer; keep
+  `ClipReorderModeCoordinator`, the session engine and
+  `ContentViewModel+NLEClipReorderMode.swift`, which in-place reorder uses.
 - Work-volume integrity (`IPDSIM1202`, 2026-12-02): three compiled objects on
   `TaptionScratch2` were found damaged in four hours, one of them after it had
   already linked. All work images are HFS+ sparse bundles on the ExFAT
@@ -1192,6 +1344,23 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
 
 **Release gate order: PV-006 → PV-001 → RB-003 → PV-003 → PV-004.**
 
+- [ ] **STRGBD1206 storage breakdown.** Settings > System > Storage Breakdown:
+  every installed Whisper/Qwen/speaker model has its own line, the fixed lines
+  (app, Core ML compile cache, caches, temporary files, projects, other) are
+  present, and the total is close to iPadOS Settings > General > iPad Storage >
+  FINALiER. Settings opens without a stall. Simulator tests passed
+  (`ios/Reports/STRGBD1206/result.md`).
+- [ ] **LAYDRG1205 in-place clip reorder.** Project with three or more clips
+  and subtitles. Hold a clip's name bar 0.4 s: one haptic, a tinted copy
+  follows the finger. Drag past a neighbour: clips, waveform and subtitles
+  shift live; release: the order stays, one Undo restores it, Redo reapplies.
+  Lift and release without moving, and drag out and back: nothing changes and
+  no undo step appears. Hold in the left and right fifth of the screen: steady
+  scrolling, and a drop after scrolling lands where shown. A short drag without
+  the hold still scrubs; trim arrows and transition handles still work. Order
+  that breaks a transition: the question appears, Cancel restores. Lock the
+  screen mid-drag: entry order returns. Portrait and landscape. The special
+  column shows no Clip Edit button and its transition button still opens.
 - [ ] **PV-006 retained page and waveform cache.** Settled playback, rapid
   two-way touch and trackpad drag, pinch release, memory-pressure contraction on
   long media: no blank lane, stale raster, frame drift or resolution downgrade.
@@ -1216,6 +1385,11 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   queue that has items, open another project: the queue list is not in the
   trackpad widget and 자막 생성 runs on the open project. Reopen the group:
   the list is back. Evidence `ios/Reports/QUEPRJ1129/`.
+- [ ] **STT3PC1206 model loading at 3 %** (first build after 388). Right after
+  installing a new build, run 자막 생성 with Large v3. The percentage should
+  keep moving during the first minutes and the status line should read
+  음성 인식 모델 불러오기. If it stays at 3 % again, leave the app as it is
+  and report (`BUG-016`).
 - [ ] **PLYSTT1129 play after recognition** (Debug 00.03.75 (381)). Run 자막
   생성 on a clip, then press play. If the video does not move, leave the app
   as it is and report: the log's `play_progress_check` names the cause.
@@ -1230,6 +1404,11 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   segment's arrow inward at both ends: only the silence shrinks, the
   neighbouring subtitle stays, and a new silence fills the gap; Undo restores
   it (`ios/Reports/SILSHR1130/result.md`).
+- [ ] **SILARW1205 silence arrows respond.** On a silence segment at least
+  as wide as two arrows, press and drag each arrow: inward shrinks only the
+  silence, outward pushes the neighbour like a subtitle arrow, Undo restores.
+  The "+" in the middle still adds a subtitle and a hold in the middle still
+  moves the silence (`ios/Reports/SILARW1205/result.md`).
 - [ ] **PROPTS1130 short subtitles and grouped moves.** Shrink or move the
   end of a subtitle shorter than 0.1 s: no overlap with its neighbour. On a
   59.94 fps video, change a subtitle's length: no overlap warning. After 자막
@@ -1288,14 +1467,44 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   closes, typing continues in the same subtitle; Undo removes it. Also with
   the toolbar moved over the keyboard and near the top, in light and dark
   theme, and with VoiceOver (tags read, not glyphs). Export SRT and reimport:
-  the kaomoji is unchanged (`ios/Reports/KAO1125A01/result.md`).
+  the kaomoji is unchanged (`ios/Reports/KAO1125A01/result.md`). From the
+  build after 388: a caption holding only a picked kaomoji such as `(＾▽＾)`
+  shows no bracket warning, and one with `(웃음)` beside it still does.
+- [ ] **KAOSRC1208 typed kaomoji search** (build after 388). While typing a
+  subtitle with the Korean software keyboard, put the caret in the middle of
+  the text, open the smiley picker and type `고양이`: the picker's tag row shows
+  the word while it is still being composed and lists cat kaomoji; the word
+  also shows in the subtitle and the preview. Tap one: the word is gone, the
+  kaomoji sits where the caret was, the keyboard stays and typing goes on.
+  One Undo, then another: note what each removes. Same on the Text Art tab
+  with `토끼`. Also: an English word, a word with no result, dictation or a
+  suggestion bar pick as the word, light and dark, VoiceOver reading the
+  search word (`ios/Reports/KAOSRC1208/result.md`).
+- [ ] **KAOCLR1208 search word removed on close** (build after 388). Caret in
+  the middle of a subtitle, open the picker, type `고양이` and close it with
+  its close button: the word is gone and the caret is where it was. Again
+  with the toolbar smiley as the close, and again while the last syllable is
+  still being composed (`고양ㅇ`). Type on: the text continues at that place.
+  Undo after a close: note what it removes. Type a full sentence (over 24
+  characters) or a line break with the picker open, then close: that text
+  stays. End editing (tap outside) with a word typed: note whether the word
+  stays (`ios/Reports/KAOCLR1208/result.md`).
 - [ ] **ART1125A01 text art** (next build with FEAT-030). While typing a
   subtitle, open the smiley picker, choose Text Art, filter by category and
   tag, tap an art: it goes in on its own lines with indentation. Check the
   player preview and a burned-in export keep the shape of all 26, also with
   speakers on and a long art in a landscape video. Save and
   reopen the project: spacing is unchanged. Save as SRT: the warning shows and
-  reimport keeps the spacing (`ios/Reports/ART1125A01/result.md`).
+  reimport keeps the spacing (`ios/Reports/ART1125A01/result.md`). From the
+  build after 388: a text-art caption shows no warning mark unless it is on
+  screen for too short a time.
+- [ ] **ARTSRT1208 SRT warning on other exports** (build after 388). In a
+  project with one text-art caption: send to Final Cut Pro as a bundle and
+  save the zip, export translation SRT files and save them, and from the queue
+  output SRT files. Each completion notice ends with "텍스트 아트는 SRT에서
+  모양이 달라질 수 있습니다. 영상에 입힌 자막은 모양을 유지합니다." Remove the art
+  and repeat one: the notice is the ordinary one (translation: none)
+  (`ios/Reports/ARTSRT1208/result.md`).
 - [ ] **SPKLAN1128 one speaker badge per visible line** (Debug 00.03.72 (378)).
   Split a subtitle and undo, or end a subtitle with a new line: its subtitle
   editor row shows one speaker badge per visible line, with no clipped second
@@ -1352,6 +1561,13 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   (`BackgroundBurnedExportJobStore`, unreadable manifest must not delete the job).
   The "Completed 100%" chip leaves the top bar once the video is in Photos or its
   detail sheet is closed (`BGXPOS1126`).
+- [ ] **SEGPRO1205 segment look** (first candidate that carries it). On the
+  subtitle lane at three zoom steps (close, normal, fully zoomed out), light
+  and dark theme: idle segments show no handles, the selected one shows the
+  end-cap pair; an idle edge still trims and shows its handle while pressed;
+  speaker colour stripe on idle segments and coloured bars when zoomed out;
+  silence is dashed and no longer black; the typing-effect glyph sits above
+  the left handle and still toggles (`ios/Reports/SEGPRO1205/result.md`).
 - [ ] **BGXPOS1126 problem report Send.** Settings → Report → consent → Send on
   the iPad; the `bug_report_submitted` event with the shown report ID is read
   back in PostHog; Upload is absent; airplane mode shows the failure alert.
@@ -1377,7 +1593,7 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
 - [ ] **PV-008 edits during a cut analysis.** Cancel after an edit; trim and
   reorder during the run; redo after the undos; a timeline that already had
   hidden clips. Then decide the two open behaviors listed in `ACTION_ITEMS.md`.
-- [ ] **PV-007 Clip Reorder.** Slow/fast swipes from selected and unselected
+- [ ] **PV-007 Clip Reorder (superseded by the LAYDRG1205 item in 2A; cannot be entered any more).** Slow/fast swipes from selected and unselected
   thumbnails and subtitle columns, 0.5 s lift and red border, seek tracking,
   reversal, first/last bounds, edge auto-scroll, no blank thumbnails, 213-clip
   responsiveness; playback widget hidden for the whole mode; Reset states.
@@ -1425,6 +1641,13 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   HEVC with a keyframe every second (`ffprobe`). Speed Cut with the same
   canvas shows the not-applied notice and exports the original picture.
   Reopen the project on the iPhone: same placement.
+- [ ] **FEAT-034 decoration (`TXTDCR1205`).** Subtitle style panel, 꾸미기
+  tab: add a text sticker, an emoji and a shape; drag, pinch and rotate them
+  on the video (snap to centre); undo/redo each; write with Apple Pencil and
+  check that 쓴 그대로 재생 replays the strokes; turn a caption into a sticker;
+  keep one in 내 스티커 and relaunch. Reopen the project, then export a burned
+  video and compare a frame with the preview. Note whether the panel hides
+  the video while the tab is open.
 
 #### 2B. iPhone (not in the first public release; do before iPhone ships)
 

@@ -26,6 +26,24 @@ artifact. Rows marked not reviewed are retained in `rejected.jsonl` as
 `weak_ground_truth` and never train an artifact. The splitter assigns whole
 source IDs to train/validation/test; it never splits cue rows randomly.
 
+A row that carries edit history (dataset schema v2: `pairID`, `editCount`,
+`undoCount`, `reverted`, `reviewState`, and optionally `avgLogprob`,
+`sttEngine`, `editSessionSeconds`, `rejectReason`) needs `raw_text` and passes
+the hard exclusions in `noise_filter.py` first: a reverted edit, no edit, a
+rewrite (edit ratio above 0.6), a mixed session (more than 20 edits or 30
+minutes), low Whisper confidence, text in another script, a repeated pair, and
+a digits-or-symbols-only change seen once (kept as a dictionary candidate).
+The reason is written to `rejected.jsonl` and counted in
+`dataset_manifest.json` under `noise_filter`. The app package applies the same
+rules; `noise_filter_parity_v1.json` pins both. Rows without edit history are
+prepared exactly as before.
+
+The app's edit-pair manifest (`taption.subtitle_learning_dataset.v2`) is
+accepted by `prepare` and by jobs like the v1 export. Its digest covers every
+field, with floating-point values written as six-decimal strings so both
+sides hash the same bytes (`dataset_v2_parity_v1.json`). Pairs the app marked
+rejected stay rejected, and the exclusions run again here.
+
 The iPad Settings screen's `Export Dataset` JSON is accepted directly by
 `prepare`; it is converted to the same bounded JSONL rows using the exported
 frame rate and never copies or reads the source media. A missing or unknown
@@ -106,6 +124,13 @@ revision, pinned model, immutable input hashes and bounded training config.
 Cancellation is checked between prepare and train, before/after adapter work,
 and while a local MLX subprocess is running. Signing-key paths and values are
 not written to the exchange; pass the key again to `job run` or `job resume`.
+
+The request names the worker it is meant for in `worker`: `mac_mlx` (the
+default, and what a request without the field means), `kakao_gpu`, `aws_gpu`
+or `ipad_local`. Nothing else in the contract differs between workers. A
+process runs only its own jobs: `job run --worker <name>` refuses a request
+assigned to another worker and leaves its state untouched. This tool does not
+contact a remote worker; a remote runner wraps the same command.
 
 An iPad export can train Boundary/Timing only when adjacent reviewed cues carry
 both original/source timing and reviewed target timing. The fitter derives

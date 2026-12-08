@@ -68,7 +68,8 @@ During a gesture:
   the viewport scrolls continuously at a fixed `360 pt/s` toward that edge.
   Holding without movement never starts the clock. Leaving the band, releasing
   or cancelling stops the clock immediately.
-  Clip movement does not inherit this subtitle-specific speed contract.
+  A lifted clip body follows the same hold, band and speed values
+  (`NLEClipInPlaceReorderPolicy`, `TIMELINE_LAYERS_DESIGN.md` stage 1).
 
 The immediate visible state includes the complete subtitle block: fill and
 border, subtitle text, arrows, attached diamonds and guide lines, snap/merge
@@ -180,6 +181,28 @@ geometry, not zoom duration.
 - During whole-segment Reorder, both arrows belong only to the live moving
   segment. Cancel restores the canonical pair immediately, while release keeps
   only the committed-position pair.
+
+Painting is separate from visibility (owner 2026-12-05, `SEGPRO1205`): the
+handle is drawn only on the highlighted segment (selected, or under the
+playhead) and on the live moving or trimmed segment. An idle segment keeps its
+arrow nodes, placement and hit targets but paints nothing there, so an idle
+edge is still trimmed by dragging it and shows its handle while pressed. The
+handle is an end-cap: a rounded bar on the boundary side of its fixed box with
+an open chevron pointing the way the edge moves
+(`SubtitleSegmentVisualContract.boundaryHandlePath`); the retained lane, the
+live trim overlay and the SwiftUI press glyph share that one path.
+
+Idle chrome on the retained lane:
+
+- A subtitle segment whose speaker has a colour carries a `3 pt` stripe in
+  that colour on its leading edge when it is at least `14 pt` wide; below the
+  box LOD the dense bar itself takes the speaker colour. Highlighted and
+  moving segments drop both so their state colour stays unambiguous.
+- An idle silence uses the same muted line colour as an idle subtitle with a
+  `[2, 2]` dashed outline; a highlighted silence is solid. The boundary-adjusted
+  alert keeps its own `[4, 3]` dash.
+- The typing-effect glyph sits in the top-leading corner, above the start
+  handle, at `9 pt`.
 
 Arrow hit targets remain usable at clip/subtitle edges and at the first and last
 visible segments. A quick arrow move remains Trim. Holding either arrow for the

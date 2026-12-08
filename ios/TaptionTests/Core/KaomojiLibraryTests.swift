@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitleLearningKit
 import Testing
 @testable import Taption
 
@@ -121,5 +122,82 @@ extension KaomojiLibraryTests {
         #expect(counts == counts.sorted(by: >))
         #expect(library.popularTags(in: "missing", limit: 5).isEmpty)
         #expect(library.popularTags(in: "happy", limit: 0).isEmpty)
+    }
+}
+
+/// `KAO1125A01`: the checks written for ordinary prose leave a picked kaomoji
+/// alone, and still act on the text around it.
+@MainActor
+struct KaomojiTextProtectionTests {
+    private let policy = FittedPackagingPolicy(
+        targetCompactCharsMin: 16,
+        targetCompactCharsMax: 60,
+        hardMaxCompactChars: 80,
+        minDurationSec: 0.5,
+        hardMaxDurationSec: 6,
+        maxCPS: 40,
+        maxDisplayLines: 1,
+        orphanLineMaxChars: 4,
+        wordGapBreakSec: 0.65,
+        sampleCount: 40
+    )
+
+    private func hasBracketWarning(_ text: String) -> Bool {
+        SubtitleLintEngine.lint(text: text, duration: 5, policy: policy)
+            .contains { $0.kind == .bracketUsage }
+    }
+
+    @Test func noBundledKaomojiRaisesTheBracketWarning() throws {
+        let library = try #require(KaomojiLibrary.load(bundle: .main))
+        let items = library.categories.flatMap(\.items)
+        // The data really is full of brackets, so this measures something.
+        #expect(items.filter { $0.text.contains("(") || $0.text.contains(")") }.count > 300)
+
+        for item in items {
+            #expect(!hasBracketWarning(item.text), "\(item.text) alone is flagged")
+            #expect(!hasBracketWarning("자막 \(item.text) 끝"), "\(item.text) in a caption is flagged")
+        }
+    }
+
+    @Test func aTypedBracketBesideAKaomojiIsStillFlagged() {
+        #expect(!hasBracketWarning("오늘 날씨 좋다 (＾▽＾)"))
+        #expect(hasBracketWarning("(웃음) 오늘 날씨 좋다 (＾▽＾)"))
+        #expect(hasBracketWarning("오늘 날씨 좋다 (＾▽＾) [박수]"))
+        // A face the library does not carry is ordinary text.
+        #expect(hasBracketWarning("오늘 날씨 좋다 (가나다)"))
+    }
+
+    @Test func everyBundledKaomojiSurvivesEveryHygieneRule() throws {
+        let library = try #require(KaomojiLibrary.load(bundle: .main))
+        let rules = Set(SubtitleTextHygieneRule.allCases)
+        let items = library.categories.flatMap(\.items)
+        // Some items carry their own ellipsis, the form the rule rewrites.
+        #expect(items.contains { $0.text.contains("…") })
+
+        for item in items {
+            for caption in [item.text, "자막 \(item.text) 끝", "자막 \(item.text)"] {
+                let fixed = SubtitleTextHygienePolicy.fixed(caption, rules: rules)
+                #expect(fixed.text == caption, "\(item.text) changed to \(fixed.text)")
+                #expect(fixed.rules.isEmpty)
+            }
+        }
+    }
+
+    @Test func hygieneStillFixesTheTextAroundAKaomoji() {
+        let rules = Set(SubtitleTextHygieneRule.allCases)
+        let fixed = SubtitleTextHygienePolicy.fixed("그래서…  (×_×)…▱ 졌어요.", rules: rules)
+        #expect(fixed.text == "그래서... (×_×)…▱ 졌어요")
+        #expect(fixed.rules == [.ellipsisAsThreePeriods, .collapseRepeatedSpaces, .trailingPeriodOrComma])
+    }
+
+    @Test func rangesPreferTheLongestItemAndNeverOverlap() {
+        let kaomoji = KaomojiTextProtection.longestFirst(["(^o^)", "\\(^o^)/", ""])
+        let text = "a \\(^o^)/ b (^o^) c"
+        let found = KaomojiTextProtection.ranges(in: text, kaomoji: kaomoji).map { String(text[$0]) }
+        #expect(found == ["\\(^o^)/", "(^o^)"])
+        #expect(KaomojiTextProtection.removingKaomoji(from: text, kaomoji: kaomoji) == "a  b  c")
+        #expect(KaomojiTextProtection.mapOutsideKaomoji(text, kaomoji: kaomoji) { $0.uppercased() }
+            == "A \\(^o^)/ B (^o^) C")
+        #expect(KaomojiTextProtection.ranges(in: "", kaomoji: kaomoji).isEmpty)
     }
 }

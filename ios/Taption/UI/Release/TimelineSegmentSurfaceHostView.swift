@@ -815,6 +815,22 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         nodesBySegmentID[segmentID]?.arrowFillColorsForTesting
     }
 
+    func arrowStrokeColorsForTesting(
+        segmentID: UUID
+    ) -> (start: CGColor?, end: CGColor?)? {
+        nodesBySegmentID[segmentID]?.arrowStrokeColorsForTesting
+    }
+
+    func bodyOutlineDashPatternForTesting(segmentID: UUID) -> [NSNumber]? {
+        nodesBySegmentID[segmentID]?.bodyOutlineDashPatternForTesting
+    }
+
+    func speakerStripeForTesting(
+        segmentID: UUID
+    ) -> (isHidden: Bool, color: CGColor?)? {
+        nodesBySegmentID[segmentID]?.speakerStripeForTesting
+    }
+
     func boundaryArrowVisibilityForTesting(
         segmentID: UUID
     ) -> SubtitleSegmentArrowSideVisibility? {
@@ -4028,9 +4044,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     height: config.arrowHeight
                 )
                 arrowPath.addPath(
-                    SubtitleBoundaryArrowShape(
-                        edge: activeBoundaryEdge == .start ? .start : .end
-                    ).path(in: rect).cgPath
+                    SubtitleSegmentVisualContract.boundaryCentredHandlePath(
+                        edge: activeBoundaryEdge == .start ? .start : .end,
+                        in: rect
+                    )
                 )
             } else {
                 let centerOffset = SubtitleSegmentArrowVisibilityPolicy
@@ -4055,14 +4072,20 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 )
                 if liveArrowVisibility.showsStartArrow {
                     arrowPath.addPath(
-                        SubtitleBoundaryArrowShape(edge: .start)
-                            .path(in: startRect).cgPath
+                        SubtitleSegmentVisualContract.boundaryHandlePath(
+                            edge: .start,
+                            hugsMinX: placement == .interior,
+                            in: startRect
+                        )
                     )
                 }
                 if liveArrowVisibility.showsEndArrow {
                     arrowPath.addPath(
-                        SubtitleBoundaryArrowShape(edge: .end)
-                            .path(in: endRect).cgPath
+                        SubtitleSegmentVisualContract.boundaryHandlePath(
+                            edge: .end,
+                            hugsMinX: placement != .interior,
+                            in: endRect
+                        )
                     )
                 }
             }
@@ -4070,7 +4093,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             activeBoundaryArrowLayer.fillColor = config.arrowFillColor.cgColor
             activeBoundaryArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
             activeBoundaryArrowLayer.opacity = 1
-            activeBoundaryArrowLayer.lineWidth = 1
+            activeBoundaryArrowLayer.lineWidth =
+                SubtitleSegmentVisualContract.boundaryHandleStrokeWidth
             activeBoundaryArrowLayer.lineJoin = .round
             activeBoundaryArrowLayer.lineCap = .round
             activeBoundaryArrowLayer.isHidden = false
@@ -4107,12 +4131,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 width: config.arrowWidth,
                 height: config.arrowHeight
             )
-            sourceBoundaryArrowLayer.path = SubtitleBoundaryArrowShape(
-                edge: activeBoundaryEdge == .start ? .start : .end
-            ).path(in: originRect).cgPath
+            sourceBoundaryArrowLayer.path = SubtitleSegmentVisualContract
+                .boundaryCentredHandlePath(
+                    edge: activeBoundaryEdge == .start ? .start : .end,
+                    in: originRect
+                )
             sourceBoundaryArrowLayer.fillColor = config.arrowIdleFillColor.cgColor
             sourceBoundaryArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
-            sourceBoundaryArrowLayer.lineWidth = 1
+            sourceBoundaryArrowLayer.lineWidth =
+                SubtitleSegmentVisualContract.boundaryHandleStrokeWidth
             sourceBoundaryArrowLayer.lineJoin = .round
             sourceBoundaryArrowLayer.lineCap = .round
             sourceBoundaryArrowLayer.opacity = Float(

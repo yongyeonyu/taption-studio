@@ -34,6 +34,17 @@ Clip edit, touch widget, transitions, undo/redo, signed time editing and silence
 
 ## Clip Edit touch-widget mode boundary
 
+`LAYDRG1205` (owner decision 2026-12-05): the mode has no entry point any more.
+A held clip body reorders in place: `NLEClipStripView+InPlaceReorder.swift`
+owns the gesture, `Core/Engine/Policy/NLEClipInPlaceReorderPolicy.swift` the
+slot and edge-scroll decisions, and `ContentView` opens the reorder session
+below without setting `isClipReorderModeActive`, so no mode presentation
+mounts. Lift, live preview, one commit on release, no-op on return and cancel
+on interruption follow `docs/product_behavior/TIMELINE_LAYERS_DESIGN.md`. The
+session, preview and confirm/cancel ownership described below is unchanged and
+still in use; the thumbnail panel and the mode's layout branches are
+unreachable and await removal (`ACTION_ITEMS.md` Housekeeping).
+
 Stable clip IDs and source-owned subtitle words/VAD are the prepared ownership
 data; only affected ranges are reprojected. Navigation never implicitly
 reorders; confirm remains the only durable document/Undo/save transaction.
@@ -465,6 +476,11 @@ position is reconciliation, with its existing fallback used before native mount.
   (`resolvedSilenceBoundaryAdjustment`, `silenceShrinkIsLocalTrim`). The lane's
   gap overlay leaves the strips under a silence row's arrows unclaimed
   (`gapArrowPassThroughRects`). Proof: `SilenceRowShrinkLocalTrimTests`.
+- Silence rows get the same arrow touch targets as subtitles (SILARW1205).
+  `SubtitleSegmentArrowVisibilityPolicy.interactiveArrowVisibilityByID`
+  resolves a silence row by the subtitle width rule; that result mounts the
+  row's arrow handles and opens the overlay's arrow strips. Diamonds stay
+  with real subtitles. Proof: `SubtitleSegmentArrowVisibilityPolicyTests`.
 - `AISSProjectTimelineFrameSidecarStore` owns native-project persistence of
   silence UUID, order and frame range. Canonical SRT/FCPXML remains real-cue
   truth and therefore omits silence rows while retaining the moved cue timing.

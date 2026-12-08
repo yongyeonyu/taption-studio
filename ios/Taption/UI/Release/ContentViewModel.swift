@@ -246,6 +246,9 @@ final class ContentViewModel: ObservableObject {
     /// JAM1125A01: lines that show the jamo typing effect. Value owner:
     /// `SubtitleTypingEffectSettings`; this property only composes it.
     @Published var subtitleTypingEffect = SubtitleTypingEffectSettings.empty
+    /// TXTDCR1205: text stickers and decoration. State owner is
+    /// `DecorCoordinator`; this model only composes it (`ContentViewModel+Decor`).
+    let decor = DecorCoordinator()
     @Published var subtitles: [SubtitleSegment] {
         didSet {
             trackpadSegmentBoundaryIndexCache = nil
@@ -979,7 +982,8 @@ final class ContentViewModel: ObservableObject {
                 endFrame: previousPresentation.endFrame,
                 isGap: previousPresentation.isGap,
                 text: text,
-                textTone: previousPresentation.textTone
+                textTone: previousPresentation.textTone,
+                speakerColorHex: previousPresentation.speakerColorHex
             )
             return TimelineCache(
                 signature: TimelineCacheSignature(
@@ -1438,6 +1442,10 @@ final class ContentViewModel: ObservableObject {
     var whisperModelPrewarmTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
     var whisperModelPrewarmModelID: WhisperRecognitionModelID?
     var whisperModelPrewarmModelPath: String?
+    /// A recognition run is waiting on the passive prewarm task. The task then
+    /// stops waiting for its optional-work gates: the load is no longer
+    /// optional once the user asked for subtitles (STT3PC1206).
+    var whisperModelPrewarmRecognitionDemand = false
     var whisperMenuLaunchHydrationTask: Task<Void, Never>?
     /// A saved global selection cannot be checked against installed models
     /// until the launch disk scan has returned, even when that scan is empty.
@@ -1458,6 +1466,10 @@ final class ContentViewModel: ObservableObject {
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let whisperSTT2CandidatePrewarmRuntime = WhisperKitRecognitionRuntime()
     let appleSpeechTranscriberRecognitionRuntime = AppleSpeechTranscriberRecognitionRuntime()
+    /// FNR1207A01: opt-in cloud recognition. State and rules live in
+    /// `CartesiaInkRunGate`; the view model only shows the prompt.
+    let cartesiaInkRunGate = CartesiaInkRunGate()
+    @Published var cartesiaInkSendPrompt: CartesiaInkSendPrompt?
 
     init(
         previewMode: Bool = false,
@@ -2848,6 +2860,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
             || hasUnsavedSubtitleTypingEffectChanges
+            || decor.hasUnsavedChanges
             || hasUnsavedProjectUserSettingsChanges
     }
 
@@ -2866,6 +2879,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
             || hasUnsavedSubtitleTypingEffectChanges
+            || decor.hasUnsavedChanges
     }
 
     var subtitleVideoExportLoadedVideoWidth: Int? {

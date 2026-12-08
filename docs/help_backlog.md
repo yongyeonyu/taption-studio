@@ -2,6 +2,56 @@
 
 Notes for the final Help rewrite. One section per feature; each work thread appends its own. The app Help is not edited from here.
 
+## Clip drag unification and timeline layers (LAYDRG1205: stage 1 in source 2026-12-05, not yet on a device; layers not implemented)
+
+Owner decisions 2026-12-05: track count is unlimited, the separate Clip Edit
+mode is deleted and clips reorder in place, drag unification ships before
+layers. Plan: https://claude.ai/artifact/SR9jwCAAPApAViEcrxnpZQ. Source of
+truth for stage 1: `ios/Reports/LAYDRG1205/result.md` (branch
+`claude/project-thread-9xgkkm` until merged). Do not write Help from the
+"later stages" list before that behavior ships.
+
+Stage 1, Help will need to explain:
+
+- Clip reorder on the main timeline: hold a clip's name bar for 0.4 s to lift
+  it (one haptic tick, a highlighted copy follows the finger), drag sideways to
+  change its order, release to place it. The other clips, the waveform and the
+  subtitles shift live while dragging. A short drag without the hold still
+  scrubs. Same rule as subtitle segments.
+- Returning the clip to where it started, or lifting without moving, changes
+  nothing and adds no undo step. One placed reorder is one undo step.
+- Dragging into the left or right fifth of the screen scrolls the timeline at a
+  fixed speed.
+- If the new order breaks a transition between two clips, the app asks before
+  removing that transition; Cancel puts the clips back.
+- Not available while playing, while a batch job or an export locks the
+  document, when there is only one clip, or (overview zoom) on clips whose name
+  bar is not drawn: select the clip first or zoom in.
+- The Clip Edit button (film with pencil) in the special column is gone, with
+  its thumbnail panel. The row now holds only the transition button.
+- Stale Help to rewrite: tour card "specialClipEdit" and hands-on step
+  "clipReorder" still describe the Clip Edit button (`help.tutorial.core.*`,
+  `help.practice.clipReorder.what`, `help.practice.clipReorder.point`). Only
+  their anchors were changed so they no longer point at a missing button; the
+  hands-on step still completes when the clip order changes.
+- Keyboard: the existing move-clip-left/right shortcuts are unchanged.
+
+Later stages (not implemented), Help will need to explain once shipped:
+
+- Magnet: what a dragged piece sticks to (cut boundary, playhead, layer edge),
+  that it holds until pulled clearly away, and the single haptic tick.
+- Layers: overlay lanes (video, pictures) above the main clip, sound lanes
+  (music, effects, narration) below, with no fixed limit on their number; how
+  to add, move, trim and delete a piece.
+- Moving a clip between the main track and an overlay lane.
+- Overlay position and size on the preview (drag, two-finger pinch).
+- Sound piece volume and fades.
+- Vertical scrolling of lanes and folding a lane; lane header buttons (mute,
+  hide, lock) are icon-only, so Help carries their meaning.
+- Export: a project with layers is re-encoded where layers overlap; a project
+  without layers keeps lossless smart-cut. Originals are never changed.
+- Opening the same project in BOKKI Editor and back.
+
 ## Playback speed bar and search speeds (SPDSLD1205, implemented 2026-12-05, not yet on a device)
 
 Source of truth: `docs/project_reference/boundaries/editor-timeline.md`
@@ -142,3 +192,178 @@ AI 탭은 Release 빌드에서 닫혀 있고 Debug 실행 인자
 
 코드: `Core/Release/ExternalAI/ExternalAITransport.swift` (`ExternalAITransportFailure`),
 문구는 위 세 `*Strings.swift`와 `Language/screens/video_analysis.json`.
+
+## Subtitle segment look (SEGPRO1205, in source 2026-12-05 on branch `claude/project-thread-wnk7af`, not yet on a device)
+
+Owner chose "시안 B" 2026-12-05. Mockup: https://claude.ai/artifact/DckiyPL6PzkvLUmu1FJ2Ma.
+Source of truth: `docs/product_behavior/SUBTITLE_SEGMENT_UX_SCENARIO.md` "Boundary arrows".
+
+Help will need to explain:
+
+- Handles (the end-caps with a small chevron) appear only on the selected
+  segment and the one under the playhead. Other segments look clean, but their
+  left and right edges can still be dragged to trim; the handle appears while
+  the edge is pressed.
+- The thin coloured stripe on the left of a segment is the speaker's colour.
+  When the timeline is zoomed far out, segments become bars in that colour, so
+  who speaks where is visible at a glance. No stripe when speakers are off or
+  the line has no speaker.
+- A dashed box is silence (no subtitle). Tapping it selects it and the outline
+  turns solid.
+- The small typing-effect mark sits at the top-left of a segment, above the
+  left handle. Tapping it turns the effect on or off as before.
+
+## Silence segments: resize with the arrows (SILARW1205)
+
+- A silence segment has the same two edge arrows as a subtitle segment. They
+  appear when the segment is wide enough for both.
+- Drag an arrow inward: only the silence shrinks; the neighbouring subtitle
+  stays and the freed time shows as a new silence segment.
+- Drag an arrow outward: the silence grows and pushes its neighbour, like a
+  subtitle arrow.
+- The middle of the silence keeps its own actions: tap "+" to add a subtitle
+  there, hold to move the silence.
+- A silence segment too narrow for its arrows: zoom in first.
+- Undo restores each change.
+
+## 꾸미기: text stickers, emoji and handwriting (TXTDCR1205, in source 2026-12-08, not yet on a device)
+
+- Where: subtitle style panel, 꾸미기 tab. Subtitles stay as they are; a
+  sticker is a separate item on top of the video.
+- Add: tap a text sticker, emoji or shape; it starts at the playhead and
+  lasts three seconds. 자막으로 스티커 만들기 copies the caption under the
+  playhead into a sticker over the same time; the caption stays.
+- Edit on the video: tap to select, drag to move, pinch to resize, two-finger
+  rotate; it snaps to the centre and to other stickers. The tab edits the
+  selected sticker's text, colour, size, opacity and entrance animation, and
+  can duplicate, bring forward/back, lock, keep or delete it.
+- 손글씨: write with Apple Pencil or a finger (pen, pencil, marker, crayon,
+  highlighter; colour and line width); 쓴 그대로 재생 replays it stroke by
+  stroke at the speed it was written.
+- 내 스티커: the bookmark keeps the selected sticker for every project; hold
+  one to remove it.
+- Export: stickers are burned into the exported video exactly as the
+  preview shows them. Undo/redo covers every change.
+- Emoji artwork: Microsoft Fluent Emoji (MIT), listed in the notices.
+
+## 저장 공간 상세 (STRGBD1206, 2026-12-06)
+
+도움말에 반영할 내용입니다. 도움말 본문은 아직 고치지 않았습니다.
+
+- 위치: 설정 > 시스템 > "저장 공간 상세" 카드 ("음성 인식 모델 저장 공간" 아래).
+- 보여 주는 것: 합계와 항목별 용량. 앱 본체, 설치된 모델 각각(Whisper 인식 모델,
+  번역용 Qwen 모델, 화자 모델), 모델 부속 파일(토크나이저, 내려받는 중인 파일),
+  Core ML 컴파일 캐시, 캐시, 임시 파일, 프로젝트와 문서, 기타 앱 데이터.
+- 합계는 iPadOS 설정 > 일반 > iPad 저장 공간에 보이는 앱 용량과 거의 같습니다.
+  기기가 실제로 차지한 크기(할당 크기)로 셉니다.
+- 설치하지 않은 모델은 줄이 없습니다.
+- 이 카드는 보기 전용입니다. 줄이는 방법은 기존 그대로입니다.
+  - 모델: "미사용 모델 삭제" 또는 AI 설정에서 모델별 삭제.
+  - 캐시, 임시 파일, Core ML 컴파일 캐시: "캐시 비우기" (Core ML 캐시는 다음 실행 때 정리될 수 있음).
+  - 프로젝트와 문서: 프로젝트 브라우저에서 프로젝트 삭제.
+- Core ML 컴파일 캐시는 모델을 처음 실행할 때 iPadOS가 만드는 파일이며, 지워도
+  다음 실행 때 다시 만들어집니다(첫 실행이 느려짐).
+- 코드: `Core/Common/Diagnostics/AppStorageBreakdown.swift`,
+  `UI/Release/Features/StorageBreakdown/`, 문구 `Language/screens/settings.json`
+  (`settingsStorageBreakdown*`).
+
+## 카오모지 피커 (KAO1125A01, 377부터 앱에 있음; 괄호 경고 예외는 2026-12-08 소스)
+
+도움말에 반영할 내용입니다. 도움말 본문은 여기서 고치지 않았습니다. 지금
+도움말에는 자막 편집 6번째 장(`help-subtitle-editing-slide-6`)에 두 문장이 있습니다.
+
+- 여는 곳: 자막을 입력하는 동안 화면 키보드 도구 줄의 웃는 얼굴 버튼. 키보드와
+  커서는 그대로 있습니다.
+- 찾기: 분류 10개(기쁨·웃음, 슬픔·눈물, 화남, 놀람·당황, 사랑·애정, 인사, 동물,
+  액션, 기타, 퓨전)를 고르거나, 그 분류에서 많이 쓰는 태그를 누릅니다. 태그는
+  모든 분류에서 찾습니다.
+- 글자로 찾기 (KAOSRC1208, 2026-12-08 소스, 388 다음 빌드부터): 창을 연 채로
+  같은 키보드로 낱말을 치면 그 낱말로 찾습니다. 카오모지 글자, 태그, 분류
+  이름에서 찾고, 문자 그림 탭에서는 그림 이름, 태그, 분류 이름에서 찾습니다.
+  띄어 쓴 낱말은 모두 맞아야 합니다. 친 낱말은 창의 돋보기 옆과 자막 양쪽에
+  보이고, 하나를 고르면 그 낱말이 고른 것으로 바뀝니다. 낱말을 치는 동안에는
+  태그 칩이 숨습니다. 따로 누르는 검색 칸은 없습니다. 지금 도움말의
+  "검색하거나"는 이 동작에 맞춰 "낱말을 쳐서 찾거나 태그를 눌러 찾거나"로
+  고치면 됩니다. 이 방식은 대표님이 2026-12-08에 확정하셨습니다.
+- 고르지 않고 닫기 (KAOCLR1208, 2026-12-08 소스, 388 다음 빌드부터): 창의 닫기
+  버튼이나 도구 줄의 웃는 얼굴 버튼으로 고르지 않고 닫으면, 찾으려고 친 낱말이
+  자막에서 지워지고 커서가 창을 열기 전 자리로 돌아갑니다. 창을 열기 전에 있던
+  글자는 그대로입니다. 창을 연 채로 줄을 바꾸거나 24자 넘게 쓰면 찾는 낱말이
+  아니라 자막으로 보고 지우지 않습니다. 자막 입력 자체를 끝내서 창이 닫힌
+  경우에는 지우지 않습니다.
+- 넣기: 하나를 누르면 커서 위치(선택한 글자가 있으면 그 자리)에 들어가고 창이
+  닫힙니다. 되돌리기 한 번으로 빠집니다.
+- 저장과 내보내기: 보통 자막 글자입니다. SRT로 내보냈다가 다시 가져와도 그대로입니다.
+- 경고: 고른 카오모지의 괄호는 "괄호 포함" 경고를 띄우지 않습니다. 직접 쓴
+  `(웃음)` 같은 괄호는 그대로 알립니다. 말줄임표 정리 규칙을 켜도 카오모지 안의
+  …는 바뀌지 않습니다.
+- 안 되는 경우: 외장 키보드를 쓰면 키보드 도구 줄이 없어서 피커도 없습니다.
+- 태그는 한국어입니다. 영어 화면에서도 한국어 태그가 보입니다.
+- 같은 창의 "문자 그림" 탭은 ART1125A01입니다.
+- 데이터: fontvibe-kaomoji (CC BY 4.0), 도움말의 오픈소스 고지에 있습니다.
+
+## 문자 그림 (ART1125A01, 2026-11-29 병합; 경고 예외는 2026-12-08 소스)
+
+도움말에 반영할 내용입니다. 도움말 본문은 여기서 고치지 않았습니다. 지금 도움말에는
+문자 그림 설명이 없습니다.
+
+- 여는 곳: 자막 입력 중 키보드 도구 줄의 웃는 얼굴 버튼 > "문자 그림" 탭.
+- 찾기: 분류 5개(동물, 얼굴·표정, 액션, 사물·음식, 인사·메시지)와 태그 칩. 모두 26개입니다.
+- 넣기: 하나를 누르면 그림이 자기 줄들로 들어갑니다. 앞뒤 글자와는 줄이 나뉩니다.
+  자막이 20줄을 넘게 되면 들어가지 않습니다.
+- 모양: 그 자막만 고정폭 글꼴(D2Coding)로 그립니다. 다른 자막의 글꼴은 그대로입니다.
+  줄이 넘치지 않게 글자 크기를 줄이고, 그림 전체가 화면 높이의 80% 안에 들어옵니다.
+  굵게와 화자 표시(아바타, 이름)는 그림에 붙지 않습니다.
+- 그림으로 남는 조건: 그림의 줄을 한 줄까지만 고쳐도 그림으로 봅니다. 두 줄 이상
+  고치면 보통 자막이 되어 앞 공백이 정리될 수 있습니다.
+- 내보내기: 자막을 입힌 영상에서 모양이 그대로 나옵니다. SRT로 저장하면 "문자 그림은
+  다른 앱에서 모양이 달라질 수 있다"는 안내가 뜹니다. FINALiER로 다시 가져오면 앞 공백이 유지됩니다.
+  같은 안내가 Final Cut Pro 묶음(zip) 저장, 번역 SRT 내보내기, 대기열의 SRT 출력을
+  마쳤을 때도 뜹니다(ARTSRT1208, 388 다음 빌드부터). 문자 그림이 없으면 뜨지 않습니다.
+- 경고: 문자 그림 자막에는 글자 수, 줄 수, 괄호 같은 자막 경고가 뜨지 않습니다.
+  화면에 나오는 시간이 너무 짧을 때만 알립니다.
+- 텍스트 정리(공백 정리 등)는 문자 그림을 건드리지 않습니다.
+- 글꼴: D2Coding 1.3.2 (SIL OFL 1.1), 도움말의 오픈소스 고지에 있습니다.
+
+## 익명 사용 통계 (PHG1208A01, 2026-12-08 소스, 아직 기기 확인 전)
+
+도움말에 아직 없는 내용입니다. 다음 도움말 개정 때 개인정보 항목에 넣습니다.
+
+- 앱이 보내는 것: 앱 시작, 어느 화면에 들어갔는지, 끝난 기능(내보내기, 자동
+  자막, 프로젝트 열기·저장, 설정 변경, 도움말 열기)과 그 결과, 사용자에게 보인
+  실패의 종류, 오래 걸린 작업의 시간. 크기·길이·개수는 구간으로만 보냅니다.
+- 보내지 않는 것: 영상·음성·자막 내용, 파일 이름과 경로, 프로젝트 이름, 화자
+  이름, 위치, 광고 식별자. 화면 녹화(세션 리플레이)는 하지 않습니다.
+- 식별: 설치할 때 만든 무작위 ID 하나. 계정이나 기기 식별자와 연결하지 않습니다.
+- 문제 신고는 그대로입니다: 사용자가 동의하고 보낼 때만, 신고마다 새 무작위 ID.
+- 끄기(대표님 결정 2026-12-08): 설정 > 시스템 > "익명 사용 통계 보내기". 기본은
+  켜짐입니다. 끄면 그 자리에서 전송이 멈추고 앱을 다시 켜도 꺼진 상태가
+  유지됩니다. 다시 켜면 이어서 보냅니다. 직접 보내는 문제 신고는 이 스위치와
+  별개입니다.
+- 문제 신고 안내 문장을 "이 신고 자료는 동의하고 보내기나 파일 공유를 누른
+  뒤에만 전송됩니다."로 바꿨습니다(신고에 한정된 문장임을 분명히 함). 도움말에
+  같은 뜻의 문장이 있으면 다음 개정 때 맞춥니다.
+
+## 클라우드 음성 인식, 베타 (FNR1207A01, 2026-12-08 소스, 실제 호출·기기 확인 전)
+
+도움말에 아직 없는 내용입니다. 다음 도움말 개정 때 자동 자막과 개인정보 항목에 넣습니다.
+
+- 기본은 기기 내 인식이고 아무것도 보내지 않습니다. 클라우드 인식은 사용자가
+  직접 켤 때만 씁니다(베타).
+- 켜는 곳: 설정 > AI > 제공자 > "클라우드 음성 인식 (베타)". 자기 Cartesia API
+  키를 넣어 저장하고(키는 이 기기의 키체인에만 보관) "자동 자막에 Cartesia
+  사용"을 켭니다. 켤 때 "오디오가 Cartesia 서버로 전송됩니다"를 확인합니다. 키가
+  없으면 "키 필요"로 보이고 켤 수 없습니다.
+- 쓸 때: 자동 자막을 시작하면 매번 "오디오를 Cartesia로 보낼까요?"를 묻습니다.
+  "보내기"는 영상에서 뽑은 오디오만 보냅니다(영상, 파일 이름, 프로젝트 이름은
+  보내지 않음). "기기에서 인식"을 누르면 평소처럼 기기에서 인식합니다. 처음
+  "보내기"를 누른 프로젝트는 그 프로젝트의 클라우드 인식에 동의한 것으로
+  기록됩니다.
+- 실패하면(네트워크 없음, 키 거부, 사용 한도, 응답 지연, 서버 오류) 한 줄 안내와
+  함께 기기 내 인식으로 다시 진행합니다.
+- 자막 대기열 작업은 항상 기기 내 인식입니다.
+- 알릴 것: Cartesia 약관상 계정에서 제외 요청을 하지 않으면 오디오와 결과가
+  보관되고 모델 개선에 쓰일 수 있습니다. 무보관은 Cartesia Enterprise 계정만
+  가능합니다. Cartesia 요금은 사용자의 Cartesia 계정에 부과됩니다.
+- 도움말의 "미디어는 기기를 떠나지 않습니다" 계열 문장은 "기본은 기기 내 처리,
+  클라우드 인식을 켜고 보내기를 누를 때만 오디오 전송"으로 고쳐야 합니다.

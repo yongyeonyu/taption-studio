@@ -121,7 +121,7 @@ struct HelpTourCatalogTests {
             ("specialSkip", [.specialPrevious, .specialNext]),
             ("specialPlayRepeat", [.specialPlayback, .specialRepeat]),
             ("specialMarkerSpeaker", [.specialMarkerMemo, .specialSpeakerExpression]),
-            ("specialClipEdit", [.specialClipReorder, .specialClipTransition]),
+            ("specialClipEdit", [.specialClipTransition]),
             ("specialHistory", [.specialUndo, .specialRedo]),
             ("clip", [.clipTimeline]),
             ("subtitleSegment", [.subtitleTrack]),

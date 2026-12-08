@@ -369,6 +369,9 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
     let outputConfiguration: BackgroundBurnedExportOutputConfiguration?
     let renderResources: BackgroundBurnedExportRenderResourcesSnapshot?
     let loudnessNormalization: BackgroundBurnedExportLoudnessSettings?
+    /// TXTDCR1205: the project's encoded decoration (`decor.json`), drawn under
+    /// the subtitles. nil for a project without decoration and for older jobs.
+    let decorData: Data?
     let createdAt: Date
 
     init(
@@ -398,6 +401,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
         renderResources: BackgroundBurnedExportRenderResourcesSnapshot? = nil,
         loudnessNormalization: BackgroundBurnedExportLoudnessSettings? = nil,
         customFontSnapshot: CustomFontLibrarySnapshot? = nil,
+        decorData: Data? = nil,
         createdAt: Date = Date()
     ) {
         self.schemaVersion = schemaVersion
@@ -429,6 +433,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
         self.outputConfiguration = outputConfiguration
         self.renderResources = renderResources
         self.loudnessNormalization = loudnessNormalization
+        self.decorData = decorData
         self.createdAt = createdAt
     }
 
@@ -462,6 +467,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
             renderResources: renderResources,
             loudnessNormalization: loudnessNormalization,
             customFontSnapshot: renderResources?.customFontSnapshot,
+            decorData: decorData,
             createdAt: createdAt
         )
     }

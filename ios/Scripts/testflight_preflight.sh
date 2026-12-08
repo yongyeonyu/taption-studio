@@ -169,6 +169,27 @@ else
     "tracked files changed; archive_testflight.sh would reject the archive"
 fi
 
+# --- 6b. PostHog project key (PHG1208A01) -------------------------------------
+# The key lives in a git-ignored local xcconfig. An archive without it builds
+# but sends neither usage statistics nor problem reports.
+echo "[5b/9] PostHog project key"
+if POSTHOG_KEY_NOTE="$("$SCRIPT_DIR/check_posthog_local_key.sh" 2>&1)"; then
+  pass "local key file has a value"
+else
+  fail "$ASC_EXIT_CONFIG" posthog_key "$(printf '%s' "$POSTHOG_KEY_NOTE" | head -1)"
+fi
+
+# --- 6c. subtitle-learning model table (PERS1201A01 G1) ------------------------
+# The base-model rows live in the matrix, the Mac trainer and the app catalog.
+# An adapter trained against a row the app does not carry is rejected on device.
+echo "[5c/9] subtitle-learning model table"
+if python3 "$SCRIPT_DIR/audit_subtitle_learning_model_table.py" >/dev/null 2>&1; then
+  pass "matrix, trainer and app catalog agree"
+else
+  fail "$ASC_EXIT_CONFIG" learning_model_table \
+    "model tables differ; run ios/Scripts/audit_subtitle_learning_model_table.py"
+fi
+
 # --- 7. build not already delivered ------------------------------------------
 echo "[6/9] build not already delivered"
 if asc_build_already_delivered "$APP_VERSION" "$APP_BUILD"; then

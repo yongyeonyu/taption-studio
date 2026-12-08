@@ -46,6 +46,9 @@ setup_repo() {
   # copy has to bring the lib along.
   mkdir -p .git/hooks/lib
   cp "$HOOK_LIB_SRC" .git/hooks/lib/is_test_path.sh
+  # pre-commit calls check_sensitive.sh from its own directory.
+  cp "$(dirname "$HOOK_SRC")/check_sensitive.sh" "$(dirname "$HOOK_SRC")/sensitive_allowlist.txt" .git/hooks/
+  chmod +x .git/hooks/check_sensitive.sh
   chmod +x .git/hooks/pre-commit
 }
 

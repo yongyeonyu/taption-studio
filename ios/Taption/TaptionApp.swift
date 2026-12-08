@@ -109,6 +109,12 @@ struct TaptionApp: App {
         let total = (initClock.now - initStart).components
         stepMilliseconds["total_ms"] = .double(Double(total.seconds) * 1000 + Double(total.attoseconds) / 1e15)
         AutomationLogger.shared.log("app_init_step_timing", fields: stepMilliseconds)
+        // PHG1208A01: `launch_ms` is this synchronous init, not time to first frame.
+        let analytics = FinalierAnalyticsSDK.start()
+        FinalierAnalytics.appOpen(
+            launchMilliseconds: Int(Double(total.seconds) * 1000 + Double(total.attoseconds) / 1e15),
+            isFirstOpen: analytics.isFirstOpen
+        )
         // HARD RELEASE CONTRACT: admin mode was removed wholesale (owner
         // 2026-07-29) — there is no runtime override to reset here any more. The
         // internal channel is DEBUG, or a Release build with an embedded

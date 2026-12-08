@@ -84,12 +84,17 @@ public nonisolated enum SubtitleLintEngine {
         let chars = LearnedSubtitleStatisticsAggregator.compactCharCount(text)
         guard chars > 0 else { return findings }
 
-        if chars > policy.hardMaxCompactChars {
+        let isArt = isTextArt(text)
+        if chars > policy.hardMaxCompactChars, !isArt {
             findings.append(.init(kind: .tooLong, observed: Double(chars), limit: Double(policy.hardMaxCompactChars)))
         }
         if duration + 1e-9 < policy.minDurationSec {
             findings.append(.init(kind: .tooShortDuration, observed: duration, limit: policy.minDurationSec))
         }
+        // Text art is a picture: the rules for prose (length, reading speed,
+        // line count, brackets, repeats, dashes) do not describe it. Only the
+        // on-screen time still matters (`ART1125A01`).
+        if isArt { return findings }
         if duration > 0 {
             let cps = Double(chars) / duration
             if cps > policy.maxCPS + 1e-9 {
@@ -112,8 +117,26 @@ public nonisolated enum SubtitleLintEngine {
         return findings
     }
 
+    /// Whether `text` is a bundled text art, which the prose rules, the
+    /// linguistic rules and the canvas-wrap warning all leave alone.
+    static func isTextArt(_ text: String) -> Bool {
+        FeaturePhoneArtPolicy.isArt(text)
+    }
+
+    /// A caption drawn on two or more rows is reported, except text art,
+    /// which is several rows on purpose.
+    static func reportsCanvasWrap(physicalLines: Int, text: String) -> Bool {
+        physicalLines >= 2 && !isTextArt(text)
+    }
+
+    /// A bracket inside a bundled kaomoji such as `(＾▽＾)` is the picture
+    /// itself, not a sound tag, so it is not reported (`KAO1125A01`).
     private static func containsBracket(_ text: String) -> Bool {
-        text.contains { "()[]{}".contains($0) }
+        func hasBracket(_ value: String) -> Bool {
+            value.contains { "()[]{}".contains($0) }
+        }
+        guard hasBracket(text) else { return false }
+        return hasBracket(KaomojiTextProtection.removingKaomoji(from: text))
     }
 
     /// Flags immediate phrase duplication. Space-delimited captions use three

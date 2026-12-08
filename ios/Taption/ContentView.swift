@@ -106,6 +106,101 @@ struct ContentView: View {
         model.endNLEClipReorderPreviewSession()
     }
 
+    /// LAYDRG1205: a held clip body opens the same cancelable reorder session
+    /// Clip Edit used, without its mode presentation.
+    private func beginNLEClipInPlaceReorder(clipID: String) -> Bool {
+        guard !batchCaptionQueue.isForegroundDocumentLocked,
+              !model.isSubtitleVideoExportInProgress,
+              !isClipReorderModeActive else {
+            return false
+        }
+        guard clipReorderModeCoordinator.begin(
+            documentSnapshot: model.makeNLEClipReorderDocumentSnapshot(),
+            clips: model.nleTimelineDrawnClips,
+            preferredClipID: clipID,
+            projectionCache: model.nleClipEditProjectionCache,
+            speechTimelineAnalysis: model.transcriptStore.snapshot.analysis,
+            expectedTimelineRevision: model.nleTimelineClipsRevision
+        ) else {
+            return false
+        }
+        model.recordNLEClipEditProjectionCacheUse(
+            used: clipReorderModeCoordinator.usedProjectionCache
+        )
+        if let snapshot = clipReorderModeCoordinator.documentSnapshot {
+            model.beginNLEClipReorderPreviewSession(from: snapshot)
+        }
+        return true
+    }
+
+    private func moveNLEClipInPlaceReorder(clipID: String, to targetIndex: Int) -> Bool {
+        guard !isClipReorderModeActive,
+              !batchCaptionQueue.isForegroundDocumentLocked,
+              clipReorderModeCoordinator.moveForLivePreview(
+                  clipID: clipID,
+                  to: targetIndex
+              ) else {
+            return false
+        }
+        clipReorderModeCoordinator.scheduleCurrentDocumentOrderPreview {
+            orderedClipIDs,
+            activeClipID in
+            applyScheduledNLEClipReorderPreview(
+                orderedClipIDs: orderedClipIDs,
+                activeClipID: activeClipID
+            )
+        }
+        return true
+    }
+
+    /// Release commits the displayed order once. A cancelled gesture, a lift
+    /// that returned to its entry slot, and a conflict all restore the entry
+    /// document; a lift that never moved closes without touching it.
+    private func endNLEClipInPlaceReorder(cancelled: Bool) {
+        guard !isClipReorderModeActive,
+              clipReorderModeCoordinator.presentation.isActive else {
+            return
+        }
+        guard clipReorderModeCoordinator.didApplyMove else {
+            endNLEClipReorderModeAfterDocumentRestore()
+            return
+        }
+        guard !cancelled, !batchCaptionQueue.isForegroundDocumentLocked else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        clipReorderModeCoordinator.flushScheduledDocumentPreview()
+        guard clipReorderModeCoordinator.presentation.isActive else { return }
+        clipReorderModeCoordinator.endDrag()
+        guard clipReorderModeCoordinator.presentation.hasChanges,
+              let snapshot = clipReorderModeCoordinator.documentSnapshot else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        guard model.settleNLEClipReorderPreview(from: snapshot) else {
+            endNLEClipReorderModeAfterDocumentRestore()
+            return
+        }
+        clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
+            model.subtitleSourceRevision
+        )
+        guard !clipReorderModeCoordinator.hasDocumentConflict(
+            currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
+            timelineRevision: model.nleTimelineClipsRevision,
+            subtitleSourceRevision: model.subtitleSourceRevision
+        ) else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        let invalidatedTransitionCount = model
+            .invalidatedNLEClipTransitionCount(afterReorderFrom: snapshot)
+        if invalidatedTransitionCount > 0 {
+            pendingClipReorderTransitionRemovalCount = invalidatedTransitionCount
+        } else {
+            commitNLEClipReorderModeIfPossible()
+        }
+    }
+
     private func commitNLEClipReorderModeIfPossible() {
         guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
             clipReorderModeCoordinator.finish()
@@ -1007,6 +1102,7 @@ struct ContentView: View {
                     }
                 }
                 .onChange(of: model.isHomeScreen) { _, isHome in
+                    FinalierAnalytics.screen(isHome ? .home : .editor)
                     guard isHome else { return }
                     if isCoreTourWaitingForHome {
                         presentCoreTour()
@@ -1024,6 +1120,7 @@ struct ContentView: View {
                     if home != homeTutorialAnchors { homeTutorialAnchors = home }
                 }
                 .onAppear(perform: presentFirstStartIfNeeded)
+                .onAppear { FinalierAnalytics.screen(model.isHomeScreen ? .home : .editor) }
                 .onChange(of: isLaunchSplashComplete) { _, _ in presentFirstStartIfNeeded() }
                 .fileExporter(
                     isPresented: $model.isSRTExportPresented,
@@ -1149,8 +1246,40 @@ struct ContentView: View {
         mainNavigationAlertBaseUnerased.stackErased()
     }
 
-    private var mainNavigationAlertBaseUnerased: some View {
+    /// FNR1207A01: the summary the user confirms before audio is sent.
+    private var mainNavigationCartesiaSendPromptBase: some View {
         mainNavigationLumaPromptBase
+            .alert(
+                appUILocalization.text(AppUIStrings.cartesiaSendPromptTitle),
+                isPresented: Binding(
+                    get: { model.cartesiaInkSendPrompt != nil },
+                    set: { if !$0, model.cartesiaInkSendPrompt != nil { model.cancelCartesiaInkSendPrompt() } }
+                )
+            ) {
+                Button(appUILocalization.text(AppUIStrings.cartesiaSendPromptSendButton)) {
+                    model.confirmCartesiaInkSend()
+                }
+                Button(appUILocalization.text(AppUIStrings.cartesiaSendPromptOnDeviceButton)) {
+                    model.runOnDeviceInsteadOfCartesiaInk()
+                }
+                Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
+                    model.cancelCartesiaInkSendPrompt()
+                }
+            } message: {
+                Text(
+                    appUILocalization.text(
+                        AppUIStrings.cartesiaSendPromptMessage,
+                        replacements: [
+                            "{minutes}": String(model.cartesiaInkSendPrompt?.roundedMinutes ?? 1)
+                        ]
+                    )
+                )
+            }
+            .stackErased()
+    }
+
+    private var mainNavigationAlertBaseUnerased: some View {
+        mainNavigationCartesiaSendPromptBase
                 .alert(
                     appUILocalization.text(AppUIStrings.lumaExportConfirmTitle),
                     isPresented: $isLumaExportActionSheetPresented
@@ -2333,7 +2462,10 @@ struct ContentView: View {
                     translationSRTExportPreparedURL = nil
                     isTranslationSRTExportPresented = false
                     try? FileManager.default.removeItem(at: preparedParent)
-                    if case .failure(let error) = result {
+                    switch result {
+                    case .success:
+                        model.noteSubtitleTranslationSRTExportSaved()
+                    case .failure(let error):
                         let cocoaError = error as NSError
                         if cocoaError.domain != NSCocoaErrorDomain
                             || cocoaError.code != CocoaError.Code.userCancelled.rawValue {
@@ -2808,18 +2940,22 @@ struct ContentView: View {
                     return
                 }
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                model.startCombinedAutoCaptionMenuRun(
-                    powerAuthorization: authorization,
-                    translationRunner: { request in
-                        await subtitleTranslationCoordinator.run(request)
-                    },
-                    translationProgress: {
-                        subtitleTranslationCoordinator.presentation.overallProgress
-                    },
-                    translationCancellation: {
-                        subtitleTranslationCoordinator.cancel()
-                    }
-                )
+                // FNR1207A01: asks before a cloud send when the user chose the
+                // cloud engine; otherwise starts the run as before.
+                model.startCombinedAutoCaptionRunThroughCloudGate {
+                    model.startCombinedAutoCaptionMenuRun(
+                        powerAuthorization: authorization,
+                        translationRunner: { request in
+                            await subtitleTranslationCoordinator.run(request)
+                        },
+                        translationProgress: {
+                            subtitleTranslationCoordinator.presentation.overallProgress
+                        },
+                        translationCancellation: {
+                            subtitleTranslationCoordinator.cancel()
+                        }
+                    )
+                }
             },
             onStartSilencePreparedAutoCaption: { authorization in
                 guard !batchCaptionQueue.isPanelPresentedInEditor,
@@ -3238,6 +3374,9 @@ struct ContentView: View {
                     commitNLEClipReorderModeIfPossible()
                 }
             },
+            onBeginNLEClipInPlaceReorder: { beginNLEClipInPlaceReorder(clipID: $0) },
+            onMoveNLEClipInPlaceReorder: { moveNLEClipInPlaceReorder(clipID: $0, to: $1) },
+            onEndNLEClipInPlaceReorder: { endNLEClipInPlaceReorder(cancelled: $0) },
             resolveVideoInfoSourceReferences: { model.videoInfoSourceReferences },
             selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,
@@ -3417,6 +3556,8 @@ struct ContentView: View {
                     scope: scope
                 )
             },
+            decorCanvas: model.decorCanvasBinding,
+            decorTab: model.decorTabBinding,
             onPrepareTimelineNavigationMemorySnapshot: {
                 model.prepareTimelineNavigationMemorySnapshot()
             },

@@ -11,6 +11,9 @@ nonisolated enum WhisperRecognitionBackendID: String, CaseIterable, Codable, Sen
     case vosk
     case speechSwift = "speech_swift"
     case picovoice
+    /// Cloud batch recognition with the user's own key (FNR1207A01, owner
+    /// 2026-12-08: beta, opt-in). Never the default engine.
+    case cartesiaInk = "cartesia_ink"
 }
 
 nonisolated enum WhisperRecognitionAcceleration: String, Codable, Sendable {
@@ -28,6 +31,10 @@ nonisolated enum WhisperRecognitionNetworkPolicy: String, Codable, Sendable {
     case offlineRuntime = "offline_runtime"
     case staticResourceDownload = "static_resource_download"
     case notAllowedForV1 = "not_allowed_for_v1"
+    /// The engine runs on a server: recognition needs the network and sends
+    /// the extracted audio. Usable only after the user picks it, enters a key
+    /// and confirms the transfer.
+    case networkRuntimeRequired = "network_runtime_required"
 }
 
 nonisolated struct WhisperRecognitionBackendDescriptor: Equatable, Codable, Sendable {
@@ -134,6 +141,16 @@ nonisolated enum WhisperRecognitionBackendCatalog {
             supportsStreaming: true,
             isPrimaryV1Candidate: false,
             releaseGate: "commercial_license_approval"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .cartesiaInk,
+            displayName: "Cartesia Ink",
+            acceleration: .vendorSDK,
+            networkPolicy: .networkRuntimeRequired,
+            supportsTimestamps: true,
+            supportsStreaming: false,
+            isPrimaryV1Candidate: false,
+            releaseGate: "user_key_consent_and_owner_approved_live_call"
         )
     ]
 
@@ -163,8 +180,17 @@ nonisolated enum WhisperRecognitionBackendCatalog {
         descriptors.first { $0.id == id }
     }
 
+    /// On-device candidates. A cloud engine is never one of them: it is
+    /// reached only through `cloudOptInBackends`.
     static var v1RuntimeCandidates: [WhisperRecognitionBackendDescriptor] {
-        descriptors.filter { $0.networkPolicy != .notAllowedForV1 }
+        descriptors.filter {
+            $0.networkPolicy != .notAllowedForV1 && $0.networkPolicy != .networkRuntimeRequired
+        }
+    }
+
+    /// Engines that send audio to a server. Opt-in only.
+    static var cloudOptInBackends: [WhisperRecognitionBackendDescriptor] {
+        descriptors.filter { $0.networkPolicy == .networkRuntimeRequired }
     }
 }
 
@@ -176,6 +202,7 @@ nonisolated enum WhisperRecognitionBackendSpikeReadiness: String, Codable, Senda
     case requiresPackageIntegration = "requires_package_integration"
     case requiresCommercialApproval = "requires_commercial_approval"
     case rejectedForV1 = "rejected_for_v1"
+    case requiresUserKeyAndConsent = "requires_user_key_and_consent"
 }
 
 nonisolated struct WhisperRecognitionBackendSpikeReport: Equatable, Codable, Sendable {
@@ -357,6 +384,19 @@ nonisolated enum WhisperRecognitionBackendSpikeCatalog {
                 sameClipProofPath: sameClipProofPath,
                 baselineProofRunID: baselineProofRunID,
                 blockerSummary: "Commercial dependency; requires owner approval before engineering spike."
+            )
+        case .cartesiaInk:
+            return blockedReport(
+                descriptor,
+                sourceReference: "Cartesia batch speech-to-text, model ink-whisper",
+                licenseStatus: "vendor_terms_user_key_no_sdk",
+                minimumOSStatus: "network_required_no_sdk",
+                supportStatus: "word_timestamps_documented_live_call_not_run",
+                modelSizeStorageStatus: "no_on_device_model",
+                readiness: .requiresUserKeyAndConsent,
+                sameClipProofPath: sameClipProofPath,
+                baselineProofRunID: baselineProofRunID,
+                blockerSummary: "Cloud opt-in with the user's key; sends extracted audio after consent. Live call needs owner approval."
             )
         }
     }

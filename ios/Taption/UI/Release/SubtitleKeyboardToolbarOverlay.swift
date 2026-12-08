@@ -46,9 +46,13 @@ struct SubtitleKeyboardFloatingToolbar: View {
     let onAction: (SubtitleSoftwareKeyboardAction) -> Void
     /// `KAO1125A01`: nil hides the kaomoji button (library missing).
     var kaomojiLibrary: KaomojiLibrary? = nil
-    var onInsertKaomoji: (String) -> Void = { _ in }
+    /// `KAOSRC1208`: the edited subtitle's text and caret, for typed search.
+    var kaomojiSearchContext: () -> (text: String, selection: NSRange)? = { nil }
+    var onInsertKaomoji: (String, NSRange?) -> Void = { _, _ in }
     var artLibrary: FeaturePhoneArtLibrary? = nil
-    var onInsertArt: ([String]) -> Void = { _ in }
+    var onInsertArt: ([String], NSRange?) -> Void = { _, _ in }
+    /// `KAOCLR1208`: take the typed search word out of the subtitle.
+    var onRemoveKaomojiSearch: (NSRange) -> Void = { _ in }
     let onInteractiveFrame: (CGRect) -> Void
     let onPlacementChange: (SubtitleKeyboardToolbarPlacement?) -> Void
 
@@ -60,6 +64,9 @@ struct SubtitleKeyboardFloatingToolbar: View {
 
     @State private var lift: Lift?
     @State private var isKaomojiOpen = false
+    /// `KAOCLR1208`: where the open picker's typed search started; nil once a
+    /// pick has used the word.
+    @State private var kaomojiSearchAnchor: KaomojiPickerSearchAnchor?
 
     private var movableBounds: CGRect {
         SubtitleKeyboardToolbarPlacementPolicy.movableBounds(bounds, keyboardTop: keyboardTop)
@@ -110,17 +117,23 @@ struct SubtitleKeyboardFloatingToolbar: View {
                     library: kaomojiLibrary,
                     settings: settings,
                     localization: localization,
-                    onPick: { text in
+                    onPick: { text, typedRange in
                         // One insert per open: the picker closes so the next
                         // keystroke goes on typing the subtitle.
+                        kaomojiSearchAnchor = nil
                         isKaomojiOpen = false
-                        onInsertKaomoji(text)
+                        onInsertKaomoji(text, typedRange)
                     },
                     onClose: { isKaomojiOpen = false },
                     artLibrary: artLibrary,
-                    onPickArt: { lines in
+                    onPickArt: { lines, typedRange in
+                        kaomojiSearchAnchor = nil
                         isKaomojiOpen = false
-                        onInsertArt(lines)
+                        onInsertArt(lines, typedRange)
+                    },
+                    searchContext: kaomojiSearchContext,
+                    onSearchAnchorChange: { anchor in
+                        if isKaomojiOpen { kaomojiSearchAnchor = anchor }
                     }
                 )
                 .frame(width: panel.width, height: panel.height)
@@ -134,6 +147,17 @@ struct SubtitleKeyboardFloatingToolbar: View {
         }
         .onChange(of: enabled) { _, isEnabled in
             if !isEnabled { isKaomojiOpen = false }
+        }
+        .onChange(of: isKaomojiOpen) { wasOpen, isOpen in
+            // Closed without a pick: the word typed to search goes away.
+            guard wasOpen, !isOpen else { return }
+            defer { kaomojiSearchAnchor = nil }
+            guard let anchor = kaomojiSearchAnchor,
+                  let context = kaomojiSearchContext(),
+                  let range = KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+                    since: anchor, text: context.text, selection: context.selection
+                  ) else { return }
+            onRemoveKaomojiSearch(range)
         }
     }
 
@@ -178,9 +202,12 @@ struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
     let onPressEnded: () -> Void
     let onAction: (SubtitleSoftwareKeyboardAction) -> Void
     var kaomojiLibrary: KaomojiLibrary? = nil
-    var onInsertKaomoji: (String) -> Void = { _ in }
+    /// `KAOSRC1208`: the edited subtitle's text and caret, for typed search.
+    var kaomojiSearchContext: () -> (text: String, selection: NSRange)? = { nil }
+    var onInsertKaomoji: (String, NSRange?) -> Void = { _, _ in }
     var artLibrary: FeaturePhoneArtLibrary? = nil
-    var onInsertArt: ([String]) -> Void = { _ in }
+    var onInsertArt: ([String], NSRange?) -> Void = { _, _ in }
+    var onRemoveKaomojiSearch: (NSRange) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -248,9 +275,11 @@ struct SubtitleKeyboardToolbarOverlayHost: UIViewRepresentable {
                     onPressEnded: host.onPressEnded,
                     onAction: host.onAction,
                     kaomojiLibrary: host.kaomojiLibrary,
+                    kaomojiSearchContext: host.kaomojiSearchContext,
                     onInsertKaomoji: host.onInsertKaomoji,
                     artLibrary: host.artLibrary,
                     onInsertArt: host.onInsertArt,
+                    onRemoveKaomojiSearch: host.onRemoveKaomojiSearch,
                     onInteractiveFrame: { [weak window] frame in window?.interactiveFrame = frame },
                     onPlacementChange: { [weak self, weak mainWindow] newValue in
                         guard let self else { return }

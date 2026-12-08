@@ -7,6 +7,9 @@ LOG_DIR="$ROOT_DIR/Reports/Logs"
 LOG_PATH="$LOG_DIR/testflight-archive.log"
 source "$ROOT_DIR/Scripts/lib/work_volume.sh"
 taption_require_external_dir DERIVED_DATA_PATH "${DERIVED_DATA_PATH:-}" || exit 1
+# PHG1208A01: a release archive without the local PostHog key would send
+# neither usage statistics nor problem reports. Stop before the archive.
+"$ROOT_DIR/Scripts/check_posthog_local_key.sh" || exit 10
 
 mkdir -p "$(dirname "$ARCHIVE_PATH")" "$LOG_DIR"
 
