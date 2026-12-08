@@ -133,7 +133,9 @@ extension ContentViewModel {
     func addDecorItem(content: DecorContent, animation: DecorAnimation = .none, startFrame: Int, frameCount: Int) -> String {
         var next = decor.document
         let id = UUID().uuidString.lowercased()
-        let total = max(1, videoState.totalFrames)
+        // Without a loaded video there is no end to clamp to; the caption's
+        // own frames still decide where the item ends.
+        let total = videoState.totalFrames > 0 ? videoState.totalFrames : Int.max
         let start = min(max(0, startFrame), total - 1)
         let item = DecorItem(
             id: id,

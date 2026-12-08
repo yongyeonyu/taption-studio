@@ -1081,6 +1081,11 @@ gates here.
   `ios/Reports/TXTDCR1205/result.md`; Help notes: `docs/help_backlog.md`.
   Separate from `FEAT-008`/`020`/`021`/`023` (motion of the subtitle words
   themselves). Timeline bars wait for the multi-layer timeline (`LAYDRG1205`).
+  In source 2026-12-08 (save/undo, on-video editing, tab, 60 Fluent emoji,
+  My Stickers, caption to sticker, handwriting, burned export); open: photo
+  cutout and animated stickers, sticker pack export/import, stickers that
+  follow a caption's later edits, keeping stickers aligned after a cut, and
+  the device check in the list below.
 
 ### Not started — audio and voice
 
@@ -1483,6 +1488,13 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   HEVC with a keyframe every second (`ffprobe`). Speed Cut with the same
   canvas shows the not-applied notice and exports the original picture.
   Reopen the project on the iPhone: same placement.
+- [ ] **FEAT-034 decoration (`TXTDCR1205`).** Subtitle style panel, 꾸미기
+  tab: add a text sticker, an emoji and a shape; drag, pinch and rotate them
+  on the video (snap to centre); undo/redo each; write with Apple Pencil and
+  check that 쓴 그대로 재생 replays the strokes; turn a caption into a sticker;
+  keep one in 내 스티커 and relaunch. Reopen the project, then export a burned
+  video and compare a frame with the preview. Note whether the panel hides
+  the video while the tab is open.
 
 #### 2B. iPhone (not in the first public release; do before iPhone ships)
 
