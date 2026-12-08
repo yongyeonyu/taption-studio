@@ -199,8 +199,13 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   field taking first responder ends the subtitle edit session. A pick calls
   `EditorTextInputNavigationController.insertSoftwareKeyboardSnippet`, which
   inserts plain text at the caret; no project schema or state is added.
+  `KaomojiTextProtection` (same file) finds bundled kaomoji inside caption
+  text: `SubtitleLintEngine` ignores their brackets for the bracket warning and
+  the ellipsis hygiene rule skips them; typed brackets and the text around a
+  kaomoji are checked as before.
   Proof: `KaomojiLibraryTests`, `KaomojiSRTRoundTripTests`,
-  `KaomojiPickerPanelPlacementPolicyTests`, `SubtitleSoftwareKeyboardToolbarTests`.
+  `KaomojiTextProtectionTests`, `KaomojiPickerPanelPlacementPolicyTests`,
+  `SubtitleSoftwareKeyboardToolbarTests`.
 - Text art (`ART1125A01`, `FEAT-030`): the same picker has a "Text Art" tab
   over `Core/Engine/Policy/FeaturePhoneArtLibrary.swift` and
   `FeaturePhoneArt.json`. A pick inserts the art on its own lines

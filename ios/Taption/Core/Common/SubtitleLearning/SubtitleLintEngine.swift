@@ -112,8 +112,14 @@ public nonisolated enum SubtitleLintEngine {
         return findings
     }
 
+    /// A bracket inside a bundled kaomoji such as `(＾▽＾)` is the picture
+    /// itself, not a sound tag, so it is not reported (`KAO1125A01`).
     private static func containsBracket(_ text: String) -> Bool {
-        text.contains { "()[]{}".contains($0) }
+        func hasBracket(_ value: String) -> Bool {
+            value.contains { "()[]{}".contains($0) }
+        }
+        guard hasBracket(text) else { return false }
+        return hasBracket(KaomojiTextProtection.removingKaomoji(from: text))
     }
 
     /// Flags immediate phrase duplication. Space-delimited captions use three

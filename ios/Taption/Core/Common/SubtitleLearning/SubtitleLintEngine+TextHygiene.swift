@@ -163,7 +163,11 @@ nonisolated enum SubtitleTextHygienePolicy {
             switch rule {
             case .collapseRepeatedSpaces: next = lines.map(collapseRepeatedSpaces)
             case .trimLineEnds: next = lines.map(trimLineEnds)
-            case .ellipsisAsThreePeriods: next = lines.map(ellipsisAsThreePeriods)
+            case .ellipsisAsThreePeriods:
+                // A bundled kaomoji keeps its own `…` (`KAO1125A01`).
+                next = lines.map {
+                    KaomojiTextProtection.mapOutsideKaomoji($0, transform: ellipsisAsThreePeriods)
+                }
             case .trailingPeriodOrComma: next = lines.map(removeTrailingPeriodOrComma)
             }
             if next != lines {
