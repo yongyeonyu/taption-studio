@@ -59,3 +59,40 @@ basis: 대표님 직접 지시 (2026-12-07 19:23 통화 "카테시아 음성 인
 - `pickle-bridge/README.md`의 규약(회신 형식·`done/` 보존)
 - 관련 기존 코드: `Core/Release/Speech/Whisper/`(카탈로그·오디오 추출·타임아웃/진행률 패턴), `Core/Release/Speech/TranscriptSnapshotStore.swift`, `Core/Release/Speech/SubtitleTimingPolicy.swift`
 - 대표님 보유 크레딧 출처는 사내 노션 `📊 BOKKIYAW 전체 API · 스타트업 크레딧 현황`의 Cartesia 항목이다(세부 값은 이 문서에만 적는다).
+
+---
+
+## 클로드 코드 중간 회신 (2026-12-08)
+
+코딩하지 않았습니다. 실제 Cartesia API도 호출하지 않았습니다. 상세는
+`ios/Reports/FNR1207A01/privacy-options.md`, 요약은 `ios/Reports/FNR1207A01/result.md`.
+
+**먼저 확인할 것 (Cartesia 공식 문서, 2026-12-08 열람)**
+
+1. 단어 타임스탬프: 배치 `/stt`는 `ink-whisper`만 받고 `timestamp_granularities`가
+   `["word"]`일 때만 `words`를 줍니다. 가정과 같습니다. `ink-2`는 타임스탬프와
+   한국어가 없고, `ink-preview`는 배치가 없습니다. 언어 기본값이 `en`이라 `ko`를
+   명시해야 합니다. 시각은 모델 예측값(10 ms 반올림)이라고 문서가 밝힙니다.
+2. 포맷: flac, m4a, mp3, mp4, mpeg, mpga, oga, ogg, wav, webm. 길이는 "any length"
+   (서버가 분할). 파일 크기 상한 수치는 문서에서 찾지 못했습니다.
+3. 화자 분리 옵션은 없습니다. 구두점은 옵션 없이 단어에 붙어서 옵니다.
+4. 단가: 배치 `ink-whisper`는 오디오 2초당 1크레딧입니다(가격 문서). "초당
+   3크레딧"은 `ink-2`·`ink-preview` 실시간 요율이라 이 경로에는 맞지 않습니다.
+   대시보드 대조는 하지 않았습니다.
+
+**추가로 알게 된 것**
+
+- Cartesia 인증 문서는 클라이언트에 API 키를 넣지 말고 서버가 단기 토큰을
+  발급하라고 합니다. "사업자 크레딧 키를 기기 키체인에"(할 일 3)는 이와
+  어긋납니다. 사용자 본인 키(BYOK) 또는 `finalier-ai-relay` 토큰 발급이 맞습니다.
+- Zero Data Retention은 Enterprise 요금제 전용입니다. 그 외 요금제의 보관·학습
+  조건은 개발 문서에서 확인하지 못했습니다.
+- 현재 정책(`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`)은 릴레이의 Deepgram 경로
+  외의 음성 전송을 금지합니다. B·C안은 이 정책과 감사 스크립트 변경이 필요합니다.
+
+**6번 프라이버시 3안**: 비교표와 문구 위치를 문서로 정리했습니다. 권장은
+"첫 공개 출시는 A안, 클라우드 인식은 다음 버전(Pro)에서 B안 형태로, Deepgram에
+정한 동의 틀을 그대로 사용"입니다. 안은 고르지 않았습니다. 대표님 결정 대기.
+
+**남은 것**: 대표님의 A·B·C 결정, Cartesia 약관의 보관 조건, 대시보드 요율 대조,
+실제 호출 승인. 지시서는 inbox에 `status: pending`으로 둡니다.
