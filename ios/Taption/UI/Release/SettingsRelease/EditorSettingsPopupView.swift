@@ -131,6 +131,8 @@ struct EditorSettingsPopupView: View {
     // only the slider's immediate SwiftUI presentation value.
     @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.factoryDefaultRate
     @State var bugReportConsentSession = BugReportConsentSession()
+    /// PHG1208A01: mirrors the stored usage statistics switch (default on).
+    @State var isUsageSharingEnabled = FinalierAnalytics.isUsageSharingEnabled()
     @State var bugReportReviewText: String?
     @State var customThemeDraft: EditorThemeCustomPalette?
     @State var customThemeHexDrafts: [String: String] = [:]

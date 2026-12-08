@@ -113,7 +113,7 @@ FINALiER는 문제 신고 한 종류만 PostHog로 보냈고(SDK 없이 HTTP), �
   키를 넣는다. **없으면 그 빌드는 분석이 꺼지고 문제 신고도 보낼 수 없다.**
   현재 이 파일은 작업 트리(`/Volumes/TaptionScratch2/KAO1125A01/wt`)에만 있다.
 - 대표님: 이력에 남은 키의 회전 여부(다른 앱이 같은 키를 씀). 세션은 회전하지 않음.
-- 대표님 결정: 사용 통계를 끄는 스위치를 둘지.
+- 사용 통계 스위치: 결정·구현됨(아래 "후속 (2026-12-08 대표님 결정)").
 - 실기기 1회: 수용 기준 1~5의 실제 도착 확인.
 - 다음 단계: 연결하지 않은 이벤트(위 표).
 
@@ -134,3 +134,26 @@ FINALiER는 문제 신고 한 종류만 PostHog로 보냈고(SDK 없이 HTTP), �
 새 테스트 8건: 키 없음 → 설정 없음·무전송, XCTest·자동화에서 SDK 꺼짐, 세션
 리플레이·자동 수집 꺼짐, 화이트리스트, 공통 스키마와 사용자 텍스트 없음,
 설치 ID, 구간, 키 없는 빌드의 문제 신고 거부.
+
+## 후속 (2026-12-08 대표님 결정: 끄는 스위치 넣고 병합)
+
+- 설정 > 시스템 > "익명 사용 통계 보내기"(`toggle.settings.usage_statistics`),
+  기본 켜짐. 값은 `finalier_analytics_usage_opt_out`(없으면 켜짐)에 저장한다.
+- 끄면 `FinalierAnalytics.capture`가 그 자리에서 막고 SDK에 `optOut()`을, 켜면
+  `optIn()`을 부른다. 시작할 때도 저장값으로 SDK를 맞춘다.
+- 문제 신고는 `BugReportPostHogSender`가 따로 보내므로 스위치와 무관하다.
+- 문구: 영어·한국어 추가. 문제 신고 안내의 "Nothing leaves the device until…"
+  문장은 "This report is sent only after you agree and choose Send or Share
+  File."(한국어 "이 신고 자료는 동의하고 보내기나 파일 공유를 누른 뒤에만
+  전송됩니다.")로 바꿨다.
+- 릴리스 사전 검사: `ios/Scripts/check_posthog_local_key.sh`를
+  `testflight_preflight.sh`(게이트 `posthog_key`, exit 10)와
+  `archive_testflight.sh`가 부른다. 키 값은 출력하지 않는다. 파일 없음(1),
+  값 없음(2), 있음(0)을 임시 파일로 확인했다.
+- App Store Connect 변경 목록 최종본: `asc-changes.md`.
+- 테스트(시뮬레이터 `claude-ipad`): `unit-06` 70건 7개 스위트 통과(스위치 4건
+  추가: 기본 켜짐과 저장 유지, 끄면 0건·켜면 재개, 꺼진 채 시작하면 app_open도
+  없음, 문제 신고는 스위치와 무관). `nofix-02`(스위치 가드 제거): 2개 테스트
+  3건 실패. 복구 뒤 diff 해시 동일.
+- 하지 않은 것: 설정 화면의 스위치를 누르는 UI 테스트, SDK `optOut()` 뒤 실제
+  네트워크 전송이 없는지의 실기기 확인(테스트 호스트는 SDK를 링크하지 않음).

@@ -169,6 +169,16 @@ else
     "tracked files changed; archive_testflight.sh would reject the archive"
 fi
 
+# --- 6b. PostHog project key (PHG1208A01) -------------------------------------
+# The key lives in a git-ignored local xcconfig. An archive without it builds
+# but sends neither usage statistics nor problem reports.
+echo "[5b/9] PostHog project key"
+if POSTHOG_KEY_NOTE="$("$SCRIPT_DIR/check_posthog_local_key.sh" 2>&1)"; then
+  pass "local key file has a value"
+else
+  fail "$ASC_EXIT_CONFIG" posthog_key "$(printf '%s' "$POSTHOG_KEY_NOTE" | head -1)"
+fi
+
 # --- 7. build not already delivered ------------------------------------------
 echo "[6/9] build not already delivered"
 if asc_build_already_delivered "$APP_VERSION" "$APP_BUILD"; then

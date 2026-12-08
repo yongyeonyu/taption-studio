@@ -15,6 +15,9 @@ nonisolated enum FinalierAnalytics {
     static let appName = "bokki-studio"
     static let schemaVersion = 1
     static let installIDDefaultsKey = "finalier_analytics_install_id"
+    /// Settings > "Send Anonymous Usage Statistics". Stored as the opt-out so
+    /// a missing value means on (owner decision 2026-12-08: default on).
+    static let usageOptOutDefaultsKey = "finalier_analytics_usage_opt_out"
 
     enum Screen: String, CaseIterable, Sendable {
         case home, editor, timeline, subtitle_editor, export, settings, help, batch_caption, ai_tools
@@ -171,7 +174,7 @@ nonisolated enum FinalierAnalytics {
     }
 
     static func capture(_ event: String, _ properties: [String: Any]) {
-        guard let sink = state.sink else { return }
+        guard state.isSendingEnabled, let sink = state.sink else { return }
         var merged = properties
         for (key, value) in state.commonProperties { merged[key] = value }
         guard let clean = sanitized(event: event, properties: merged) else { return }
@@ -292,12 +295,40 @@ nonisolated enum FinalierAnalytics {
         ]
     }
 
+    // MARK: - Usage statistics switch
+
+    static func isUsageSharingEnabled(defaults: UserDefaults = .standard) -> Bool {
+        !defaults.bool(forKey: usageOptOutDefaultsKey)
+    }
+
+    /// Persists the choice and applies it at once: off stops every usage event
+    /// here and tells the SDK to opt out; on resumes both. User-sent problem
+    /// reports do not pass through this type and are not affected.
+    static func setUsageSharingEnabled(_ isEnabled: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(!isEnabled, forKey: usageOptOutDefaultsKey)
+        state.setSendingEnabled(isEnabled)?(isEnabled)
+    }
+
     // MARK: - Sink
 
-    static var hasSink: Bool { state.sink != nil }
+    /// True only while events can leave: a sink is installed and the user has
+    /// not turned usage statistics off. Call sites use it to skip work.
+    static var hasSink: Bool { state.isSendingEnabled && state.sink != nil }
 
-    static func install(sink: @escaping Sink, commonProperties: [String: Any]) {
-        state.install(sink: sink, commonProperties: commonProperties)
+    /// `isSendingEnabled` is the stored switch at launch. `onSendingEnabledChange`
+    /// lets the SDK follow later changes of the switch.
+    static func install(
+        sink: @escaping Sink,
+        commonProperties: [String: Any],
+        isSendingEnabled: Bool = true,
+        onSendingEnabledChange: (@Sendable (Bool) -> Void)? = nil
+    ) {
+        state.install(
+            sink: sink,
+            commonProperties: commonProperties,
+            isSendingEnabled: isSendingEnabled,
+            onSendingEnabledChange: onSendingEnabledChange
+        )
     }
 
     /// Tests only: removes the sink and forgets the screen and app-open state.
@@ -315,13 +346,33 @@ nonisolated enum FinalierAnalytics {
         private var currentScreen: Screen?
         private var enteredAt: Date?
 
+        private var sendingEnabled = true
+        private var sendingEnabledChange: (@Sendable (Bool) -> Void)?
+
+        var isSendingEnabled: Bool { lock.withLock { sendingEnabled } }
+
+        /// Returns the SDK hook to call outside the lock.
+        func setSendingEnabled(_ isEnabled: Bool) -> (@Sendable (Bool) -> Void)? {
+            lock.withLock {
+                sendingEnabled = isEnabled
+                return sendingEnabledChange
+            }
+        }
+
         var sink: Sink? { lock.withLock { storedSink } }
         var commonProperties: [String: Any] { lock.withLock { storedCommon } }
 
-        func install(sink: @escaping Sink, commonProperties: [String: Any]) {
+        func install(
+            sink: @escaping Sink,
+            commonProperties: [String: Any],
+            isSendingEnabled: Bool,
+            onSendingEnabledChange: (@Sendable (Bool) -> Void)?
+        ) {
             lock.withLock {
                 storedSink = sink
                 storedCommon = commonProperties
+                sendingEnabled = isSendingEnabled
+                sendingEnabledChange = onSendingEnabledChange
             }
         }
 
@@ -350,6 +401,8 @@ nonisolated enum FinalierAnalytics {
             lock.withLock {
                 storedSink = nil
                 storedCommon = [:]
+                sendingEnabled = true
+                sendingEnabledChange = nil
                 appOpened = false
                 currentScreen = nil
                 enteredAt = nil

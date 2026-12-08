@@ -3288,8 +3288,12 @@
 "Settings updated." = "설정이 적용되었습니다.";
 "settingsBugReportActionTitle" = "신고하기";
 "Report" = "신고하기";
-"settingsBugReportDetail" = "정제한 최근 진단 자료를 확인한 뒤 FINALiER 지원팀에 보내거나 파일로 공유합니다. 동의하고 보내기나 파일 공유를 누르기 전에는 기기 밖으로 전송되지 않습니다.";
-"Review a sanitized recent diagnostics report, then send it to FINALiER Support or share it as a file. Nothing leaves the device until you agree and choose Send or Share File." = "정제한 최근 진단 자료를 확인한 뒤 FINALiER 지원팀에 보내거나 파일로 공유합니다. 동의하고 보내기나 파일 공유를 누르기 전에는 기기 밖으로 전송되지 않습니다.";
+"settingsBugReportDetail" = "정제한 최근 진단 자료를 확인한 뒤 FINALiER 지원팀에 보내거나 파일로 공유합니다. 이 신고 자료는 동의하고 보내기나 파일 공유를 누른 뒤에만 전송됩니다.";
+"Review a sanitized recent diagnostics report, then send it to FINALiER Support or share it as a file. This report is sent only after you agree and choose Send or Share File." = "정제한 최근 진단 자료를 확인한 뒤 FINALiER 지원팀에 보내거나 파일로 공유합니다. 이 신고 자료는 동의하고 보내기나 파일 공유를 누른 뒤에만 전송됩니다.";
+"settingsUsageStatisticsTitle" = "익명 사용 통계 보내기";
+"Send Anonymous Usage Statistics" = "익명 사용 통계 보내기";
+"settingsUsageStatisticsDetail" = "어떤 기능을 썼는지, 오류와 처리 시간 같은 익명 통계만 보내 FINALiER 개선에 씁니다. 영상, 자막, 파일 이름은 보내지 않습니다. 직접 보내는 문제 신고는 이 설정과 별개입니다.";
+"Sends anonymous counts of the features used, errors and processing times to help improve FINALiER. Videos, subtitles and file names are never sent. Problem reports you send yourself are separate from this setting." = "어떤 기능을 썼는지, 오류와 처리 시간 같은 익명 통계만 보내 FINALiER 개선에 씁니다. 영상, 자막, 파일 이름은 보내지 않습니다. 직접 보내는 문제 신고는 이 설정과 별개입니다.";
 "settingsBugReportTitle" = "문제 신고";
 "Report a Problem" = "문제 신고";
 "bugReportConsentTitle" = "FINALiER 지원팀에 진단 자료를 보낼까요?";

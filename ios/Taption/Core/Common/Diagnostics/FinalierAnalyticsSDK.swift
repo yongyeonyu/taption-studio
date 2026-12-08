@@ -39,6 +39,8 @@ nonisolated enum FinalierAnalyticsSDK {
         posthog.enableSwizzling = false
         posthog.surveys = false
         posthog.errorTrackingConfig.autoCapture = settings.errorAutoCapture
+        let isSendingEnabled = FinalierAnalytics.isUsageSharingEnabled(defaults: defaults)
+        posthog.optOut = !isSendingEnabled
         if let installUUID = UUID(uuidString: install.id) {
             posthog.getAnonymousId = { _ in installUUID }
         }
@@ -52,6 +54,8 @@ nonisolated enum FinalierAnalyticsSDK {
             return event
         }
         PostHogSDK.shared.setup(posthog)
+        // The SDK keeps its own copy of the choice; the app's switch decides.
+        if isSendingEnabled { PostHogSDK.shared.optIn() } else { PostHogSDK.shared.optOut() }
 
         let channel: String
         #if DEBUG
@@ -67,7 +71,11 @@ nonisolated enum FinalierAnalyticsSDK {
                 info: info,
                 buildChannel: channel,
                 localeIdentifier: Locale.current.identifier
-            )
+            ),
+            isSendingEnabled: isSendingEnabled,
+            onSendingEnabledChange: { isEnabled in
+                if isEnabled { PostHogSDK.shared.optIn() } else { PostHogSDK.shared.optOut() }
+            }
         )
         return (true, install.isNew)
     }

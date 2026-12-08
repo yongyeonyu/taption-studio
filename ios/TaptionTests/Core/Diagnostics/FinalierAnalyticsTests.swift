@@ -164,6 +164,103 @@ struct FinalierAnalyticsTests {
         #expect(UUID(uuidString: first.id) != nil)
     }
 
+    // MARK: - Usage statistics switch (owner decision 2026-12-08)
+
+    private static func sendOneOfEach() {
+        FinalierAnalytics.appOpen(launchMilliseconds: 120, isFirstOpen: false)
+        FinalierAnalytics.screen(.editor, from: .home)
+        FinalierAnalytics.feature("export", "start")
+        FinalierAnalytics.error(NSError(domain: "test", code: 1), feature: "export")
+        FinalierAnalytics.perf("export", ms: 900, result: .ok)
+        FinalierAnalytics.exportFinished(
+            elapsedMilliseconds: 900, outputBytes: 1_000, format: "mp4", mediaSeconds: 30
+        )
+        FinalierAnalytics.capture("feature_used", ["feature": "export", "action": "start"])
+    }
+
+    @Test func theSwitchIsOnUntilTheUserTurnsItOffAndTheChoiceIsKept() throws {
+        let suite = "FinalierAnalyticsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            FinalierAnalytics.resetForTesting()
+        }
+        #expect(FinalierAnalytics.isUsageSharingEnabled(defaults: defaults))
+        FinalierAnalytics.setUsageSharingEnabled(false, defaults: defaults)
+        #expect(!FinalierAnalytics.isUsageSharingEnabled(defaults: defaults))
+        // What the next launch reads from the same store.
+        let relaunched = try #require(UserDefaults(suiteName: suite))
+        #expect(!FinalierAnalytics.isUsageSharingEnabled(defaults: relaunched))
+        FinalierAnalytics.setUsageSharingEnabled(true, defaults: defaults)
+        #expect(FinalierAnalytics.isUsageSharingEnabled(defaults: relaunched))
+    }
+
+    @Test func offSendsNoUsageEventAtAllAndOnResumes() throws {
+        let suite = "FinalierAnalyticsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            FinalierAnalytics.resetForTesting()
+        }
+        let sdkChoices = Recorder()
+        FinalierAnalytics.resetForTesting()
+        let recorder = Recorder()
+        FinalierAnalytics.install(
+            sink: { recorder.record($0, $1) },
+            commonProperties: [:],
+            isSendingEnabled: FinalierAnalytics.isUsageSharingEnabled(defaults: defaults),
+            onSendingEnabledChange: { sdkChoices.record($0 ? "opt_in" : "opt_out", [:]) }
+        )
+
+        FinalierAnalytics.setUsageSharingEnabled(false, defaults: defaults)
+        #expect(sdkChoices.events.map(\.event) == ["opt_out"])
+        #expect(!FinalierAnalytics.hasSink)
+        Self.sendOneOfEach()
+        #expect(recorder.events.isEmpty)
+
+        FinalierAnalytics.setUsageSharingEnabled(true, defaults: defaults)
+        #expect(sdkChoices.events.map(\.event) == ["opt_out", "opt_in"])
+        FinalierAnalytics.feature("export", "start")
+        #expect(recorder.events.map(\.event) == ["feature_used"])
+    }
+
+    @Test func aLaunchWithTheSwitchOffSendsNothingNotEvenAppOpen() {
+        FinalierAnalytics.resetForTesting()
+        defer { FinalierAnalytics.resetForTesting() }
+        let recorder = Recorder()
+        FinalierAnalytics.install(
+            sink: { recorder.record($0, $1) }, commonProperties: [:], isSendingEnabled: false
+        )
+        Self.sendOneOfEach()
+        #expect(recorder.events.isEmpty)
+    }
+
+    @Test func aProblemReportTheUserSendsDoesNotDependOnTheSwitch() async throws {
+        FinalierAnalytics.resetForTesting()
+        defer { FinalierAnalytics.resetForTesting() }
+        FinalierAnalytics.install(sink: { _, _ in }, commonProperties: [:], isSendingEnabled: false)
+        let posted = Recorder()
+        let sender = BugReportPostHogSender(
+            transport: { request in
+                posted.record(request.url?.absoluteString ?? "", [:])
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+                )!
+                return (Data("{\"status\":\"Ok\"}".utf8), response)
+            },
+            projectAPIKey: "test-project-key"
+        )
+        _ = try await sender.send(
+            reportText: "report",
+            environment: BugReportEnvironment(
+                appVersion: "00.03.80", appBuild: "388", systemName: "iPadOS", systemVersion: "26.1",
+                deviceModel: "iPad", localeIdentifier: "ko_KR", freeDiskBytes: 42,
+                generatedAt: Date(timeIntervalSince1970: 1_780_000_000), packageFilename: "posthog"
+            )
+        )
+        #expect(posted.events.count == 1)
+    }
+
     @Test func countsSizesAndLengthsGoAsRanges() {
         #expect(FinalierAnalytics.countBucket(0) == "0")
         #expect(FinalierAnalytics.countBucket(37) == "21-100")
