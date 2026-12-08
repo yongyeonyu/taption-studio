@@ -296,6 +296,76 @@ struct SubtitleSoftwareKeyboardToolbarTests {
         #expect(fixture.controller.softwareKeyboardSnippetContext(for: fixture.id)?.text == "가(=^・ω・^=)👋나")
     }
 
+    /// `KAOCLR1208`: closing the picker without a pick takes the typed search
+    /// word out again; the text and the caret are as they were before it.
+    @Test func closingWithoutAPickRemovesTheTypedWordAndRestoresTheCaret() throws {
+        let fixture = Fixture(text: "가👋나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: 0)
+        let opened = try #require(fixture.controller.softwareKeyboardSnippetContext(for: fixture.id))
+        let anchor = KaomojiPickerSearchAnchor(text: opened.text, selection: opened.selection)
+
+        fixture.textView.insertText("고양이 ")
+        let now = try #require(fixture.controller.softwareKeyboardSnippetContext(for: fixture.id))
+        let range = try #require(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: anchor, text: now.text, selection: now.selection
+        ))
+        #expect(range == NSRange(location: 1, length: 4))
+
+        let changes = fixture.delegate.changes
+        #expect(fixture.controller.removeSoftwareKeyboardTypedSearch(range, for: fixture.id))
+        #expect(fixture.textView.text == "가👋나")
+        #expect(fixture.textView.selectedRange == NSRange(location: 1, length: 0))
+        #expect(fixture.controller.synchronizedTextState?.text == "가👋나")
+        #expect(fixture.controller.synchronizedTextState?.selectedRange == NSRange(location: 1, length: 0))
+        #expect(fixture.delegate.changes > changes)
+        #expect(fixture.textView.isFirstResponder)
+        // Nothing is left to remove a second time.
+        let after = try #require(fixture.controller.softwareKeyboardSnippetContext(for: fixture.id))
+        #expect(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: anchor, text: after.text, selection: after.selection
+        ) == nil)
+    }
+
+    @Test func closingWithoutAPickRemovesAHangulSyllableStillBeingComposed() throws {
+        let fixture = Fixture(text: "가나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        fixture.textView.selectedRange = NSRange(location: 1, length: 0)
+        let anchor = KaomojiPickerSearchAnchor(text: "가나", selection: NSRange(location: 1, length: 0))
+        fixture.textView.insertText("고")
+        fixture.textView.setMarkedText("얌", selectedRange: NSRange(location: 1, length: 0))
+        try #require(fixture.textView.text == "가고얌나")
+        let now = try #require(fixture.controller.softwareKeyboardSnippetContext(for: fixture.id))
+        let range = try #require(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: anchor, text: now.text, selection: now.selection
+        ))
+        #expect(range == NSRange(location: 1, length: 2))
+        #expect(fixture.controller.removeSoftwareKeyboardTypedSearch(range, for: fixture.id))
+        #expect(fixture.textView.text == "가나")
+        #expect(fixture.textView.markedTextRange == nil)
+        #expect(fixture.textView.selectedRange == NSRange(location: 1, length: 0))
+        #expect(fixture.controller.synchronizedTextState?.text == "가나")
+        #expect(fixture.textView.isFirstResponder)
+    }
+
+    @Test func typedSearchRemovalRejectsStaleTargetsAndBadRanges() throws {
+        let fixture = Fixture(text: "가고양이나")
+        defer { fixture.close() }
+        try #require(fixture.textView.isFirstResponder)
+        let word = NSRange(location: 1, length: 3)
+        #expect(!fixture.controller.removeSoftwareKeyboardTypedSearch(word, for: UUID()))
+        #expect(!fixture.controller.removeSoftwareKeyboardTypedSearch(NSRange(location: 1, length: 0), for: fixture.id))
+        #expect(!fixture.controller.removeSoftwareKeyboardTypedSearch(NSRange(location: 3, length: 9), for: fixture.id))
+        fixture.textView.isEditable = false
+        #expect(!fixture.controller.removeSoftwareKeyboardTypedSearch(word, for: fixture.id))
+        fixture.textView.isEditable = true
+        fixture.textView.resignFirstResponder()
+        #expect(!fixture.controller.removeSoftwareKeyboardTypedSearch(word, for: fixture.id))
+        #expect(fixture.textView.text == "가고양이나")
+    }
+
     @Test func pickAfterTypedSearchReplacesAHangulSyllableStillBeingComposed() throws {
         let fixture = Fixture(text: "가나")
         defer { fixture.close() }

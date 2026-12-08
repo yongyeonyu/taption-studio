@@ -2522,6 +2522,34 @@ final class EditorTextInputNavigationController: ObservableObject {
         return true
     }
 
+    /// `KAOCLR1208`: take the word typed to search the picker out of the
+    /// subtitle again, as one typing edit, leaving the caret where the word
+    /// began. Same guards as a pick; a syllable still being composed is
+    /// committed first so the whole word goes.
+    @discardableResult
+    func removeSoftwareKeyboardTypedSearch(_ range: NSRange, for segmentID: UUID) -> Bool {
+        guard range.length > 0,
+              activeSegmentID == segmentID,
+              let textView = activeTextView,
+              textView.isFirstResponder,
+              textView.isEditable,
+              !isExplicitKeyboardHideSuppressionActive,
+              Self.isValid(range, in: textView.text ?? "") else {
+            return false
+        }
+        if textView.markedTextRange != nil { textView.unmarkText() }
+        textView.selectedRange = range
+        textView.deleteBackward()
+        if activeSegmentID == segmentID, activeTextView === textView {
+            synchronizeTextState(
+                segmentID: segmentID,
+                text: textView.text ?? "",
+                selectedRange: textView.selectedRange
+            )
+        }
+        return true
+    }
+
     /// `FEAT-030`: insert a text art on its own lines. Refused when the caption
     /// would exceed the line limit.
     @discardableResult

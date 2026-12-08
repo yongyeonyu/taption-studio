@@ -114,6 +114,39 @@ final class KaomojiArtPickerUITests: XCTestCase {
         attach("search-04-art-inserted")
     }
 
+    /// `KAOCLR1208`: the word typed to search goes away when the picker is
+    /// closed without a pick, by its close button or by the toolbar button.
+    @MainActor
+    func testClosingWithoutAPickRemovesTheTypedWord() throws {
+        let app = try launchEditor()
+        defer { app.terminate() }
+        let (smiley, field) = startTyping(in: app)
+        let original = field.value as? String ?? ""
+        let popup = app.descendants(matching: .any)["popup.kaomoji_picker"].firstMatch
+        let search = app.descendants(matching: .any)["field.kaomoji_picker.search"].firstMatch
+
+        for (step, closer) in [("close-button", "button.kaomoji_picker.close"), ("toolbar-button", "")] {
+            smiley.tap()
+            XCTAssertTrue(popup.waitForExistence(timeout: 10), "Picker did not open (\(step))")
+            app.typeText("고양이")
+            XCTAssertTrue(waitForValue(of: search, containing: "고양이"), "The typed word is not the search word")
+            XCTAssertTrue((field.value as? String ?? "").contains("고양이"), "The word is typed into the subtitle")
+            if closer.isEmpty { smiley.tap() } else { app.buttons[closer].firstMatch.tap() }
+            XCTAssertTrue(waitUntilGone(popup), "Picker must close (\(step))")
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (field.value as? String ?? "") == original
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed,
+                           "The search word stayed after \(step): \(String(describing: field.value))")
+            XCTAssertGreaterThan(app.keyboards.count, 0, "The keyboard must stay up")
+            attach("close-\(step)")
+        }
+
+        // Typing goes on at the same place.
+        app.typeText("!")
+        XCTAssertTrue(waitForValue(of: field, containing: "!"), "Typing must continue after the close")
+    }
+
     @MainActor
     func testTextArtAndKaomojiGoIntoTheSubtitleBeingTyped() throws {
         let app = try launchEditor()
