@@ -438,4 +438,12 @@ extension ContentViewModel {
             }
         )
     }
+
+    /// `ARTSRT1208`: after the translation SRT files are saved. Text art in
+    /// the source captions can lose its shape in them.
+    func noteSubtitleTranslationSRTExportSaved() {
+        if let notice = TextArtSRTExportNotice.translationExportCompleted(texts: subtitles.lazy.map(\.text)) {
+            statusMessage = notice
+        }
+    }
 }

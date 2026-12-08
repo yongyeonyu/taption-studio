@@ -228,6 +228,11 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   `FeaturePhoneArtCueTests`, `FeaturePhoneArtD2CodingTests`,
   `FeaturePhoneArtAllArtsTests` (all 26 in the burned-in raster; no prose
   warning on art: `SubtitleLintEngine.isTextArt`, `reportsCanvasWrap`).
+  SRT shape warning: the main SRT save (`completeSRTSaveSuccess`) and, through
+  `Core/Engine/Policy/TextArtSRTExportNotice.swift` (`ARTSRT1208`), the saved
+  Final Cut Pro bundle, the translation SRT export and the queue's SRT output
+  choose their completion notice by whether the exported captions hold art;
+  no state is stored (`TextArtSRTExportNoticeTests`).
 - `VideoPlayerPanelView.swift` owns the weak, view-lifetime control exclusion
   registry. The toolbar opts out of the window-level video pan/tap owner only
   within its live bounds; no persisted interaction region is introduced.

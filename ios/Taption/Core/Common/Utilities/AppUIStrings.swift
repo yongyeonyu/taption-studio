@@ -1389,6 +1389,9 @@ enum AppUIStrings {
     static func fcpxmlExportCompletedMessage(_ filename: String) -> String {
         "Final Cut Pro files exported: \(filename)"
     }
+    static func fcpxmlExportCompletedTextArtWarningMessage(_ filename: String) -> String {
+        "Final Cut Pro files exported: \(filename). Text art can lose its shape in SRT. Burned-in video keeps it."
+    }
     static func fcpxmlExportFailed(_ reason: String) -> String {
         "FCPXML export failed: \(reason)"
     }
@@ -1448,6 +1451,9 @@ enum AppUIStrings {
     static func srtExportCompletedTextArtWarningMessage(_ filename: String) -> String {
         "SRT saved: \(filename). Text art can lose its shape in SRT. Burned-in video keeps it."
     }
+    /// `ARTSRT1208`: the same warning for exports whose notice has no filename.
+    static let srtTextArtShapeWarningMessage =
+        "Text art can lose its shape in SRT. Burned-in video keeps it."
     static func srtExportFailed(_ reason: String) -> String {
         "SRT save failed: \(reason)"
     }
