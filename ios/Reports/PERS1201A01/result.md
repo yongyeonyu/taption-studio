@@ -70,7 +70,31 @@ Owner approval 2026-12-08: "0~1단계 착수". Plan: `plan.md`.
 - Not verified: an Xcode build of the app target with the new package files
   (no app source uses them; the package builds for macOS under `swift test`).
 
+## U5. Key hierarchy and encryption (section 6)
+
+- `ios/Taption/Core/Release/Security/`: `PersonalizationKeyVault` (PIN to
+  KEK by PBKDF2-HMAC-SHA256 at 600,000 iterations, AES-256-GCM wrap of a
+  random master key, second wrap under the recovery key by HKDF with its own
+  salt, PIN change and reset as re-wraps, wrong-PIN counter with delay from
+  the fifth and lock at the tenth), `PersonalizationRecoveryKey` (32 bytes,
+  Crockford Base32), `PersonalizationEnvelopeCrypto` (AES-256-GCM per file,
+  fresh nonce, user/kind/id as authenticated data),
+  `PersonalizationKeyVaultStore` (the one record file).
+- System APIs only: CryptoKit, CommonCrypto, Security. Argon2id is not in
+  them, so the directive's stated alternative is used and the KDF is written
+  into the record.
+- Differences from the directive, on purpose: the recovery key shows as 52
+  Base32 characters, not 26 (26 characters hold 16 bytes, not 32).
+- Not built: a Secure Enclave wrap on top of the PIN wrap (design record
+  risk 7), biometric gate, any screen, any caller. The delay uses the wall
+  clock, so setting the device clock forward skips a delay; the lock at ten
+  does not depend on the clock.
+- Evidence: `unit-01` on the `claude-ipad` simulator, 35 tests in 5 suites
+  passed, the 13 `PersonalizationKeyVaultTests` among them. `probe-01` with
+  the PIN lock and the file-identity binding disabled failed 4 of them;
+  restored. Test PINs and keys are random per run; none is in a file.
+
 ## Remaining gates
 
-- Units U5-U6 in `plan.md`.
+- Unit U6 in `plan.md`.
 - No device, relay, GPU or real-data step is part of this approval.
