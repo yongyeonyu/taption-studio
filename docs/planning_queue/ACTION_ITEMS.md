@@ -956,6 +956,14 @@ gates here.
   promotion (`CorrectionSuggestionAccumulator`) and the transport/consent
   layer (`ExternalAITransport`, `ExternalAIConsentStoring`) already in source,
   so those are extended, not rebuilt.
+  Owner 2026-12-08: stages 0-1 of the directive started (base-model table,
+  pair schema v2 and noise filter, key hierarchy and encryption, worker
+  field); the feature stays off and nothing is collected or sent. Unit list
+  and progress: `ios/Reports/PERS1201A01/plan.md`, `result.md`. Still the
+  owner's word: relay deployment, GPU or credit use, sending real pairs,
+  review submission, turning automatic collection on. Outside this
+  repository and not done here: the Mac studio default base model
+  (`Ai-Subtitle-Studio`, Llama 3.1 8B to Qwen3 1.7B).
 
 - **FEAT-036 On-device sticker image generation** (`STKR1202A01`, bridge
   `pickle-bridge/done/2026-12-02-stkr1202a01-ondevice-sticker-roadmap.md`,

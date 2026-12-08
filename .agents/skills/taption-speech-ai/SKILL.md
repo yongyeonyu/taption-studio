@@ -94,6 +94,7 @@ python3 ios/Scripts/audit_medium_model_enablement_gate.py --require-accepted
 python3 ios/Scripts/audit_whisper_vad_benchmark.py --require-accounted
 python3 ios/Scripts/audit_rnnoise_release_surface.py --require-pass
 python3 ios/Scripts/audit_external_ai_subtitle_review_policy.py --require-pass
+python3 ios/Scripts/audit_subtitle_learning_model_table.py
 ```
 
 Pass an explicit current `ios/Reports/` artifact to evidence analyzers when a

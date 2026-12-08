@@ -506,3 +506,15 @@ v1의 7절은 "복호화는 앱이 한다"였는데 4절은 "서버 GPU가 학�
 5. App Store 심사 제출, 심사 노트 문구 확정
 
 **구현 착수 신호**: 대표님이 "PERS1201A01 착수"라고 하면 0단계(G1 베이스 통일)부터 연다. 그 전까지 이 문서는 설계로만 둔다.
+
+---
+
+## 클로드 코드 중간 회신
+
+### 2026-12-08: 0~1단계 착수 (대표 승인 "0~1단계 착수")
+
+- 계획과 진행: `ios/Reports/PERS1201A01/plan.md`, `result.md`. 단위별 PR로 병합합니다.
+- 범위 밖으로 둔 것: 14절 "대표 승인 후에만" 5개 항목, 2단계 이후, 자동 수집 켜기, iPad 온디바이스 학습.
+- U1 (0단계, G1 중 이 저장소 몫): 모델 표가 이 저장소 안에서도 세 곳(`subtitle-learning-model-matrix.json`, `tools/subtitle_learning_trainer/catalog.py`, `AIModelCatalogStore.swift`)에 따로 있었습니다. 값은 같았고, 일치를 강제하는 `ios/Scripts/audit_subtitle_learning_model_table.py` 를 추가해 TestFlight 사전 점검에 걸었습니다(게이트 `learning_model_table`).
+- **다른 저장소에 필요한 변경 (여기서는 하지 않음)**: `Ai-Subtitle-Studio/core/personalization/text_lora_runner.py` 의 기본 베이스를 `mlx-community/Meta-Llama-3.1-8B-Instruct-4bit` 에서 `mlx-community/Qwen3-1.7B-4bit` @ `3b1b1768f8f8cf8351c712464f906e86c2b8269e` (고메모리 `mlx-community/Qwen3-4B-4bit` @ `4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25`)로 바꾸고, 어댑터 manifest 의 `base_model.id` 를 `qwen3-1.7b-4bit` / `qwen3-4b-4bit`, 런타임 버전을 MLX Swift `0.31.6` / mlx-swift-lm `3.31.4` 로 적어야 iPad 가 받습니다. 그 저장소가 이 표를 직접 읽게 하려면 위 매트릭스 JSON 을 기준으로 삼으면 됩니다.
+- KDF: Argon2id 는 Apple 시스템 API 에 없고 새 패키지를 넣지 않으므로 6.2 의 대체안 PBKDF2-HMAC-SHA256 600,000회로 구현합니다. KDF 종류와 파라미터는 봉투에 기록해 나중에 바꿀 수 있게 합니다.
