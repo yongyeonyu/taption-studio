@@ -205,6 +205,17 @@ extension ContentViewModel {
             )
             return
         }
+        // FNR1207A01: only a run the user just confirmed in the send prompt is
+        // armed. Queue runs and every other caller never are.
+        if let cloudRun = cartesiaInkRunGate.consumeArmedRun(
+            currentGeneration: combinedAutoCaptionMenuRunGenerationID
+        ) {
+            startAppleSpeechTranscriberRecognition(
+                powerAuthorization: authorization,
+                cloudRun: cloudRun
+            )
+            return
+        }
         if modelID == .appleSpeechTranscriber {
             startAppleSpeechTranscriberRecognition(powerAuthorization: authorization)
             return

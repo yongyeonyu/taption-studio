@@ -1,3 +1,4 @@
+@preconcurrency import AVFoundation
 import Foundation
 
 // FNR1207A01 (owner 2026-12-08, option B): cloud recognition as a beta,
@@ -334,5 +335,38 @@ actor CartesiaInkRecognitionRuntime {
             languageCode: decoded.language,
             reportedDuration: decoded.duration
         )
+    }
+}
+
+/// The recognizer's extracted audio is a CAF file, which the service does not
+/// list. This rewrites it as 16-bit PCM WAV at the same rate and channels:
+/// audio only, nothing from the video.
+nonisolated enum CartesiaInkAudioPackager {
+    static func writeWAV(from sourceURL: URL, to outputURL: URL) throws {
+        let input = try AVAudioFile(forReading: sourceURL)
+        let format = input.processingFormat
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: format.sampleRate,
+            AVNumberOfChannelsKey: format.channelCount,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false
+        ]
+        let output = try AVAudioFile(
+            forWriting: outputURL,
+            settings: settings,
+            commonFormat: format.commonFormat,
+            interleaved: format.isInterleaved
+        )
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 32_768) else {
+            throw CartesiaInkRecognitionError.unreadableResponse
+        }
+        while input.framePosition < input.length {
+            try Task.checkCancellation()
+            try input.read(into: buffer)
+            guard buffer.frameLength > 0 else { break }
+            try output.write(from: buffer)
+        }
     }
 }

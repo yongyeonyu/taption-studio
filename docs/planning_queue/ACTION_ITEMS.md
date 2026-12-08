@@ -628,13 +628,18 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 - `FNR1207A01` (bridge, in `pickle-bridge/inbox/`, Cartesia Ink cloud STT;
   owner 2026-12-08: option B, beta and opt-in in this version;
   `ios/Reports/FNR1207A01/result.md`):
-  - Done in source: the engine core (catalog entry, runtime, user key in the
-    Keychain, project consent, route and fallback policy) with mock tests. It
-    is not reachable from the app yet.
-  - Open: the Settings engine choice with the transfer confirmation, the
-    per-send summary, the Auto Caption run wiring with the fallback notice,
-    in-app copy, and the App Store Connect change draft merged with
-    `ios/Reports/PHG1208A01/asc-changes.md`.
+  - Done in source: the engine core, the Settings > AI > Providers section
+    (user key, opt-in switch with the transfer confirmation), the per-send
+    prompt on the Auto Caption menu and the run wiring with the on-device
+    fallback. Mock tests only; no live call was made.
+  - Open: a live call, a UI test of the section and the prompt, and the
+    owner's App Store Connect changes in `ios/Reports/FNR1207A01/asc-changes.md`
+    (merged with the PostHog list). `AppStoreProductPageCopy.swift` still says
+    "Media stays on the device" and "does not upload user media": change it
+    together with the store entry.
+  - Pre-existing: `AutoCaptionSettingsUITests/testSaveRestoresAfterReopenAndRelaunchAndReportsChanges`
+    fails on `origin/main` too (2026-12-08, simulator), and 17
+    `BatchCaptionQueueUITests` need fixtures this simulator does not have.
   - OWNER: approval for one live call (Cartesia credits), and the dashboard
     rate check. Cartesia may train on inputs unless the account opted out;
     zero retention is Enterprise only.
