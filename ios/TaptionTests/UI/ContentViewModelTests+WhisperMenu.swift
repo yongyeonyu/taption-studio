@@ -2021,6 +2021,39 @@ extension ContentViewModelTests {
         }
     }
 
+    /// STT3PC1206: a recognition run that waits on the passive prewarm must
+    /// not inherit the prewarm's optional-work gates.
+    @Test func whisperPassivePrewarmRunsForAWaitingRecognitionDespiteItsGates() {
+        for thermal in [ProcessInfo.ThermalState.nominal, .fair, .serious, .critical] {
+            #expect(ContentViewModel.whisperMenuPassivePrewarmIsEnabled(
+                isPhone: false, isInteractionCritical: true, editActive: true,
+                thermalState: thermal, recognitionWaiting: true
+            ))
+        }
+        // Phone never runs the passive prewarm; recognition prepares directly.
+        #expect(!ContentViewModel.whisperMenuPassivePrewarmIsEnabled(
+            isPhone: true, recognitionWaiting: true
+        ))
+    }
+
+    /// STT3PC1206: progress keeps rising through a long model load and never
+    /// reaches the "model prepared" milestone on elapsed time alone.
+    @Test func whisperModelPreparationProgressRisesWithTheWaitBelowPrepared() {
+        let started = WhisperMenuContinuedPreparationStage.modelPreparationStarted.autoCaptionProgress
+        let prepared = WhisperMenuContinuedPreparationStage.modelPrepared.autoCaptionProgress
+        let samples: [TimeInterval] = [0, 2, 30, 60, 120, 289, 600, 3_600]
+        let progress = samples.map(WhisperMenuContinuedPreparationStage.modelPreparationProgress(elapsed:))
+
+        #expect(progress.first == started)
+        #expect(progress == progress.sorted())
+        #expect(progress[1] > started && progress[4] > progress[2])
+        #expect(progress.allSatisfy { $0 >= started && $0 < prepared })
+        // The 289 s cold load seen on the iPad shows more than one visible step.
+        #expect(Int((progress[5] * 100).rounded()) > Int((started * 100).rounded()))
+        #expect(WhisperMenuContinuedPreparationStage.modelPreparationProgress(elapsed: -5) == started)
+        #expect(WhisperMenuContinuedPreparationStage.modelPreparationProgress(elapsed: .nan) == started)
+    }
+
     @Test func whisperContinuedPreparationProgressIsMonotonicAndBounded() {
         let progress = WhisperMenuContinuedPreparationStage.allCases.map(\.autoCaptionProgress)
 

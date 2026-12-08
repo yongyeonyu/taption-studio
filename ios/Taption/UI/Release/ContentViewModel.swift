@@ -1442,6 +1442,10 @@ final class ContentViewModel: ObservableObject {
     var whisperModelPrewarmTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
     var whisperModelPrewarmModelID: WhisperRecognitionModelID?
     var whisperModelPrewarmModelPath: String?
+    /// A recognition run is waiting on the passive prewarm task. The task then
+    /// stops waiting for its optional-work gates: the load is no longer
+    /// optional once the user asked for subtitles (STT3PC1206).
+    var whisperModelPrewarmRecognitionDemand = false
     var whisperMenuLaunchHydrationTask: Task<Void, Never>?
     /// A saved global selection cannot be checked against installed models
     /// until the launch disk scan has returned, even when that scan is empty.

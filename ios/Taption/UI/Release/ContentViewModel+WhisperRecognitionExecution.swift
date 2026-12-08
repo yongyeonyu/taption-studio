@@ -1019,6 +1019,14 @@ extension ContentViewModel {
                 )
             }
             defer { vadTask.cancel() }
+            // A cold model load can take minutes. Name it on the status line
+            // so the wait does not read as a stalled run (STT3PC1206).
+            let detailBeforeModelPreparation = whisperRecognitionMenuState.detailText
+            updateWhisperRecognitionMenuState(
+                phase: whisperRecognitionMenuState.phase,
+                progressFraction: whisperRecognitionMenuState.progressFraction,
+                detailText: BatchCaptionQueueStrings.activityLoadingModel
+            )
             let whisperKitPrepare = try await prepareWhisperMenuModelForRecognition(
                 modelID: modelID,
                 modelURL: modelURL,
@@ -1026,6 +1034,13 @@ extension ContentViewModel {
                 activityReporter: { preparationActivity.reportModel($0) }
             )
             preparationActivity.finishModel()
+            if whisperRecognitionMenuState.detailText == BatchCaptionQueueStrings.activityLoadingModel {
+                updateWhisperRecognitionMenuState(
+                    phase: whisperRecognitionMenuState.phase,
+                    progressFraction: whisperRecognitionMenuState.progressFraction,
+                    detailText: detailBeforeModelPreparation
+                )
+            }
             try checkWhisperRecognitionRequest(requestID)
             let sharedClipAudioLease = try await sharedClipAudioTask.value
             sharedClipAudioLeaseOwnedByRunner = true
