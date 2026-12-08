@@ -2944,6 +2944,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleProofreadingLocalModelDownloadMessage",
+      "source": "To get more suggestions, download the local language model (about 1 GB) in the Auto Caption menu, Translation tab. Everything runs on this device; nothing is sent.",
+      "eng": "To get more suggestions, download the local language model (about 1 GB) in the Auto Caption menu, Translation tab. Everything runs on this device; nothing is sent.",
+      "kor": "제안을 더 받으려면 자동 자막 메뉴의 번역 탭에서 로컬 언어 모델(약 1GB)을 받으세요. 모든 처리는 이 기기에서 하며 아무것도 전송하지 않습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleProofreadingLocalModelActiveMessage",
+      "source": "Includes suggestions from the local language model on this device. Nothing is sent.",
+      "eng": "Includes suggestions from the local language model on this device. Nothing is sent.",
+      "kor": "이 기기의 로컬 언어 모델 제안이 포함됩니다. 아무것도 전송하지 않습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleProofreadingRequestFailedMessage",
       "source": "Sentence suggestions could not be prepared. Try again.",
       "eng": "Sentence suggestions could not be prepared. Try again.",

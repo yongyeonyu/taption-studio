@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Taption
+import TaptionSpeechRuntimeKit
 import TaptionSubtitlePolicy
 
 // QWNOPN1208. The model is a fake polisher: nothing is loaded or downloaded.
@@ -133,5 +134,32 @@ struct LocalLLMProofreadingProviderTests {
         ))
         for _ in 0..<2_000 where coordinator.status == .scanning { await Task.yield() }
         #expect(coordinator.findingsBySegmentID[id]?.first?.suggestions == ["돼요"])
+    }
+
+    @Test func noticeFollowsMemoryFloorAndInstalledModel() {
+        let floor = LocalLLMProofreadingNotice.minimumPhysicalMemory
+        #expect(LocalLLMProofreadingNotice.resolve(physicalMemory: floor - 1, installedModel: nil) == .none)
+        #expect(LocalLLMProofreadingNotice.resolve(physicalMemory: floor - 1, installedModel: .recommended) == .none)
+        #expect(LocalLLMProofreadingNotice.resolve(physicalMemory: floor, installedModel: nil) == .downloadAvailable)
+        #expect(LocalLLMProofreadingNotice.resolve(physicalMemory: floor, installedModel: .recommended) == .active)
+    }
+
+    @Test func installedModelPrefersTheRecommendedOneAndIsNilWithoutAny() {
+        #expect(LocalLLMProofreadingNotice.installedModelID(isInstalled: { _ in false }) == nil)
+        #expect(LocalLLMProofreadingNotice.installedModelID(isInstalled: { _ in true }) == .recommended)
+        #expect(LocalLLMProofreadingNotice.installedModelID(isInstalled: { $0 == .qwen3_4b_4bit }) == .qwen3_4b_4bit)
+    }
+
+    /// The local notice lives in the proofreading popup, which ships. The AI
+    /// tab that hosts Claude polish opens only with a DEBUG launch argument
+    /// this run does not pass, and the registry still admits no Claude feature.
+    @MainActor
+    @Test func claudePolishSurfaceStaysClosedWhileLocalNoticeIsAvailable() {
+        #expect(!EditorSettingsPopupView.showsExternalAIConnectionPreview)
+        #expect(AIProviderCapabilityRegistry.current.provider(.claude)?.capabilities.isEmpty == true)
+        #expect(LocalLLMProofreadingNotice.resolve(
+            physicalMemory: LocalLLMProofreadingNotice.minimumPhysicalMemory, installedModel: nil
+        ) == .downloadAvailable)
+        #expect(AppUIStrings.subtitleProofreadingLocalModelDownloadMessage.contains("nothing is sent"))
     }
 }

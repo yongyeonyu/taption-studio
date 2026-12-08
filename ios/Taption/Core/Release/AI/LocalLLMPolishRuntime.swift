@@ -20,7 +20,9 @@ nonisolated struct LocalLLMPolishRuntime: ExternalAITextPolishing {
 
     init(
         generator: any SubtitleLearningLocalLLMGenerating = LocalLLMRuntimePool.shared,
-        modelID: @escaping @Sendable () -> AIModelID = { .recommended },
+        modelID: @escaping @Sendable () -> AIModelID = {
+            LocalLLMProofreadingNotice.installedModelID() ?? .recommended
+        },
         modelRootURL: URL? = nil,
         isInstalled: @escaping @Sendable (AIModelID, URL?) -> Bool = {
             AIModelInstaller.installState(for: $0, rootURL: $1) == .installed
@@ -157,5 +159,37 @@ nonisolated struct LocalLLMPolishRuntime: ExternalAITextPolishing {
             let text: String
         }
         let lines: [Line]
+    }
+}
+
+/// What the proofreading popup says about the local model (`QWNOPN1208`).
+nonisolated enum LocalLLMProofreadingNotice: Equatable, Sendable {
+    /// The device cannot run the model: say nothing, behave as before.
+    case none
+    /// The model would run here but is not installed: point to the download.
+    case downloadAvailable
+    /// Local suggestions are part of the findings.
+    case active
+
+    static let minimumPhysicalMemory: UInt64 = 4 * 1024 * 1024 * 1024
+
+    static func resolve(physicalMemory: UInt64, installedModel: AIModelID?) -> Self {
+        guard physicalMemory >= minimumPhysicalMemory else { return .none }
+        return installedModel == nil ? .downloadAvailable : .active
+    }
+
+    /// The recommended model when installed, else any installed catalog model.
+    static func installedModelID(
+        isInstalled: (AIModelID) -> Bool = { AIModelInstaller.installState(for: $0) == .installed }
+    ) -> AIModelID? {
+        ([AIModelID.recommended] + AIModelCatalogStore.selectableDescriptors.map(\.id))
+            .first(where: isInstalled)
+    }
+
+    static var current: Self {
+        resolve(
+            physicalMemory: ProcessInfo.processInfo.physicalMemory,
+            installedModel: installedModelID()
+        )
     }
 }

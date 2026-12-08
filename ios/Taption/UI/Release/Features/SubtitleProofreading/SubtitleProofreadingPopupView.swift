@@ -72,6 +72,7 @@ struct SubtitleProofreadingPopupView: View {
     let onDismiss: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var localModelNotice = LocalLLMProofreadingNotice.none
 
     var body: some View {
         SettingsPopupCard {
@@ -126,7 +127,11 @@ struct SubtitleProofreadingPopupView: View {
                         "section.subtitle_proofreading.sentence_suggestions"
                     )
                     sentenceContent
+                    localModelNoticeContent
                 }
+            }
+            .task {
+                localModelNotice = await Task.detached { LocalLLMProofreadingNotice.current }.value
             }
             .frame(
                 maxHeight: max(
@@ -210,6 +215,20 @@ struct SubtitleProofreadingPopupView: View {
                     )
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var localModelNoticeContent: some View {
+        switch localModelNotice {
+        case .none:
+            EmptyView()
+        case .downloadAvailable:
+            unavailableText(AppUIStrings.subtitleProofreadingLocalModelDownloadMessage)
+                .accessibilityIdentifier("label.subtitle_proofreading.local_model.download")
+        case .active:
+            unavailableText(AppUIStrings.subtitleProofreadingLocalModelActiveMessage)
+                .accessibilityIdentifier("label.subtitle_proofreading.local_model.active")
         }
     }
 

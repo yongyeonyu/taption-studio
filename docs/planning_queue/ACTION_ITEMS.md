@@ -954,8 +954,9 @@ gates here.
   - In source: the polish runtime on the local model and the second pass of
     the proofreading scan (word proposals on the existing marked-word surface,
     applied only when picked).
-  - Open: the download pointer and "on this device, nothing is sent" copy in
-    the proofreading popup with authored Korean; whole-line proposals for
+    The proofreading popup says so in one line and, with no model, points to
+    the download (authored Korean).
+  - Open: whole-line proposals for
     spacing and punctuation; low-confidence cue review; the personal adapter
     in correction; the Claude / on-device choice inside the closed AI tab.
   - Device gate: real quality, speed, heat and memory of the 1.7B model after

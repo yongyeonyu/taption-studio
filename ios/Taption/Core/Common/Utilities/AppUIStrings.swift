@@ -708,6 +708,10 @@ enum AppUIStrings {
         "Sentence suggestions could not be prepared. Try again."
     static let subtitleProofreadingNoSuggestionsMessage = "No suggestions available."
     static let subtitleProofreadingCloseTitle = "Close Proofreading"
+    static let subtitleProofreadingLocalModelDownloadMessage =
+        "To get more suggestions, download the local language model (about 1 GB) in the Auto Caption menu, Translation tab. Everything runs on this device; nothing is sent."
+    static let subtitleProofreadingLocalModelActiveMessage =
+        "Includes suggestions from the local language model on this device. Nothing is sent."
     static let subtitleEditorUntitledFilename = "Untitled subtitles"
     static func subtitleEditorCount(_ count: Int) -> String {
         "Subtitles: \(count)"

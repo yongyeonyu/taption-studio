@@ -374,7 +374,9 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   again. The pass waits while recognition or export holds priority, adds
   nothing when no model is installed or the device is under the memory floor,
   and unloads the model when it ends. A proposal changes text only when the
-  user picks it in the popup.
+  user picks it in the popup. `LocalLLMProofreadingNotice` decides the popup's
+  one status line: nothing under the memory floor, a pointer to the download
+  when no model is installed, "included, nothing is sent" otherwise.
 - `UI/Release/Features/SubtitleProofreading/SubtitleProofreadingCoordinator.swift`
   owns exactly one transient session: segment ID, source revision/text, UTF-16
   range, glyph anchor, language, candidates, request generation and task
