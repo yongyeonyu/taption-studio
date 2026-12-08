@@ -34,6 +34,8 @@ owner document needed for the task.
 | [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md) | What may leave the device for external AI subtitle review |
 | [`EXTERNAL_AI_CONNECTION_DESIGN.md`](product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md) | Unshipped external-AI design decisions: BYOA record for `FEAT-028` and the 2026-11-29 switch to the app-owned relay default (`FEAT-031`) |
 | [`PERSONALIZATION_AI_DESIGN.md`](product_behavior/PERSONALIZATION_AI_DESIGN.md) | Unshipped personalization-AI architecture for `PERS1201A01` (`FEAT-032`): owners, stage order, risks, owner choices |
+| [`FCPXML_STYLE_LEARNING_1208.md`](product_behavior/FCPXML_STYLE_LEARNING_1208.md) | Unshipped record `FCPCUT1208`: FCPXML round trip, cut-rhythm learning and silence/emphasis presets — not approved to start |
+| [`PRIVACY_MOSAIC_DESIGN.md`](product_behavior/PRIVACY_MOSAIC_DESIGN.md) | Unshipped record `PRIVMOS1208`: one-tap on-device face, plate and logo masking (free feature) — not approved to start |
 | [`CANVAS_EXPORT_ENCODER_DESIGN.md`](product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md) | ADR `CANVENC1201` (accepted): canvas-to-export parity and the BOKKI Encoder HEVC engine in FINALiER |
 | [`MONETIZATION_AND_HELP_POLICY.md`](product_behavior/MONETIZATION_AND_HELP_POLICY.md) | Launch-free pricing, no-ads/no-IAP policy and the Help copy source rule |
 
