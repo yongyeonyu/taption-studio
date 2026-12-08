@@ -1,0 +1,321 @@
+{
+  "schema": "taption.subtitle_learning_noise_filter_parity.v1",
+  "note": "Synthetic sentences only. The Mac trainer and the app package must give the same verdict for every row, evaluated in order as one dataset.",
+  "language": "ko",
+  "rows": [
+    {
+      "name": "typo fix passes",
+      "pairID": "c0f5b8db-d32f-51d4-a2e9-92f9b8a1ca5d",
+      "rawText": "오늘 날시가 참 좋네요",
+      "targetText": "오늘 날씨가 참 좋네요",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": null
+    },
+    {
+      "name": "reverted edit",
+      "pairID": "7457ee28-9c5e-58ca-82d3-04a48bb54a1b",
+      "rawText": "점심은 김치찌개",
+      "targetText": "점심은 김치찌개",
+      "editCount": 1,
+      "undoCount": 1,
+      "reverted": true,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": "reverted"
+    },
+    {
+      "name": "undo without revert passes",
+      "pairID": "a29a0f7e-cf49-5747-bb2c-adf69877a98e",
+      "rawText": "내일 다시 만나요",
+      "targetText": "내일 다시 만납시다",
+      "editCount": 1,
+      "undoCount": 2,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": null
+    },
+    {
+      "name": "whitespace only is no edit",
+      "pairID": "d035c762-ba28-5ea5-8a9c-6f884b323742",
+      "rawText": "안녕  하세요",
+      "targetText": "안녕 하세요 ",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": "no_edit"
+    },
+    {
+      "name": "rewrite",
+      "pairID": "c8521606-a452-56ac-bfc2-97793a619653",
+      "rawText": "오늘 회의",
+      "targetText": "내일은 전부 쉽니다",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": "rewrite"
+    },
+    {
+      "name": "ratio at limit passes",
+      "pairID": "ee7954ce-6894-5a6e-b3dd-f117c94ccb2e",
+      "rawText": "abcde 가",
+      "targetText": "xyzde 가",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": null
+    },
+    {
+      "name": "too many edits",
+      "pairID": "a8600969-866d-508c-a44d-2ecf6d126ab7",
+      "rawText": "여기서 왼쪽으로 가세요",
+      "targetText": "여기서 오른쪽으로 가세요",
+      "editCount": 21,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": "mixed_session"
+    },
+    {
+      "name": "twenty edits pass",
+      "pairID": "2367cd9a-3e18-5521-92df-435b04f10f18",
+      "rawText": "창문을 조금 열어요",
+      "targetText": "창문을 조금 닫아요",
+      "editCount": 20,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": null
+    },
+    {
+      "name": "long session",
+      "pairID": "c96c877a-58a3-5d8c-b87b-826c9a5c6d4e",
+      "rawText": "버스가 곧 옵니다",
+      "targetText": "버스가 곧 와요",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "editSessionSeconds": 1801,
+      "expected": "mixed_session"
+    },
+    {
+      "name": "session at limit passes",
+      "pairID": "7f0b3d3a-24aa-58b0-8236-6c532f0cadb1",
+      "rawText": "기차가 곧 옵니다",
+      "targetText": "기차가 곧 와요",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "editSessionSeconds": 1800,
+      "expected": null
+    },
+    {
+      "name": "low whisper confidence",
+      "pairID": "fd73cd9d-f793-5c61-986f-25e55b9ac026",
+      "rawText": "소리가 잘 안 들려요",
+      "targetText": "소리가 잘 안 들려",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "avgLogprob": -1.2,
+      "expected": "low_confidence"
+    },
+    {
+      "name": "confidence at limit passes",
+      "pairID": "09e089b6-e418-59d7-862e-19007eb901df",
+      "rawText": "물을 한 잔 주세요",
+      "targetText": "물 한 잔 주세요",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "avgLogprob": -1.0,
+      "expected": null
+    },
+    {
+      "name": "deepgram ignores log probability",
+      "pairID": "f7018500-615f-5404-b946-67815b3c1067",
+      "rawText": "불을 좀 켜 주세요",
+      "targetText": "불 좀 켜 주세요",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "deepgram",
+      "avgLogprob": -1.2,
+      "expected": null
+    },
+    {
+      "name": "other script only",
+      "pairID": "b47b708a-52ec-5636-95f1-0418c16f3f98",
+      "rawText": "Hello word today",
+      "targetText": "Hello world today",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": "language_mismatch"
+    },
+    {
+      "name": "mixed scripts pass",
+      "pairID": "2ab7473d-620c-58b2-9469-8b275543e2b5",
+      "rawText": "새 iPhon 샀어요",
+      "targetText": "새 iPhone 샀어요",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": null
+    },
+    {
+      "name": "digits only once",
+      "pairID": "82132355-7d81-50d9-9d2e-146744e0a2c9",
+      "rawText": "가격은 1,000원입니다",
+      "targetText": "가격은 1000원입니다",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": "numeric_symbol_one_off"
+    },
+    {
+      "name": "period added first",
+      "pairID": "9020d547-914b-56ed-ae2e-d193d31cf79e",
+      "rawText": "정말 좋아요",
+      "targetText": "정말 좋아요.",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": null
+    },
+    {
+      "name": "period added second",
+      "pairID": "c35c750c-0225-5883-8e60-d8dbb924eb52",
+      "rawText": "그렇게 해요",
+      "targetText": "그렇게 해요.",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": null
+    },
+    {
+      "name": "weak review",
+      "pairID": "a10f1332-ad82-5429-8c7a-73d78ad34863",
+      "rawText": "자동 자막 그대로",
+      "targetText": "자동 자막 그대로요",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "weak",
+      "sttEngine": "whisper",
+      "expected": "weak_ground_truth"
+    },
+    {
+      "name": "review rejected",
+      "pairID": "b8edd9e5-0b46-5b6d-9dea-b4244d518080",
+      "rawText": "이 줄은 버려요",
+      "targetText": "이 줄은 버립니다",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "rejected",
+      "sttEngine": "whisper",
+      "expected": "review_rejected"
+    },
+    {
+      "name": "reason set by the app",
+      "pairID": "b4b2b2a1-7d26-57c9-a64f-a485cc8715c9",
+      "rawText": "서울역에서 만나요",
+      "targetText": "서울력에서 만나요",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "rejectReason": "proper_noun_one_off",
+      "expected": "proper_noun_one_off"
+    },
+    {
+      "name": "negative edit count",
+      "pairID": "0f71b6f1-a1ec-57f4-99e6-3a82832c31c5",
+      "rawText": "문을 닫아 주세요",
+      "targetText": "문 닫아 주세요",
+      "editCount": -1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": "invalid_edit_metadata"
+    },
+    {
+      "name": "same pair again",
+      "pairID": "c0f5b8db-d32f-51d4-a2e9-92f9b8a1ca5d",
+      "rawText": "오늘 날시가 참 좋네요",
+      "targetText": "오늘 날씨가 참 좋네요",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": "duplicate_pair"
+    }
+  ],
+  "metric_cases": [
+    {
+      "raw": "오늘 날시가 참 좋네요",
+      "target": "오늘 날씨가 참 좋네요",
+      "distance": 1
+    },
+    {
+      "raw": "abcde",
+      "target": "xyzde",
+      "distance": 3
+    },
+    {
+      "raw": "é",
+      "target": "é",
+      "distance": 0
+    },
+    {
+      "raw": "",
+      "target": "",
+      "distance": 0
+    },
+    {
+      "raw": "가나다",
+      "target": "",
+      "distance": 3
+    },
+    {
+      "raw": "kitten",
+      "target": "sitting",
+      "distance": 3
+    }
+  ]
+}
