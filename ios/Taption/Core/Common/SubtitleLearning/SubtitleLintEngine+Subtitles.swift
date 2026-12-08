@@ -58,13 +58,15 @@ extension SubtitleLintEngine {
         for (index, input) in inputs.enumerated() {
             guard !input.isGap else { continue }
             var findings = lint(text: input.text, duration: input.duration, policy: policy)
-            findings.append(
-                contentsOf: SubtitleLinguisticWarningPolicy.findings(
-                    text: input.text,
-                    nextText: nextNonGapText[index],
-                    rules: linguisticRules
-                ).map(SubtitleLintFinding.init)
-            )
+            if !isTextArt(input.text) {
+                findings.append(
+                    contentsOf: SubtitleLinguisticWarningPolicy.findings(
+                        text: input.text,
+                        nextText: nextNonGapText[index],
+                        rules: linguisticRules
+                    ).map(SubtitleLintFinding.init)
+                )
+            }
             if !findings.isEmpty { result[input.id] = findings }
         }
         guard inputs.count >= 2 else { return result }

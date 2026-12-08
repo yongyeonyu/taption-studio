@@ -274,3 +274,73 @@ checkout (whole run 420 passed, 0 failed, 0 skipped).
 - The bridge file stays in `pickle-bridge/inbox/`: its completion condition
   (all 26 arts keep their shape in a burned-in export, SRT warning working) is
   not proved yet. Moving it includes a push, which needs the owner's approval.
+
+## 2026-12-08: directive check, prose warnings off art, all 26 in the burn-in
+
+The coordinator asked for the directive to be compared with current
+`origin/main` (`92d5b8cbc`), small gaps fixed, larger ones reported.
+
+### Directive against source
+
+| Directive | State |
+|---|---|
+| 1. Art tab in the picker: categories, name and tag search, one tap inserts | Present. Categories and tag chips; no typed search and no search by name (same focus constraint as the kaomoji tab; typed search is `KAOSRC1208`). |
+| 2. Monospaced font for that caption only | Present: D2Coding 1.3.2 (OFL 1.1), bundled unmodified with its notice; other captions keep their font. Not present: offering monospaced fonts the user imported. |
+| 3. Burn-in only; SRT warning; no hygiene on art | Present: burn-in keeps the shape, hygiene proposes nothing, SRT export and import keep indentation, the main SRT save shows a warning. The warning is not shown by the bundle, third-party, translation and batch exports. |
+| Completion: all 26 keep their shape burned in | Was proved for one art only. Now tested for all 26 (below). |
+| Completion: SRT art-line handling works | Code present (`completeSRTSaveSuccess`); not exercised by a test or on a device. |
+
+### Cause and solution of the gap fixed
+
+- A text-art caption raised the warnings written for prose. Every art has
+  three or more rows, so each raised "wraps on canvas" (or "too many lines");
+  22 of 26 contain brackets; several exceed the length limit; the linguistic
+  rules read the rows as words.
+- `SubtitleLintEngine.lint` now returns only the too-short-duration finding
+  for art, `lintDocument` skips the linguistic rules for art, and the canvas
+  wrap check goes through `SubtitleLintEngine.reportsCanvasWrap`, which is
+  false for art. Ordinary captions are unchanged.
+
+### Acceptance criteria
+
+1. No bundled art raises a warning when shown long enough; a 0.1 s art raises
+   only the duration warning.
+2. An ordinary three-line caption with a bracket is still warned.
+3. For each of the 26 arts the burned-in raster has the same left-to-right ink
+   distribution as a plain CoreText drawing of its lines in D2Coding from one
+   left edge.
+4. That measure rejects an art whose rows lost their indentation.
+
+### Evidence
+
+Simulator `claude-ipad`, iOS 27.0, Debug, worktree
+`/Volumes/TaptionScratch2/KAO1125A01/wt`, DerivedData on the request image
+`/Volumes/KAO1125A01`, build lock held.
+
+- `nofix` (`isTextArt` forced false by a probe line, since removed): the
+  warning test failed for all 26 arts (78 issues).
+- `fix2`: 52 total, 52 passed, 0 failed, 0 skipped (`fix2.xcresult`).
+  `FeaturePhoneArtAllArtsTests` 4, `FeaturePhoneArtCueTests` 8,
+  `FeaturePhoneArtD2CodingTests` 2, `KaomojiTextProtectionTests` 5,
+  `SubtitleLintEngineTests` 12, `SubtitleTextHygienePolicyTests` 12,
+  `SRTParserTests` 8, `HelpContentTests/appBundleLoadsEveryThirdPartyNotice()` 1.
+- Shape measure, calibrated on `cal1`: intact arts differ from the reference
+  by 0.02 to 0.12, the seven arts with indented rows by 0.25 to 0.73 once
+  stripped. Tolerance 0.15, rejection above 0.22. Two arts were also compared
+  by eye (burn-in beside reference): same shape.
+- Runs that are not evidence, kept beside the report: `failed-enospc*` (the
+  build volume filled during the build, twice, while the Mac's load was above
+  150; the same script passed later with the load near 60; the cause was not
+  pinned down), `dump1`/`dump2`/`cal1` (calibration of the new test: the first
+  version compared an 8 px burn-in with a 40 pt reference and measured
+  rasterization, not shape), `fix` (the first fix still let the length rule
+  through for 10 arts).
+
+### Remaining
+
+- iPad: the ART1125A01 box in `ACTION_ITEMS.md` (burned-in export of all 26
+  on a real export, speakers on, save and reopen, SRT warning and reimport,
+  VoiceOver). The simulator raster test does not close it.
+- Owner choices: imported monospaced fonts as candidates; an SRT warning on
+  the other export paths.
+- This change is in source after the 388 cut.

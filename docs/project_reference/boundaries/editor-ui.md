@@ -217,7 +217,9 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   proposes nothing, and rows are left-aligned in a monospaced block
   (`Core/Release/Export/FeaturePhoneArtFont.swift`: the bundled D2Coding 1.3.2,
   Menlo only if it cannot be loaded) shrunk to fit. Proof:
-  `FeaturePhoneArtCueTests`, `FeaturePhoneArtD2CodingTests`.
+  `FeaturePhoneArtCueTests`, `FeaturePhoneArtD2CodingTests`,
+  `FeaturePhoneArtAllArtsTests` (all 26 in the burned-in raster; no prose
+  warning on art: `SubtitleLintEngine.isTextArt`, `reportsCanvasWrap`).
 - `VideoPlayerPanelView.swift` owns the weak, view-lifetime control exclusion
   registry. The toolbar opts out of the window-level video pan/tap owner only
   within its live bounds; no persisted interaction region is introduced.
