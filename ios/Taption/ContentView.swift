@@ -2428,7 +2428,10 @@ struct ContentView: View {
                     translationSRTExportPreparedURL = nil
                     isTranslationSRTExportPresented = false
                     try? FileManager.default.removeItem(at: preparedParent)
-                    if case .failure(let error) = result {
+                    switch result {
+                    case .success:
+                        model.noteSubtitleTranslationSRTExportSaved()
+                    case .failure(let error):
                         let cocoaError = error as NSError
                         if cocoaError.domain != NSCocoaErrorDomain
                             || cocoaError.code != CocoaError.Code.userCancelled.rawValue {

@@ -875,12 +875,13 @@ extension ContentViewModel {
                     preparedFCPXMLAt: $0
                 )
             } ?? 0
-            statusMessage = substitutedTransitionCount > 0
-                ? AppUIStrings.fcpxmlExportCompletedWithTransitionSubstitutesMessage(
-                    primaryURL?.lastPathComponent ?? "FCPXML",
-                    substitutedTransitionCount
-                )
-                : AppUIStrings.fcpxmlExportCompletedMessage(primaryURL?.lastPathComponent ?? "FCPXML")
+            // `ARTSRT1208`: the bundle's SRT sidecar can lose text-art shape.
+            statusMessage = TextArtSRTExportNotice.finalCutExportCompleted(
+                filename: primaryURL?.lastPathComponent ?? "FCPXML",
+                substitutedTransitionCount: substitutedTransitionCount,
+                isBundle: preparedURL?.pathExtension.lowercased() == "zip",
+                texts: subtitles.lazy.map(\.text)
+            )
             logAutomation(
                 "fcpxml_export_completed",
                 fields: [

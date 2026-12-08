@@ -2303,6 +2303,12 @@
 "Waiting for folder access" = "Waiting for folder access";
 "srtExportCompletedTextArtWarningMessage" = "SRT saved: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it.";
 "SRT saved: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it." = "SRT saved: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it.";
+"srtTextArtShapeWarningMessage" = "Text art can lose its shape in SRT. Burned-in video keeps it.";
+"Text art can lose its shape in SRT. Burned-in video keeps it." = "Text art can lose its shape in SRT. Burned-in video keeps it.";
+"fcpxmlExportCompletedTextArtWarningMessage" = "Final Cut Pro files exported: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it.";
+"Final Cut Pro files exported: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it." = "Final Cut Pro files exported: {value1}. Text art can lose its shape in SRT. Burned-in video keeps it.";
+"batchCaptionQueueCompletedTextArtSRTWarning" = "Completed. Text art can lose its shape in SRT. Burned-in video keeps it.";
+"Completed. Text art can lose its shape in SRT. Burned-in video keeps it." = "Completed. Text art can lose its shape in SRT. Burned-in video keeps it.";
 
 /* Screen: internal */
 "literal_testconsoleview_374_73989d9c" = "Running";

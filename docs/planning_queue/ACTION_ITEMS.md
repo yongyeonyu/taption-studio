@@ -871,9 +871,14 @@ gates here.
     (length, speed, line count, canvas wrap, bracket, repeat, dash, linguistic);
     a too-short duration is still reported. The directive is answered and in
     `pickle-bridge/done/`.
-  - Open: picker search is by tag chips only (typed search: `KAOSRC1208`). The
-    SRT warning covers the main SRT save only. Only the bundled D2Coding is
-    used; monospaced fonts the user imported are not offered (owner to choose).
+  - `ARTSRT1208` (2026-12-08), in source: the same SRT warning is in the
+    completion notice of the Final Cut Pro bundle (zip with an SRT sidecar),
+    the translation SRT export and the queue's SRT output, only when the
+    exported captions hold text art (`ios/Reports/ARTSRT1208/result.md`). Not
+    covered: the FCPXML + SRT export without the bundle, and the SRT a batch
+    auto-caption run writes for each video, which has no completion notice.
+  - Open: only the bundled D2Coding is used; monospaced fonts the user
+    imported are not offered (owner to choose).
 
 ### In progress — Mac, iPhone and iPhone Duo support (`MACCAT1205`)
 
@@ -1409,6 +1414,13 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   reimport keeps the spacing (`ios/Reports/ART1125A01/result.md`). From the
   build after 388: a text-art caption shows no warning mark unless it is on
   screen for too short a time.
+- [ ] **ARTSRT1208 SRT warning on other exports** (build after 388). In a
+  project with one text-art caption: send to Final Cut Pro as a bundle and
+  save the zip, export translation SRT files and save them, and from the queue
+  output SRT files. Each completion notice ends with "텍스트 아트는 SRT에서
+  모양이 달라질 수 있습니다. 영상에 입힌 자막은 모양을 유지합니다." Remove the art
+  and repeat one: the notice is the ordinary one (translation: none)
+  (`ios/Reports/ARTSRT1208/result.md`).
 - [ ] **SPKLAN1128 one speaker badge per visible line** (Debug 00.03.72 (378)).
   Split a subtitle and undo, or end a subtitle with a new line: its subtitle
   editor row shows one speaker badge per visible line, with no clipped second

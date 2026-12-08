@@ -127,6 +127,7 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
             var outcome: Result<Void, Error> = .success(())
             var accessed: [URL] = []
             var skippedWithoutSubtitles = false
+            var wroteSRTWithTextArt = false
             var stage = "authorization"
             var preparingFilename: String?
             if let directory, directory.startAccessingSecurityScopedResource() { accessed.append(directory) }
@@ -241,6 +242,10 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                                 ? WebVTTFormatter.format(plan.subtitles, minimumCueDuration: 0)
                                 : CollectionCutExportCoordinator.srt(plan.cues)
                             try Data(contents.utf8).write(to: outputURL, options: .atomic)
+                            if request.kind == .srt, !wroteSRTWithTextArt {
+                                wroteSRTWithTextArt = TextArtSRTExportNotice.containsTextArt(
+                                    plan.cues.lazy.map(\.text))
+                            }
                         } catch {
                             try? FileManager.default.removeItem(at: staging)
                             throw error
@@ -383,9 +388,9 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
                 }
                 self.publish(.completed, filename: self.activity?.filename ?? "", position: batchCount,
                     total: batchCount, progress: 1)
-                queue.message = skippedWithoutSubtitles
-                    ? BatchCaptionQueueStrings.subtitleVideoSkippedNoSpeech
-                    : BatchCaptionQueueStrings.completed
+                queue.message = TextArtSRTExportNotice.queueOutputCompleted(
+                    skippedWithoutSubtitles: skippedWithoutSubtitles,
+                    wroteSRTWithTextArt: wroteSRTWithTextArt)
                 AutomationLogger.shared.log("caption_queue_output_completed", fields: [
                     "operation_id": .string(operationID.uuidString),
                     "skipped_without_subtitles": .bool(skippedWithoutSubtitles)
