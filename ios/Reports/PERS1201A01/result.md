@@ -47,10 +47,30 @@ Owner approval 2026-12-08: "0~1단계 착수". Plan: `plan.md`.
   tools.subtitle_learning_trainer.tests.test_noise_filter` ran 28 tests, all
   passed. With the worker check and the filter call disabled, 4 of the new
   tests failed; restored, the diff hash was unchanged.
-- Not done: reading the iPad's v2 manifest export (lands with U4, where the
-  app defines its canonical form).
+
+## U4. Pair schema v2 and noise filter, app package (4.2, 4.3)
+
+- `TaptionSubtitleLearningKit`: `SubtitleLearningNoiseFilter` (pure, same
+  rules, thresholds and reason strings as the trainer),
+  `SubtitleLearningEditPair` (v1 fields plus the 4.2 fields, edit distance
+  and ratio always derived from the text), `SubtitleLearningDatasetManifestV2`
+  (runs the filter when built, keeps excluded pairs as `rejected` with a
+  reason, re-runs the filter in `validate()`), `hashedProjectID` (SHA-256 of
+  the project id and a per-user salt).
+- Trainer: `prepare` and jobs read the v2 manifest; the digest writes floats
+  as six-decimal strings on both sides.
+- Unchanged: the v1 manifest, the Export Dataset button, the app target. No
+  code collects pairs or calls these types from the app.
+- Evidence: `swift test --package-path ios/Packages/TaptionSubtitleLearningKit`
+  ran 67 tests in 9 suites, all passed (`kit-03.log`); the trainer suite ran
+  33 tests, all passed. The app package validates a manifest whose digest the
+  trainer computed, and both sides give the fixture's verdict for all 23 rows.
+  With the filter disabled in the manifest, 2 of the new package tests failed
+  (`kit-probe.log`); restored.
+- Not verified: an Xcode build of the app target with the new package files
+  (no app source uses them; the package builds for macOS under `swift test`).
 
 ## Remaining gates
 
-- Units U4-U6 in `plan.md`.
+- Units U5-U6 in `plan.md`.
 - No device, relay, GPU or real-data step is part of this approval.

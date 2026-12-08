@@ -18,6 +18,7 @@ from .catalog import DEFAULT_MODEL_ID, model_spec
 from .pipeline import (
     DATASET_SCHEMA,
     IOS_DATASET_SCHEMA,
+    IOS_DATASET_SCHEMA_V2,
     MANIFEST_SCHEMA,
     TrainerCancelled,
     TrainerError,
@@ -88,7 +89,7 @@ def _directory_sha256(path: Path) -> str:
 def _dataset_identity(input_path: Path, language: str) -> dict[str, Any]:
     if input_path.suffix.lower() == ".json":
         manifest = _read_json(input_path)
-        if manifest.get("schemaVersion") != IOS_DATASET_SCHEMA:
+        if manifest.get("schemaVersion") not in {IOS_DATASET_SCHEMA, IOS_DATASET_SCHEMA_V2}:
             raise TrainerError(f"unsupported JSON dataset schema: {input_path}")
         manifest_language = str(manifest.get("language") or "").strip().lower()
         if manifest_language != language:
@@ -98,7 +99,7 @@ def _dataset_identity(input_path: Path, language: str) -> dict[str, Any]:
         return {
             "dataset_id": _uuid_string(manifest.get("datasetID"), "datasetID"),
             "source_revision": manifest.get("sourceRevision"),
-            "input_schema": IOS_DATASET_SCHEMA,
+            "input_schema": manifest["schemaVersion"],
         }
     digest = _sha256_file(input_path)
     return {

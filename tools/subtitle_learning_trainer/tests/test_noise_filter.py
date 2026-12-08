@@ -5,14 +5,43 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.subtitle_learning_trainer import noise_filter
-from tools.subtitle_learning_trainer.pipeline import prepare_dataset
+import copy
+import hashlib
 
-FIXTURE = (
+from tools.subtitle_learning_trainer import noise_filter
+from tools.subtitle_learning_trainer.jobs import _dataset_identity
+from tools.subtitle_learning_trainer.pipeline import TrainerError, prepare_dataset
+
+
+FIXTURE_DIRECTORY = (
     Path(__file__).resolve().parents[3]
     / "ios/Packages/TaptionSubtitleLearningKit/Tests/TaptionSubtitleLearningKitTests/Fixtures"
-    / "noise_filter_parity_v1.json"
 )
+FIXTURE = FIXTURE_DIRECTORY / "noise_filter_parity_v1.json"
+MANIFEST_FIXTURE = FIXTURE_DIRECTORY / "dataset_v2_parity_v1.json"
+
+
+def _resealed(manifest: dict) -> dict:
+    """The manifest with its digest recomputed, as a careless writer would."""
+    canonical = copy.deepcopy({k: v for k, v in manifest.items() if k != "manifestDigest"})
+
+    def fixed(value: float) -> str:
+        return "%.6f" % value
+
+    canonical["mediaFPS"] = fixed(canonical["mediaFPS"])
+    for example in canonical["examples"]:
+        example["editRatio"] = fixed(example["editRatio"])
+        for key in ("avgLogprob", "editSessionSeconds"):
+            if key in example:
+                example[key] = fixed(example[key])
+        for word in example["rawWords"]:
+            for key in ("start", "end", "prob"):
+                if key in word:
+                    word[key] = fixed(word[key])
+    digest = hashlib.sha256(
+        json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {**manifest, "manifestDigest": digest}
 
 
 def _fixture() -> dict:
@@ -161,6 +190,66 @@ class NoiseFilterTests(unittest.TestCase):
         _, accepted, rejected = self._prepare(rows)
         self.assertIn("raw_text_missing", {entry["reason"] for entry in rejected})
         self.assertEqual(len(accepted), 7)
+
+
+class EditPairManifestTests(unittest.TestCase):
+    """The app's schema v2 manifest. The same fixture is validated by the app
+    package, so both sides hash the same canonical bytes."""
+
+    def _prepare(self, manifest: dict) -> tuple[dict, list[dict], list[dict]]:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "dataset.json"
+            source.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+            metadata = prepare_dataset(source, root / "prepared", "kor")
+
+            def read(name: str) -> list[dict]:
+                return [
+                    json.loads(line)
+                    for line in (root / "prepared" / name).read_text(encoding="utf-8").splitlines()
+                ]
+
+            return metadata, read("dataset.jsonl"), read("rejected.jsonl")
+
+    def _manifest(self) -> dict:
+        return json.loads(MANIFEST_FIXTURE.read_text(encoding="utf-8"))
+
+    def test_fixture_digest_is_what_this_trainer_computes(self) -> None:
+        manifest = self._manifest()
+        self.assertEqual(_resealed(manifest)["manifestDigest"], manifest["manifestDigest"])
+
+    def test_prepare_accepts_the_edit_pair_manifest(self) -> None:
+        metadata, accepted, rejected = self._prepare(self._manifest())
+        self.assertEqual(metadata["input_schema"], noise_filter.DATASET_SCHEMA_V2)
+        self.assertEqual(len(accepted), 9)
+        self.assertEqual([entry["reason"] for entry in rejected], ["rewrite"] * 3)
+        self.assertEqual(metadata["noise_filter"]["rejected_by_reason"], {"rewrite": 3})
+        self.assertEqual({row["split"] for row in accepted}, {"train", "validation", "test"})
+
+    def test_changed_content_fails_the_digest(self) -> None:
+        manifest = self._manifest()
+        manifest["examples"][0]["targetText"] = "오늘 날씨가 정말 좋네요"
+        with self.assertRaisesRegex(TrainerError, "edit metrics|digest mismatch"):
+            self._prepare(manifest)
+        manifest = self._manifest()
+        manifest["examples"][1]["speakerTag"] = "S9"
+        with self.assertRaisesRegex(TrainerError, "digest mismatch"):
+            self._prepare(manifest)
+
+    def test_a_resealed_file_cannot_move_an_excluded_pair_into_training(self) -> None:
+        manifest = self._manifest()
+        index = next(i for i, e in enumerate(manifest["examples"]) if e["split"] == "rejected")
+        manifest["examples"][index]["split"] = "test"
+        del manifest["examples"][index]["rejectReason"]
+        manifest["rejectedExampleCount"] = 2
+        _, accepted, rejected = self._prepare(_resealed(manifest))
+        self.assertEqual(len(accepted), 9)
+        self.assertEqual(sorted(entry["reason"] for entry in rejected), ["rewrite"] * 3)
+
+    def test_a_job_accepts_the_edit_pair_manifest_identity(self) -> None:
+        identity = _dataset_identity(MANIFEST_FIXTURE, "kor")
+        self.assertEqual(identity["input_schema"], noise_filter.DATASET_SCHEMA_V2)
+        self.assertEqual(identity["source_revision"], 3)
 
 
 if __name__ == "__main__":
