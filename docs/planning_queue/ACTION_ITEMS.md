@@ -956,9 +956,10 @@ gates here.
   promotion (`CorrectionSuggestionAccumulator`) and the transport/consent
   layer (`ExternalAITransport`, `ExternalAIConsentStoring`) already in source,
   so those are extended, not rebuilt.
-  Owner 2026-12-08: stages 0-1 of the directive started (base-model table,
-  pair schema v2 and noise filter, key hierarchy and encryption, worker
-  field); the feature stays off and nothing is collected or sent. Unit list
+  Owner 2026-12-08: stages 0-1 of the directive are in source (base-model
+  table gate, pair schema v2 and noise filter in the package and the Mac
+  trainer, worker field, key vault and file encryption, delegation envelope
+  format; PRs 45-49); the feature stays off and nothing is collected or sent. Unit list
   and progress: `ios/Reports/PERS1201A01/plan.md`, `result.md`. Still the
   owner's word: relay deployment, GPU or credit use, sending real pairs,
   review submission, turning automatic collection on. Outside this

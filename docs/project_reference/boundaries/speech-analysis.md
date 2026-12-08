@@ -253,6 +253,15 @@ data as a side effect of training.
   PIN, the master key and the recovery key are stored nowhere and logged
   nowhere. System APIs only (CryptoKit, CommonCrypto, Security). No screen
   and no caller exists yet: the feature stays off.
+- Delegation envelope (`PERS1201A01` section 6.3):
+  `PersonalizationDelegationSeal` builds the format for one remote training
+  job: the job's data under a one-time job key (AES-256-GCM), the job key
+  sealed to the worker's public key (HPKE with X25519, HKDF-SHA256 and
+  ChaCha20-Poly1305, CryptoKit), and a one-time reply key the worker seals
+  the adapter back to. The master key, PIN and recovery key are not part of
+  it. It sends nothing; the worker public key is a parameter, to be pinned in
+  the bundle when a worker exists, and no key is in the repository. Sending
+  an envelope needs the owner's word and the relay of the later stage.
 - `tools/subtitle_learning_trainer/` is the Mac-local trainer boundary. Its
   `prepare`, `train`, `verify` and `package` commands consume bounded JSONL or
   the iPad's exported dataset manifest and emit one signed manifest covering

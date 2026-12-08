@@ -11,6 +11,9 @@ nonisolated enum PersonalizationEnvelopeCrypto {
         case dictionary
         case adapter
         case profile
+        /// The one-time key that opens a remote job's reply, kept until the
+        /// job ends.
+        case jobReplyKey = "job-reply-key"
     }
 
     /// What a file is: bound into the encryption, never written in the file.
