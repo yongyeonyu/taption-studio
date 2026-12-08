@@ -18,7 +18,11 @@ let package = Package(
         .testTarget(
             name: "TaptionSubtitleLearningKitTests",
             dependencies: ["TaptionSubtitleLearningKit"],
-            resources: [.copy("Fixtures/fit_parity_v1.json")]
+            resources: [
+                .copy("Fixtures/fit_parity_v1.json"),
+                .copy("Fixtures/noise_filter_parity_v1.json"),
+                .copy("Fixtures/dataset_v2_parity_v1.json")
+            ]
         )
     ]
 )

@@ -226,6 +226,18 @@ data as a side effect of training.
   provider secret or app model. It rejects incompatible or unsigned release
   artifacts and leaves the active artifact unchanged after a failed job.
   Legacy learning files are never decoded into this schema.
+- Edit pairs (`PERS1201A01`, dataset schema v2): `SubtitleLearningEditPair`
+  and `SubtitleLearningDatasetManifestV2` add the edit history of a pair
+  (pair and hashed project identity, engine, confidence, word times, edit and
+  undo counts, review state) to the v1 fields, and `SubtitleLearningNoiseFilter`
+  owns the hard exclusions: a reverted edit, no edit, a rewrite, a mixed
+  session, low Whisper confidence, another script, a repeated pair, and a
+  digits-or-symbols-only change seen once. An excluded pair is kept with its
+  reason and never enters a training split; validation runs the filter again
+  on what was stored. The trainer's `noise_filter.py` applies the same rules
+  and two shared fixtures pin the verdicts and the digest. The manual Export
+  Dataset button still writes schema v1. Nothing collects pairs
+  automatically, and no pair leaves the device: both stay the owner's word.
 - `tools/subtitle_learning_trainer/` is the Mac-local trainer boundary. Its
   `prepare`, `train`, `verify` and `package` commands consume bounded JSONL or
   the iPad's exported dataset manifest and emit one signed manifest covering

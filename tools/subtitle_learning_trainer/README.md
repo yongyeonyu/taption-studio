@@ -38,6 +38,12 @@ The reason is written to `rejected.jsonl` and counted in
 rules; `noise_filter_parity_v1.json` pins both. Rows without edit history are
 prepared exactly as before.
 
+The app's edit-pair manifest (`taption.subtitle_learning_dataset.v2`) is
+accepted by `prepare` and by jobs like the v1 export. Its digest covers every
+field, with floating-point values written as six-decimal strings so both
+sides hash the same bytes (`dataset_v2_parity_v1.json`). Pairs the app marked
+rejected stay rejected, and the exclusions run again here.
+
 The iPad Settings screen's `Export Dataset` JSON is accepted directly by
 `prepare`; it is converted to the same bounded JSONL rows using the exported
 frame rate and never copies or reads the source media. A missing or unknown
