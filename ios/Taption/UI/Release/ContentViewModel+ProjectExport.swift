@@ -21,6 +21,7 @@ extension ContentViewModel {
     }
 
     func presentProjectExportPopup() {
+        FinalierAnalytics.screen(.export)
         isProjectExportPopupPresented = true
     }
 

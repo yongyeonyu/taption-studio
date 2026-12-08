@@ -135,6 +135,7 @@ struct SubtitleStyleFooterExportPopupView: View {
             .accessibilityIdentifier("menu.subtitle_style.footer_export")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { FinalierAnalytics.screen(.export) }
         }
     }
 

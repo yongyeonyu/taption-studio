@@ -55,3 +55,8 @@ Sticker pictures
 - The Decoration tab's emoji stickers are a selection of Microsoft Fluent
   Emoji (3D set), licensed under the MIT License:
   FluentEmoji-MIT.txt
+
+Usage analytics
+- The PostHog iOS SDK sends anonymous usage events, licensed under the MIT
+  License:
+  PostHog-iOS-MIT.txt

@@ -68,6 +68,7 @@
 		F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		FA01D0010000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
+		FB01D0010000000000000003 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = FB01D0010000000000000002 /* PostHog */; };
 		FA01D0010000000000000004 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
 /* End PBXBuildFile section */
 
@@ -94,12 +95,14 @@
 		354C38832FB99B0E0027A7DE /* TaptionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TaptionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		354C388D2FB99B0E0027A7DE /* TaptionUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TaptionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework; sourceTree = "<group>"; };
+		FB01D0010000000000000005 /* Config/PostHog.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/PostHog.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		6CBCA1D097D99B33045C40A2 /* Exceptions for "Taption" folder in "Taption Tests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Core/Common/Diagnostics/FinalierAnalyticsSDK.swift,
 				Info.plist,
 				TaptionApp.swift,
 			);
@@ -238,6 +241,7 @@
 				D4C1D0010000000000000003 /* TaptionAOMCodecs in Frameworks */,
 				F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
 				FA01D0010000000000000003 /* FluidAudio in Frameworks */,
+				FB01D0010000000000000003 /* PostHog in Frameworks */,
 				A9A55A010000000000000003 /* TaptionFileSupportKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -294,6 +298,7 @@
 				354C38772FB99B0D0027A7DE /* Products */,
 				704C48204ED6434E7319ADAE /* TaptionTestsApp */,
 				3AD73419CA30E88E5ED94161 /* Frameworks */,
+				FB01D0010000000000000005 /* Config/PostHog.xcconfig */,
 			);
 			sourceTree = "<group>";
 		};
@@ -358,6 +363,7 @@
 				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
 				A9A55A010000000000000002 /* TaptionFileSupportKit */,
 				FA01D0010000000000000002 /* FluidAudio */,
+				FB01D0010000000000000002 /* PostHog */,
 			);
 			productName = Taption;
 			productReference = 354C38762FB99B0D0027A7DE /* Taption.app */;
@@ -539,6 +545,7 @@
 				A9A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionFileSupportKit" */,
 				C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 				FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
+				FB01D0010000000000000001 /* XCRemoteSwiftPackageReference "posthog-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 354C38772FB99B0D0027A7DE /* Products */;
@@ -799,6 +806,7 @@
 		};
 		354C38982FB99B0E0027A7DE /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = FB01D0010000000000000005 /* Config/PostHog.xcconfig */;
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -831,6 +839,7 @@
 		};
 		354C38992FB99B0E0027A7DE /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = FB01D0010000000000000005 /* Config/PostHog.xcconfig */;
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -1154,6 +1163,14 @@
 				version = 0.15.5;
 			};
 		};
+		FB01D0010000000000000001 /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/PostHog/posthog-ios.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.59.3;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1266,6 +1283,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
 			productName = FluidAudio;
+		};
+		FB01D0010000000000000002 /* PostHog */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FB01D0010000000000000001 /* XCRemoteSwiftPackageReference "posthog-ios" */;
+			productName = PostHog;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

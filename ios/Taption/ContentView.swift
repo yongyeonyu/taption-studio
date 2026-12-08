@@ -1102,6 +1102,7 @@ struct ContentView: View {
                     }
                 }
                 .onChange(of: model.isHomeScreen) { _, isHome in
+                    FinalierAnalytics.screen(isHome ? .home : .editor)
                     guard isHome else { return }
                     if isCoreTourWaitingForHome {
                         presentCoreTour()
@@ -1119,6 +1120,7 @@ struct ContentView: View {
                     if home != homeTutorialAnchors { homeTutorialAnchors = home }
                 }
                 .onAppear(perform: presentFirstStartIfNeeded)
+                .onAppear { FinalierAnalytics.screen(model.isHomeScreen ? .home : .editor) }
                 .onChange(of: isLaunchSplashComplete) { _, _ in presentFirstStartIfNeeded() }
                 .fileExporter(
                     isPresented: $model.isSRTExportPresented,

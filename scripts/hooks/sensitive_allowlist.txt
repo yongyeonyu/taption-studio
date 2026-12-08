@@ -3,5 +3,3 @@
 support@bokkiyaw.com
 hello@bokkiyaw.com
 support@taption.app
-# PostHog project key: a write-only client key that ships inside the app.
-phc_sWiiQ4pogo2wCwmnuBEwSnMNHUNt7AxEoe7mukkkVCQe

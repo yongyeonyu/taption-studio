@@ -35,6 +35,11 @@ struct BatchCaptionQueuePanelView: View {
     }
 
     var body: some View {
+        batchQueueContent
+            .onAppear { FinalierAnalytics.screen(.batch_caption) }
+    }
+
+    private var batchQueueContent: some View {
         Group {
             if coordinator.isCollapsed {
                 collapsedHeader

@@ -1,0 +1,6 @@
+// PostHog project key (PHG1208A01). This repository is public: the value lives
+// only in PostHog.local.xcconfig, which git ignores. When it is empty the app
+// does not start the SDK and problem reports cannot be sent.
+POSTHOG_HOST = us.i.posthog.com
+POSTHOG_API_KEY =
+#include? "PostHog.local.xcconfig"

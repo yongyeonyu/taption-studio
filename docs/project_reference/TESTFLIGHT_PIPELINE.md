@@ -33,6 +33,12 @@ evidence.
 | 5 | upload | `upload_testflight.sh` | 18 |
 | 6 | verify delivery | `verify_testflight_upload.sh` | 19 |
 
+Pre-flight and the archive script both run `check_posthog_local_key.sh`
+(exit 10): the PostHog project key is read from the git-ignored
+`ios/Config/PostHog.local.xcconfig`, and a release archive without it would
+send neither usage statistics nor problem reports. The check prints only
+whether the key is present. Simulator and test builds do not need the file.
+
 Stages 2–4 run under the shared build lock (`build_lock.sh`), released before
 upload so a long upload does not block another build.
 

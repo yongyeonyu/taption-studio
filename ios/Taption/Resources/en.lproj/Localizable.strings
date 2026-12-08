@@ -3288,8 +3288,12 @@
 "Settings updated." = "Settings updated.";
 "settingsBugReportActionTitle" = "Report";
 "Report" = "Report";
-"settingsBugReportDetail" = "Review a sanitized recent diagnostics report, then send it to FINALiER Support or share it as a file. Nothing leaves the device until you agree and choose Send or Share File.";
-"Review a sanitized recent diagnostics report, then send it to FINALiER Support or share it as a file. Nothing leaves the device until you agree and choose Send or Share File." = "Review a sanitized recent diagnostics report, then send it to FINALiER Support or share it as a file. Nothing leaves the device until you agree and choose Send or Share File.";
+"settingsBugReportDetail" = "Review a sanitized recent diagnostics report, then send it to FINALiER Support or share it as a file. This report is sent only after you agree and choose Send or Share File.";
+"Review a sanitized recent diagnostics report, then send it to FINALiER Support or share it as a file. This report is sent only after you agree and choose Send or Share File." = "Review a sanitized recent diagnostics report, then send it to FINALiER Support or share it as a file. This report is sent only after you agree and choose Send or Share File.";
+"settingsUsageStatisticsTitle" = "Send Anonymous Usage Statistics";
+"Send Anonymous Usage Statistics" = "Send Anonymous Usage Statistics";
+"settingsUsageStatisticsDetail" = "Sends anonymous counts of the features used, errors and processing times to help improve FINALiER. Videos, subtitles and file names are never sent. Problem reports you send yourself are separate from this setting.";
+"Sends anonymous counts of the features used, errors and processing times to help improve FINALiER. Videos, subtitles and file names are never sent. Problem reports you send yourself are separate from this setting." = "Sends anonymous counts of the features used, errors and processing times to help improve FINALiER. Videos, subtitles and file names are never sent. Problem reports you send yourself are separate from this setting.";
 "settingsBugReportTitle" = "Report a Problem";
 "Report a Problem" = "Report a Problem";
 "bugReportConsentTitle" = "Send diagnostics to FINALiER Support?";

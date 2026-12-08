@@ -107,6 +107,11 @@ enum HelpNoticeCatalog {
             id: "d2coding",
             displayName: "D2Coding",
             fileNames: ["D2Coding-OFL-1.1.txt"]
+        ),
+        Definition(
+            id: "posthog-ios",
+            displayName: "PostHog iOS SDK",
+            fileNames: ["PostHog-iOS-MIT.txt"]
         )
     ]
 

@@ -499,6 +499,24 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
   label to "diagnostics collected, not linked", align the public privacy page
   with Help slide 8, and decide PostHog "Anonymize IPs" and the
   screen-recording guidance wording (owner).
+- Usage analytics through the PostHog SDK (`PHG1208A01`, bridge directive in
+  `pickle-bridge/inbox/`; `ios/Reports/PHG1208A01/result.md`; owner changes for
+  App Store Connect in `ios/Reports/PHG1208A01/asc-changes.md`):
+  - OWNER: every checkout that builds a release needs
+    `ios/Config/PostHog.local.xcconfig` with the project key (git-ignored).
+    Without it the build has no key: analytics stay off **and problem reports
+    cannot be sent**. `testflight_preflight.sh` and `archive_testflight.sh`
+    stop when the file or its value is missing.
+  - OWNER: before the first build with this change is submitted, add "Product
+    Interaction — analytics, not linked" (and the Analytics purpose on
+    diagnostics) to the App Store privacy label, and update the review notes
+    and the public privacy page; drafts are in the result file.
+  - Decided (owner 2026-12-08): Settings > System has "Send Anonymous Usage
+    Statistics", on by default; off stops sending at once and is kept across
+    launches. The problem-report sentence now speaks only of the report.
+  - DEVICE: one run on a physical iPad with the key: `app_open` once, three
+    `screen_view` events, one export with `feature_used` and `perf`, one
+    problem report; confirm in PostHog that no file or project name arrived.
 - Legacy name in files the user sees (`ios/Reports/DEVTRI1129/result.md`):
   the diagnostics export names (`TaptionLogs` folder, `TaptionLogs-*.txt`,
   `TaptionSupport-`, `TaptionFinalCutExport-`) and two Settings sentences.

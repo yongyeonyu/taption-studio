@@ -181,3 +181,37 @@ config.setBeforeSend { /* 7절 화이트리스트를 통과한 이벤트만 */ }
 - `ios/Taption/Core/Common/Diagnostics/BugReportPostHogSender.swift`, `ios/TaptionTests/UI/BugReportShareTests.swift`
 - 같은 조직의 선례: `taption-encoder`의 `TaptionEncoder/Core/Diagnostics/ProductAnalytics.swift`, `BOKKI-CAM`의 `ShotGuide/ProductDiagnostics.swift` (SDK 설정·리다크터·시험 대체 sink 방식)
 - `pickle-bridge/done/2026-12-04-resub1204-review-notes.md` — 개인정보 라벨을 맞춘 전례
+
+---
+
+## 클로드 코드 중간 회신 (2026-12-08)
+
+구현·시뮬레이터 테스트·초안 PR까지 했습니다. main 병합은 대표님 확인 뒤로 두었고
+지시서는 inbox에 `status: pending`으로 둡니다. 상세: `ios/Reports/PHG1208A01/result.md`.
+
+- SDK `posthog-ios` 3.98.2 고정(요구 3.59.3 이상), 앱 타깃에만 링크.
+- 키 이동은 순서대로 했습니다: 로컬 xcconfig에 옮김 → 빌드된 Info.plist 값 확인 →
+  소스 문자열 제거. 허용 목록의 키 줄도 지웠습니다. 키 회전은 하지 않았습니다.
+- 세션 리플레이·자동 화면·생명주기·요소 수집·사람 프로필·오류 자동 수집 꺼짐.
+  오류 자동 수집은 실제 전송 이벤트를 열어 볼 수 없어 끄는 쪽으로 했습니다.
+- 연결한 이벤트와 아직 연결하지 않은 이벤트(컷·텍스트·오디오·가져오기 등)는 결과
+  문서의 표에 있습니다.
+- 테스트: 66건 통과, 화이트리스트를 끄면 실패함을 확인.
+- 실제 PostHog 도착(확인 기준 1~5)은 이 세션에서 확인하지 않았습니다. 실기기 1회 필요.
+- **ASC 라벨 초안**: "제품 상호작용(분석·앱 기능, 연결 안 함, 추적 아님)" 추가, 진단
+  3종 목적에 분석 추가, 심사 노트의 "Diagnostics stay on the device unless…" 문장 교체.
+- **사이트 문구 갱신 필요(비야가 별도 지시서로 올림)**: `/privacy/studio/`의 "분석·사용
+  추적 없음".
+- 대표님이 할 일: 릴리스를 빌드하는 체크아웃에 `ios/Config/PostHog.local.xcconfig`를
+  두기(없으면 분석이 꺼지고 문제 신고도 전송되지 않음).
+
+### 추가 (2026-12-08, 대표님 결정 "끄는 스위치 넣고 병합")
+
+- 설정 > 시스템에 "익명 사용 통계 보내기" 스위치(기본 켜짐). 끄면 즉시 전송 중단,
+  재시작 후에도 유지, 다시 켜면 재개. 문제 신고는 스위치와 무관.
+- 문제 신고 안내 문장을 신고에 한정되게 고침. 영어·한국어 문구 추가.
+- 키 파일 없이 TestFlight 빌드를 돌리면 사전 검사와 아카이브 스크립트가 멈춤.
+- 대표님이 App Store Connect에서 바꿀 항목 최종본: `ios/Reports/PHG1208A01/asc-changes.md`.
+- 테스트 70건 통과, 스위치 가드를 빼면 실패함을 확인. main 병합.
+- 남은 것(그래서 inbox 유지): 실기기에서 실제 도착과 스위치 끈 뒤 미도착 확인,
+  ASC 라벨·심사 노트·처리방침 변경(대표님), 연결하지 않은 편집 이벤트.
