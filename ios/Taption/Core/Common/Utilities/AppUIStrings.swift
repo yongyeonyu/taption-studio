@@ -560,6 +560,13 @@ enum AppUIStrings {
     static let settingsBugReportActionTitle = "Report"
     static let settingsUsageStatisticsTitle = "Send Anonymous Usage Statistics"
     static let settingsUsageStatisticsDetail = "Sends anonymous counts of the features used, errors and processing times to help improve FINALiER. Videos, subtitles and file names are never sent. Problem reports you send yourself are separate from this setting."
+    // FNR1207A01: one-line notices when cloud recognition falls back.
+    static let cartesiaFallbackMissingKey = "Cloud recognition needs your Cartesia key. On-device recognition was used instead."
+    static let cartesiaFallbackOffline = "No network connection. On-device recognition was used instead."
+    static let cartesiaFallbackUnauthorized = "Cartesia did not accept the key. On-device recognition was used instead."
+    static let cartesiaFallbackRateLimited = "The Cartesia usage limit was reached. On-device recognition was used instead."
+    static let cartesiaFallbackTimedOut = "Cartesia did not respond in time. On-device recognition was used instead."
+    static let cartesiaFallbackServer = "Cartesia could not process the audio. On-device recognition was used instead."
     static let bugReportConsentTitle = "Send diagnostics to FINALiER Support?"
     static let bugReportConsentDetail = "For troubleshooting this report, FINALiER will prepare up to 1 MB of text from the last 24 hours: app, build and commit, OS and device class, storage totals, temperature and Low Power Mode state, installed speech model versions, counts and a hashed identifier for the open project, recent app and interaction event codes, and Apple crash/hang summaries. Media, subtitle and transcript text, voice references, filenames, paths, email addresses and credentials are removed or replaced with correlation tokens. Send delivers it over an encrypted connection to PostHog, the service FINALiER uses to receive reports, under a random report ID that is not linked to you or to your other reports; PostHog may record the connection's IP address. Share File instead creates a gzip file that the app deletes after the share sheet closes; the apps you share with and the recipient may keep copies under their policies. To delete a report you sent, email support@bokkiyaw.com with the report ID shown after sending. You can review the contents here before agreeing. The report is prepared when you continue, so it may include events newer than this view."
     static let bugReportConsentCheckboxTitle = "I agree to share recent diagnostic logs"
