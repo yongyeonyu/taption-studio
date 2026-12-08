@@ -12,10 +12,12 @@ from tools.subtitle_learning_trainer.jobs import (
     JOB_RECEIPT_SCHEMA,
     JOB_REQUEST_SCHEMA,
     JOB_STATE_SCHEMA,
+    JOB_WORKERS,
     cancel_job,
     create_job_request,
     resume_job,
     run_job,
+    status_job,
 )
 from tools.subtitle_learning_trainer.pipeline import TrainerError, prepare_dataset, train_pipeline
 
@@ -300,6 +302,76 @@ class SubtitleLearningJobTests(unittest.TestCase):
             result = resume_job(root / "job" / "job_request.json")
             self.assertEqual(result["status"], "failed")
             self.assertEqual(result["failure_code"], "immutable_input_changed")
+
+    def _create(self, root: Path, **extra) -> Path:
+        source = root / "input.jsonl"
+        self._write_jsonl(source, self._rows())
+        model, adapter = self._model_and_adapter(root)
+        create_job_request(
+            source,
+            root / "job",
+            "kor",
+            model_dir=model,
+            adapter_dir=adapter,
+            minimum_style_samples=2,
+            minimum_boundary_samples=2,
+            allow_unsigned=True,
+            **extra,
+        )
+        return root / "job" / "job_request.json"
+
+    def test_worker_defaults_to_mac_and_is_published_with_the_state(self) -> None:
+        self.assertEqual(JOB_WORKERS, ("mac_mlx", "kakao_gpu", "aws_gpu", "ipad_local"))
+        with tempfile.TemporaryDirectory() as temporary:
+            request_path = self._create(Path(temporary))
+            self.assertEqual(json.loads(request_path.read_text())["worker"], "mac_mlx")
+            state = json.loads((request_path.parent / "job_state.json").read_text())
+            self.assertEqual(state["worker"], "mac_mlx")
+            self.assertEqual(state["checkpoint"]["worker"], "mac_mlx")
+            result = run_job(request_path)
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["worker"], "mac_mlx")
+
+    def test_job_for_another_worker_is_refused_and_left_untouched(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            request_path = self._create(Path(temporary), worker="kakao_gpu")
+            state_path = request_path.parent / "job_state.json"
+            before = state_path.read_bytes()
+            self.assertEqual(json.loads(before)["worker"], "kakao_gpu")
+            with self.assertRaisesRegex(TrainerError, "another worker"):
+                run_job(request_path)
+            with self.assertRaisesRegex(TrainerError, "another worker"):
+                resume_job(request_path)
+            self.assertEqual(state_path.read_bytes(), before)
+            self.assertFalse((request_path.parent / "prepared").exists())
+            # The same request runs unchanged for the worker it names.
+            result = run_job(request_path, worker="kakao_gpu")
+            self.assertEqual(result["status"], "completed")
+            self.assertEqual(result["worker"], "kakao_gpu")
+
+    def test_unknown_worker_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(TrainerError, "worker is invalid"):
+                self._create(Path(temporary), worker="laptop")
+        with tempfile.TemporaryDirectory() as temporary:
+            request_path = self._create(Path(temporary))
+            request = json.loads(request_path.read_text())
+            request["worker"] = "laptop"
+            request_path.write_text(json.dumps(request), encoding="utf-8")
+            with self.assertRaisesRegex(TrainerError, "worker is invalid"):
+                status_job(request_path)
+
+    def test_request_written_before_the_worker_field_is_a_mac_job(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            request_path = self._create(Path(temporary))
+            request = json.loads(request_path.read_text())
+            del request["worker"]
+            request_path.write_text(json.dumps(request), encoding="utf-8")
+            for name in ("job_state.json", "job_checkpoint.json"):
+                (request_path.parent / name).unlink()
+            self.assertEqual(status_job(request_path)["worker"], "mac_mlx")
+            self.assertEqual(run_job(request_path)["status"], "completed")
+
 
 
 if __name__ == "__main__":

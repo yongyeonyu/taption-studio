@@ -47,6 +47,11 @@ _DATASET_NAMESPACE = uuid.NAMESPACE_URL
 _MAX_ITERATIONS = 1_000_000
 _MAX_BATCH_SIZE = 1024
 _MAX_SAMPLE_COUNT = 50_000
+# PERS1201A01 7.1: the one field that says which worker a job is meant for.
+# Everything else in the request is the same for every worker. This tool runs
+# a job only as the worker it was started as; it never reaches a remote one.
+JOB_WORKERS = ("mac_mlx", "kakao_gpu", "aws_gpu", "ipad_local")
+DEFAULT_JOB_WORKER = "mac_mlx"
 
 
 def _path(value: Path | str) -> Path:
@@ -103,6 +108,15 @@ def _dataset_identity(input_path: Path, language: str) -> dict[str, Any]:
     }
 
 
+def _worker(value: Any) -> str:
+    """A request written before the field existed is a Mac job."""
+    if value is None:
+        return DEFAULT_JOB_WORKER
+    if not isinstance(value, str) or value not in JOB_WORKERS:
+        raise TrainerError("job request worker is invalid")
+    return value
+
+
 def _config_digest(config: dict[str, Any]) -> str:
     return _sha256_bytes(_canonical_json(config))
 
@@ -156,6 +170,7 @@ def _request_from_path(request_path: Path) -> dict[str, Any]:
         raise TrainerError(str(exc)) from exc
     if model.get("revision") != spec.revision:
         raise TrainerError("job request model revision is not pinned")
+    _worker(request.get("worker"))
     _validate_config(request.get("config"))
     if request.get("config_sha256") != _config_digest(request["config"]):
         raise TrainerError("job request config digest mismatch")
@@ -248,6 +263,7 @@ class _JobStore:
             "dataset_id": self.request["dataset_id"],
             "source_revision": self.request["source_revision"],
             "model": self.request["model"],
+            "worker": _worker(self.request.get("worker")),
             "config_sha256": self.request["config_sha256"],
             "completed_stages": sorted(set(completed_stages)),
             "processed_count": len(set(completed_stages)),
@@ -281,6 +297,7 @@ class _JobStore:
             "dataset_id": self.request["dataset_id"],
             "source_revision": self.request["source_revision"],
             "model": self.request["model"],
+            "worker": _worker(self.request.get("worker")),
             "config_sha256": self.request["config_sha256"],
             "status": status,
             "phase": phase,
@@ -492,6 +509,7 @@ def _summary(store: _JobStore, state: dict[str, Any]) -> dict[str, Any]:
         "job_id": store.request["job_id"],
         "dataset_id": store.request["dataset_id"],
         "source_revision": store.request["source_revision"],
+        "worker": _worker(store.request.get("worker")),
         "phase": state.get("phase"),
         "completed_stages": state.get("completed_stages", []),
         "request": str(store.request_path),
@@ -520,7 +538,9 @@ def create_job_request(
     allow_unsigned: bool = False,
     dataset_id: str | None = None,
     source_revision: int | None = None,
+    worker: str = DEFAULT_JOB_WORKER,
 ) -> dict[str, Any]:
+    worker = _worker(worker)
     input_path = _path(input_path)
     if not input_path.is_file() or input_path.is_symlink():
         raise TrainerError("dataset input must be a regular local file")
@@ -591,6 +611,7 @@ def create_job_request(
         "job_id": str(uuid.uuid4()),
         "created_at": int(time.time()),
         "language": language,
+        "worker": worker,
         "dataset_id": expected_dataset_id,
         "source_revision": expected_revision,
         "input_schema": identity["input_schema"],
@@ -619,6 +640,7 @@ def create_job_request(
         "job_id": request["job_id"],
         "dataset_id": expected_dataset_id,
         "source_revision": expected_revision,
+        "worker": worker,
         "request": str(request_path),
         "state": str(store.state_path),
     }
@@ -630,8 +652,12 @@ def run_job(
     resume: bool = False,
     signing_key: Path | None = None,
     public_key: Path | None = None,
+    worker: str = DEFAULT_JOB_WORKER,
 ) -> dict[str, Any]:
     store = _JobStore(_path(request_path))
+    # Another worker's job is left exactly as it is: no state is published.
+    if _worker(store.request.get("worker")) != _worker(worker):
+        raise TrainerError("job is assigned to another worker")
     try:
         _validate_immutable_inputs(store)
         if resume and store.cancel_path.exists():
@@ -756,8 +782,11 @@ def resume_job(
     *,
     signing_key: Path | None = None,
     public_key: Path | None = None,
+    worker: str = DEFAULT_JOB_WORKER,
 ) -> dict[str, Any]:
-    return run_job(request_path, resume=True, signing_key=signing_key, public_key=public_key)
+    return run_job(
+        request_path, resume=True, signing_key=signing_key, public_key=public_key, worker=worker
+    )
 
 
 def cancel_job(request_path: Path) -> dict[str, Any]:
@@ -796,6 +825,8 @@ read_job_status = status_job
 
 __all__ = [
     "CANCEL_MARKER_FILE",
+    "DEFAULT_JOB_WORKER",
+    "JOB_WORKERS",
     "JOB_CHECKPOINT_SCHEMA",
     "JOB_RECEIPT_SCHEMA",
     "JOB_REQUEST_SCHEMA",

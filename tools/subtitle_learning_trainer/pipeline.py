@@ -32,6 +32,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
+from . import noise_filter
 from .catalog import DEFAULT_MODEL_ID, ModelSpec, model_spec
 
 
@@ -556,6 +557,14 @@ def _text(row: dict[str, Any]) -> str:
     return ""
 
 
+def _raw_text(row: dict[str, Any]) -> str:
+    for key in ("raw_text", "source_text", "rawText"):
+        value = row.get(key)
+        if isinstance(value, str):
+            return value
+    return ""
+
+
 def _human_reviewed(row: dict[str, Any]) -> bool:
     value = row.get("human_reviewed", row.get("ground_truth", False))
     return value is True or str(value).strip().lower() in {"1", "true", "yes"}
@@ -688,11 +697,52 @@ def prepare_dataset(
     accepted: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     seen: set[tuple[str, float, float, str]] = set()
+    # Schema v2 rows carry edit history; they pass the 4.3 hard exclusions
+    # before anything else. Rows without it are prepared exactly as before.
+    has_edit_history = any(
+        isinstance(row, dict) and noise_filter.is_v2_row(row) for row in input_rows
+    )
+    seen_pair_ids: set[str] = set()
+    numeric_key_counts = noise_filter.numeric_symbol_key_counts(
+        language,
+        (
+            (_raw_text(row), _text(row))
+            for row in input_rows
+            if isinstance(row, dict) and noise_filter.is_v2_row(row)
+        ),
+    )
+    filter_reasons: dict[str, int] = {}
     last_cue_by_source: dict[str, tuple[float, float]] = {}
     fps_by_source: dict[str, float] = {}
     for index, row in enumerate(input_rows, 1):
         try:
             normalized = _normalize_row(row, language)
+            if noise_filter.is_v2_row(row):
+                if "reviewState" not in row:
+                    row = {**row, "reviewState": "reviewed" if normalized["human_reviewed"] else "weak"}
+                reason = (
+                    "raw_text_missing"
+                    if not _raw_text(row).strip()
+                    else noise_filter.hard_exclusion(
+                        row,
+                        language=language,
+                        raw_text=_raw_text(row),
+                        target_text=normalized["text"],
+                        seen_pair_ids=seen_pair_ids,
+                        numeric_key_counts=numeric_key_counts,
+                    )
+                )
+                if reason is not None:
+                    filter_reasons[reason] = filter_reasons.get(reason, 0) + 1
+                    entry: dict[str, Any] = {"line": index, "reason": reason}
+                    if reason in noise_filter.DICTIONARY_CANDIDATE_REASONS:
+                        entry["dictionary_candidate"] = True
+                    rejected.append(entry)
+                    continue
+                normalized["human_reviewed"] = True
+                pair_id = str(row.get("pairID") or "").strip().lower()
+                if pair_id:
+                    normalized["pair_id"] = pair_id
             if not normalized["human_reviewed"]:
                 rejected.append({"line": index, "reason": "weak_ground_truth"})
                 continue
@@ -780,6 +830,16 @@ def prepare_dataset(
     }
     if "boundary_timing" in input_metadata:
         metadata["boundary_timing"] = input_metadata["boundary_timing"]
+    if has_edit_history:
+        metadata["noise_filter"] = {
+            "schema": noise_filter.FILTER_SCHEMA,
+            "rejected_by_reason": dict(sorted(filter_reasons.items())),
+            "dictionary_candidate_count": sum(
+                count
+                for reason, count in filter_reasons.items()
+                if reason in noise_filter.DICTIONARY_CANDIDATE_REASONS
+            ),
+        }
     _write_json(output_dir / "dataset_manifest.json", metadata)
     return metadata
 

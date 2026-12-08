@@ -8,7 +8,15 @@ import sys
 from pathlib import Path
 
 from .catalog import DEFAULT_MODEL_ID, MODEL_CATALOG
-from .jobs import cancel_job, create_job_request, resume_job, run_job, status_job
+from .jobs import (
+    DEFAULT_JOB_WORKER,
+    JOB_WORKERS,
+    cancel_job,
+    create_job_request,
+    resume_job,
+    run_job,
+    status_job,
+)
 from .pipeline import (
     TrainerError,
     package_artifact,
@@ -87,16 +95,25 @@ def _parser() -> argparse.ArgumentParser:
     create.add_argument("--minimum-boundary-samples", type=int, default=3)
     create.add_argument("--signing-key", type=_path, help="used when the job is run; never stored")
     create.add_argument("--allow-unsigned", action="store_true")
+    create.add_argument(
+        "--worker", choices=JOB_WORKERS, default=DEFAULT_JOB_WORKER,
+        help="which worker the job is meant for; the contract is otherwise identical",
+    )
 
     run = job_commands.add_parser("run", aliases=("start",), help="run safe incomplete job stages")
     run.add_argument("--request", required=True, type=_path)
     run.add_argument("--signing-key", type=_path, help="used only for this run; never stored")
     run.add_argument("--public-key", type=_path)
+    run.add_argument(
+        "--worker", choices=JOB_WORKERS, default=DEFAULT_JOB_WORKER,
+        help="the worker this process is; a job assigned to another worker is refused",
+    )
 
     resume = job_commands.add_parser("resume", help="clear cancellation and resume safe incomplete stages")
     resume.add_argument("--request", required=True, type=_path)
     resume.add_argument("--signing-key", type=_path, help="used only for this run; never stored")
     resume.add_argument("--public-key", type=_path)
+    resume.add_argument("--worker", choices=JOB_WORKERS, default=DEFAULT_JOB_WORKER)
 
     cancel = job_commands.add_parser("cancel", help="publish a cancellation marker")
     cancel.add_argument("--request", required=True, type=_path)
@@ -156,18 +173,21 @@ def main(argv: list[str] | None = None) -> int:
                     minimum_boundary_samples=args.minimum_boundary_samples,
                     signing_key=args.signing_key,
                     allow_unsigned=args.allow_unsigned,
+                    worker=args.worker,
                 )
             elif args.job_command in {"run", "start"}:
                 result = run_job(
                     args.request,
                     signing_key=args.signing_key,
                     public_key=args.public_key,
+                    worker=args.worker,
                 )
             elif args.job_command == "resume":
                 result = resume_job(
                     args.request,
                     signing_key=args.signing_key,
                     public_key=args.public_key,
+                    worker=args.worker,
                 )
             elif args.job_command == "cancel":
                 result = cancel_job(args.request)
