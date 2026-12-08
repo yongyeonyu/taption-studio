@@ -133,3 +133,80 @@ nonisolated struct KaomojiLibrary: Equatable, Sendable {
         value.precomposedStringWithCanonicalMapping.lowercased()
     }
 }
+
+/// `KAO1125A01`: where bundled kaomoji sit inside caption text, so the checks
+/// written for ordinary prose (the bracket warning, the ellipsis hygiene rule)
+/// leave a picked kaomoji alone. Only the bundled items are recognised; a
+/// bracket the user typed is still ordinary text.
+nonisolated enum KaomojiTextProtection {
+    /// Bundled kaomoji, longest first so a short item never claims part of a
+    /// longer one.
+    static let bundledLongestFirst: [String] = longestFirst(
+        KaomojiLibrary.bundled?.categories.flatMap(\.items).map(\.text) ?? []
+    )
+
+    static func longestFirst(_ texts: [String]) -> [String] {
+        texts.filter { !$0.isEmpty }.sorted { $0.count > $1.count }
+    }
+
+    /// Non-overlapping ranges of `kaomoji` in `text`, in text order.
+    static func ranges(
+        in text: String,
+        kaomoji: [String] = bundledLongestFirst
+    ) -> [Range<String.Index>] {
+        guard !text.isEmpty else { return [] }
+        var claimed: [Range<String.Index>] = []
+        for item in kaomoji {
+            var searchStart = text.startIndex
+            while searchStart < text.endIndex,
+                  let found = text.range(of: item, options: .literal, range: searchStart..<text.endIndex) {
+                if !claimed.contains(where: { $0.overlaps(found) }) {
+                    claimed.append(found)
+                }
+                searchStart = found.upperBound
+            }
+        }
+        return claimed.sorted { $0.lowerBound < $1.lowerBound }
+    }
+
+    /// `text` without its kaomoji.
+    static func removingKaomoji(
+        from text: String,
+        kaomoji: [String] = bundledLongestFirst
+    ) -> String {
+        mapOutsideKaomoji(text, kaomoji: kaomoji, kaomojiReplacement: { _ in "" }, transform: { $0 })
+    }
+
+    /// Applies `transform` to each stretch of `text` between kaomoji and
+    /// keeps the kaomoji themselves unchanged.
+    static func mapOutsideKaomoji(
+        _ text: String,
+        kaomoji: [String] = bundledLongestFirst,
+        transform: (String) -> String
+    ) -> String {
+        mapOutsideKaomoji(text, kaomoji: kaomoji, kaomojiReplacement: { String($0) }, transform: transform)
+    }
+
+    private static func mapOutsideKaomoji(
+        _ text: String,
+        kaomoji: [String],
+        kaomojiReplacement: (Substring) -> String,
+        transform: (String) -> String
+    ) -> String {
+        let found = ranges(in: text, kaomoji: kaomoji)
+        guard !found.isEmpty else { return transform(text) }
+        var out = ""
+        var cursor = text.startIndex
+        for range in found {
+            if cursor < range.lowerBound {
+                out += transform(String(text[cursor..<range.lowerBound]))
+            }
+            out += kaomojiReplacement(text[range])
+            cursor = range.upperBound
+        }
+        if cursor < text.endIndex {
+            out += transform(String(text[cursor...]))
+        }
+        return out
+    }
+}

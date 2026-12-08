@@ -830,13 +830,17 @@ gates here.
 ### Caption text art (bridge directives, owner released from the freeze 2026-11-28)
 
 - **FEAT-029 Kaomoji picker** (`KAO1125A01`, bridge
-  `pickle-bridge/inbox/2026-11-25-1017-kaomoji-picker.md`): browse
+  `pickle-bridge/done/2026-11-25-1017-kaomoji-picker.md`): browse
   `KaomojiLibrary.json` v2 (452 single-line items, 10 categories) by category
   and Korean tag, insert at the subtitle cursor; plain subtitle text that
   survives SRT export/import; CC BY 4.0 attribution in the third-party notices.
-  In source (`ios/Reports/KAO1125A01/result.md`). Open: the iPad box, an
+  In source (`ios/Reports/KAO1125A01/result.md`). 2026-12-08: a bundled
+  kaomoji no longer raises the "Contains a bracket" warning and keeps its own
+  `…` under the ellipsis hygiene rule; the bridge directive is answered and in
+  `pickle-bridge/done/`. Open: the iPad box, an
   owner or legal read of the dataset's folk-tradition position, tag chips
-  only (Korean tags in an English UI), no picker with a hardware keyboard.
+  only (Korean tags in an English UI; owner to choose whether a typed search
+  is wanted), no picker with a hardware keyboard.
 - **FEAT-030 Feature-phone multi-line text art** (`ART1125A01`, bridge
   `pickle-bridge/inbox/2026-11-25-1028-featurephone-art.md`): an art tab in the
   FEAT-029 picker over `FeaturePhoneArt.json` (26 items); the line switches to a
@@ -1367,7 +1371,9 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   closes, typing continues in the same subtitle; Undo removes it. Also with
   the toolbar moved over the keyboard and near the top, in light and dark
   theme, and with VoiceOver (tags read, not glyphs). Export SRT and reimport:
-  the kaomoji is unchanged (`ios/Reports/KAO1125A01/result.md`).
+  the kaomoji is unchanged (`ios/Reports/KAO1125A01/result.md`). From the
+  build after 388: a caption holding only a picked kaomoji such as `(＾▽＾)`
+  shows no bracket warning, and one with `(웃음)` beside it still does.
 - [ ] **ART1125A01 text art** (next build with FEAT-030). While typing a
   subtitle, open the smiley picker, choose Text Art, filter by category and
   tag, tap an art: it goes in on its own lines with indentation. Check the
