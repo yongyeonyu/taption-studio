@@ -433,6 +433,11 @@ extension ContentViewModel {
                         uniquingKeysWith: { _, newValue in newValue }
                     )
                     self.logAutomation("subtitle_video_export_rendered", fields: renderedFields)
+                    FinalierAnalytics.exportFinished(
+                        elapsedMilliseconds: Int(renderElapsedSeconds * 1000),
+                        outputBytes: renderedBytes,
+                        format: plan.outputFormat.rawValue
+                    )
                     self.logAutomation(
                         MemorySnapshot.eventName,
                         fields: MemorySnapshot.capture(reason: "subtitle_video_export_end")
@@ -448,6 +453,12 @@ extension ContentViewModel {
                 await MainActor.run {
                     guard let self,
                           self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                    if case .cancelled = error {
+                        FinalierAnalytics.feature("export", "cancel", result: .cancel)
+                    } else {
+                        FinalierAnalytics.feature("export", "finish", result: .fail)
+                        FinalierAnalytics.error(error, feature: "export")
+                    }
                     self.subtitleVideoExportTask = nil
                     self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false

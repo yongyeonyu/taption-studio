@@ -278,6 +278,18 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   a fresh random distinct ID per report, no person profile, report text bounded
   to the header plus the newest lines. The returned report ID is shown to the
   user for deletion requests. The email (MessageUI) route was removed.
+  The project key is read from the build (`POSTHOG_API_KEY` in Info.plist, set
+  by the git-ignored `ios/Config/PostHog.local.xcconfig`); a build without it
+  refuses to send (`PHG1208A01`).
+- `FinalierAnalytics` (`Core/Common/Diagnostics/`) owns anonymous usage events
+  (`PHG1208A01`): the five event names, the closed screen list, the property
+  allowlist, the buckets and the per-install random ID. It never imports the
+  SDK. `FinalierAnalyticsSDK` (app target only, excluded from the test host)
+  owns SDK start-up and copies `FinalierAnalytics.SDKSettings` onto it: no
+  session replay, no automatic screen, lifecycle or interaction capture, no
+  person profiles, no swizzling. A new event property is added to the allowlist
+  there and nowhere else; user text, file names, paths and project names never
+  qualify.
 - `BugReportSupportSnapshot` owns the count-and-hash project facts, model versions and
   device resource state the report adds (`SUPDGN1104`). The review button shows the
   builder's exact text from memory and writes no file. The share-sheet route hands

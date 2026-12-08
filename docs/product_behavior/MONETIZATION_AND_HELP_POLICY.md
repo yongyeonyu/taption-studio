@@ -36,7 +36,15 @@
   Connect 가격은 2026-12-01에 무료로 바꿨다(`FREREL1201`). 개인정보 라벨은
   문제 신고가 PostHog로 가므로 "진단 정보, 수집함, 신원과 연결 안 함"이다
   (`BGXPOS1126`; 소스의 `AppStoreSubmissionMetadata.privacyLabel` 문자열은 아직
-  `Data Not Collected`이고, 라벨 입력은 대표님이 웹에서 한다). 첫 유료 출시의 가격과 기기 범위는
+  `Data Not Collected`이고, 라벨 입력은 대표님이 웹에서 한다).
+- 수집 범위(`PHG1208A01`, 대표 2026-12-08): 진단(문제 신고, 사용자가 보낼 때만)
+  + **익명 사용 흐름**(앱 시작, 화면 진입, 끝난 기능, 사용자에게 보인 실패,
+  오래 걸린 작업). 설치 단위 무작위 ID, 사람 프로필 없음, 세션 리플레이와 자동
+  화면 수집 없음. 영상·자막·파일 이름·프로젝트 이름은 보내지 않는다. 허용 속성은
+  `FinalierAnalytics.allowedPropertyKeys` 한 곳이 소유한다. 이 변경이 들어간
+  빌드를 제출하기 전에 라벨에 "제품 상호작용(분석, 신원과 연결 안 함)"을 더하고
+  공개 개인정보 페이지와 심사 노트를 맞춘다(대표님 입력, 초안은
+  `ios/Reports/PHG1208A01/result.md`). 첫 유료 출시의 가격과 기기 범위는
   `docs/planning_queue/ACTION_ITEMS.md` `RB-002`가 소유한다.
 - 릴리즈 표면 감사 스크립트: `python3 ios/Scripts/audit_paid_public_release_surface.py`
   (금지 토큰 `NSUserTrackingUsageDescription`, `SKAdNetworkItems`, `GoogleMobileAds` 등과

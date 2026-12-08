@@ -127,6 +127,8 @@ extension ContentViewModel {
         }
 
         func openHelp(topicID: String = "quick-start") {
+            FinalierAnalytics.screen(.help)
+            FinalierAnalytics.feature("help", "open", result: .ok, ["page": topicID])
             statusMessage = AppUIStrings.helpOpenedMessage
             logAutomation(
                 "help_opened",
@@ -268,6 +270,7 @@ extension ContentViewModel {
             let previous = editorInterfaceSettingsPreviewBaseline ?? editorInterfaceSettings
             editorInterfaceSettingsPreviewBaseline = nil
             guard previous != normalized || editorInterfaceSettings != normalized else { return }
+            FinalierAnalytics.feature("settings", "change")
             let settingsSurface = isHomeScreen ? "home" : "editor"
             let autoCaptionFeatureGatesChanged =
                 previous.autoCaptionEnabled != normalized.autoCaptionEnabled

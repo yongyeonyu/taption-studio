@@ -29,6 +29,8 @@ handoff/
 # App Store Connect credentials must never be committed. The Issuer ID and Key
 # ID are not secrets and live in ios/Config/AppStoreConnect.json; the .p8 is.
 *.p8
+# PostHog project key for local and release builds (PHG1208A01).
+ios/Config/PostHog.local.xcconfig
 private_keys/
 **/private_keys/
 

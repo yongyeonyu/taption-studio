@@ -604,6 +604,16 @@ extension ContentViewModel {
                     rowCount: self.subtitles.count
                 )
             }
+            let captionRunFailed = !self.autoCaptionMenuRunState.failures.isEmpty
+            let captionRunMilliseconds = max(0, Int(((runTerminalUptime - runStartedAt) * 1_000).rounded()))
+            FinalierAnalytics.feature("caption", "auto_run", result: captionRunFailed ? .fail : .ok, [
+                "value_bucket": FinalierAnalytics.countBucket(self.subtitles.count)
+            ])
+            FinalierAnalytics.perf(
+                "auto_caption",
+                ms: captionRunMilliseconds,
+                result: captionRunFailed ? .fail : .ok
+            )
             self.logAutomation(
                 "auto_caption_menu_combined_run_completed",
                 fields: [

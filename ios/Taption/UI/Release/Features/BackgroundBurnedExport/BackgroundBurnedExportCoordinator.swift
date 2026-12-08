@@ -645,6 +645,8 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                 self.executionTask = nil
                 self.releaseBackgroundExecution(success: false)
                 self.isStopping = false
+                FinalierAnalytics.feature("export", "finish", result: .fail)
+                FinalierAnalytics.error(error, feature: "export")
                 AutomationLogger.shared.log(
                     "background_burned_export_failed",
                     fields: [
@@ -736,6 +738,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         executionTask = nil
         releaseBackgroundExecution(success: false)
         try? await store.removeJob(jobID)
+        FinalierAnalytics.feature("export", "cancel", result: .cancel)
         job = nil
         cancelledJobID = nil
         requestedStopReason = nil
@@ -750,6 +753,16 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         current.phaseProgress = 1
         job = current
         await updateResultURL(for: current)
+        let frameRate = Double(current.snapshot.frameRateNumerator)
+            / Double(max(1, current.snapshot.frameRateDenominator))
+        FinalierAnalytics.exportFinished(
+            // Wall time is the render time only when the job never paused.
+            elapsedMilliseconds: current.resumeCount == 0
+                ? Int(Date().timeIntervalSince(current.snapshot.createdAt) * 1000) : nil,
+            outputBytes: current.outputArtifact?.byteCount,
+            format: current.snapshot.outputFormat.rawValue,
+            mediaSeconds: frameRate > 0 ? Double(current.snapshot.totalFrameCount) / frameRate : nil
+        )
         try? await store.save(current)
         try? await store.removeIntermediateArtifacts(for: current.snapshot.jobID)
         await postCompletionNotification(for: current)

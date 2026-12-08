@@ -309,6 +309,7 @@ struct EditorSettingsPopupView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.settings")
         .onAppear {
+            FinalierAnalytics.screen(.settings)
             onRefreshTemporaryWorkspaceUsage()
             onSubtitleLearningDraftChanged(correctionNoteModel.hasUnsavedChanges)
             userThemeCatalog = EditorInterfaceUserSettingsStore().loadUserThemeCatalog()

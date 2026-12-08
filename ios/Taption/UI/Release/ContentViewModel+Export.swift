@@ -257,7 +257,8 @@ extension ContentViewModel {
         refreshSubtitleLintForCurrentDocument(includeSemanticReview: true)
         explicitProjectSaveTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = await self.saveCurrentProjectAsFCPXMLForSaveAction(reason: reason)
+            let saved = await self.saveCurrentProjectAsFCPXMLForSaveAction(reason: reason)
+            FinalierAnalytics.feature("project", "save", result: saved ? .ok : .fail)
             self.explicitProjectSaveTask = nil
         }
     }

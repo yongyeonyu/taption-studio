@@ -9,6 +9,7 @@ import TaptionSpeechPolicy
 /// lives in `TaptionSpeechPolicy` `SpeechCleanupCandidateDetector`.
 extension ContentViewModel {
     func presentSpeechCleanup() {
+        FinalierAnalytics.screen(.ai_tools)
         speechCleanup.dependencies = SpeechCleanupCoordinator.Dependencies(
             snapshot: { [weak self] in self?.speechCleanupSnapshot() ?? .unavailable(.noMedia) },
             currentRevision: { [weak self] in self?.speechCleanupRevision },
