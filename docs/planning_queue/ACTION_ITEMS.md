@@ -1232,6 +1232,12 @@ newest `TaptionLogs-*.txt`. Use the owner's long project and real speech media.
 
 **Release gate order: PV-006 → PV-001 → RB-003 → PV-003 → PV-004.**
 
+- [ ] **STRGBD1206 storage breakdown.** Settings > System > Storage Breakdown:
+  every installed Whisper/Qwen/speaker model has its own line, the fixed lines
+  (app, Core ML compile cache, caches, temporary files, projects, other) are
+  present, and the total is close to iPadOS Settings > General > iPad Storage >
+  FINALiER. Settings opens without a stall. Simulator tests passed
+  (`ios/Reports/STRGBD1206/result.md`).
 - [ ] **LAYDRG1205 in-place clip reorder.** Project with three or more clips
   and subtitles. Hold a clip's name bar 0.4 s: one haptic, a tinted copy
   follows the finger. Drag past a neighbour: clips, waveform and subtitles

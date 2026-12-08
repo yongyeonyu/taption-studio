@@ -1601,6 +1601,24 @@ extension EditorSettingsPopupView {
         }
     }
 
+    /// STRGBD1206: every line of what the app stores, so the rows above (which
+    /// each cover one owner) can be compared with the system's app size.
+    var storageBreakdownRow: some View {
+        StorageBreakdownCard(
+            refreshToken: StorageBreakdownRefreshToken(
+                temporaryWorkspaceUsage: temporaryWorkspaceUsage,
+                whisperModelStorageSummary: whisperModelStorageSummary,
+                isLocalModelInstalled:
+                    subtitleLearningLocalModelPresentation.installState == .installed
+            )
+        ) {
+            settingLabelCell(
+                title: uiText(AppUIStrings.settingsStorageBreakdownTitle),
+                detail: uiText(AppUIStrings.settingsStorageBreakdownDetail)
+            )
+        }
+    }
+
     var modelStorageUsageDisplayText: String {
         ByteCountFormatter.string(
             fromByteCount: Int64(whisperModelStorageSummary.totalInstalledByteCount),
@@ -2004,6 +2022,7 @@ extension EditorSettingsPopupView {
             voiceInputLocaleRow
             temporaryStorageRow
             modelStorageRow
+            storageBreakdownRow
             bugReportRow
             videoExportSettingsSection
             Button {

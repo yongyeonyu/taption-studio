@@ -245,3 +245,24 @@ Help will need to explain:
 - Export: stickers are burned into the exported video exactly as the
   preview shows them. Undo/redo covers every change.
 - Emoji artwork: Microsoft Fluent Emoji (MIT), listed in the notices.
+
+## 저장 공간 상세 (STRGBD1206, 2026-12-06)
+
+도움말에 반영할 내용입니다. 도움말 본문은 아직 고치지 않았습니다.
+
+- 위치: 설정 > 시스템 > "저장 공간 상세" 카드 ("음성 인식 모델 저장 공간" 아래).
+- 보여 주는 것: 합계와 항목별 용량. 앱 본체, 설치된 모델 각각(Whisper 인식 모델,
+  번역용 Qwen 모델, 화자 모델), 모델 부속 파일(토크나이저, 내려받는 중인 파일),
+  Core ML 컴파일 캐시, 캐시, 임시 파일, 프로젝트와 문서, 기타 앱 데이터.
+- 합계는 iPadOS 설정 > 일반 > iPad 저장 공간에 보이는 앱 용량과 거의 같습니다.
+  기기가 실제로 차지한 크기(할당 크기)로 셉니다.
+- 설치하지 않은 모델은 줄이 없습니다.
+- 이 카드는 보기 전용입니다. 줄이는 방법은 기존 그대로입니다.
+  - 모델: "미사용 모델 삭제" 또는 AI 설정에서 모델별 삭제.
+  - 캐시, 임시 파일, Core ML 컴파일 캐시: "캐시 비우기" (Core ML 캐시는 다음 실행 때 정리될 수 있음).
+  - 프로젝트와 문서: 프로젝트 브라우저에서 프로젝트 삭제.
+- Core ML 컴파일 캐시는 모델을 처음 실행할 때 iPadOS가 만드는 파일이며, 지워도
+  다음 실행 때 다시 만들어집니다(첫 실행이 느려짐).
+- 코드: `Core/Common/Diagnostics/AppStorageBreakdown.swift`,
+  `UI/Release/Features/StorageBreakdown/`, 문구 `Language/screens/settings.json`
+  (`settingsStorageBreakdown*`).

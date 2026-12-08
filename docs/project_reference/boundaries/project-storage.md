@@ -50,6 +50,22 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
 - Storage migration and SRT tests prove bytes/encoding/input limits; Files and
   real external-provider association are separate physical behavior gates.
 
+## Settings storage breakdown (`STRGBD1206`)
+
+- `Core/Common/Diagnostics/AppStorageBreakdown.swift` owns a read-only scan of
+  the app bundle, Documents, Library and tmp. Each file belongs to its most
+  specific line, so the lines add up to the app's allocated size. It has no
+  delete path and no cache policy.
+- `UI/Release/Features/StorageBreakdown/StorageBreakdownCoordinator.swift` owns
+  the measured value and builds the folder list from the owners' own path
+  functions (Whisper menu models current and legacy, `AIModelInstaller`,
+  `SpeakerDiarizationEngineModelInstaller`, the private Hub root, the E5RT
+  cache). A new downloadable model family must be added there.
+  `StorageBreakdownCard.swift` renders it in Settings > System. No state lives
+  in `ContentViewModel`.
+- Proof: `AppStorageBreakdownTests`. Agreement with the iPadOS storage figure
+  is a physical gate.
+
 ## Transcript, QC report and WebVTT import
 
 - `Core/Common/Transcript/TranscriptFormatter.swift` owns display-only TXT /
