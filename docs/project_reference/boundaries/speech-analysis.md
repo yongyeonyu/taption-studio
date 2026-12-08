@@ -238,6 +238,21 @@ data as a side effect of training.
   and two shared fixtures pin the verdicts and the digest. The manual Export
   Dataset button still writes schema v1. Nothing collects pairs
   automatically, and no pair leaves the device: both stay the owner's word.
+- Personalization key vault (`PERS1201A01` section 6):
+  `Core/Release/Security/` owns the key hierarchy and file encryption of
+  personalization data. `PersonalizationKeyVault` wraps a random master key
+  once under a key derived from the 6-digit PIN (PBKDF2-HMAC-SHA256, 600,000
+  iterations, recorded in the vault record so the KDF can change) and once
+  under a 32-byte recovery key (`PersonalizationRecoveryKey`, shown once as
+  Crockford Base32). A PIN change re-wraps the master key only. Wrong PINs
+  are counted in the record: from the fifth each costs a growing delay, the
+  tenth locks the PIN and only the recovery key opens the vault.
+  `PersonalizationEnvelopeCrypto` encrypts each file with AES-256-GCM, a
+  fresh nonce and the file's user, kind and id as authenticated data.
+  `PersonalizationKeyVaultStore` is the one file that holds the record; the
+  PIN, the master key and the recovery key are stored nowhere and logged
+  nowhere. System APIs only (CryptoKit, CommonCrypto, Security). No screen
+  and no caller exists yet: the feature stays off.
 - `tools/subtitle_learning_trainer/` is the Mac-local trainer boundary. Its
   `prepare`, `train`, `verify` and `package` commands consume bounded JSONL or
   the iPad's exported dataset manifest and emit one signed manifest covering
