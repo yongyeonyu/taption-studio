@@ -56,6 +56,23 @@ nonisolated enum WhisperMenuContinuedPreparationStage: CaseIterable, Sendable {
             return 0.12
         }
     }
+
+    /// Progress published while the model is still loading. A cold Large load
+    /// took 289 s on the iPad (PLYSTT1129 log) with the value fixed at
+    /// `modelPreparationStarted`, which reads as a stall and lets the system
+    /// expire a continued-processing task that reports no progress. The value
+    /// rises with the wait and stays below `modelPrepared`.
+    static func modelPreparationProgress(elapsed: TimeInterval) -> Double {
+        let start = Self.modelPreparationStarted.autoCaptionProgress
+        let ceiling = Self.modelPrepared.autoCaptionProgress - 0.001
+        guard elapsed.isFinite, elapsed > 0 else { return start }
+        let share = 1 - exp(-elapsed / modelPreparationProgressTimeConstant)
+        return min(ceiling, start + (ceiling - start) * share)
+    }
+
+    static let modelPreparationProgressTimeConstant: TimeInterval = 90
+    static let modelPreparationHeartbeatNanoseconds: UInt64 = 2_000_000_000
+    static let modelPreparationWaitLogInterval: TimeInterval = 15
 }
 
 extension ContentViewModel {
@@ -964,7 +981,8 @@ extension ContentViewModel {
                         isPhone: false,
                         isInteractionCritical: signals.isInteractionCritical,
                         editActive: self?.timelineDragSession != nil,
-                        thermalState: signals.thermalState
+                        thermalState: signals.thermalState,
+                        recognitionWaiting: self?.whisperModelPrewarmRecognitionDemand == true
                     ) { break }
                     try await Task.sleep(
                         nanoseconds: BackgroundAnalysisCheckpointPolicy.gateRetryNanoseconds
@@ -976,7 +994,8 @@ extension ContentViewModel {
                     isPhone: false,
                     isInteractionCritical: finalSignals.isInteractionCritical,
                     editActive: self?.timelineDragSession != nil,
-                    thermalState: finalSignals.thermalState
+                    thermalState: finalSignals.thermalState,
+                    recognitionWaiting: self?.whisperModelPrewarmRecognitionDemand == true
                 ) else {
                     throw CancellationError()
                 }
@@ -1051,10 +1070,17 @@ extension ContentViewModel {
         isPhone: Bool,
         isInteractionCritical: Bool = false,
         editActive: Bool = false,
-        thermalState: ProcessInfo.ThermalState = .nominal
+        thermalState: ProcessInfo.ThermalState = .nominal,
+        recognitionWaiting: Bool = false
     ) -> Bool {
+        guard !isPhone else { return false }
+        // A recognition run that waits on this prewarm made the load required
+        // work. The gates below hold back optional work only; with them still
+        // applied the run sat at "model preparation started" for as long as
+        // the device stayed hot or an edit stayed open (STT3PC1206).
+        if recognitionWaiting { return true }
         // Heat: the THM018 ladder admits optional work below `.critical`.
-        !isPhone && !isInteractionCritical && !editActive
+        return !isInteractionCritical && !editActive
             && ThermalWorkloadPolicy.admitsNewOptionalWork(thermalState)
     }
 
@@ -1073,6 +1099,7 @@ extension ContentViewModel {
         whisperModelPrewarmTask = nil
         whisperModelPrewarmModelID = nil
         whisperModelPrewarmModelPath = nil
+        whisperModelPrewarmRecognitionDemand = false
         logAutomation(
             "whisper_menu_model_prewarm_cancel_requested",
             fields: [
@@ -1110,6 +1137,11 @@ extension ContentViewModel {
             .autoCaption,
             progress: WhisperMenuContinuedPreparationStage.modelPreparationStarted.autoCaptionProgress
         )
+        let preparationHeartbeat = startWhisperMenuModelPreparationHeartbeat(
+            modelID: modelID,
+            requestID: requestID
+        )
+        defer { preparationHeartbeat.cancel() }
         if whisperModelPrewarmModelID == modelID,
            whisperModelPrewarmModelPath == modelPath,
            let prewarmTask = whisperModelPrewarmTask {
@@ -1137,7 +1169,9 @@ extension ContentViewModel {
                     ]
                 )
                 let recognitionPrepareAwaitStarted = ProcessInfo.processInfo.systemUptime
+                whisperModelPrewarmRecognitionDemand = true
                 let prewarmResult = await prewarmTask.value
+                whisperModelPrewarmRecognitionDemand = false
                 if let requestID {
                     try checkWhisperRecognitionRequest(requestID)
                 }
@@ -1270,6 +1304,55 @@ extension ContentViewModel {
         verifiedResult.checksumElapsed = checksumElapsed
         verifiedResult.recognitionSource = "direct_prepare"
         return verifiedResult
+    }
+
+    /// Keeps the model-preparation wait visible and attributable. Progress
+    /// moves inside the preparation band, and every
+    /// `modelPreparationWaitLogInterval` one diagnostic names what the wait is
+    /// behind: the prewarm task, the touch gate, heat or an open edit.
+    private func startWhisperMenuModelPreparationHeartbeat(
+        modelID: WhisperRecognitionModelID,
+        requestID: UUID?
+    ) -> Task<Void, Never> {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        return Task { @MainActor [weak self] in
+            var nextLogElapsed = WhisperMenuContinuedPreparationStage.modelPreparationWaitLogInterval
+            while !Task.isCancelled {
+                try? await Task.sleep(
+                    nanoseconds: WhisperMenuContinuedPreparationStage.modelPreparationHeartbeatNanoseconds
+                )
+                guard !Task.isCancelled, let self else { return }
+                if let requestID, !self.isCurrentWhisperRecognitionRequest(requestID) {
+                    // The run was stopped: the prewarm is optional work again.
+                    self.whisperModelPrewarmRecognitionDemand = false
+                    return
+                }
+                let elapsed = max(0, ProcessInfo.processInfo.systemUptime - startedAt)
+                self.updateAutoCaptionContinuedAnalysis(
+                    .autoCaption,
+                    progress: WhisperMenuContinuedPreparationStage.modelPreparationProgress(elapsed: elapsed)
+                )
+                guard elapsed >= nextLogElapsed else { continue }
+                nextLogElapsed += WhisperMenuContinuedPreparationStage.modelPreparationWaitLogInterval
+                let signals = AdaptiveResourceGovernor.shared.currentEffectiveSignals
+                self.logAutomation(
+                    "whisper_menu_model_prepare_waiting",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "elapsed_sec": .double(elapsed),
+                        "prewarm_task_present": .bool(self.whisperModelPrewarmTask != nil),
+                        "prewarm_awaited_by_recognition": .bool(self.whisperModelPrewarmRecognitionDemand),
+                        "interaction_gate_active": .bool(
+                            BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                        ),
+                        "interaction_critical": .bool(signals.isInteractionCritical),
+                        "edit_active": .bool(self.timelineDragSession != nil),
+                        "thermal_state": .int(signals.thermalState.rawValue),
+                        "status": .string("waiting")
+                    ]
+                )
+            }
+        }
     }
 
     func installedWhisperMenuModelURL(

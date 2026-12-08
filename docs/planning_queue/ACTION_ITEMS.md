@@ -728,6 +728,18 @@ Open:
   (`sim1204ui`). iPad drag and tap passed 2026-12-04 (`noon1204`). Open: the
   hint's hold-to-delete is still behind that overlay (read from source, not tried).
 
+### BUG-016 — Auto caption stays at 3 % on the iPad (`STT3PC1206`)
+
+- 3 % is "model preparation started". Two causes, both fixed in source: the
+  run inherited the passive prewarm's optional-work gates (heat, open edit,
+  critical interaction), and a cold model load (289 s for Large v3 in the
+  2026-11-29 log) published no progress or status text.
+- Open: the owner's 2026-12-06 occurrence (more than five minutes at 3 %) is
+  not attributed, because the iPad log could not be pulled. On the next
+  occurrence read `whisper_menu_model_prepare_waiting` in the log: it names
+  the touch gate, heat, edit state and the prewarm task. A touch gate that
+  never clears is not fixed. `ios/Reports/STT3PC1206/result.md`.
+
 ## Performance
 
 Physical performance gates are under Physical verification (`PV-006`).
@@ -1273,6 +1285,11 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   queue that has items, open another project: the queue list is not in the
   trackpad widget and 자막 생성 runs on the open project. Reopen the group:
   the list is back. Evidence `ios/Reports/QUEPRJ1129/`.
+- [ ] **STT3PC1206 model loading at 3 %** (first build after 388). Right after
+  installing a new build, run 자막 생성 with Large v3. The percentage should
+  keep moving during the first minutes and the status line should read
+  음성 인식 모델 불러오기. If it stays at 3 % again, leave the app as it is
+  and report (`BUG-016`).
 - [ ] **PLYSTT1129 play after recognition** (Debug 00.03.75 (381)). Run 자막
   생성 on a clip, then press play. If the video does not move, leave the app
   as it is and report: the log's `play_progress_check` names the cause.
