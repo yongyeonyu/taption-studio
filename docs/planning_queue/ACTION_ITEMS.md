@@ -625,12 +625,19 @@ them. Procedure: `.agents/skills/taption-device-handoff/SKILL.md`.
 - Run both engines on the same two-similar-voice media and labeled sidecar on
   one candidate. Close only when each log proves the requested engine ran,
   measurement is complete and subtitle text/order/ids/timing stay exact.
-- `FNR1207A01` (bridge, in `pickle-bridge/inbox/`, Cartesia Ink cloud STT) is
-  not started: the document checks and the privacy comparison are in
-  `ios/Reports/FNR1207A01/privacy-options.md` (interim, 2026-12-08). OWNER:
-  choose A (on-device only), B (cloud as an opt-in) or C (cloud default); B
-  and C also need Cartesia's retention terms, the dashboard rate and approval
-  for a real call before any code.
+- `FNR1207A01` (bridge, in `pickle-bridge/inbox/`, Cartesia Ink cloud STT;
+  owner 2026-12-08: option B, beta and opt-in in this version;
+  `ios/Reports/FNR1207A01/result.md`):
+  - Done in source: the engine core (catalog entry, runtime, user key in the
+    Keychain, project consent, route and fallback policy) with mock tests. It
+    is not reachable from the app yet.
+  - Open: the Settings engine choice with the transfer confirmation, the
+    per-send summary, the Auto Caption run wiring with the fallback notice,
+    in-app copy, and the App Store Connect change draft merged with
+    `ios/Reports/PHG1208A01/asc-changes.md`.
+  - OWNER: approval for one live call (Cartesia credits), and the dashboard
+    rate check. Cartesia may train on inputs unless the account opted out;
+    zero retention is Enterprise only.
 - `FNR1206A01` (bridge, in `pickle-bridge/inbox/`, owner 2026-12-06) rides on
   this run: the WhisperX stage table is confirmed from source
   (`ios/Reports/FNR1206A01/result.md`, interim, 2026-12-08); its device part

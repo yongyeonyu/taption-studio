@@ -40,6 +40,7 @@ FORBIDDEN_PROVIDER_PACKAGE_TOKENS = [
 FORBIDDEN_RUNTIME_PATTERNS = {
     "provider_api_url": [
         r"api\.anthropic\.com",
+        r"api\.cartesia\.ai",
         r"api\.cohere\.ai",
         r"api\.mistral\.ai",
         r"api\.openai\.com",
@@ -48,6 +49,7 @@ FORBIDDEN_RUNTIME_PATTERNS = {
     ],
     "provider_api_key_literal": [
         r"\bANTHROPIC_API_KEY\b",
+        r"\bCARTESIA_API_KEY\b",
         r"\bCLAUDE_API_KEY\b",
         r"\bCOHERE_API_KEY\b",
         r"\bGEMINI_API_KEY\b",
@@ -73,6 +75,11 @@ FORBIDDEN_RUNTIME_PATTERNS = {
 PROVIDER_HOST_ALLOWLIST = {
     "ios/Taption/Core/Release/ExternalAI/ExternalAIClaudeTransport.swift": {
         "provider_api_url": [r"api\.anthropic\.com"],
+    },
+    # FNR1207A01 (owner 2026-12-08): cloud speech recognition as a beta,
+    # opt-in engine with the user's own key. Only its runtime names the host.
+    "ios/Taption/Core/Release/Speech/CartesiaInkRecognitionRuntime.swift": {
+        "provider_api_url": [r"api\.cartesia\.ai"],
     },
 }
 
