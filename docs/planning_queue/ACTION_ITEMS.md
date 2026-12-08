@@ -942,6 +942,26 @@ gates here.
   TestFlight or review build may enable Catalyst or another device family
   before the owner schedules it.
 
+### In progress — local model beyond translation (`QWNOPN1208`)
+
+- **FEAT-037 Local Qwen3 as the default subtitle corrector.** Owner decisions
+  2026-12-08: open the downloaded local model beyond translation; it is the
+  default for spelling and English spelling correction; with no model the
+  dictionary-based check runs as before and the correction screen points to
+  the download (about 1 GB, no automatic download, no bundling); local
+  correction is public first while Claude polish and the Settings AI tab stay
+  closed. Plan and unit list: `ios/Reports/QWNOPN1208/plan.md`.
+  - In source: the polish runtime on the local model and the second pass of
+    the proofreading scan (word proposals on the existing marked-word surface,
+    applied only when picked).
+    The proofreading popup says so in one line and, with no model, points to
+    the download (authored Korean).
+  - Open: whole-line proposals for
+    spacing and punctuation; low-confidence cue review; the personal adapter
+    in correction; the Claude / on-device choice inside the closed AI tab.
+  - Device gate: real quality, speed, heat and memory of the 1.7B model after
+    recognition on an iPad. Not measurable without a downloaded model.
+
 ### Not started — domains and data
 
 - **FEAT-032 Personalization AI pipeline** (`PERS1201A01`, bridge

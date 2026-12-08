@@ -55,7 +55,11 @@ final class SubtitleProofreadingScanCoordinator: ObservableObject {
         _ cues: [SubtitleProofreadingScanCue]
     ) async -> [SubtitleProofreadingWordCandidate]
 
-    static let shared = SubtitleProofreadingScanCoordinator()
+    /// QWNOPN1208: the shared scan adds the local model's word proposals to
+    /// the deterministic ones. With no model installed it adds nothing.
+    static let shared = SubtitleProofreadingScanCoordinator(
+        localLLMProvider: { await LocalLLMProofreadingProvider.candidates(in: $0) }
+    )
 
     @Published private(set) var snapshot: SubtitleProofreadingScanSnapshot?
     @Published private(set) var findingsBySegmentID: [UUID: [SubtitleProofreadingFinding]] = [:]
@@ -99,15 +103,20 @@ final class SubtitleProofreadingScanCoordinator: ObservableObject {
             return
         }
         let provider: Provider
+        // The automatic scan shows the deterministic findings first, then
+        // merges what the local model adds. The second pass never removes one.
+        let secondPass: Provider?
         switch providerSelection {
         case .automatic:
             provider = automaticProvider
+            secondPass = localLLMProvider
         case .localLLM:
             guard let localLLMProvider else {
                 status = .providerUnavailable
                 return
             }
             provider = localLLMProvider
+            secondPass = nil
         }
 
         let generation = UUID()
@@ -122,6 +131,20 @@ final class SubtitleProofreadingScanCoordinator: ObservableObject {
                 return
             }
             self.install(candidates, for: snapshot)
+            guard let secondPass else {
+                self.scanTask = nil
+                return
+            }
+            let added = await secondPass(snapshot.cues)
+            guard !Task.isCancelled,
+                  self.generation == generation,
+                  self.snapshot == snapshot else {
+                return
+            }
+            if !added.isEmpty {
+                self.install(candidates + added, for: snapshot)
+            }
+            self.scanTask = nil
         }
     }
 
@@ -227,7 +250,6 @@ final class SubtitleProofreadingScanCoordinator: ObservableObject {
                 return $0.wordRange.length < $1.wordRange.length
             }
         }
-        scanTask = nil
         findingsBySegmentID = grouped
         status = .available
     }

@@ -4976,6 +4976,10 @@
 "The subtitle language could not be identified or is not supported for sentence suggestions." = "The subtitle language could not be identified or is not supported for sentence suggestions.";
 "subtitleProofreadingNoSuggestionsMessage" = "No suggestions available.";
 "No suggestions available." = "No suggestions available.";
+"subtitleProofreadingLocalModelDownloadMessage" = "To get more suggestions, download the local language model (about 1 GB) in the Auto Caption menu, Translation tab. Everything runs on this device; nothing is sent.";
+"To get more suggestions, download the local language model (about 1 GB) in the Auto Caption menu, Translation tab. Everything runs on this device; nothing is sent." = "To get more suggestions, download the local language model (about 1 GB) in the Auto Caption menu, Translation tab. Everything runs on this device; nothing is sent.";
+"subtitleProofreadingLocalModelActiveMessage" = "Includes suggestions from the local language model on this device. Nothing is sent.";
+"Includes suggestions from the local language model on this device. Nothing is sent." = "Includes suggestions from the local language model on this device. Nothing is sent.";
 "subtitleProofreadingRequestFailedMessage" = "Sentence suggestions could not be prepared. Try again.";
 "Sentence suggestions could not be prepared. Try again." = "Sentence suggestions could not be prepared. Try again.";
 "subtitleProofreadingSentenceSuggestionsTitle" = "Sentence Suggestions";
