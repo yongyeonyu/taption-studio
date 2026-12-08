@@ -1,0 +1,29 @@
+name: Sensitive value check
+
+# Second line of defence behind scripts/hooks/pre-commit: commits pushed from a
+# clone without the hook installed (or through the web UI) are checked here.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check added lines for credentials and personal identifiers
+        env:
+          BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            BEFORE="$(git rev-parse "$AFTER^" 2>/dev/null || true)"
+          fi
+          [ -n "$BEFORE" ] || { echo "no base commit; nothing to compare"; exit 0; }
+          bash scripts/hooks/check_sensitive.sh --range "$BEFORE..$AFTER"

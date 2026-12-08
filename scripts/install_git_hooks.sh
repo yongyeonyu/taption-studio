@@ -25,6 +25,7 @@ MODE="${1:-install}"
 missing=()
 [[ -f "$HOOKS_DIR/pre-commit" ]] || missing+=("$HOOKS_DIR/pre-commit")
 [[ -f "$HOOK_LIB" ]] || missing+=("$HOOK_LIB")
+[[ -f "$HOOKS_DIR/check_sensitive.sh" ]] || missing+=("$HOOKS_DIR/check_sensitive.sh")
 
 case "$MODE" in
   --check)
@@ -63,6 +64,7 @@ if (( ${#missing[@]} > 0 )); then
 fi
 
 [[ -x "$HOOKS_DIR/pre-commit" ]] || chmod +x "$HOOKS_DIR/pre-commit"
+[[ -x "$HOOKS_DIR/check_sensitive.sh" ]] || chmod +x "$HOOKS_DIR/check_sensitive.sh"
 git config core.hooksPath "$HOOKS_DIR"
 
 echo "installed: core.hooksPath = $HOOKS_DIR"

@@ -157,6 +157,12 @@ safely". Documentation-only work needs no Xcode build.
   submission each need the owner's explicit word. Declarations in the owner's
   name (age rating, content rights, privacy label, review contact) are the
   owner's to enter. Never type a password, API key or token anywhere.
+- Nothing that identifies or authenticates an account goes to GitHub (owner,
+  2026-12-08): no API key, token or password, and no account e-mail,
+  organisation/account ID or billing detail. Write where it lives instead
+  ("see the internal Notion page"). `scripts/hooks/check_sensitive.sh` blocks
+  it at commit time and in CI; run `scripts/install_git_hooks.sh` once per
+  clone. This repository is public.
 - Preserve source, user records, evidence and active artifacts.
 
 ## Read workflows on demand

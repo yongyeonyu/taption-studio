@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# pre-commit — block staged deletions of test files (Q15 = A, 2026-10-24).
+# pre-commit — block staged deletions of test files (Q15 = A, 2026-10-24),
+# and credentials / personal identifiers (check_sensitive.sh, 2026-12-08).
 #
 # Why this exists
 # ---------------
@@ -37,6 +38,11 @@
 # or run `scripts/install_git_hooks.sh`.
 
 set -euo pipefail
+
+# Credentials and personal identifiers never go to GitHub (owner directive,
+# 2026-12-08). Runs first and independently of the test-deletion guard below,
+# so neither that guard's bypass nor its early exits can skip it.
+"$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check_sensitive.sh"
 
 if [[ "${ALLOW_TEST_DELETION:-}" == "1" ]]; then
   echo "pre-commit: ALLOW_TEST_DELETION=1 — skipping the test-deletion guard." >&2
