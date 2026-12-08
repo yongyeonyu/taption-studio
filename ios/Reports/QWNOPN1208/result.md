@@ -31,7 +31,27 @@ first "not admitted" value. No rejection record exists.
 
 ## Evidence
 
-See "Runs" below.
+- `unit-05` (simulator `claude-ipad`, Debug, 2026-12-09): 114 tests in 10
+  suites passed: `LocalLLMPolishRuntimeTests`, `LocalLLMProofreadingProviderTests`,
+  `ExternalAIPolishTests`, `SubtitleProofreadingScanCoordinatorTests`,
+  `SubtitleProofreadingCoordinatorTests`, `AppUIStringsTests`,
+  `AppUILocalizationTests`, `AISettingsContractTests` and the two boundary
+  suites. `unit-03` and `unit-04` failed to compile (a missing import, a test
+  isolation error) and were fixed.
+- `probe-01`: with the second pass, the minority-change limit, the installed
+  check and the exact-number check disabled, four tests fail
+  (`automaticScanKeepsDeterministicFindingsAndMergesTheLocalOnes`,
+  `rewrittenRespacedOrReorderedLinesGiveNoCandidate`,
+  `missingModelSendsNothingToTheGenerator`,
+  `answerMustHoldExactlyTheRequestedNumbers`). Guards restored.
+- `python3 ios/Scripts/build_localization.py check`: catalog and generated
+  resources match.
+- The popup also shows one status line (`LocalLLMProofreadingNotice`): the
+  download pointer without a model, "included, nothing is sent" with one,
+  nothing under the memory floor.
+- Limit of the proof: "the AI tab is closed in Release" is tested in a Debug
+  run (no launch argument means closed); the Release branch is a literal
+  `false` in source.
 
 ## Remaining gates
 
