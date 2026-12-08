@@ -346,7 +346,9 @@ checklist 2B, `RB-002` (price and the four audit scripts).
 `FEAT-023` → `FEAT-020` → `FEAT-021`), then export and handoff (`FEAT-010` →
 `FEAT-003` → `FEAT-004` → `FEAT-018`), then audio and voice (`EXP-002`
 decides the provider → `FEAT-011` → `FEAT-025` → `FEAT-026`), then the other
-experiments (`EXP-001`, `EXP-003`, `EXP-004`).
+experiments (`EXP-001`, `EXP-003`, `EXP-004`). `FEAT-036` (on-device
+sticker image generation) is outside this order: it starts only on the
+owner's separate word.
 
 For each: write the design record in `docs/product_behavior/` and register
 owners in `FEATURE_BOUNDARIES.md` before any code; build the data model and
@@ -908,6 +910,25 @@ gates here.
   promotion (`CorrectionSuggestionAccumulator`) and the transport/consent
   layer (`ExternalAITransport`, `ExternalAIConsentStoring`) already in source,
   so those are extended, not rebuilt.
+
+- **FEAT-036 On-device sticker image generation** (`STKR1202A01`, bridge
+  `pickle-bridge/done/2026-12-02-stkr1202a01-ondevice-sticker-roadmap.md`,
+  owner 2026-12-02): generate simple sticker images inside the app on the
+  iPad, offline, with no always-on server. Registered only; nothing starts,
+  including model research, before the owner's separate word. Same layer as
+  `FEAT-032` (after-launch work). Shape given by the directive: an
+  open-weight base model with a licence that allows commercial use (licence
+  rechecked when candidates are chosen), a sticker-style LoRA trained on a
+  cloud GPU that runs only while training, Core ML conversion and
+  quantization, the model shipped as a data file, generation on an iPad Pro
+  M2. Not allowed: distilling closed-weight models, training on API output
+  before the terms are checked, an always-on GPU server. First step when
+  started: two or three base-model candidates compared by licence, Core ML
+  convertibility and measured iPad speed, reported to the owner before a
+  choice. Separate from `FEAT-034` (text stickers and decoration, which draw
+  bundled art and generate nothing). Phase 7 rules apply: design record,
+  `FEATURE_BOUNDARIES.md` owners, and code, weight and output licences
+  proved separately (`ios/Reports/STKR1202A01/result.md`).
 
 - **FEAT-005 Canonical Transcript domain**: immutable recognition evidence
   (engine, model hash/version, word timing, confidence, speaker, VAD source)
