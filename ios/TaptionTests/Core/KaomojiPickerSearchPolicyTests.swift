@@ -154,4 +154,47 @@ struct KaomojiPickerSearchPolicyTests {
             #expect(bundle.localizedString(forKey: "kaomoji.picker.search_prompt", value: nil, table: nil) == expected)
         }
     }
+
+    // MARK: - KAOCLR1208: closing without a pick
+
+    @Test func closingRemovesExactlyWhatWasTypedSinceThePickerOpened() {
+        let opened = anchor("안녕 하세요", caret: 3)
+        #expect(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: opened, text: "안녕 고양이하세요", selection: caret(6)
+        ) == NSRange(location: 3, length: 3))
+        // Spaces typed around the word go too: the text is back as it was.
+        #expect(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: opened, text: "안녕  고양이 하세요", selection: caret(8)
+        ) == NSRange(location: 3, length: 5))
+        // A syllable still being composed is part of the word.
+        #expect(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: opened, text: "안녕 톢하세요", selection: caret(4)
+        ) == NSRange(location: 3, length: 1))
+    }
+
+    @Test func closingWithNothingTypedRemovesNothing() {
+        #expect(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: anchor("안녕 하세요", caret: 3), text: "안녕 하세요", selection: caret(3)
+        ) == nil)
+    }
+
+    @Test func closingKeepsTextThatIsNotASearchWord() {
+        let opened = anchor("안녕 하세요", caret: 3)
+        // Text from before the picker opened was edited.
+        #expect(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: opened, text: "안 고양이하세요", selection: caret(5)
+        ) == nil)
+        // The caret left the typed word.
+        #expect(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: opened, text: "안녕 고양이하세요", selection: caret(1)
+        ) == nil)
+        // A line break or a long run is the subtitle being written.
+        #expect(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: opened, text: "안녕 고\n양이하세요", selection: caret(7)
+        ) == nil)
+        let sentence = String(repeating: "가", count: KaomojiPickerSearchPolicy.maxQueryLength + 1)
+        #expect(KaomojiPickerSearchPolicy.rangeToRemoveOnClose(
+            since: opened, text: "안녕 \(sentence)하세요", selection: caret(3 + sentence.count)
+        ) == nil)
+    }
 }

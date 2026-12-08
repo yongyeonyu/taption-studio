@@ -860,9 +860,11 @@ gates here.
     is typed into the subtitle, shown in the picker's tag row, matched against
     kaomoji text, tags and category names (text art: name, tags, category),
     and replaced by the pick. No second text field: one would take the
-    keyboard from the subtitle and end the edit. Open: the iPad box below,
-    and the owner's choice between this and a real search field
-    (`ios/Reports/KAOSRC1208/result.md`).
+    keyboard from the subtitle and end the edit. The owner kept this form
+    2026-12-08 and added: closing the picker without a pick takes the typed
+    word out of the subtitle again (`KAOCLR1208`, in source,
+    `ios/Reports/KAOCLR1208/result.md`). Not covered: the picker closing
+    because editing itself ended. Open: the iPad box below.
 - **FEAT-030 Feature-phone multi-line text art** (`ART1125A01`, bridge
   `pickle-bridge/done/2026-11-25-1028-featurephone-art.md`): an art tab in the
   FEAT-029 picker over `FeaturePhoneArt.json` (26 items); the line switches to a
@@ -892,8 +894,9 @@ gates here.
     exported captions hold text art (`ios/Reports/ARTSRT1208/result.md`). Not
     covered: the FCPXML + SRT export without the bundle, and the SRT a batch
     auto-caption run writes for each video, which has no completion notice.
-  - Open: only the bundled D2Coding is used; monospaced fonts the user
-    imported are not offered (owner to choose).
+  - Decided (owner 2026-12-08): text art uses the bundled D2Coding only;
+    monospaced fonts the user imported are not offered. The 26 arts are drawn
+    to D2Coding's cells.
 
 ### In progress — Mac, iPhone and iPhone Duo support (`MACCAT1205`)
 
@@ -1435,10 +1438,18 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   also shows in the subtitle and the preview. Tap one: the word is gone, the
   kaomoji sits where the caret was, the keyboard stays and typing goes on.
   One Undo, then another: note what each removes. Same on the Text Art tab
-  with `토끼`. Also: an English word, a word with no result, the picker closed
-  without a pick (the word stays in the subtitle), dictation or a suggestion
-  bar pick as the word, light and dark, VoiceOver reading the search word
-  (`ios/Reports/KAOSRC1208/result.md`).
+  with `토끼`. Also: an English word, a word with no result, dictation or a
+  suggestion bar pick as the word, light and dark, VoiceOver reading the
+  search word (`ios/Reports/KAOSRC1208/result.md`).
+- [ ] **KAOCLR1208 search word removed on close** (build after 388). Caret in
+  the middle of a subtitle, open the picker, type `고양이` and close it with
+  its close button: the word is gone and the caret is where it was. Again
+  with the toolbar smiley as the close, and again while the last syllable is
+  still being composed (`고양ㅇ`). Type on: the text continues at that place.
+  Undo after a close: note what it removes. Type a full sentence (over 24
+  characters) or a line break with the picker open, then close: that text
+  stays. End editing (tap outside) with a word typed: note whether the word
+  stays (`ios/Reports/KAOCLR1208/result.md`).
 - [ ] **ART1125A01 text art** (next build with FEAT-030). While typing a
   subtitle, open the smiley picker, choose Text Art, filter by category and
   tag, tap an art: it goes in on its own lines with indentation. Check the

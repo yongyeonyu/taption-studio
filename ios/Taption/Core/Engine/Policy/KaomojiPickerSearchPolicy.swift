@@ -58,6 +58,22 @@ nonisolated enum KaomojiPickerSearchPolicy {
               typed.rangeOfCharacter(from: .newlines) == nil else { return nil }
         return Typed(query: typed.trimmingCharacters(in: .whitespaces), range: range)
     }
+
+    /// `KAOCLR1208`: what to take out of the subtitle when the picker closes
+    /// without a pick: everything typed since it opened, spaces included, so
+    /// the text and the caret are back where they were. Nil when nothing was
+    /// typed, or when the text no longer fits the anchor (the caret moved, a
+    /// line break or a long run was typed): that is the subtitle, not a search
+    /// word, and it stays.
+    static func rangeToRemoveOnClose(
+        since anchor: KaomojiPickerSearchAnchor,
+        text: String,
+        selection: NSRange
+    ) -> NSRange? {
+        guard let found = typed(since: anchor, text: text, selection: selection),
+              found.range.length > 0 else { return nil }
+        return found.range
+    }
 }
 
 /// How picker search compares text. Hangul is compared by its jamo, so a
