@@ -285,7 +285,9 @@ extension ContentViewModel {
                         height: layoutPlan.renderHeight,
                         referenceHeight: CGFloat(layoutPlan.referenceVideoHeight)
                     )
-                    if physicalLines >= 2 {
+                    if SubtitleLintEngine.reportsCanvasWrap(
+                        physicalLines: physicalLines, text: segment.text
+                    ) {
                         result[segment.id]?.removeAll { $0.kind == .tooManyLines }
                         result[segment.id, default: []].append(
                             SubtitleLintFinding(

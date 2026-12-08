@@ -842,7 +842,7 @@ gates here.
   only (Korean tags in an English UI; owner to choose whether a typed search
   is wanted), no picker with a hardware keyboard.
 - **FEAT-030 Feature-phone multi-line text art** (`ART1125A01`, bridge
-  `pickle-bridge/inbox/2026-11-25-1028-featurephone-art.md`): an art tab in the
+  `pickle-bridge/done/2026-11-25-1028-featurephone-art.md`): an art tab in the
   FEAT-029 picker over `FeaturePhoneArt.json` (26 items); the line switches to a
   monospaced font with a license fit for a paid closed-source app; burned-in
   export only, with an SRT warning or marker; no whitespace sanitizing on art
@@ -858,7 +858,15 @@ gates here.
     tests, burned-in export and SRT warning are not proved on a device.
   - Owner approved the download on 2026-11-29: the unmodified Regular TTF is
     bundled with its OFL notice and a Help notice entry.
-  - Open: picker search is by tag chips only (no name search field).
+  - 2026-12-08: checked against the directive on `92d5b8cbc`. All 26 arts keep
+    their shape in the burned-in raster (simulator, compared with a plain
+    CoreText drawing). A text-art caption no longer raises the prose warnings
+    (length, speed, line count, canvas wrap, bracket, repeat, dash, linguistic);
+    a too-short duration is still reported. The directive is answered and in
+    `pickle-bridge/done/`.
+  - Open: picker search is by tag chips only (typed search: `KAOSRC1208`). The
+    SRT warning covers the main SRT save only. Only the bundled D2Coding is
+    used; monospaced fonts the user imported are not offered (owner to choose).
 
 ### In progress — Mac, iPhone and iPhone Duo support (`MACCAT1205`)
 
@@ -1380,7 +1388,9 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   player preview and a burned-in export keep the shape of all 26, also with
   speakers on and a long art in a landscape video. Save and
   reopen the project: spacing is unchanged. Save as SRT: the warning shows and
-  reimport keeps the spacing (`ios/Reports/ART1125A01/result.md`).
+  reimport keeps the spacing (`ios/Reports/ART1125A01/result.md`). From the
+  build after 388: a text-art caption shows no warning mark unless it is on
+  screen for too short a time.
 - [ ] **SPKLAN1128 one speaker badge per visible line** (Debug 00.03.72 (378)).
   Split a subtitle and undo, or end a subtitle with a new line: its subtitle
   editor row shows one speaker badge per visible line, with no clipped second
