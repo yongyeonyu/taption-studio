@@ -1717,7 +1717,8 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   a body drag moves and an end drag trims with one Undo each; locked items do
   not move; the touch widget below still works at its smaller height and the
   playback widget in the top lane does not cover the row; VoiceOver reads the
-  row, each bar and the icon buttons. Also run the Release stack gate
+  row, each bar and the icon buttons (known: a bar's VoiceOver focus rectangle
+  covers the whole row, fix before release). Also run the Release stack gate
   (`check_release_stack.sh`): the subtitle editor gained an overlay and
   `DecorCoordinator` a published property (`ios/Reports/EMOCNV1209/result.md`).
 

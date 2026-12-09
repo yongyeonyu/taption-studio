@@ -92,13 +92,13 @@ struct DecorEmoticonCanvasView: View {
                 }
             }
             .frame(width: bar.rect.width, height: bar.rect.height)
-            .offset(x: bar.rect.minX, y: bar.rect.minY)
-            .accessibilityElement()
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(text(kindTitle(bar.kind)))
             .accessibilityValue(timeRangeText(bar))
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { decor.selectedItemID = bar.id }
             .accessibilityIdentifier("bar.emoticon_canvas.\(index)")
+            .offset(x: bar.rect.minX, y: bar.rect.minY)
     }
 
     private var addButton: some View {

@@ -75,8 +75,38 @@ See "Runs" below. Source and documentation checks:
 
 ## Runs
 
-(filled in by the run that produced this report; see the PR description for
-the state at push time)
+Simulator only (own simulator "EMOCNV1209-iPad", iPad Air 11-inch M4, iOS 27.0,
+Debug, own DerivedData on a request-named work image, build lock held for every
+run). Simulator evidence does not replace the iPad check.
+
+| Run | What | Result (from the xcresult) |
+|---|---|---|
+| `focused1` | first attempt | no evidence: stopped while compiling dependencies with "No space left on device" although the image had 12 GB free; not reproduced |
+| `focused2` | same selectors | build failed: `SubtitleStylePanelView+Speaker.swift` still named `StyleTab.decor`; fixed |
+| `focused3` | 11 suites incl. `ContentViewModelTests`, `NLEClipStripTimelineLayoutTests`, `CustomFontLibraryStoreTests` | 1105 run, 1103 passed, 2 failed: (a) `EditorWidgetLayoutTests.phoneTopPlaybackTransportOwnsASeparateLaneAboveTouchWidget()` summed the panel without the new row, expectation updated; (b) `CustomFontLibraryStoreTests.storeImportsRegistersAndReloadsOTFFace()` requires a font fixture file that is not on this Mac (`fontFixtureURL`), unrelated to this change and left as is |
+| `focused4` | `DecorEmoticonCanvasLayoutTests`, `EditorWidgetLayoutTests`, `DecorExportOverlayTests` | 70 run, 70 passed |
+| `ui1`..`ui5` | `DecorEmoticonCanvasUITests` while it was being written | see "Open defect" |
+| `final1` | 9 unit suites + `DecorEmoticonCanvasUITests/testAddAStickerFromTheEmoticonCanvasAndReturnToSubtitles` on the final source | 273 run, 273 passed, 0 skipped; all 14 `DecorEmoticonCanvasLayoutTests` and `theSubtitleStylePanelHasNoDecorationTab()` are in the log as passed |
+| `mutant1` | negative control: lane rule and body-drag rule deliberately broken, source restored afterwards | failed as required: `barsUseTheGlobalCanvasTimeAxis()`, `aTouchPicksTheLaneUnderTheFinger()`, `draggingTheBodyMovesTheItemAndKeepsItsLength()` |
+
+`ContentViewModelTests` (its decoration tests included) ran in `focused3` only;
+the source changed after it only in `DecorEmoticonCanvasView.swift`
+(accessibility modifier order) and the two test files.
+
+Not run: the whole test plan, the Release stack gate, any physical device.
+
+Screenshots (simulator, English test locale): `emoticon-canvas-row.png`,
+`emoticon-canvas-add-menu.png`, `emoticon-canvas-edit-menu.png` beside this
+file.
+
+## Open defect
+
+VoiceOver: a bar's accessibility element has the right label ("Text Sticker"),
+value ("0:00 – 0:03"), button trait and select action, but XCUITest reports its
+frame as the whole row (820 x 44) instead of the bar. Two attempts (accessibility
+modifiers before the offset; an explicit container) did not change it, so the
+focus rectangle is expected to cover the row. Touch is not affected: the UI
+test selects the bar by tapping its drawn position.
 
 ## Overlap with `claude/project-thread-qyhowe`
 

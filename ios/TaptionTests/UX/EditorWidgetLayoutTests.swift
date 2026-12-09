@@ -1129,6 +1129,7 @@ struct EditorWidgetLayoutTests {
             metrics.trackHeight
                 + metrics.trackToGlobalCanvasSpacing
                 + metrics.globalCanvasHeight
+                + metrics.emoticonCanvasHeight
                 + metrics.trackpadHeight
                 == 300
         )
