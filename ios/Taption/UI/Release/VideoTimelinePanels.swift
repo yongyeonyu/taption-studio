@@ -156,6 +156,7 @@ struct SubtitleSegmentsPanelView: View {
     @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
     @Environment(\.playbackTransportFrames) private var playbackTransportFrames
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.decorEmoticonCanvas) private var decorEmoticonCanvas
     /// Owner 07-29 control column reposition (zoom toolbar + special buttons).
     @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
     @StateObject private var subtitleMoveModeCoordinator = SubtitleMoveModeCoordinator()
@@ -350,6 +351,9 @@ struct SubtitleSegmentsPanelView: View {
                             .frame(height: metrics.trackToGlobalCanvasSpacing)
                             .accessibilityHidden(true)
                         globalCanvas(metrics: metrics)
+                        if metrics.emoticonCanvasHeight > 0 {
+                            emoticonCanvas(metrics: metrics)
+                        }
 
                         if showsPhoneZoomStrip {
                             phoneZoomStrip(
@@ -498,6 +502,24 @@ struct SubtitleSegmentsPanelView: View {
                 value: context.overlappingSubtitleIDs.isEmpty ? "overlap 0" : "overlap \(context.overlappingSubtitleIDs.count)",
                 identifier: "panel.global_canvas"
             )
+        }
+    }
+
+    /// EMOCNV1209: stickers, speech bubbles and handwriting as bars on the
+    /// global canvas's time axis. State and rules belong to `Features/Decor`.
+    @ViewBuilder
+    private func emoticonCanvas(metrics: SubtitleSegmentsPanelLayoutMetrics) -> some View {
+        if let decorEmoticonCanvas {
+            DecorEmoticonCanvasView(
+                environment: decorEmoticonCanvas,
+                totalFrames: context.timelineTotalFrames,
+                framesPerSecond: context.videoState.normalizedFPS
+            )
+            .frame(height: metrics.emoticonCanvasHeight)
+        } else {
+            editorInterfaceSettings.palette.globalCanvasBackground
+                .frame(height: metrics.emoticonCanvasHeight)
+                .accessibilityHidden(true)
         }
     }
 

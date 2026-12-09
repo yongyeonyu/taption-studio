@@ -10,8 +10,16 @@ open work and gates.
 1. One shared package serves FINALiER and BOKKI Editor.
 2. Stages 1 to 3 are built together, handwriting included.
 3. The bundled emoji sticker art is Fluent Emoji (MIT).
-4. The entry point is a tab inside the subtitle style panel. No new bottom-menu
-   icon.
+4. The entry point is the Emoticon Canvas (이모티콘 캔버스), a row directly under
+   the global canvas (owner, 2026-12-09, `EMOCNV1209`; it replaces the tab in
+   the subtitle style panel). Each item is a bar on the global canvas's time
+   axis, overlapping items stack in lanes, and the kind is told apart by
+   brightness and a small picture as well as hue. The add button on the row
+   and a tap on a bar open the add menu or that item's menu where the subtitle
+   editor is; the back button returns to the subtitle list. An item is treated
+   as a picture layer (size, position, opacity); text stickers and speech
+   bubbles keep their text and color. Photo and GIF files are out of scope.
+   No new bottom-menu icon.
 
 Subtitles stay as they are. Decoration is a separate feature and separate data.
 
