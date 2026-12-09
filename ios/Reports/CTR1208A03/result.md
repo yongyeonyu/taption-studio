@@ -183,3 +183,71 @@ stage 1).
    subtitles → fallback restart) is covered only piece by piece by mocks.
 6. Help text, App Store description review, and the full unit suite and
    Release stack gate before any upload.
+
+## Stage 3 — real-model measurement on the Mac (2026-12-09)
+
+Owner approval 2026-12-09: Nano and 2.0 together (about 4.8 GB), plus the
+FLEURS dev sets for Korean, English and Japanese (about 477 MB, CC-BY 4.0) and
+the app's default WhisperKit model (about 646 MB, MIT) for comparison. All of
+it on the external work volume; no device, no upload, no merge to main.
+
+Full tables, clip sources, limits and method: `measurement.md`. Scores as
+data: `measure_scores.json`.
+
+### Result
+
+| FLEURS dev, 50 sentences each | Cohere Nano | Cohere 2.0 | WhisperKit turbo (bare engine) |
+|---|---|---|---|
+| Korean CER | 6.68 % | 5.86 % | 7.42 % |
+| English WER | 4.65 % | 3.70 % | 5.79 % |
+| Japanese CER | 3.00 % | 1.72 % | 9.99 % |
+| Time / audio length (Mac, under load) | 0.024 | 0.99 to 1.41 | 0.071 to 0.087 |
+| Peak process memory | 0.59 GB | 4.28 GB | 0.30 GB |
+
+- Mac numbers, not iPad numbers.
+- The WhisperKit column is the engine alone, not the app's Whisper pipeline;
+  16 of its 154 clips end with a phrase nobody said, which the app's own
+  filters target. The real gap is smaller and was not measured.
+- 2.0 ran slower than real time because the Mac had no free memory for a
+  4.28 GB model (49 million page faults). Its speed with free memory is
+  unmeasured.
+- 402 Cohere windows: no repetition loop, no token-limit cut-off, no seam
+  without shared text. The retry and split paths were therefore not exercised
+  by a real model.
+- Both pinned artifact sets verified by SHA-256 (22 files). A damaged 3.9 GB
+  download with the right size was rejected by the digest check.
+
+### Defect found and fixed
+
+Cause: a window whose audio stops inside a sentence ends its text with a full
+stop the speaker never made, and the stitcher kept that copy of the last
+shared word ("…exact frame so." / "nothing drifts.").
+
+Solution: `CohereTranscribeTextStitcher.stitch` keeps the later window's copy
+of the last shared word unless that copy ends a sentence.
+`CohereTranscribeChunkMapper.sentenceEnders` is no longer private so the
+stitcher shares the one list.
+
+Acceptance and evidence:
+
+- `CohereTranscribeTests/aSentenceCutByTheWindowEdgeKeepsNoFullStopAtTheSeam()`
+  fails with the rule disabled and passes with it: `s3-mutation` 30 tests, 29 passed, that one failed on both expectations; `s3-fixed` 30 tests, 30 passed (`run_stage3.sh`, iPad Air 11-inch (M4) simulator, iOS 27.0).
+- Real model, Nano, both help samples as one section, after the fix:
+  "Every line snaps to an exact frame" / "so nothing drifts." and
+  "…your video editor." / "Finally, edit, export, and finish." (a real
+  sentence end is left alone).
+
+### Remaining gates (after stage 3)
+
+1. Everything on an iPad: speed, peak memory, heat, the 2.0 memory gate on
+   8 GB and 12 GB devices, download / verify / cancel / delete, one run.
+2. Real footage: background sound, several speakers, long continuous speech.
+   FLEURS is read speech and the help samples are synthetic.
+3. The app's full Whisper pipeline against Cohere on the same clips, so the
+   comparison is like for like.
+4. A sentence that crosses a 35 s window seam is still shown as two subtitle
+   lines. Only arises when one speech section runs past 35 s without a pause.
+5. 2.0 speed on a machine with free memory.
+6. Unchanged from stage 2: settings-section UI test, Help text, App Store
+   description review, full unit suite and Release stack gate before upload.
+

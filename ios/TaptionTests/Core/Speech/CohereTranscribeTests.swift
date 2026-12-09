@@ -354,6 +354,35 @@ import Testing
         #expect(japanese.text == "今日は天気がいいので公園に行きましたそしてアイスを食べました")
     }
 
+    /// Measured on the real model (CTR1208A03): a window whose audio stops
+    /// inside a sentence ends its text with a full stop the speaker never
+    /// made. The later window heard the rest, so its copy of the word wins.
+    @Test func aSentenceCutByTheWindowEdgeKeepsNoFullStopAtTheSeam() {
+        let english = CohereTranscribeTextStitcher.stitch([
+            "A long lecture means hundreds of subtitle lines. Every line snaps to an exact frame so.",
+            "Of subtitle lines. Every line snaps to an exact frame so nothing drifts. Split, merge, and trim."
+        ])
+        #expect(english.text
+            == "A long lecture means hundreds of subtitle lines. Every line snaps to an exact frame so nothing drifts. Split, merge, and trim.")
+        #expect(english.unmatchedSeamCount == 0)
+
+        let korean = CohereTranscribeTextStitcher.stitch([
+            "강의가 길면 자막이 수백 줄이 됩니다. 모든 줄이 정확한 프레임에.",
+            "길면 자막이 수백 줄이 됩니다. 모든 줄이 정확한 프레임에 맞아서 싱크가 밀리지 않아요."
+        ])
+        #expect(korean.text == "강의가 길면 자막이 수백 줄이 됩니다. 모든 줄이 정확한 프레임에 맞아서 싱크가 밀리지 않아요.")
+
+        // A sentence that really ends at the seam stays whole in the earlier window.
+        let whole = CohereTranscribeTextStitcher.stitch([
+            "Everything stays on your device. Export a project for your video editor.",
+            "Export a project for your video editor. Finally, edit and finish."
+        ])
+        #expect(whole.pieces == [
+            "Everything stays on your device. Export a project for your video editor.",
+            "Finally, edit and finish."
+        ])
+    }
+
     @Test func aSeamWithNoSharedRunKeepsBothTextsAndIsCounted() {
         let result = CohereTranscribeTextStitcher.stitch([
             "completely different words here",

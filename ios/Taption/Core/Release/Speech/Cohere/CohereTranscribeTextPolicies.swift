@@ -178,8 +178,16 @@ nonisolated enum CohereTranscribeTextStitcher {
                 unmatched += 1
                 continue
             }
-            tokenLists[index] = Array(left[..<seam.leftEnd])
-            tokenLists[index + 1] = Array(right[seam.rightEnd...])
+            // The earlier window's audio stops inside the overlap, and the
+            // model closes a sentence it could not hear the rest of
+            // ("frame so."). The later window heard how it went on, so when
+            // its copy of the last shared token does not end a sentence, that
+            // copy is the one kept.
+            let sentenceEndsAtSeam = right[seam.rightEnd - 1].last
+                .map(CohereTranscribeChunkMapper.sentenceEnders.contains) ?? false
+            let carried = sentenceEndsAtSeam ? 0 : 1
+            tokenLists[index] = Array(left[..<(seam.leftEnd - carried)])
+            tokenLists[index + 1] = Array(right[(seam.rightEnd - carried)...])
         }
         return Result(
             pieces: tokenLists.map { CohereTranscribeTextTokens.joined($0, spaceless: spaceless) },
@@ -187,8 +195,8 @@ nonisolated enum CohereTranscribeTextStitcher {
         )
     }
 
-    /// The shared run: `left` is kept through its end of the run, `right`
-    /// from just after its own copy.
+    /// The shared run: token offsets just past its end in `left` and in
+    /// `right`.
     static func seam(
         left: [String],
         right: [String],
@@ -313,7 +321,7 @@ nonisolated struct CohereTranscribeChunk: Equatable, Sendable {
 /// edges inside it are estimated by character share and marked so.
 nonisolated enum CohereTranscribeChunkMapper {
     static let minimumSentenceSeconds: TimeInterval = 0.8
-    private static let sentenceEnders: Set<Character> = [".", "?", "!", "。", "？", "！", "…"]
+    static let sentenceEnders: Set<Character> = [".", "?", "!", "。", "？", "！", "…"]
 
     static func sentences(in text: String) -> [String] {
         var result: [String] = []

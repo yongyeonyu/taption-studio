@@ -824,14 +824,17 @@ gates here.
   verify, run and delete on a physical iPad, and an upgrade from an install
   made with 0.15.5 (checklist 2A).
 - **CTR1208A03 Cohere Transcribe, optional engine, beta**
-  (`ios/Reports/CTR1208A03/result.md`, `plan.md`; owner 2026-12-08: Nano and
-  2.0, subtitle times from speech sections with the limit stated): in source
-  with mock tests only. No model was downloaded or run. Open, each after
-  telling the owner first: real-model measurement on Korean, English and
-  Japanese clips (CER, time, peak memory, heat, repetition, token-limit
-  sections); the 2.0 memory gate (devices sold with 12 GB or more, check at
-  10 GiB reported) measured on an iPad; download, verify, delete and a run on
-  a device (checklist 2A); a UI test of the settings section; Help text from
+  (`ios/Reports/CTR1208A03/result.md`, `measurement.md`, `plan.md`; owner
+  2026-12-08: Nano and 2.0, subtitle times from speech sections with the limit
+  stated): in source with mock tests, and measured with the real models on the
+  Mac on 2026-12-09 (FLEURS dev, 50 sentences each: Korean CER Nano 6.68 % /
+  2.0 5.86 %, English WER 4.65 % / 3.70 %, Japanese CER 3.00 % / 1.72 %; Nano
+  0.59 GB, 2.0 4.28 GB). Open, each after telling the owner first: everything
+  on an iPad (speed, memory, heat, the 2.0 gate on 8 GB and 12 GB devices,
+  download, verify, delete, a run; checklist 2A); real footage with background
+  sound and several speakers; the app's full Whisper pipeline on the same
+  clips for a like-for-like comparison; a sentence crossing a 35 s window seam
+  still shows as two lines; a UI test of the settings section; Help text from
   `docs/help_backlog.md`; App Store description review.
 - **CANVENC1201 canvas export and BOKKI HEVC settings** (ADR
   `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`,
