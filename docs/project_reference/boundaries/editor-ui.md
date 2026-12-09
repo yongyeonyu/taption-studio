@@ -352,9 +352,11 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   generation cancellation and revision-keyed transient finding cache. The Auto
   Caption final-publication owner may submit finalized non-gap cue IDs and text,
   but `ContentViewModel` never owns the scan task, provider session or findings.
-  A progressive packet, newer generation, source/project replacement, text
-  edit, cancellation or memory pressure invalidates stale work with zero
-  document mutation.
+  A progressive packet, newer generation, source/project replacement,
+  cancellation or memory pressure invalidates stale work with zero document
+  mutation. A text edit or revision change invalidates the edited cues only:
+  cues with unchanged text keep their findings, and up to twelve edited cues
+  are scanned again alone.
 - Automatic scan findings come first from deterministic rules and
   `UITextChecker`, which can return exact UTF-16 word ranges and actionable
   replacements without sending data off device. The existing capability-gated
@@ -374,7 +376,20 @@ Help, keyboard, project browser, popups, proofreading, find/replace, theme and t
   again. The pass waits while recognition or export holds priority, adds
   nothing when no model is installed or the device is under the memory floor,
   and unloads the model when it ends. A proposal changes text only when the
-  user picks it in the popup. `LocalLLMProofreadingNotice` decides the popup's
+  user picks it in the popup.
+- Whole-line proposals (owner 2026-12-09: a dotted underline at the spot to
+  fix, no "accept all"): when the model changed spacing or punctuation only,
+  `Core/Release/AI/LocalLLMLineProposalPolicy.swift` decides deterministically
+  whether the line may be offered (same letters and digits in the same order,
+  same line breaks, at most three punctuation marks changed, never text art or
+  a kaomoji-like run). The scan coordinator keeps one proposal per cue and
+  places it after the word findings: a spelling mark keeps its word and the
+  proposal marks the nearest word no spelling mark uses, or is dropped. The
+  row overlay draws it as a straight dotted line in the accent colour (the
+  spelling mark stays the red wave), named "Line Suggestion" for VoiceOver.
+  The popup shows the current and the suggested line with Accept and Ignore;
+  Accept goes through the existing sentence replacement (one undoable text
+  edit), Ignore removes only that proposal. `LocalLLMProofreadingNotice` decides the popup's
   one status line: nothing under the memory floor, a pointer to the download
   when no model is installed, "included, nothing is sent" otherwise.
 - `UI/Release/Features/SubtitleProofreading/SubtitleProofreadingCoordinator.swift`

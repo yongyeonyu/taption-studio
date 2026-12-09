@@ -11,6 +11,8 @@ nonisolated struct SubtitleProofreadingRequest: Equatable {
     let anchorScreenRect: CGRect
     let protectedTextScreenRect: CGRect
     var seedWordSuggestions: [String]
+    /// Opens the popup on a whole-line proposal instead of word suggestions.
+    var lineProposal: String?
 
     init(
         segmentID: UUID,
@@ -19,7 +21,8 @@ nonisolated struct SubtitleProofreadingRequest: Equatable {
         wordRange: NSRange,
         anchorScreenRect: CGRect,
         protectedTextScreenRect: CGRect? = nil,
-        seedWordSuggestions: [String] = []
+        seedWordSuggestions: [String] = [],
+        lineProposal: String? = nil
     ) {
         self.segmentID = segmentID
         self.sourceText = sourceText
@@ -28,6 +31,7 @@ nonisolated struct SubtitleProofreadingRequest: Equatable {
         self.anchorScreenRect = anchorScreenRect
         self.protectedTextScreenRect = protectedTextScreenRect ?? anchorScreenRect
         self.seedWordSuggestions = seedWordSuggestions
+        self.lineProposal = lineProposal
     }
 }
 
@@ -43,6 +47,8 @@ nonisolated struct SubtitleProofreadingSession: Equatable, Identifiable {
     var wordSuggestions: [String]
     var sentenceSuggestions: [String]
     var sentenceAvailability: SubtitleProofreadingSentenceAvailability
+    /// The proposed replacement of the whole line, when the session shows one.
+    var lineProposal: String? = nil
 }
 
 @MainActor
@@ -83,6 +89,25 @@ final class SubtitleProofreadingCoordinator: ObservableObject {
         sentenceTask?.cancel()
         let generation = UUID()
         let language = SubtitleProofreadingRuntime.language(for: request.sourceText)
+        if let lineProposal = request.lineProposal {
+            // A line proposal is complete as it is: nothing else is asked.
+            sentenceTask = nil
+            session = SubtitleProofreadingSession(
+                id: generation,
+                segmentID: request.segmentID,
+                sourceText: request.sourceText,
+                sourceRevision: request.sourceRevision,
+                wordRange: request.wordRange,
+                anchorScreenRect: request.anchorScreenRect,
+                protectedTextScreenRect: request.protectedTextScreenRect,
+                language: language,
+                wordSuggestions: [],
+                sentenceSuggestions: [],
+                sentenceAvailability: .available,
+                lineProposal: lineProposal
+            )
+            return
+        }
         var seenWordSuggestions: Set<String> = []
         let wordSuggestions = (
             request.seedWordSuggestions
@@ -199,6 +224,18 @@ nonisolated enum SubtitleProofreadingUnderlineGeometry {
     static let amplitude: CGFloat = 1.15
     static let wavelength: CGFloat = 4
     static let lineWidth: CGFloat = 1.25
+    /// Whole-line proposals use a straight dotted line, so the two kinds of
+    /// mark differ by shape and not only by colour.
+    static let lineProposalDash: [CGFloat] = [2, 3]
+
+    static func lineProposalPath(under rect: CGRect) -> CGPath {
+        let path = CGMutablePath()
+        guard rect.width > 0, rect.height > 0 else { return path }
+        let baseline = rect.maxY + amplitude
+        path.move(to: CGPoint(x: rect.minX, y: baseline))
+        path.addLine(to: CGPoint(x: rect.maxX, y: baseline))
+        return path
+    }
 
     static func path(under rect: CGRect) -> CGPath {
         let path = CGMutablePath()

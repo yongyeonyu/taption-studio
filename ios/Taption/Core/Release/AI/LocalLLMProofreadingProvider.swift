@@ -53,11 +53,41 @@ nonisolated enum LocalLLMProofreadingProvider {
             didGenerate = true
             guard let changes = ExternalAIPolishValidator.changes(from: lines, for: chunk) else { break }
             for change in changes {
-                results += wordCandidates(segmentID: change.id, text: change.before, polished: change.after)
+                let words = wordCandidates(segmentID: change.id, text: change.before, polished: change.after)
+                results += words
+                if words.isEmpty, let line = lineCandidate(
+                    segmentID: change.id, text: change.before, polished: change.after
+                ) {
+                    results.append(line)
+                }
             }
         }
         if didGenerate { await finish() }
         return Task.isCancelled ? [] : results
+    }
+
+    /// A whole-line proposal when the model changed spacing or punctuation
+    /// only. Anything beyond that is rejected by the policy.
+    static func lineCandidate(
+        segmentID: UUID,
+        text: String,
+        polished: String
+    ) -> SubtitleProofreadingWordCandidate? {
+        guard LocalLLMLineProposalPolicy.accepts(original: text, proposed: polished),
+              let anchor = LocalLLMLineProposalPolicy
+                .anchorWordRanges(original: text, proposed: polished).first else {
+            return nil
+        }
+        return SubtitleProofreadingWordCandidate(
+            segmentID: segmentID,
+            sourceText: text,
+            language: SubtitleProofreadingRuntime.language(for: text),
+            wordRange: anchor,
+            originalWord: (text as NSString).substring(with: anchor),
+            suggestions: [],
+            sources: [.localLLM],
+            lineProposal: polished
+        )
     }
 
     /// One candidate per word that changed in place. Empty unless both texts
