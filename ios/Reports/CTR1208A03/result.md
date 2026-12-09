@@ -251,3 +251,79 @@ Acceptance and evidence:
 6. Unchanged from stage 2: settings-section UI test, Help text, App Store
    description review, full unit suite and Release stack gate before upload.
 
+## Stage 4 — iPad simulator check (2026-12-09)
+
+Owner 2026-12-09: "iPad에서 Nano 확인 후 병합", then "아이패드 회사임.
+시뮬레이터 가능하면 진행". Simulator evidence only: nothing here closes a
+physical-device gate.
+
+Simulator: iPad Air 11-inch (M4), iOS 27.0, Debug build of the branch merged
+with `origin/main`. Driven by `ios/TaptionUITests/CohereTranscribeSettingsUITests.swift`
+through `run_ui.sh`; screenshots are attachments in the `.xcresult` bundles.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Settings > AI > Providers shows the Cohere section, the limits text, the Nano and 2.0 rows | Passed | `ui-section6.xcresult` |
+| Nano through the app's own download path: start, cancel, start again, verify, choose for Auto Caption | Passed; installed files total 529,794,507 bytes, the pinned size | `ui-download.xcresult` |
+| One Korean Auto Caption run with Nano chosen | **Not run**: the Auto Caption stage ended `unavailable` before recognition started (see finding 2) | `ui-caption-cohere.xcresult`, `ui-cohere-cohere.jsonl` |
+| Fallback to the default engine when the model is missing | **Not run**, same cause | |
+| 2.0 row restriction text | Not observable: the simulator reports the Mac's 16 GB | unit tests only |
+
+### Findings
+
+1. **The AI settings category is closed in Release builds** (first paid
+   release, 2026-11-16: `EditorSettingsPopupView.visibleCategories`). The
+   Cohere section lives under AI > Providers, so users cannot reach it today;
+   it opens only in a Debug build started with
+   `-FinalierExternalAIConnectionPreview`. The stage 2 record did not say
+   this. Reopening the category is an owner decision.
+2. **Cohere cannot start while the default engine's model is not installed.**
+   On a fresh install (no Whisper model), Auto Caption with Nano chosen logs
+   `auto_caption_menu_stage_failed`, `reason: unavailable`, because the start
+   guard asks whether the selected default model is ready before the Cohere
+   branch is reached. A user who has the default model is not affected. The
+   fallback design needs the default engine, so the requirement is
+   defensible, but the screen does not say it.
+3. No crash and no memory warning in any of the runs.
+
+### UI test added
+
+`CohereTranscribeSettingsUITests`: the section test always runs on the
+simulator; the download, Auto Caption and delete tests download and run the
+real 530 MB model and run only with `TEST_RUNNER_TAPTION_COHERE_REAL_MODEL=1`.
+
+### Speaker diarization on FluidAudio 0.18.6 (simulator)
+
+`diar-sim.xcresult`, `FluidAudioEngineDownloadProofTests` with the proof flag:
+downloaded the pinned 21,599,417-byte set, verified it, ran inference and
+deleted it. `speakers=2 confidence=confident score=0.7506 k=2`,
+`assigned=00,01,00,01,00,01,01,01`: the same rows as stage 1. 32 s clip in
+23.94 s.
+
+### Merge gate
+
+| Gate | Result |
+|---|---|
+| Whole `TaptionTests` target, serial, branch merged with `origin/main` | `full-merged2.xcresult`: 8,779 Swift Testing tests in 699 suites, 1 failed; 673 XCTest cases, 27 skipped, 0 failed |
+| The one failure | `CustomFontLibraryStoreTests/storeImportsRegistersAndReloadsOTFFace()`: its fixture `/System/Library/Fonts/Supplemental/NotoSansCanadianAboriginal-Regular.otf` does not exist on this Mac. Not touched by this request |
+| The two timing failures of the interrupted first run (`TimelineSegmentSurfaceHostTests`, `NLESubtitleTrimSyncTests`, 4.167 ms budgets) | Passed in this run; the first run shared the Mac with other builds |
+| `scripts/hooks/check_sensitive.sh` | Passed at commit |
+
+### Remaining gates (after stage 4)
+
+Physical iPad only, none closed by the simulator:
+
+1. Speed, peak memory and heat of a Nano run on an iPad (the simulator has no
+   Neural Engine and reports the Mac's memory).
+2. Download, verify, cancel and delete on device storage and a real network.
+3. One Auto Caption run on real footage with Nano, and the fallback line when
+   the model is missing. Not shown on the simulator either (finding 2).
+4. The 2.0 row on an 8 GB and on a 12 GB or larger iPad.
+5. Upgrade of an install that already holds the 0.15.5 speaker model.
+6. Main-stack budget: the simulator has an 8 MB main stack, the device 1 MB;
+   Release stack gate before any upload.
+
+Not device-bound, still open: stage 3 items 2 to 5; whether Cohere should
+start without the default model, or say why it cannot (finding 2); Help text;
+App Store description review; reopening the AI category (owner decision).
+

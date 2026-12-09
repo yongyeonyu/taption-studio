@@ -863,8 +863,14 @@ gates here.
   download, verify, delete, a run; checklist 2A); real footage with background
   sound and several speakers; the app's full Whisper pipeline on the same
   clips for a like-for-like comparison; a sentence crossing a 35 s window seam
-  still shows as two lines; a UI test of the settings section; Help text from
-  `docs/help_backlog.md`; App Store description review.
+  still shows as two lines; Help text from `docs/help_backlog.md`; App Store
+  description review. Simulator check 2026-12-09 (result.md stage 4): section
+  screen and Nano download, cancel, verify and choose passed by UI test. Two
+  findings: the AI settings category is closed in Release, so users cannot
+  reach the section until the owner reopens it; and Auto Caption with Cohere
+  chosen does not start while the default engine's model is not installed
+  (stage ends `unavailable`), so decide whether it should start alone or say
+  why. The app-level run and the fallback were not shown on the simulator.
 - **CANVENC1201 canvas export and BOKKI HEVC settings** (ADR
   `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`,
   `ios/Reports/CANVENC1201/`): physical export proof (checklist below);
@@ -1733,7 +1739,12 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   download Nano, turn it on, run Auto Caption on real speech and read the
   subtitles and their times; the fallback line when the model is deleted;
   the 2.0 row on an 8 GB and on a 12 GB or larger iPad; delete frees the
-  space. Tell the owner before the first download.
+  space. Tell the owner before the first download. Needs a Debug build
+  started with `-FinalierExternalAIConnectionPreview` (the AI category is
+  closed in Release) and the default engine's model installed. Also note
+  speed, peak memory and heat of the Nano run, and upgrade an install that
+  holds the 0.15.5 speaker model. The simulator check of 2026-12-09 closes
+  none of this.
 
 #### 2B. iPhone (not in the first public release; do before iPhone ships)
 
