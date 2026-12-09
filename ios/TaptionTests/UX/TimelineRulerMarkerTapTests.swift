@@ -67,6 +67,60 @@ struct TimelineRulerMarkerTapTests {
         #expect(action(123) == .add(frame: 123))
     }
 
+    /// BUG-014: the scrub overlay covers the ruler, so a hold must be
+    /// recognized by the overlay itself; it reports once and suppresses the tap.
+    private func hold(
+        moves: [CGPoint] = [],
+        heldFor: TimeInterval = 0.5
+    ) -> (held: [Int], tapped: [Int]) {
+        let coordinator = TimelineViewportScrubTouchOverlay.Coordinator()
+        coordinator.layout = TimelineViewportLayout(
+            viewportWidth: 1_000, contentWidth: 2_000, contentOffsetX: 0,
+            playheadContentX: 500, playheadScreenX: 500, isPlayheadVisible: true
+        )
+        coordinator.totalFrames = 2_000
+        coordinator.playheadScreenX = 500
+        coordinator.scrubSurface = .waveformDrag
+        coordinator.liveAnchorFrame = { 900 }
+        var clock: TimeInterval = 10
+        coordinator.uptime = { clock }
+        var held: [Int] = []
+        var tapped: [Int] = []
+        coordinator.onScrubFrame = { _, _ in }
+        coordinator.onSurfaceHold = { _, _, frame in held.append(frame) }
+        coordinator.onSurfaceTap = { _, _, frame in tapped.append(frame) }
+        coordinator.handleTouch(phase: .began, location: CGPoint(x: 600, y: 10))
+        for point in moves { coordinator.handleTouch(phase: .moved, location: point) }
+        clock += heldFor
+        coordinator.reportSurfaceHold()
+        coordinator.reportSurfaceHold()
+        coordinator.handleTouch(phase: .ended, location: moves.last ?? CGPoint(x: 600, y: 10))
+        coordinator.surfaceTapRecognized()
+        return (held, tapped)
+    }
+
+    @Test func stillHoldReportsTheTouchedFrameOnceAndIsNotATap() {
+        let result = hold()
+        #expect(result.held == [1_000])
+        #expect(result.tapped.isEmpty)
+    }
+
+    @Test func shortOrMovedTouchIsNotAHold() {
+        #expect(hold(heldFor: 0.2).held.isEmpty)
+        #expect(hold(moves: [CGPoint(x: 640, y: 10)]).held.isEmpty)
+    }
+
+    @Test func holdDeletesOnlyTheMarkerUnderIt() {
+        let marker = TimelineMarker(id: "a", frame: 100)
+        func target(_ frame: Int) -> TimelineMarker? {
+            TimelineRulerMarkerTapPolicy.holdTarget(
+                frame: frame, markers: [marker], contentWidth: 2_000, totalFrames: 2_000
+            )
+        }
+        #expect(target(122) == marker)
+        #expect(target(123) == nil)
+    }
+
     @Test func tapOutsideTheMediaIsIgnored() {
         #expect(TimelineRulerMarkerTapPolicy.frame(
             touchX: 100, playheadScreenX: 500, anchorFrame: 0,
