@@ -210,9 +210,110 @@ struct SubtitleProofreadingScanCoordinatorTests {
         #expect(!coordinator.findingsBySegmentID.isEmpty)
 
         coordinator.invalidate(segmentID: id, sourceText: "돼요")
+        #expect(coordinator.findingsBySegmentID.isEmpty)
+        #expect(coordinator.snapshot?.cues.isEmpty == true)
+
+        coordinator.cancelAndClear()
         #expect(coordinator.status == .idle)
         #expect(coordinator.snapshot == nil)
         #expect(coordinator.findingsBySegmentID.isEmpty)
+    }
+
+    // QWNOPN1208: an edit clears the marks of the edited cue only.
+    @Test func editedCueLosesItsMarksAndUntouchedCuesKeepTheirs() async throws {
+        let edited = UUID()
+        let untouched = UUID()
+        let log = ProofreadingScanLog()
+        let coordinator = SubtitleProofreadingScanCoordinator(automaticProvider: { cues in
+            log.record(cues)
+            return Self.marks("되요", in: cues)
+        })
+        coordinator.scan(SubtitleProofreadingScanSnapshot(
+            sourceName: "fixture.mov",
+            sourceRevision: 4,
+            cues: [
+                SubtitleProofreadingScanCue(segmentID: edited, text: "되요"),
+                SubtitleProofreadingScanCue(segmentID: untouched, text: "그럼 되요")
+            ]
+        ))
+        await waitForScan(coordinator)
+        #expect(coordinator.findingsBySegmentID.count == 2)
+
+        coordinator.invalidate(segmentID: edited, sourceText: "돼요")
+        #expect(coordinator.findingsBySegmentID[edited] == nil)
+        #expect(coordinator.findingsBySegmentID[untouched]?.count == 1)
+
+        coordinator.rebase(sourceRevision: 5, cues: [
+            SubtitleProofreadingScanCue(segmentID: edited, text: "돼요"),
+            SubtitleProofreadingScanCue(segmentID: untouched, text: "그럼 되요")
+        ])
+        await waitForScan(coordinator)
+        #expect(coordinator.findingsBySegmentID[edited] == nil)
+        #expect(coordinator.findings(
+            for: untouched, sourceRevision: 5, sourceText: "그럼 되요"
+        ).count == 1)
+        // The second run looked at the edited cue alone.
+        #expect(log.all == [[edited, untouched], [edited]])
+    }
+
+    @Test func editedCueIsCheckedAgainAndCanGetANewMark() async throws {
+        let edited = UUID()
+        let untouched = UUID()
+        let coordinator = SubtitleProofreadingScanCoordinator(automaticProvider: { cues in
+            Self.marks("되요", in: cues)
+        })
+        coordinator.scan(SubtitleProofreadingScanSnapshot(
+            sourceName: "fixture.mov",
+            sourceRevision: 1,
+            cues: [
+                SubtitleProofreadingScanCue(segmentID: edited, text: "좋아요"),
+                SubtitleProofreadingScanCue(segmentID: untouched, text: "그럼 되요")
+            ]
+        ))
+        await waitForScan(coordinator)
+        #expect(coordinator.findingsBySegmentID[edited] == nil)
+
+        // No per-cue invalidation here: an undo changes the text directly.
+        coordinator.rebase(sourceRevision: 2, cues: [
+            SubtitleProofreadingScanCue(segmentID: edited, text: "이제 되요"),
+            SubtitleProofreadingScanCue(segmentID: untouched, text: "그럼 되요")
+        ])
+        await waitForScan(coordinator)
+        #expect(coordinator.findings(
+            for: edited, sourceRevision: 2, sourceText: "이제 되요"
+        ).count == 1)
+        #expect(coordinator.findings(
+            for: untouched, sourceRevision: 2, sourceText: "그럼 되요"
+        ).count == 1)
+    }
+
+    @Test func aRewriteOfManyCuesDropsTheirMarksWithoutANewRun() async throws {
+        let kept = UUID()
+        let many = (0...SubtitleProofreadingScanCoordinator.maximumRescanCues).map { _ in UUID() }
+        let log = ProofreadingScanLog()
+        let coordinator = SubtitleProofreadingScanCoordinator(automaticProvider: { cues in
+            log.record(cues)
+            return Self.marks("되요", in: cues)
+        })
+        let before = [SubtitleProofreadingScanCue(segmentID: kept, text: "그럼 되요")]
+            + many.map { SubtitleProofreadingScanCue(segmentID: $0, text: "되요") }
+        coordinator.scan(SubtitleProofreadingScanSnapshot(
+            sourceName: "fixture.mov", sourceRevision: 1, cues: before
+        ))
+        await waitForScan(coordinator)
+        #expect(coordinator.findingsBySegmentID.count == before.count)
+
+        let after = [before[0]]
+            + many.map { SubtitleProofreadingScanCue(segmentID: $0, text: "다시 되요") }
+        coordinator.rebase(sourceRevision: 2, cues: after)
+        await waitForScan(coordinator)
+        #expect(Array(coordinator.findingsBySegmentID.keys) == [kept])
+        #expect(log.all.count == 1)
+
+        // Nothing left in common: the scan state goes away as before.
+        coordinator.rebase(sourceRevision: 3, cues: [])
+        #expect(coordinator.status == .idle)
+        #expect(coordinator.snapshot == nil)
     }
 
     @Test func normalAndActiveUnderlineGeometryUsesTheExactMarkedRange() throws {
@@ -324,6 +425,23 @@ struct SubtitleProofreadingScanCoordinatorTests {
         #expect(source.contains("gestureRecognizer === proofreadingMarkedTapRecognizer"))
     }
 
+    nonisolated private static func marks(
+        _ word: String,
+        in cues: [SubtitleProofreadingScanCue]
+    ) -> [SubtitleProofreadingWordCandidate] {
+        cues.compactMap { cue in
+            let range = (cue.text as NSString).range(of: word)
+            guard range.location != NSNotFound else { return nil }
+            return candidate(
+                segmentID: cue.segmentID,
+                text: cue.text,
+                range: range,
+                suggestions: ["돼요"],
+                sources: [.deterministicRule]
+            )
+        }
+    }
+
     nonisolated private static func candidate(
         segmentID: UUID,
         text: String,
@@ -351,5 +469,23 @@ struct SubtitleProofreadingScanCoordinatorTests {
             await Task.yield()
         }
         #expect(coordinator.status != .scanning)
+    }
+}
+
+/// Records which cues each provider run was given.
+private final class ProofreadingScanLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls: [[UUID]] = []
+
+    func record(_ cues: [SubtitleProofreadingScanCue]) {
+        lock.lock()
+        calls.append(cues.map(\.segmentID))
+        lock.unlock()
+    }
+
+    var all: [[UUID]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return calls
     }
 }

@@ -952,7 +952,13 @@ struct SubtitleEditorPanelView: View {
         }
         .onChange(of: subtitlesRevision) { _, revision in
             proofreadingCoordinator.invalidate(sourceRevision: revision)
-            proofreadingScanCoordinator.invalidate(sourceRevision: revision)
+            // QWNOPN1208: marks of untouched cues survive an edit.
+            proofreadingScanCoordinator.rebase(
+                sourceRevision: revision,
+                cues: subtitles.compactMap {
+                    $0.isGap ? nil : SubtitleProofreadingScanCue(segmentID: $0.id, text: $0.text)
+                }
+            )
         }
         .onReceive(
             NotificationCenter.default.publisher(
@@ -1759,6 +1765,12 @@ struct SubtitleEditorPanelView: View {
                     fillsMaximumHeight: horizontalSizeClass == .compact,
                     onSelectWord: applyProofreadingWord,
                     onSelectSentence: applyProofreadingSentence,
+                    onIgnoreLineProposal: {
+                        proofreadingScanCoordinator.ignoreLineProposal(
+                            segmentID: session.segmentID
+                        )
+                        proofreadingCoordinator.dismiss()
+                    },
                     onDismiss: { proofreadingCoordinator.dismiss() }
                 )
                 .offset(x: placement.x, y: placement.y)

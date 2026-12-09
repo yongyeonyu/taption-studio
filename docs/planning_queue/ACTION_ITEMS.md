@@ -985,11 +985,19 @@ gates here.
     applied only when picked).
     The proofreading popup says so in one line and, with no model, points to
     the download (authored Korean).
-  - Open: whole-line proposals for
+    Whole-line proposals for spacing and punctuation show as a dotted
+    underline at the spot to fix; the popup compares the two lines with Accept
+    and Ignore (owner 2026-12-09, no "accept all").
+  - Accepting a suggestion or editing a cue clears the marks of that cue
+    only; the cue is checked again alone (dictionary rules at once, the local
+    model after a three-second pause). A change that rewrites more than twelve
+    cues drops their marks without a new model run.
+  - Open: whole-line proposals beyond spacing and punctuation for
     spacing and punctuation; low-confidence cue review; the personal adapter
     in correction; the Claude / on-device choice inside the closed AI tab.
   - Device gate: real quality, speed, heat and memory of the 1.7B model after
-    recognition on an iPad. Not measurable without a downloaded model.
+    recognition on an iPad. Not measurable without a downloaded model. The
+    seven-step owner checklist is in `ios/Reports/QWNOPN1208/result.md`.
 
 ### Not started — domains and data
 

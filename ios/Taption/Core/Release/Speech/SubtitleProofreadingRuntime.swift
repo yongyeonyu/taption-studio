@@ -33,6 +33,8 @@ nonisolated struct SubtitleProofreadingWordCandidate: Equatable, Sendable {
     let originalWord: String
     let suggestions: [String]
     let sources: [SubtitleProofreadingFindingSource]
+    /// A whole-line proposal instead of word suggestions (`QWNOPN1208`).
+    var lineProposal: String? = nil
 }
 
 private nonisolated struct SubtitleProofreadingAnalyzedCue: Sendable {
