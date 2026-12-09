@@ -48,4 +48,19 @@ nonisolated enum TimelineRulerMarkerTapPolicy {
         }
         return .add(frame: frame)
     }
+
+    /// A still touch held past `maximumDuration` deletes the marker under it
+    /// (Help and the ruler hint: "hold a marker to delete it"). Empty ruler: nil.
+    static func holdTarget(
+        frame: Int,
+        markers: [TimelineMarker],
+        contentWidth: CGFloat,
+        totalFrames: Int
+    ) -> TimelineMarker? {
+        guard case .edit(let marker) = action(
+            frame: frame, markers: markers,
+            contentWidth: contentWidth, totalFrames: totalFrames
+        ) else { return nil }
+        return marker
+    }
 }

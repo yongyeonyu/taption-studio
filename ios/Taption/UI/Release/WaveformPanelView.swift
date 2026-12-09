@@ -424,6 +424,23 @@ struct WaveformPanelView: View {
                             totalFrames: totalFrames
                         )
                     },
+                    onScrubSurfaceHold: { layout, location, frame in
+                        guard location.y < rulerHeight,
+                              let marker = TimelineRulerMarkerTapPolicy.holdTarget(
+                                frame: frame,
+                                markers: timelineMarkers,
+                                contentWidth: layout.contentWidth,
+                                totalFrames: totalFrames
+                              ) else { return }
+                        AutomationLogger.shared.log(
+                            "timeline_marker_ruler_held",
+                            fields: [
+                                "marker_id": .string(marker.id),
+                                "frame": .int(marker.frame)
+                            ]
+                        )
+                        onDeleteTimelineMarker(marker)
+                    },
                     onUserNavigationStarted: {
                         onClipSliceEditTargetFocusedAtFrame(nil)
                         onUserNavigationStarted()

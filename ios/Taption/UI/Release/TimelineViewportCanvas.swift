@@ -1051,6 +1051,8 @@ struct TimelineViewportCanvas<Content: View>: View {
     let liveScrubAnchorFrame: (() -> Int)?
     /// A short, still touch on the scrub overlay: layout, location, frame.
     let onScrubSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
+    /// A still touch held on the scrub overlay (BUG-014): layout, location, frame.
+    let onScrubSurfaceHold: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
     let selectionFocusFrame: Int?
     let selectionFocusToken: String?
     let selectionFollowBehavior: TimelineSelectionFollowBehavior
@@ -1166,6 +1168,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         scrubTouchExclusionRects: @escaping (TimelineViewportLayout, CGSize) -> [CGRect] = { _, _ in [] },
         liveScrubAnchorFrame: (() -> Int)? = nil,
         onScrubSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)? = nil,
+        onScrubSurfaceHold: ((TimelineViewportLayout, CGPoint, Int) -> Void)? = nil,
         selectionFocusFrame: Int? = nil,
         selectionFocusToken: String? = nil,
         selectionFollowBehavior: TimelineSelectionFollowBehavior = .center,
@@ -1241,6 +1244,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.scrubTouchExclusionRects = scrubTouchExclusionRects
         self.liveScrubAnchorFrame = liveScrubAnchorFrame
         self.onScrubSurfaceTap = onScrubSurfaceTap
+        self.onScrubSurfaceHold = onScrubSurfaceHold
         self.selectionFocusFrame = selectionFocusFrame
         self.selectionFocusToken = selectionFocusToken
         self.selectionFollowBehavior = selectionFollowBehavior
@@ -1936,6 +1940,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     playheadScreenX: layout.playheadScreenX,
                     liveAnchorFrame: liveScrubAnchorFrame,
                     onSurfaceTap: onScrubSurfaceTap,
+                    onSurfaceHold: onScrubSurfaceHold,
                     diagnosticSurfaceRole: diagnosticSurfaceRole,
                     touchExclusionRects: scrubTouchExclusionRects(layout, laneSize)
                 )
@@ -2378,6 +2383,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let playheadScreenX: CGFloat
     let liveAnchorFrame: (() -> Int)?
     let onSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
+    let onSurfaceHold: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
     let diagnosticSurfaceRole: String
     let touchExclusionRects: [CGRect]
 
@@ -2399,6 +2405,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                         playheadScreenX: playheadScreenX,
                         liveAnchorFrame: liveAnchorFrame,
                         onSurfaceTap: onSurfaceTap,
+                        onSurfaceHold: onSurfaceHold,
                         onUserNavigationStarted: onUserNavigationStarted,
                         onScrubFrame: onScrubFrame,
                         onScrubFrameWithLayout: onScrubFrameWithLayout,
@@ -2459,6 +2466,7 @@ struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
     let playheadScreenX: CGFloat
     let liveAnchorFrame: (() -> Int)?
     let onSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
+    let onSurfaceHold: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: ((Int, Bool) -> Void)?
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
@@ -2494,6 +2502,18 @@ struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         tap.delaysTouchesEnded = false
         tap.delegate = context.coordinator
         view.addGestureRecognizer(tap)
+        // The ruler's own hold-to-delete sits under this overlay, so the hold
+        // is recognized here too (BUG-014).
+        let hold = UILongPressGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.surfaceHoldRecognized(_:))
+        )
+        hold.minimumPressDuration = TimelineRulerMarkerTapPolicy.maximumDuration
+        hold.allowableMovement = TimelineRulerMarkerTapPolicy.maximumMovement
+        hold.cancelsTouchesInView = false
+        hold.delaysTouchesEnded = false
+        hold.delegate = context.coordinator
+        view.addGestureRecognizer(hold)
         return view
     }
 
@@ -2503,6 +2523,7 @@ struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         context.coordinator.playheadScreenX = playheadScreenX
         context.coordinator.liveAnchorFrame = liveAnchorFrame
         context.coordinator.onSurfaceTap = onSurfaceTap
+        context.coordinator.onSurfaceHold = onSurfaceHold
         context.coordinator.onUserNavigationStarted = onUserNavigationStarted
         context.coordinator.onScrubFrame = onScrubFrame
         context.coordinator.onScrubFrameWithLayout = onScrubFrameWithLayout
@@ -2547,6 +2568,7 @@ struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         var playheadScreenX: CGFloat = 0
         var liveAnchorFrame: (() -> Int)?
         var onSurfaceTap: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
+        var onSurfaceHold: ((TimelineViewportLayout, CGPoint, Int) -> Void)?
         var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
         var onUserNavigationStarted: () -> Void = {}
         var onScrubFrame: ((Int, Bool) -> Void)?
@@ -2599,6 +2621,7 @@ struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             onScrubSelectionChanged = { _ in }
             onPlayheadLongPress = nil
             onSurfaceTap = nil
+            onSurfaceHold = nil
             scrubSurface = .globalCanvasDrag
             dragStartPoint = nil
             dragSampleCount = 0
@@ -2822,6 +2845,28 @@ struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                     totalFrames: totalFrames
                   ) else { return }
             onSurfaceTap?(layout, touch.location, frame)
+        }
+
+        @objc func surfaceHoldRecognized(_ recognizer: UILongPressGestureRecognizer) {
+            guard recognizer.state == .began else { return }
+            reportSurfaceHold()
+        }
+
+        /// Reports a still touch that outlived the tap window, once, while the
+        /// finger is still down. The tap recognizer cannot fire after it.
+        func reportSurfaceHold() {
+            guard let touch = surfaceTouch,
+                  touch.maximumMovement <= TimelineRulerMarkerTapPolicy.maximumMovement,
+                  uptime() - touch.startedUptime >= TimelineRulerMarkerTapPolicy.maximumDuration,
+                  let frame = TimelineRulerMarkerTapPolicy.frame(
+                    touchX: touch.location.x,
+                    playheadScreenX: playheadScreenX,
+                    anchorFrame: touch.anchorFrame,
+                    contentWidth: layout.contentWidth,
+                    totalFrames: totalFrames
+                  ) else { return }
+            surfaceTouch = nil
+            onSurfaceHold?(layout, touch.location, frame)
         }
 
         private func finishActiveScrubIfNeeded(at location: CGPoint? = nil) {
