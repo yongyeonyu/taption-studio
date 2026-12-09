@@ -298,6 +298,7 @@ struct SubtitleProofreadingMarkedWordsOverlay: View {
     let lineSpacing: CGFloat
     let lineHeight: CGFloat
     let underlineColor: Color
+    var lineProposalColor: Color = .accentColor
     let onRequestProofreading: (SubtitleProofreadingRequest) -> Void
 
     var body: some View {
@@ -316,6 +317,22 @@ struct SubtitleProofreadingMarkedWordsOverlay: View {
             ZStack(alignment: .topLeading) {
                 Canvas { context, _ in
                     for layout in layouts {
+                        if layout.finding.lineProposal != nil {
+                            context.stroke(
+                                Path(
+                                    SubtitleProofreadingUnderlineGeometry.lineProposalPath(
+                                        under: layout.rect
+                                    )
+                                ),
+                                with: .color(lineProposalColor),
+                                style: StrokeStyle(
+                                    lineWidth: SubtitleProofreadingUnderlineGeometry.lineWidth,
+                                    lineCap: .round,
+                                    dash: SubtitleProofreadingUnderlineGeometry.lineProposalDash
+                                )
+                            )
+                            continue
+                        }
                         context.stroke(
                             Path(
                                 SubtitleProofreadingUnderlineGeometry.path(
@@ -345,7 +362,8 @@ struct SubtitleProofreadingMarkedWordsOverlay: View {
                                     )
                                     .insetBy(dx: -2, dy: -1),
                                 protectedTextScreenRect: globalFrame,
-                                seedWordSuggestions: layout.finding.suggestions
+                                seedWordSuggestions: layout.finding.suggestions,
+                                lineProposal: layout.finding.lineProposal
                             )
                         )
                     } label: {
@@ -358,7 +376,13 @@ struct SubtitleProofreadingMarkedWordsOverlay: View {
                         height: max(1, layout.rect.height + 4)
                     )
                     .position(x: layout.rect.midX, y: layout.rect.midY)
-                    .accessibilityLabel(layout.finding.originalWord)
+                    .accessibilityLabel(
+                        layout.finding.lineProposal == nil
+                            ? layout.finding.originalWord
+                            : appUILocalization.text(
+                                AppUIStrings.subtitleProofreadingLineSuggestionTitle
+                            )
+                    )
                     .accessibilityHint(
                         appUILocalization.text(
                             AppUIStrings.subtitleProofreadingShowSuggestionsTitle
@@ -458,7 +482,10 @@ extension SubtitleEditorRowView {
                                     )
                                 )
                             },
-                            proofreadingFindings: currentProofreadingFindings,
+                            // The editing field draws spelling marks only;
+                            // a line proposal is offered on the resting row.
+                            proofreadingFindings: currentProofreadingFindings
+                                .filter { $0.lineProposal == nil },
                             proofreadingUnderlineColor:
                                 editorInterfaceSettings.palette.destructiveAccent,
                             onMarkedWordTap: onRequestProofreading,
@@ -556,6 +583,8 @@ extension SubtitleEditorRowView {
                                     lineHeight: subtitleDisplayLineHeight,
                                     underlineColor:
                                         editorInterfaceSettings.palette.destructiveAccent,
+                                    lineProposalColor:
+                                        editorInterfaceSettings.palette.accentPrimary,
                                     onRequestProofreading: onRequestProofreading
                                 )
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)

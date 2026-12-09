@@ -69,6 +69,7 @@ struct SubtitleProofreadingPopupView: View {
     let fillsMaximumHeight: Bool
     let onSelectWord: (String) -> Void
     let onSelectSentence: (String) -> Void
+    var onIgnoreLineProposal: () -> Void = {}
     let onDismiss: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -108,25 +109,29 @@ struct SubtitleProofreadingPopupView: View {
                         )
                     }
 
-                    suggestionSection(
-                        title: appUILocalization.text(
-                            AppUIStrings.subtitleProofreadingWordSuggestionsTitle
-                        ),
-                        candidates: session.wordSuggestions,
-                        prefix: "word",
-                        action: onSelectWord
-                    )
-
-                    SettingsPopupSectionLabel(
-                        title: appUILocalization.text(
-                            AppUIStrings
-                                .subtitleProofreadingSentenceSuggestionsTitle
+                    if let lineProposal = session.lineProposal {
+                        lineProposalContent(lineProposal)
+                    } else {
+                        suggestionSection(
+                            title: appUILocalization.text(
+                                AppUIStrings.subtitleProofreadingWordSuggestionsTitle
+                            ),
+                            candidates: session.wordSuggestions,
+                            prefix: "word",
+                            action: onSelectWord
                         )
-                    )
-                    .accessibilityIdentifier(
-                        "section.subtitle_proofreading.sentence_suggestions"
-                    )
-                    sentenceContent
+
+                        SettingsPopupSectionLabel(
+                            title: appUILocalization.text(
+                                AppUIStrings
+                                    .subtitleProofreadingSentenceSuggestionsTitle
+                            )
+                        )
+                        .accessibilityIdentifier(
+                            "section.subtitle_proofreading.sentence_suggestions"
+                        )
+                        sentenceContent
+                    }
                     localModelNoticeContent
                 }
             }
@@ -216,6 +221,63 @@ struct SubtitleProofreadingPopupView: View {
                 }
             }
         }
+    }
+
+    /// A whole-line proposal: the original and the proposed line one above
+    /// the other, then Accept and Ignore. Nothing changes before Accept.
+    @ViewBuilder
+    private func lineProposalContent(_ proposal: String) -> some View {
+        SettingsPopupSectionLabel(
+            title: appUILocalization.text(AppUIStrings.subtitleProofreadingLineSuggestionTitle)
+        )
+        .accessibilityIdentifier("section.subtitle_proofreading.line_suggestion")
+        lineText(
+            title: AppUIStrings.subtitleProofreadingLineOriginalTitle,
+            text: session.sourceText,
+            color: editorInterfaceSettings.palette.secondaryText,
+            identifier: "label.subtitle_proofreading.line.original"
+        )
+        lineText(
+            title: AppUIStrings.subtitleProofreadingLineSuggestedTitle,
+            text: proposal,
+            color: editorInterfaceSettings.palette.primaryText,
+            identifier: "label.subtitle_proofreading.line.suggested"
+        )
+        HStack(spacing: TaptionPopupMetrics.rowSpacing) {
+            SettingsPopupFooterActionButton(
+                title: appUILocalization.text(AppUIStrings.subtitleProofreadingLineAcceptTitle),
+                accessibilityID: "button.subtitle_proofreading.line.accept",
+                isProminent: true,
+                action: { onSelectSentence(proposal) }
+            )
+            SettingsPopupFooterActionButton(
+                title: appUILocalization.text(AppUIStrings.subtitleProofreadingLineIgnoreTitle),
+                accessibilityID: "button.subtitle_proofreading.line.ignore",
+                isProminent: false,
+                action: onIgnoreLineProposal
+            )
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func lineText(
+        title: String,
+        text: String,
+        color: Color,
+        identifier: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+            Text(appUILocalization.text(title))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+            Text(verbatim: text)
+                .font(TaptionPopupTextRole.body.font)
+                .foregroundStyle(color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
     }
 
     @ViewBuilder
