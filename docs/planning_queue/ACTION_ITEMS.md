@@ -762,16 +762,45 @@ Open:
   sample arrives only at touch-up, so the 0.5 s hold saw no active press. Fixed
   in source: the native touch starts the press. The simulator hold test failed
   before the fix and passes with it. iPad basic12: the hold switched the target
-  and the next tap opened the split popup. Open: iPad check of eraser and play
-  holds, frame-step fast scan and the timing-align tap (shared button).
+  and the next tap opened the split popup. iPad `head1205` (2026-12-05,
+  `2ceb1065b`): eraser hold switched the target, play hold opened the speed
+  picker, the timing-align tap passed (`ios/Reports/IPDXCU1201/result.md`).
+  Open: the frame-step hold (fast scan) on the iPad.
 
 ### BUG-014 — A ruler tap added no marker (`IPDXCU1201`)
 
 - Owner decision 2026-12-03: a short ruler tap adds a marker; a drag scrubs as
   before. Fixed in source: the scrub overlay, which covers the ruler, now
   reports a short, still touch. Passed on the simulator 2026-12-04
-  (`sim1204ui`). iPad drag and tap passed 2026-12-04 (`noon1204`). Open: the
-  hint's hold-to-delete is still behind that overlay (read from source, not tried).
+  (`sim1204ui`). iPad drag and tap passed 2026-12-04 (`noon1204`).
+- Hold-to-delete measured on the iPad 2026-12-05 (`CVRHLD1205` `hold1205`,
+  `testPhysicalRulerMarkerHoldDeletesMarker`): after a 1.0 s hold the same
+  spot still opened the marker with memo `HOLD014`, so a hold deletes
+  nothing. The ruler hint and two Help lines (`help.json`) still promise it;
+  deleting works through the memo popup's Delete button.
+- Owner decision 2026-12-05: implement hold-to-delete. In source
+  (`CVRHLD1205`): the scrub overlay has a long-press recognizer (0.45 s,
+  8 pt); a still hold on the ruler within 22 pt of a marker deletes it
+  (`TimelineRulerMarkerTapPolicy.holdTarget`,
+  `WaveformPanelView` `onScrubSurfaceHold`). Unit proof 2026-12-09 on
+  `227727991` + the fix (iPad simulator, `unit-1209`): 8 of 8
+  `TimelineRulerMarkerTapTests` pass; with the fix disabled
+  `stillHoldReportsTheTouchedFrameOnceAndIsNotATap` and
+  `holdDeletesOnlyTheMarkerUnderIt` fail (`unit-1209-nofix`). Open: iPad run
+  of `testPhysicalRulerMarkerHoldDeletesMarker` (needs the owner at the iPad
+  for the UI-automation passcode; `holdfix-ipad` executed 0 tests).
+
+### BUG-015 — Selection sweep did not open the selection popup on the iPad (`CVRHLD1205`)
+
+- `testPhysicalSubtitleSplitThenCoverOverwritesNeighbor` fails at its cover
+  step (basic13, night1, head1205, hold1205). Its 0.55 s hold is Reorder
+  under `SUBTITLE_SEGMENT_UX_SCENARIO.md` item 2, so the old gesture is
+  wrong; but a quick sweep from the centre of a 256 pt cue to 40 pt past its
+  end (`hold1205`) also opened no `popup.subtitle_selection_actions`; the log
+  shows only `subtitle_row_selected`. Not yet known whether this is the
+  harness (aim, neighbour kind) or the product. Next: run the same sweep on
+  the simulator with the touch logged by `segmentSweepSelectionGesture`, then
+  decide. The test is unchanged in source.
 
 ### BUG-016 — Auto caption stays at 3 % on the iPad (`STT3PC1206`)
 
@@ -1282,7 +1311,14 @@ needs representative device evidence before any merge decision.
   `design/finalier-raycast` (was `fc2f8baae`, in main) and
   `claude/affectionate-albattani-cd7a34` (was `13dfc9911`; same content in main
   as `f22b9e010`, `345f02ede`) were deleted; both worktree folders were already
-  gone. Kept: `design/finalier-raycast-on-linear`.
+  gone. Later the same day (owner "워크트리 정리", "브랜치도 정리"): the
+  `design-raycast` worktree was removed after its uncommitted work was saved
+  to `ios/Reports/DSGNRC1201/design-raycast-uncommitted/` (patch verified to
+  reproduce the five files); local `design/finalier-raycast-on-linear` and
+  five merged remote branches (`chore/retire-allows-multi-pass-diagnostic`,
+  `feature/cn8l4e2q7v-nle-project-cache`, `feature/cut-runtime-1.3.4`,
+  `fix/export-progress-heartbeat`, `fix/nle-seek-preview-cache-cap`) were
+  deleted. Kept: `feat/stt-engine-selection-1130` (see `FEAT-031`).
 - `ios/Packages/TaptionVideoOutputKit/Package.resolved` is untracked and must
   not be committed.
 - `LAYDRG1205`: Clip Edit mode is unreachable but its presentation code is
@@ -1346,7 +1382,7 @@ shared-device queue:
 | W5 | App Store image/video refresh | `PV-004`, `ASOGEN1115` | December 2026; check generation credits first |
 | W6 | Decide when to measure timeline performance | — | Mac load average must be low; 50–100 makes timings meaningless |
 | W7 | Privacy label "diagnostics collected, not linked", privacy page, PostHog "Anonymize IPs", screen-recording wording | `PV-004`, `BGXPOS1126` | Owner |
-| W8 | Owner chose 2026-12-05: rename now. In source (`RESUB1204A`): the iCloud folder is `FINALiERLogs`, packages are `FINALiERLogs-…`, both settings strings say so, and `TaptionLogs-…` packages from older builds are still counted and pruned. `inventory_app_brand.py --check` still exits 1 with 18 hits that are not public copy: the DEBUG Test Console (`Taption Tests`, `com.taption.tests`), license ids `Taption-proprietary` that the boundary policy validates, the catalog signature issuer, two legacy-read prefixes, the tmp folder `TaptionFinalCutExport-` and one type-name false positive. Left: teach the script those cases or accept them; ships with the next candidate | `PV-004`, `ios/Reports/RESUB1204A/result.md` | Next candidate |
+| W8 | Owner chose 2026-12-05: rename now. In source (`RESUB1204A`): the iCloud folder is `FINALiERLogs`, packages are `FINALiERLogs-…`, both settings strings say so, and `TaptionLogs-…` packages from older builds are still counted and pruned. `inventory_app_brand.py --check` exits 0 since 2026-12-05 (`CVRHLD1205`): the 18 non-public hits (DEBUG Test Console copy, `Taption-proprietary` licence ids, the catalog signature issuer, two legacy-read prefixes, the tmp folder `TaptionFinalCutExport-`, one type-name false positive) are reviewed exceptions keyed by path and exact text, so a new visible literal in the same file still fails (`ios/Scripts/test_inventory_app_brand.py`, 6 tests; 3 fail on the old script). Left: ships with the next candidate | `PV-004`, `ios/Reports/RESUB1204A/result.md` | Next candidate |
 | W9 | Relay deploy inputs: Apple root certificate, Team ID, bundle ID, environment, validation categories; approval for D1, secrets (including `CHALLENGE_SECRET`) and deploy | `FEAT-031`, `BUG-009`, `RELAY1130` | Owner |
 | W10 | BYOA: real Claude key check, iCloud Keychain sync on two devices, review notes, privacy answers and Help for the batch that opens the AI tab | `FEAT-028` | Owner (key entry is the owner's) |
 | W12 | Decide the default Pencil zigzag action | `FEAT-031`, `ZIGZAG1130` | Owner choice |

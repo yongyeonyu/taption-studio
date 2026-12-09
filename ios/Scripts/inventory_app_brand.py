@@ -58,6 +58,34 @@ def tracked_files(root: Path) -> list[str]:
 
 
 FILENAME_LITERAL = re.compile(r'"(?:Taption[A-Za-z]*-|Taption )')
+
+# Reviewed 2026-12-05 (W8, RESUB1204A list): literals the heuristic reads as
+# visible but that never reach the user. Keyed by path and an exact substring
+# of the line, so a new visible literal in the same file is still reported.
+REVIEWED_INTERNAL: dict[tuple[str, str], str] = {
+    ("ios/Taption/Core/Common/Diagnostics/TaptionDiagnosticsLogPackage.swift",
+     'legacyLogPackageFilePrefix = "TaptionLogs-"'):
+        "read-only prefix that finds packages written by older builds",
+    ("ios/Taption/Core/Common/Diagnostics/TaptionDiagnosticsLogPackage.swift",
+     'hasPrefix("TaptionSupport-")'):
+        "read-only prefix that prunes packages written by older builds",
+    ("ios/Taption/Core/Common/Diagnostics/TaptionTemporaryWorkspace.swift",
+     '"TaptionFinalCutExport-"'):
+        "app tmp staging folder prefix, cleared by Clear cache",
+    ("ios/Taption/Core/Common/Utilities/YouTubeChapterExport.swift",
+     "TaptionChapterTextCodec.timestamp"):
+        "type name inside an interpolation; the exported line has no name",
+    ("ios/Taption/Core/Release/Speech/SpeechAnalysisProvenance.swift",
+     '"Taption-proprietary'):
+        "licence id validated by the model boundary policy",
+    ("ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift",
+     'issuer == "Taption"'):
+        "signed model-catalog issuer field",
+}
+
+
+def is_reviewed_internal(path: str, line: str) -> bool:
+    return any(path == p and s in line for p, s in REVIEWED_INTERNAL)
 NON_VISIBLE_HINTS = ("fatalError(", "preconditionFailure(", "TAPTION_", "AISS_",
                      "taption_webm_", "LabError", "executable")
 
@@ -96,18 +124,27 @@ def classify(path: str, text: str) -> list[dict]:
         except json.JSONDecodeError:
             entries = []
         for entry in entries:
+            key = entry.get("key") or entry.get("variable") or ""
+            # The Test Console (`ios/Taption/test/TestConsoleView.swift`) is
+            # compiled only under `#if DEBUG`; its copy never ships.
+            catalog_category = (
+                "test_or_script"
+                if path == "Language/screens/internal.json"
+                and key.startswith("literal_testconsoleview_")
+                else "catalog_copy"
+            )
             for field in LANGUAGE_FIELDS:
                 value = entry.get(field)
                 if isinstance(value, str) and LEGACY.search(value):
                     rows.append({
-                        "category": "catalog_copy", "path": path,
+                        "category": catalog_category, "path": path,
                         "key": entry.get("key") or entry.get("variable"),
                         "field": field, "excerpt": value[:120],
                     })
             source = entry.get("source")
             if isinstance(source, str) and LEGACY.search(source):
                 rows.append({
-                    "category": "catalog_copy", "path": path,
+                    "category": catalog_category, "path": path,
                     "key": entry.get("key") or entry.get("variable"),
                     "field": "source", "excerpt": source[:120],
                 })
@@ -123,7 +160,10 @@ def classify(path: str, text: str) -> list[dict]:
         elif path.endswith("Info.plist"):
             category = "other"
         elif suffix == ".swift" and path.startswith("ios/Taption/") and "/test/" not in path:
-            category = classify_swift_line(line)
+            category = (
+                "swift_internal" if is_reviewed_internal(path, line)
+                else classify_swift_line(line)
+            )
         elif suffix == ".swift" and path.startswith("ios/Packages/") and "/Tests/" not in path:
             category = "swift_internal" if path.endswith("main.swift") else classify_swift_line(line)
         elif path.startswith(("docs/", ".agents/")) or path == "AGENTS.md":

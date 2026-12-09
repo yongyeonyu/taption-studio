@@ -1511,6 +1511,57 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "A short ruler tap did not add a marker")
     }
 
+    /// BUG-014 follow-up: the ruler hint and Help say "hold a marker to delete
+    /// it". Add a marker with a tagged memo, hold it, then tap the same spot:
+    /// a deleted marker gives an empty memo, a surviving one shows the tag.
+    @MainActor
+    func testPhysicalRulerMarkerHoldDeletesMarker() throws {
+        let app = launchFixture()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        waitForEditorReady(app)
+        seekGlobalCanvas(app, toNormalizedX: 0.5)
+        let ruler = app.descendants(matching: .any)["gesture.timeline_markers"].firstMatch
+        XCTAssertTrue(ruler.waitForExistence(timeout: 6), "Harness precondition unmet — ruler missing")
+        let visible = ruler.frame.intersection(app.frame)
+        let point = app.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(dx: visible.minX + visible.width * 0.31, dy: visible.midY)
+        )
+        let popup = app.descendants(matching: .any)["popup.timeline_marker.memo"].firstMatch
+        let memo = app.descendants(matching: .any)["field.timeline_marker.memo"].firstMatch
+        let save = app.buttons["button.timeline_marker.memo.save"].firstMatch
+        let tag = "HOLD014"
+
+        point.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Harness precondition unmet — the tap added no marker")
+        XCTAssertTrue(memo.waitForExistence(timeout: 3), "Harness precondition unmet — memo field missing")
+        memo.tap()
+        memo.typeText(tag)
+        save.tap()
+        XCTAssertTrue(
+            waitForHarnessCondition(timeout: 4) { !popup.exists }.satisfied,
+            "Harness precondition unmet — memo save did not close the popup"
+        )
+
+        point.press(forDuration: 1.0)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        if popup.exists {
+            attachFailureContext(app, step: "marker-hold")
+            XCTFail("Holding the marker opened the memo popup instead of deleting it")
+            return
+        }
+
+        point.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "The tap after the hold opened no memo popup")
+        let memoText = (memo.value as? String) ?? ""
+        let attachment = XCTAttachment(string: "memo_after_hold=\(memoText)")
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertFalse(
+            memoText.contains(tag),
+            "Holding the marker did not delete it: the same spot still opens memo \"\(memoText)\""
+        )
+    }
+
     /// BUG-012: next frame at the end of the timeline stays on the last frame.
     @MainActor
     func testPhysicalNextFrameStopsAtTimelineEnd() throws {
