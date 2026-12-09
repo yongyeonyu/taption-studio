@@ -177,20 +177,7 @@ struct KaomojiPickerView: View {
     private var tagBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(palette.mutedText)
-                    .accessibilityHidden(true)
-                // The search word is typed on the subtitle's own keyboard.
-                Text(query.isEmpty
-                     ? localization.text(key: "kaomoji.picker.search_prompt", source: "")
-                     : query)
-                    .font(.subheadline.weight(query.isEmpty ? .regular : .semibold))
-                    .foregroundStyle(query.isEmpty ? palette.mutedText : palette.accentPrimary)
-                    .lineLimit(1)
-                    .padding(.trailing, 4)
-                    .accessibilityLabel(localization.text(key: "kaomoji.picker.search", source: ""))
-                    .accessibilityValue(query)
-                    .accessibilityIdentifier("field.kaomoji_picker.search")
+                searchField
                 ForEach(query.isEmpty ? tags : [], id: \.self) { value in
                     chip("#\(value)", selected: value == tag,
                          id: "button.kaomoji_picker.tag.\(value)") {
@@ -200,6 +187,47 @@ struct KaomojiPickerView: View {
                 }
             }
         }
+    }
+
+    /// `KAOFLD1209`: the search word, drawn as a field that already has the
+    /// keyboard (accent outline and a caret). It takes no focus of its own:
+    /// the word is typed on the subtitle's keyboard, so a tap has nothing to
+    /// do, and without the caret the row read as a field that ignored taps.
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(palette.accentPrimary)
+                .accessibilityHidden(true)
+            HStack(spacing: 2) {
+                if !query.isEmpty {
+                    Text(query)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.accentPrimary)
+                        .lineLimit(1)
+                }
+                SearchCaret(color: palette.accentPrimary)
+                if query.isEmpty {
+                    Text(localization.text(key: "kaomoji.picker.search_prompt", source: ""))
+                        .font(.subheadline)
+                        .foregroundStyle(palette.mutedText)
+                        .lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(localization.text(key: "kaomoji.picker.search", source: ""))
+            .accessibilityValue(query)
+            .accessibilityIdentifier("field.kaomoji_picker.search")
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .background(palette.surfaceRecessed, in: Capsule())
+        .overlay {
+            Capsule()
+                .stroke(palette.accentPrimary, lineWidth: 1.5)
+                .allowsHitTesting(false)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("group.kaomoji_picker.search_field")
     }
 
     private func chip(
@@ -324,5 +352,26 @@ struct KaomojiPickerView: View {
     private func itemLabel(_ item: KaomojiLibrary.Item) -> String {
         localization.text(key: "kaomoji.picker.item_label", source: "")
             .replacingOccurrences(of: "{value1}", with: item.tags.joined(separator: ", "))
+    }
+}
+
+/// A text caret that blinks like the system one; steady with Reduce Motion.
+private struct SearchCaret: View {
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dimmed = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 1)
+            .fill(color)
+            .frame(width: 2, height: 18)
+            .opacity(dimmed ? 0.15 : 1)
+            .accessibilityHidden(true)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
+                    dimmed = true
+                }
+            }
     }
 }

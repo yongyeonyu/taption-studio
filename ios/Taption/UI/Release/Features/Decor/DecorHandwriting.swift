@@ -85,6 +85,13 @@ final class DecorHandwritingCanvasUIView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// `HWSHK1209`: a stroke is not a drag of what holds the canvas. Without
+    /// this the sheet's own pan followed every downward stroke and the sheet
+    /// shook while writing.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        !(gestureRecognizer is UIPanGestureRecognizer)
+    }
+
     func setStrokes(_ next: [DecorHandwritingCapture.RawStroke]) {
         guard next != strokes else { return }
         strokes = next
@@ -296,6 +303,8 @@ struct DecorHandwritingSheet: View {
         }
         .padding(16)
         .background(palette.panelBackground.ignoresSafeArea())
+        // Closing is the X button; a swipe down is a stroke here.
+        .interactiveDismissDisabled()
     }
 
     private func icon(
