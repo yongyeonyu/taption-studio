@@ -59,7 +59,9 @@ final class CohereTranscribeDownloadCenter: ObservableObject {
     }
 }
 
-/// Settings > AI > Providers: the Cohere Transcribe engine (CTR1208A03, beta).
+/// Auto Caption menu > Auto Caption tab, under the speech recognition models:
+/// the Cohere Transcribe engine (CTR1208A03, beta; owner 2026-12-09 moved it
+/// out of the closed AI settings category so Release builds show it).
 /// WhisperKit stays the default; this section is the only place the Cohere
 /// engine can be chosen. It states the engine's limit where the choice is
 /// made: subtitle times follow speech sections and word-level precision

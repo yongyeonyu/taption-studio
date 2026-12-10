@@ -803,7 +803,13 @@ extension ContentViewModel {
             )
 
         case .autoCaption:
-            guard STTRecognitionPopupInteractionPolicy.startTap(
+            // CTR1208A03: a run armed for the Cohere engine does not need the
+            // default engine's model. Without this, a user who downloaded
+            // only Cohere could not start Auto Caption at all.
+            let usesCohere = cohereTranscribeRunGate.hasArmedRun(
+                forGeneration: combinedAutoCaptionMenuRunGenerationID
+            )
+            guard usesCohere || STTRecognitionPopupInteractionPolicy.startTap(
                 state: whisperRecognitionMenuState
             ) == .startRecognition else {
                 return .failed(.unavailable, whisperRecognitionMenuState.detailText)

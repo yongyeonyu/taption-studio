@@ -703,6 +703,39 @@ import Testing
         #expect(ready.gate.consumeArmedRun(currentGeneration: generation) == nil)
     }
 
+    /// The Auto Caption stage asks this before it insists on the default
+    /// engine's model: only the run Cohere is armed for may skip that check.
+    @MainActor
+    @Test func onlyTheRunCohereIsArmedForMayStartWithoutTheDefaultModel() throws {
+        let generation = UUID()
+
+        let missing = try Self.gate(selected: .transcribe2Nano, installed: [])
+        defer { Self.cleanUp(missing.base, missing.suite) }
+        missing.gate.arm(restart: {})
+        missing.gate.bindArmedRun(toGeneration: generation)
+        #expect(!missing.gate.hasArmedRun(forGeneration: generation))
+
+        let ready = try Self.gate(selected: .transcribe2Nano, installed: [.transcribe2Nano])
+        defer { Self.cleanUp(ready.base, ready.suite) }
+        ready.gate.arm(restart: {})
+        // Armed but not yet bound to a run: nothing may skip the check.
+        #expect(!ready.gate.hasArmedRun(forGeneration: generation))
+        #expect(!ready.gate.hasArmedRun(forGeneration: nil))
+        ready.gate.bindArmedRun(toGeneration: generation)
+        #expect(ready.gate.hasArmedRun(forGeneration: generation))
+        #expect(!ready.gate.hasArmedRun(forGeneration: UUID()))
+        // Asking does not use the run up.
+        #expect(ready.gate.hasArmedRun(forGeneration: generation))
+        _ = ready.gate.consumeArmedRun(currentGeneration: generation)
+        #expect(!ready.gate.hasArmedRun(forGeneration: generation))
+
+        // The fallback run after a failed Cohere run is a default-engine run.
+        ready.gate.skipNextRun()
+        ready.gate.arm(restart: {})
+        ready.gate.bindArmedRun(toGeneration: generation)
+        #expect(!ready.gate.hasArmedRun(forGeneration: generation))
+    }
+
     @MainActor
     @Test func theFallbackRunIsNotArmedAgainSoItUsesTheDefaultEngine() throws {
         let generation = UUID()

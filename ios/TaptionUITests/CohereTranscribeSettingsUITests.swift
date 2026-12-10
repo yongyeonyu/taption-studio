@@ -1,21 +1,20 @@
 import XCTest
 
-/// CTR1208A03: Settings > AI > Providers > Cohere Transcribe (Beta).
+/// CTR1208A03: Auto Caption menu > Auto Caption tab > Cohere Transcribe (Beta).
 ///
-/// The AI category is closed for users (owner decision, first paid release),
-/// so every test here opens it with the DEBUG-only
-/// `-FinalierExternalAIConnectionPreview` argument. These tests prove the
-/// section works behind that door, not that users can reach it.
+/// The section sits under the speech recognition models (owner 2026-12-09),
+/// outside the closed AI settings category. No debug launch argument is
+/// passed, so these tests reach it the way a user does.
 ///
 /// The first test needs nothing but the app. The others download and run the
-/// real 530 MB model, so they run only when the runner is started with
+/// real models, so they run only when the runner is started with
 /// `TEST_RUNNER_TAPTION_COHERE_REAL_MODEL=1`, in the order the script gives.
 final class CohereTranscribeSettingsUITests: XCTestCase {
     private static let nano = "cohere_transcribe_2_nano_q8"
     private static let full = "cohere_transcribe_2_f16"
 
     @MainActor
-    func testProvidersShowTheCohereSectionWithBothModels() throws {
+    func testAutoCaptionTabShowsTheCohereSectionWithBothModels() throws {
         #if !targetEnvironment(simulator)
         throw XCTSkip("Owned settings simulator only")
         #else
@@ -87,17 +86,37 @@ final class CohereTranscribeSettingsUITests: XCTestCase {
         let needle = expectation == "fallback"
             ? "cohere_transcribe_fallback_default_engine"
             : "\"cohere_model_id\""
-        let deadline = Date().addingTimeInterval(900)
-        var found = false
-        while Date() < deadline {
-            if let text = try? String(contentsOf: logURL, encoding: .utf8), text.contains(needle) {
-                found = true
-                break
-            }
-            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "poll")], timeout: 5)
-        }
+        let found = waitForLog(logURL, containing: needle, timeout: 1_500)
         attach(app, "auto-caption-after-\(expectation)")
         XCTAssertTrue(found, "The automation log never recorded \(needle)")
+    }
+
+    /// Cohere starts only while the default engine's model is installed
+    /// (the fallback needs it), so a fresh simulator gets it first, through
+    /// the Auto Caption menu's own Download.
+    @MainActor
+    func testDefaultEngineModelDownloadsFromTheAutoCaptionMenu() throws {
+        try requireRealModelRun()
+        let logURL = reportsDirectory().appendingPathComponent("CTR1208A03/ui-default-model.jsonl")
+        try? FileManager.default.removeItem(at: logURL)
+        let app = launchFixture(logURL: logURL)
+        let menu = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 60))
+        tap(menu, in: app)
+        let row = element(app, "row.stt_model.small_multilingual")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "The default model row is not in the menu")
+        attach(app, "default-model-row")
+        let downloads = app.buttons.matching(NSPredicate(format: "label IN %@", ["Download", "다운로드"]))
+        let download = downloads.allElementsBoundByIndex
+            .filter { $0.exists && !$0.frame.isEmpty }
+            .min { abs($0.frame.midY - row.frame.midY) < abs($1.frame.midY - row.frame.midY) }
+        try tap(XCTUnwrap(download, "No Download control beside the default model"), in: app)
+        attach(app, "default-model-downloading")
+        XCTAssertTrue(
+            waitForLog(logURL, containing: "whisper_menu_model_download_completed", timeout: 1_800),
+            "The default model did not finish downloading"
+        )
+        attach(app, "default-model-installed")
     }
 
     @MainActor
@@ -124,6 +143,16 @@ final class CohereTranscribeSettingsUITests: XCTestCase {
             throw XCTSkip("Downloads and runs the real model: set TEST_RUNNER_TAPTION_COHERE_REAL_MODEL=1")
         }
         #endif
+    }
+
+    private func waitForLog(_ url: URL, containing needle: String, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let text = try? String(contentsOf: url, encoding: .utf8), text.contains(needle) { return true }
+            if let data = try? Data(contentsOf: url), data.range(of: Data(needle.utf8)) != nil { return true }
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "poll")], timeout: 5)
+        }
+        return false
     }
 
     private func reportsDirectory() -> URL {
@@ -156,9 +185,6 @@ final class CohereTranscribeSettingsUITests: XCTestCase {
         app.launchEnvironment = environment
         let locale = language == "ko" ? "ko_KR" : "en_US"
         app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
-        // The AI category is closed in the selector since the first paid
-        // release; this DEBUG-only argument reopens it for a simulator check.
-        app.launchArguments += ["-FinalierExternalAIConnectionPreview"]
         XCUIDevice.shared.orientation = .landscapeRight
         app.launch()
         let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "닫기"])).firstMatch
@@ -167,26 +193,24 @@ final class CohereTranscribeSettingsUITests: XCTestCase {
     }
 
     @MainActor private func openCohereSection(_ app: XCUIApplication) {
-        let settings = app.descendants(matching: .any)["button.settings"].firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 60))
-        tap(settings, in: app)
-        tap(app.buttons["button.settings.category.ai"].firstMatch, in: app)
-        tap(app.buttons["button.settings.ai.tab.providers"].firstMatch, in: app)
+        let menu = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 60))
+        tap(menu, in: app)
         let section = element(app, "section.settings.cohere_recognition")
+        XCTAssertTrue(section.waitForExistence(timeout: 10), "Cohere Transcribe section is missing from the Auto Caption tab")
         scroll(to: section, in: app)
-        XCTAssertTrue(section.exists, "Cohere Transcribe section is missing from Providers")
     }
 
     @MainActor private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
     }
 
-    /// Scrolls the settings panel until the element's frame lies inside the
-    /// panel, clear of the tab row above and the Save row below. A text label
+    /// Scrolls the Auto Caption menu until the element's frame lies inside the
+    /// menu, clear of the tab row above and the Start row below. A text label
     /// is never "hittable", so the frame is what is checked; an element that
     /// merely exists below the fold does not count.
     @MainActor private func scroll(to target: XCUIElement, in app: XCUIApplication) {
-        let panel = app.descendants(matching: .any)["panel.settings"].firstMatch
+        let panel = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
         func offset() -> CGFloat? {
             guard target.exists, !target.frame.isEmpty else { return nil }
             let window = panel.frame.insetBy(dx: 0, dy: 110)

@@ -165,8 +165,6 @@ private struct AISettingsCategoryView: View {
 
             CartesiaInkSettingsSectionView()
 
-            CohereTranscribeSettingsSectionView()
-
             ExternalAIPolishSectionView(
                 session: externalAIPolish,
                 document: .init(

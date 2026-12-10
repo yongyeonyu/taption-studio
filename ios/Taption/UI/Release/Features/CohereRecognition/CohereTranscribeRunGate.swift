@@ -118,6 +118,13 @@ final class CohereTranscribeRunGate {
         disarm()
     }
 
+    /// Whether the combined run with this generation will use Cohere. Does
+    /// not consume the armed run.
+    func hasArmedRun(forGeneration generation: UUID?) -> Bool {
+        guard armedRun != nil, let armedGeneration else { return false }
+        return armedGeneration == generation
+    }
+
     /// Returns the armed run only inside the combined run it was armed for,
     /// and clears it either way.
     func consumeArmedRun(currentGeneration: UUID?) -> CohereTranscribeArmedRun? {

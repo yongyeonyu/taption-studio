@@ -559,6 +559,11 @@ struct WaveformVADRunPopupView: View {
                             switch selectedTab {
                             case .autoCaption:
                                 autoCaptionTab
+                                // CTR1208A03 (owner 2026-12-09): the optional
+                                // Cohere engine is chosen where the speech
+                                // recognition models are, not in the closed
+                                // AI settings category.
+                                CohereTranscribeSettingsSectionView()
                             case .vad:
                                 vadTab
                             case .cut:
