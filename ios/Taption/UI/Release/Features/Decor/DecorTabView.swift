@@ -3,7 +3,7 @@ import FinalierDecorRenderKit
 import SwiftUI
 import UIKit
 
-/// What the Decoration tab needs from the editor. Every closure commits one
+/// What the Emoticon Canvas and its menus need from the editor. Every closure commits one
 /// undoable edit through `ContentViewModel+Decor`.
 struct DecorTabBinding {
     let decor: DecorCoordinator
@@ -53,10 +53,12 @@ enum DecorThumbnailCache {
     }
 }
 
-/// The Decoration tab of the subtitle style panel: add a sticker, then adjust
-/// the selected one. It edits the project's decoration only, never captions.
+/// The menus of the Emoticon Canvas, shown where the subtitle editor is
+/// (EMOCNV1209): the add menu, or the menu of the selected sticker. They edit
+/// the project's decoration only, never captions.
 struct DecorTabView: View {
     let binding: DecorTabBinding
+    let panel: DecorCoordinator.EditorPanel
     @ObservedObject private var decor: DecorCoordinator
     @ObservedObject private var library: DecorLibraryStore
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -66,8 +68,9 @@ struct DecorTabView: View {
     @FocusState private var isTextFocused: Bool
     @State private var isHandwritingPresented = false
 
-    init(binding: DecorTabBinding) {
+    init(binding: DecorTabBinding, panel: DecorCoordinator.EditorPanel) {
         self.binding = binding
+        self.panel = panel
         _decor = ObservedObject(wrappedValue: binding.decor)
         _library = ObservedObject(wrappedValue: binding.library)
     }
@@ -80,9 +83,30 @@ struct DecorTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let item = decor.selectedItem {
-                selectedControls(item)
+            switch panel {
+            case .edit:
+                if let item = decor.selectedItem {
+                    selectedControls(item)
+                }
+            case .add:
+                addControls
             }
+        }
+        .onChange(of: decor.selectedItemID) { _, _ in syncDraftText() }
+        .onAppear(perform: syncDraftText)
+        .sheet(isPresented: $isHandwritingPresented) {
+            DecorHandwritingSheet(
+                onDone: { drawing in
+                    isHandwritingPresented = false
+                    binding.addDrawing(drawing)
+                },
+                onCancel: { isHandwritingPresented = false }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var addControls: some View {
             HStack(spacing: 8) {
                 sectionTitle(AppUIStrings.decorFromSubtitleTitle)
                 Spacer(minLength: 0)
@@ -103,18 +127,6 @@ struct DecorTabView: View {
             section(AppUIStrings.decorTextStickersTitle, templates: DecorBuiltInPresets.textTemplates)
             section(AppUIStrings.decorEmojiTitle, templates: DecorEmojiPack.templates)
             section(AppUIStrings.decorShapesTitle, templates: DecorBuiltInPresets.shapeTemplates)
-        }
-        .onChange(of: decor.selectedItemID) { _, _ in syncDraftText() }
-        .onAppear(perform: syncDraftText)
-        .sheet(isPresented: $isHandwritingPresented) {
-            DecorHandwritingSheet(
-                onDone: { drawing in
-                    isHandwritingPresented = false
-                    binding.addDrawing(drawing)
-                },
-                onCancel: { isHandwritingPresented = false }
-            )
-        }
     }
 
     private func syncDraftText() {

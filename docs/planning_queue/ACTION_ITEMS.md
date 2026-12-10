@@ -1712,6 +1712,23 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   keep one in 내 스티커 and relaunch. Reopen the project, then export a burned
   video and compare a frame with the preview. Note whether the panel hides
   the video while the tab is open.
+- [ ] **FEAT-034 Emoticon Canvas (`EMOCNV1209`, draft PR, not merged).** The
+  꾸미기 tab is gone, so run the item above from the row under the global
+  canvas instead. On the iPad, portrait and landscape: the row is visible and
+  its bars line up with the subtitle bars above; three overlapping stickers
+  sit in three lanes; text, speech bubble, emoji, handwriting and shape look
+  different; the add button opens the add menu where the subtitle list is and
+  a new sticker lands at the playhead, selected; a tap on a bar or on the
+  sticker opens its menu, the back button and a tap on empty video return to
+  the subtitle list at the same scroll position; typing sticker text with the
+  software keyboard does not move the editor into a subtitle editing layout;
+  a body drag moves and an end drag trims with one Undo each; locked items do
+  not move; the touch widget below still works at its smaller height and the
+  playback widget in the top lane does not cover the row; VoiceOver reads the
+  row, each bar and the icon buttons (known: a bar's VoiceOver focus rectangle
+  covers the whole row, fix before release). Also run the Release stack gate
+  (`check_release_stack.sh`): the subtitle editor gained an overlay and
+  `DecorCoordinator` a published property (`ios/Reports/EMOCNV1209/result.md`).
 
 #### 2B. iPhone (not in the first public release; do before iPhone ships)
 
