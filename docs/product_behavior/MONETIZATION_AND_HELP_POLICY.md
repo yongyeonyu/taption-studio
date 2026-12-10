@@ -33,7 +33,7 @@
   `MonetizationPolicy`, `RemoveAdsStoreKitClient` 또는 AdMob adapter를 두지
   않는다.
 - App Store metadata는 `Paid upfront`, IAP `None`을 따른다. App Store
-  Connect 가격은 2026-12-01에 무료로 바꿨다(`FREREL1201`). 개인정보 라벨은
+  Connect 가격은 유료다(00.03.79 (387), 2026-12-08 판매 중 확인). 개인정보 라벨은
   문제 신고가 PostHog로 가므로 "진단 정보, 수집함, 신원과 연결 안 함"이다
   (`BGXPOS1126`; 소스의 `AppStoreSubmissionMetadata.privacyLabel` 문자열은 아직
   `Data Not Collected`이고, 라벨 입력은 대표님이 웹에서 한다).

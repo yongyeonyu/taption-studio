@@ -193,7 +193,7 @@ AI 탭은 Release 빌드에서 닫혀 있고 Debug 실행 인자
 코드: `Core/Release/ExternalAI/ExternalAITransport.swift` (`ExternalAITransportFailure`),
 문구는 위 세 `*Strings.swift`와 `Language/screens/video_analysis.json`.
 
-## Subtitle segment look (SEGPRO1205, in source 2026-12-05 on branch `claude/project-thread-wnk7af`, not yet on a device)
+## Subtitle segment look (SEGPRO1205, in `main` since PR #30, not yet on a device)
 
 Owner chose "시안 B" 2026-12-05. Mockup: https://claude.ai/artifact/DckiyPL6PzkvLUmu1FJ2Ma.
 Source of truth: `docs/product_behavior/SUBTITLE_SEGMENT_UX_SCENARIO.md` "Boundary arrows".

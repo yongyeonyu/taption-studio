@@ -23,6 +23,8 @@ description: Create, audit, reorganize, or update Taption development documentat
   (`EXTERNAL_AI_CONNECTION_DESIGN.md`, `PERSONALIZATION_AI_DESIGN.md`), with
   one `ACTION_ITEMS.md` item pointing to it.
 - `docs/project_reference/CODEMAP.md`: current source owners and focused tests.
+- `docs/help_backlog.md`: per-feature notes for the final Help rewrite; each
+  thread appends its section and corrects its status line when it merges.
 - `docs/quality_validation/VALIDATION.md`: proof definitions and current gates.
 - `docs/project_reference/VERSIONING.md`: version contract.
 - `docs/product_behavior/`: current product contracts.
