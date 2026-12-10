@@ -109,15 +109,25 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
         // "Taption Tests" host, which shows that name and a test memo marker.
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] =
-            Self.helpSampleURL("finalier_sample_en_16x9.mp4").path
+            Self.helpSampleURL("finalier_sample_\(Self.captureLanguage)_16x9.mp4").path
         app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] =
-            Self.helpSampleURL("finalier_sample_en_reference.srt").path
+            Self.helpSampleURL("finalier_sample_\(Self.captureLanguage)_reference.srt").path
         for (key, value) in extraEnvironment {
             app.launchEnvironment[key] = value
         }
-        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.launchArguments.append(contentsOf: [
+            "-AppleLanguages", "(\(Self.captureLanguage))",
+            "-AppleLocale", Self.captureLanguage == "ko" ? "ko_KR" : "en_US",
+        ])
         app.launch()
         return app
+    }
+
+    /// Store language: "en" (default) or "ko". Set it from xcodebuild with
+    /// `TEST_RUNNER_STORE_CAPTURE_LANGUAGE=ko`; each language has its own
+    /// bundled Help sample video and subtitles.
+    private static var captureLanguage: String {
+        ProcessInfo.processInfo.environment["STORE_CAPTURE_LANGUAGE"] == "ko" ? "ko" : "en"
     }
 
     /// Simulator only: the app reads the sample straight from the repository
