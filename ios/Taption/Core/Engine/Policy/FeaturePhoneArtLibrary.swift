@@ -127,6 +127,27 @@ nonisolated enum FeaturePhoneArtPolicy {
         return false
     }
 
+    /// `ARTWRP1209`: which of a caption's display lines belong to a bundled
+    /// art (one edited line allowed, as in `isArt`). The other lines are
+    /// ordinary text, which may wrap instead of shrinking the whole caption.
+    static func artLineIndices(
+        in lines: [String],
+        library: FeaturePhoneArtLibrary? = FeaturePhoneArtLibrary.bundled
+    ) -> Set<Int> {
+        guard let library else { return [] }
+        let trimmed = lines.map(trimmingLineEnd)
+        var found = Set<Int>()
+        for art in library.items where art.lines.count <= trimmed.count {
+            for start in 0...(trimmed.count - art.lines.count) {
+                let matches = art.lines.indices.filter { trimmed[start + $0] == art.lines[$0] }.count
+                if matches >= max(2, art.lines.count - 1) {
+                    found.formUnion(start..<(start + art.lines.count))
+                }
+            }
+        }
+        return found
+    }
+
     static func trimmingLineEnd(_ line: String) -> String {
         var end = line.endIndex
         while end > line.startIndex {

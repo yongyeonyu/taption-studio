@@ -2109,15 +2109,37 @@ enum SubtitleVideoExportRenderer {
 
         let canonicalPlan = style.canonicalPlan
 
-        let font = cue.isPreformattedArt
-            ? FeaturePhoneArtFont.fittedFont(
+        // ARTWRP1209: an art caption's ordinary lines wrap into more rows.
+        let artLayout = cue.isPreformattedArt && !cue.lines.isEmpty
+            ? FeaturePhoneArtFont.fittedLayout(
                 lines: cue.lines.map(\.text),
+                artLineIndices: FeaturePhoneArtPolicy.artLineIndices(in: cue.lines.map(\.text)),
                 baseSize: CTFontGetSize(style.font),
                 maxWidth: style.maxTextWidth,
                 maxHeight: style.renderHeight * 0.8,
                 lineSpacing: max(0, canonicalPlan.lineSpacing)
             )
-            : style.font
+            : nil
+        let font = artLayout?.font ?? style.font
+        let frameLines = artLayout.map { layout in
+            layout.rows.enumerated().map { row, piece -> SubtitleVideoExportRenderedLine in
+                let source = cue.lines[piece.sourceLine]
+                return SubtitleVideoExportRenderedLine(
+                    lineIndex: row,
+                    text: piece.text,
+                    avatarToken: source.avatarToken,
+                    avatarCropMode: source.avatarCropMode,
+                    avatarShowsBorder: source.avatarShowsBorder,
+                    avatarBackgroundColorHex: source.avatarBackgroundColorHex,
+                    avatarBorderStyle: source.avatarBorderStyle,
+                    avatarBorderColorHex: source.avatarBorderColorHex,
+                    speakerColorHex: source.speakerColorHex,
+                    textColorHex: source.textColorHex,
+                    prefixText: source.prefixText,
+                    prefixStyle: source.prefixStyle
+                )
+            }
+        } ?? cue.lines
         // An art's rows share one left edge; the block follows the alignment.
         let rowAlignment: CTTextAlignment = cue.isPreformattedArt ? .left : style.alignment
         let paragraphStyle = paragraphStyle(
@@ -2148,9 +2170,9 @@ enum SubtitleVideoExportRenderer {
             )
         }
 
-        if !cue.lines.isEmpty {
+        if !frameLines.isEmpty {
             try drawFrameLines(
-                lines: cue.lines,
+                lines: frameLines,
                 context: context,
                 style: style,
                 fillAttributes: fillAttributes,

@@ -146,6 +146,54 @@ struct FeaturePhoneArtCueTests {
         #expect(CTFontGetSize(small) == 20)
     }
 
+    /// `ARTWRP1209`: a sentence in an art caption wraps into more rows; the
+    /// art keeps the caption's size. The old rule shrank everything to the
+    /// sentence's width.
+    @Test func ordinaryLineInAnArtCaptionWrapsInsteadOfShrinkingTheArt() throws {
+        let art = try Self.indentedArt()
+        let sentence = "Good morning! I'm out by the lake before sunrise, and it is very quiet here."
+        let lines = [sentence] + art.lines
+        let artIndices = FeaturePhoneArtPolicy.artLineIndices(in: lines)
+        #expect(artIndices == Set(1...art.lines.count))
+        #expect(FeaturePhoneArtPolicy.artLineIndices(in: ["hello", "there", "again"]).isEmpty)
+
+        let layout = FeaturePhoneArtFont.fittedLayout(
+            lines: lines, artLineIndices: artIndices,
+            baseSize: 40, maxWidth: 600, maxHeight: 2_000, lineSpacing: 4
+        )
+        #expect(CTFontGetSize(layout.font) == 40)
+        #expect(layout.rows.count > lines.count)
+        #expect(layout.rows.filter { $0.sourceLine > 0 }.map(\.text) == art.lines)
+        #expect(layout.rows.filter { $0.sourceLine == 0 }.map(\.text).joined(separator: " ") == sentence)
+        for row in layout.rows {
+            let width = CTLineGetTypographicBounds(
+                CTLineCreateWithAttributedString(NSAttributedString(
+                    string: row.text,
+                    attributes: [NSAttributedString.Key(kCTFontAttributeName as String): layout.font]
+                )), nil, nil, nil
+            )
+            #expect(width <= 600, "\(row.text)")
+        }
+        // The rule it replaces: one font for the widest line of all.
+        let shrunk = FeaturePhoneArtFont.fittedFont(
+            lines: lines, baseSize: 40, maxWidth: 600, maxHeight: 2_000, lineSpacing: 4
+        )
+        #expect(CTFontGetSize(shrunk) < 40)
+
+        // An art wider than the frame still shrinks, and height still bounds the block.
+        let wide = FeaturePhoneArtFont.fittedLayout(
+            lines: [String(repeating: "-", count: 60), "ab"], artLineIndices: [],
+            baseSize: 100, maxWidth: 600, maxHeight: 400, lineSpacing: 4
+        )
+        #expect(CTFontGetSize(wide.font) < 100)
+        #expect(wide.rows.map(\.text) == [String(repeating: "-", count: 60), "ab"])
+        let tall = FeaturePhoneArtFont.fittedLayout(
+            lines: lines, artLineIndices: artIndices,
+            baseSize: 40, maxWidth: 600, maxHeight: 120, lineSpacing: 4
+        )
+        #expect(CTFontGetSize(tall.font) < 40)
+    }
+
     @Test func textHygieneProposesNothingForArt() throws {
         let rules = Set(SubtitleTextHygieneRule.allCases)
         for art in try Self.library().items {

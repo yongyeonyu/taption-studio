@@ -737,6 +737,11 @@ enum AppUIStrings {
         "Sentence suggestions could not be prepared. Try again."
     static let subtitleProofreadingNoSuggestionsMessage = "No suggestions available."
     static let subtitleProofreadingCloseTitle = "Close Proofreading"
+    static let subtitleProofreadingLineSuggestionTitle = "Line Suggestion"
+    static let subtitleProofreadingLineOriginalTitle = "Current Line"
+    static let subtitleProofreadingLineSuggestedTitle = "Suggested Line"
+    static let subtitleProofreadingLineAcceptTitle = "Accept"
+    static let subtitleProofreadingLineIgnoreTitle = "Ignore"
     static let subtitleProofreadingLocalModelDownloadMessage =
         "To get more suggestions, download the local language model (about 1 GB) in the Auto Caption menu, Translation tab. Everything runs on this device; nothing is sent."
     static let subtitleProofreadingLocalModelActiveMessage =
