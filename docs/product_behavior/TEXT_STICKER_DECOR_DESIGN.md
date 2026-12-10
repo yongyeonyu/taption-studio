@@ -1,17 +1,26 @@
 # Text stickers and decoration (`FEAT-034`, `TXTDCR1205`)
 
-Status 2026-12-05: design record. The shared value/rule module exists in
-`finalier-kit` (`FinalierDecorKit`); nothing is connected to the app yet. This
-file is the contract the implementation follows; `ACTION_ITEMS.md` carries the
-open work and gates.
+Status 2026-12-10: in the app (`TXTDCR1205`, 2026-12-08) and reached from the
+Emoticon Canvas row under the global canvas (`EMOCNV1209`, PR #55), which
+replaced the 꾸미기 tab described below. Not yet proved on a device. This file is
+the contract the implementation follows; `ACTION_ITEMS.md` (`FEAT-034`) carries
+the open work and gates.
 
 ## What the owner decided (2026-12-05)
 
 1. One shared package serves FINALiER and BOKKI Editor.
 2. Stages 1 to 3 are built together, handwriting included.
 3. The bundled emoji sticker art is Fluent Emoji (MIT).
-4. The entry point is a tab inside the subtitle style panel. No new bottom-menu
-   icon.
+4. The entry point is the Emoticon Canvas (이모티콘 캔버스), a row directly under
+   the global canvas (owner, 2026-12-09, `EMOCNV1209`; it replaces the tab in
+   the subtitle style panel). Each item is a bar on the global canvas's time
+   axis, overlapping items stack in lanes, and the kind is told apart by
+   brightness and a small picture as well as hue. The add button on the row
+   and a tap on a bar open the add menu or that item's menu where the subtitle
+   editor is; the back button returns to the subtitle list. An item is treated
+   as a picture layer (size, position, opacity); text stickers and speech
+   bubbles keep their text and color. Photo and GIF files are out of scope.
+   No new bottom-menu icon.
 
 Subtitles stay as they are. Decoration is a separate feature and separate data.
 

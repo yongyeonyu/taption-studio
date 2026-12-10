@@ -439,6 +439,7 @@ struct EditorCanvasView: View {
     ) -> Void = { _, _, _, _ in }
     /// TXTDCR1205: decoration drawn over the video; nil keeps it off.
     var decorCanvas: DecorCanvasBinding? = nil
+    /// EMOCNV1209: the Emoticon Canvas row and its menus; nil keeps them off.
     var decorTab: DecorTabBinding? = nil
     let onPrepareTimelineNavigationMemorySnapshot: () -> Void
     let onTimelineInteractionAnchorFrame: () -> Int

@@ -17,10 +17,11 @@ owner document needed for the task.
 | [`project_reference/TESTFLIGHT_PIPELINE.md`](project_reference/TESTFLIGHT_PIPELINE.md) | TestFlight trigger, credential resolution and delivery verification |
 | [`quality_validation/VALIDATION.md`](quality_validation/VALIDATION.md) | Meaning and limits of proof surfaces |
 | [`release_notes/`](release_notes/) | The one note matching `AppVersion.current` |
+| [`help_backlog.md`](help_backlog.md) | Per-feature notes for the final Help rewrite; the app Help is not edited from here |
 
 ## Product behavior contracts
 
-[`product_behavior/`](product_behavior/) holds current shipping behavior only:
+[`product_behavior/`](product_behavior/) holds current shipping behavior and the design records of unshipped work, each marked as such:
 
 | Path | Sole purpose |
 |---|---|
@@ -33,11 +34,14 @@ owner document needed for the task.
 | [`SUBTITLE_VIDEO_EXPORT_CONTRACT.md`](product_behavior/SUBTITLE_VIDEO_EXPORT_CONTRACT.md) | Subtitle video export user surface and output semantics |
 | [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md) | What may leave the device for external AI subtitle review |
 | [`EXTERNAL_AI_CONNECTION_DESIGN.md`](product_behavior/EXTERNAL_AI_CONNECTION_DESIGN.md) | Unshipped external-AI design decisions: BYOA record for `FEAT-028` and the 2026-11-29 switch to the app-owned relay default (`FEAT-031`) |
-| [`PERSONALIZATION_AI_DESIGN.md`](product_behavior/PERSONALIZATION_AI_DESIGN.md) | Unshipped personalization-AI architecture for `PERS1201A01` (`FEAT-032`): owners, stage order, risks, owner choices |
+| [`PERSONALIZATION_AI_DESIGN.md`](product_behavior/PERSONALIZATION_AI_DESIGN.md) | Personalization-AI architecture for `PERS1201A01` (`FEAT-032`; stages 0–1 in source, off): owners, stage order, risks, owner choices |
 | [`FCPXML_STYLE_LEARNING_1208.md`](product_behavior/FCPXML_STYLE_LEARNING_1208.md) | Unshipped record `FCPCUT1208`: FCPXML round trip, cut-rhythm learning and silence/emphasis presets — not approved to start |
 | [`PRIVACY_MOSAIC_DESIGN.md`](product_behavior/PRIVACY_MOSAIC_DESIGN.md) | Unshipped record `PRIVMOS1208`: one-tap on-device face, plate and logo masking (free feature) — not approved to start |
 | [`CANVAS_EXPORT_ENCODER_DESIGN.md`](product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md) | ADR `CANVENC1201` (accepted): canvas-to-export parity and the BOKKI Encoder HEVC engine in FINALiER |
-| [`MONETIZATION_AND_HELP_POLICY.md`](product_behavior/MONETIZATION_AND_HELP_POLICY.md) | Launch-free pricing, no-ads/no-IAP policy and the Help copy source rule |
+| [`MONETIZATION_AND_HELP_POLICY.md`](product_behavior/MONETIZATION_AND_HELP_POLICY.md) | Paid-upfront pricing, no-ads/no-IAP policy and the Help copy source rule |
+| [`TEXT_STICKER_DECOR_DESIGN.md`](product_behavior/TEXT_STICKER_DECOR_DESIGN.md) | Stickers and decoration contract (`FEAT-034`), in the app since 2026-12-08 |
+| [`TIMELINE_LAYERS_DESIGN.md`](product_behavior/TIMELINE_LAYERS_DESIGN.md) | In-place clip reorder (stage 1, in source) and the unbuilt layer stages 2–5 (`LAYDRG1205`) |
+| [`MULTIPLATFORM_SUPPORT_PLAN.md`](product_behavior/MULTIPLATFORM_SUPPORT_PLAN.md) | Unshipped Mac Catalyst, iPhone and iPhone Duo plan (`FEAT-035`, `MACCAT1205`) |
 
 Repository procedures, research gates and legal reference material live in the
 matching skill:

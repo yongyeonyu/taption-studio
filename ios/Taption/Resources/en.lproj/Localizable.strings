@@ -4625,6 +4625,20 @@
 "Line Width" = "Line Width";
 "decorHandwritingReplayTitle" = "Replay as Written";
 "Replay as Written" = "Replay as Written";
+"decorEmoticonCanvasTitle" = "Emoticon Canvas";
+"Emoticon Canvas" = "Emoticon Canvas";
+"decorEmoticonCanvasAddAccessibilityTitle" = "Add to Emoticon Canvas";
+"Add to Emoticon Canvas" = "Add to Emoticon Canvas";
+"decorEmoticonCanvasBackAccessibilityTitle" = "Back to Subtitle List";
+"Back to Subtitle List" = "Back to Subtitle List";
+"decorEmoticonCanvasTextKindTitle" = "Text Sticker";
+"Text Sticker" = "Text Sticker";
+"decorEmoticonCanvasBubbleKindTitle" = "Speech Bubble";
+"Speech Bubble" = "Speech Bubble";
+"decorEmoticonCanvasStickerKindTitle" = "Sticker";
+"Sticker" = "Sticker";
+"decorEmoticonCanvasShapeKindTitle" = "Shape";
+"Shape" = "Shape";
 
 /* Screen: subtitles */
 "bilingualSubtitlePreparingMessage" = "Preparing bilingual subtitles...";

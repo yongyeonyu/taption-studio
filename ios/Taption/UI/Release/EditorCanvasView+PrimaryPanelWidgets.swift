@@ -160,6 +160,13 @@ extension EditorCanvasView {
             topMenuRailLift: topReservedHeight
         )
         .overlay {
+            // EMOCNV1209: the Emoticon Canvas menus take the subtitle editor's
+            // place while a sticker is selected or the add menu is open.
+            if let decorTab, !isDocumentEditingBlocked {
+                DecorEditorPanelOverlay(binding: decorTab)
+            }
+        }
+        .overlay {
             if isPendingSliceDraftInteractionPresented {
                 EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
             }

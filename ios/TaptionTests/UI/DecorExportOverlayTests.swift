@@ -102,10 +102,14 @@ struct DecorExportOverlayTests {
         #expect(old.decorData == nil)
     }
 
-    @Test func decorationTabShowsOnlyWhenTheEditorOffersIt() {
-        #expect(!SubtitleStylePopupView.availableTabs(showsSpeakerSettings: true).contains(.decor))
-        #expect(SubtitleStylePopupView.availableTabs(showsSpeakerSettings: false, showsDecor: true) ==
-            [.text, .background, .system, .decor])
+    /// EMOCNV1209: decoration left the subtitle style panel for the Emoticon
+    /// Canvas, so the panel offers no decoration tab and ignores a stored one.
+    @Test func theSubtitleStylePanelHasNoDecorationTab() {
+        #expect(SubtitleStylePopupView.availableTabs(showsSpeakerSettings: true) ==
+            [.text, .background, .speaker, .system])
+        #expect(SubtitleStylePopupView.availableTabs(showsSpeakerSettings: false) ==
+            [.text, .background, .system])
+        #expect(StyleTab(rawValue: "decor") == nil)
     }
 }
 

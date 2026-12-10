@@ -3656,6 +3656,97 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "decorEmoticonCanvasTitle",
+      "source": "Emoticon Canvas",
+      "eng": "Emoticon Canvas",
+      "kor": "이모티콘 캔버스",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorEmoticonCanvasAddAccessibilityTitle",
+      "source": "Add to Emoticon Canvas",
+      "eng": "Add to Emoticon Canvas",
+      "kor": "이모티콘 캔버스에 추가",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorEmoticonCanvasBackAccessibilityTitle",
+      "source": "Back to Subtitle List",
+      "eng": "Back to Subtitle List",
+      "kor": "자막 목록으로 돌아가기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorEmoticonCanvasTextKindTitle",
+      "source": "Text Sticker",
+      "eng": "Text Sticker",
+      "kor": "글자 스티커",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorEmoticonCanvasBubbleKindTitle",
+      "source": "Speech Bubble",
+      "eng": "Speech Bubble",
+      "kor": "말풍선",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorEmoticonCanvasStickerKindTitle",
+      "source": "Sticker",
+      "eng": "Sticker",
+      "kor": "스티커",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "decorEmoticonCanvasShapeKindTitle",
+      "source": "Shape",
+      "eng": "Shape",
+      "kor": "도형",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

@@ -11,13 +11,36 @@ import Foundation
 @MainActor
 final class DecorCoordinator: ObservableObject {
     @Published private(set) var document = DecorDocument()
-    @Published var selectedItemID: String?
+    @Published var selectedItemID: String? {
+        didSet {
+            // Selecting an item (a tap, or a sticker that was just added)
+            // replaces the add menu with that item's menu.
+            if selectedItemID != nil, isAddMenuPresented { isAddMenuPresented = false }
+        }
+    }
+    /// EMOCNV1209: the add menu of the Emoticon Canvas is open.
+    @Published var isAddMenuPresented = false
     /// A change in progress (drag, pinch, slider) shown on the video before it
     /// is committed. nil when nothing is being adjusted.
     @Published private(set) var liveItem: DecorItem?
     private(set) var savedDocument = DecorDocument()
 
     var hasUnsavedChanges: Bool { document != savedDocument }
+
+    /// What is shown where the subtitle editor is (EMOCNV1209).
+    enum EditorPanel: Equatable { case add, edit }
+
+    /// nil shows the subtitle list.
+    var editorPanel: EditorPanel? {
+        if isAddMenuPresented { return .add }
+        return selectedItem != nil ? .edit : nil
+    }
+
+    /// Back to the subtitle list.
+    func closeEditorPanel() {
+        isAddMenuPresented = false
+        selectedItemID = nil
+    }
 
     var selectedItem: DecorItem? {
         guard let selectedItemID else { return nil }
@@ -41,6 +64,7 @@ final class DecorCoordinator: ObservableObject {
         self.document = document
         savedDocument = document
         selectedItemID = nil
+        isAddMenuPresented = false
         liveItem = nil
     }
 
@@ -79,6 +103,8 @@ extension DecorCoordinator {
             \DecorCoordinator._selectedItemID,
             \DecorCoordinator.liveItem,
             \DecorCoordinator._liveItem,
+            \DecorCoordinator.isAddMenuPresented,
+            \DecorCoordinator._isAddMenuPresented,
         ]
     }
 }

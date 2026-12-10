@@ -6,10 +6,18 @@ import UIKit
 
 struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     static let trackpadToolTopInset: CGFloat = 5
+    /// EMOCNV1209: the Emoticon Canvas row under the global canvas is one
+    /// touch target tall.
+    static let emoticonCanvasRowHeight: CGFloat = 44
+    /// The row takes its height from the touch widget, and only while the
+    /// touch widget keeps at least this much.
+    static let minimumTrackpadHeightBelowEmoticonCanvas: CGFloat = 120
 
     let trackHeight: CGFloat
     let trackToGlobalCanvasSpacing: CGFloat
     let globalCanvasHeight: CGFloat
+    /// 0 when the row is not shown.
+    var emoticonCanvasHeight: CGFloat = 0
     let trackpadHeight: CGFloat
     let playbackTransportLaneHeight: CGFloat
 
@@ -22,7 +30,7 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     }
 
     var landscapeEditingControlColumnHeight: CGFloat {
-        trackHeight + trackToGlobalCanvasSpacing + globalCanvasHeight + trackpadHeight
+        trackHeight + trackToGlobalCanvasSpacing + globalCanvasHeight + emoticonCanvasHeight + trackpadHeight
     }
 
     var landscapeKeyboardLiftVisibleHeight: CGFloat {
@@ -56,10 +64,15 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
             desiredGlobalHeight,
             max(1, panelHeight - trackHeight - trackToGlobalCanvasSpacing)
         )
-        let trackpadHeight = max(
+        let heightBelowGlobalCanvas = max(
             0,
             panelHeight - trackHeight - trackToGlobalCanvasSpacing - globalCanvasHeight
         )
+        let emoticonCanvasHeight = heightBelowGlobalCanvas
+            >= emoticonCanvasRowHeight + minimumTrackpadHeightBelowEmoticonCanvas
+            ? emoticonCanvasRowHeight
+            : 0
+        let trackpadHeight = heightBelowGlobalCanvas - emoticonCanvasHeight
         let playbackTransportLaneHeight = reservesPlaybackTransportLane && isPlaybackWidgetAtTop
             ? min(TimelineTrackpadSurfaceLayout.phoneTopPlaybackTransportLaneHeight, trackpadHeight)
             : 0
@@ -68,6 +81,7 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
             trackHeight: trackHeight,
             trackToGlobalCanvasSpacing: trackToGlobalCanvasSpacing,
             globalCanvasHeight: globalCanvasHeight,
+            emoticonCanvasHeight: emoticonCanvasHeight,
             trackpadHeight: trackpadHeight,
             playbackTransportLaneHeight: playbackTransportLaneHeight
         )

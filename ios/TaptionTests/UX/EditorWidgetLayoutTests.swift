@@ -1056,13 +1056,17 @@ struct EditorWidgetLayoutTests {
         let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: 520)
 
         #expect(metrics.trackHeight < metrics.trackpadHeight)
-        #expect(metrics.trackpadHeight >= 340)
+        // EMOCNV1209: the Emoticon Canvas row takes one touch target from
+        // the lower area when there is room.
+        #expect(metrics.emoticonCanvasHeight == SubtitleSegmentsPanelLayoutMetrics.emoticonCanvasRowHeight)
+        #expect(metrics.trackpadHeight + metrics.emoticonCanvasHeight >= 340)
         #expect(metrics.globalCanvasHeight <= 44)
         #expect(metrics.landscapeEditingControlColumnHeight == 520)
         #expect(
             metrics.trackHeight
                 + metrics.trackToGlobalCanvasSpacing
                 + metrics.globalCanvasHeight
+                + metrics.emoticonCanvasHeight
                 + metrics.trackpadHeight
                 == 520
         )
@@ -1125,6 +1129,7 @@ struct EditorWidgetLayoutTests {
             metrics.trackHeight
                 + metrics.trackToGlobalCanvasSpacing
                 + metrics.globalCanvasHeight
+                + metrics.emoticonCanvasHeight
                 + metrics.trackpadHeight
                 == 300
         )

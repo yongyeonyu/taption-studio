@@ -4625,6 +4625,20 @@
 "Line Width" = "선 굵기";
 "decorHandwritingReplayTitle" = "쓴 그대로 재생";
 "Replay as Written" = "쓴 그대로 재생";
+"decorEmoticonCanvasTitle" = "이모티콘 캔버스";
+"Emoticon Canvas" = "이모티콘 캔버스";
+"decorEmoticonCanvasAddAccessibilityTitle" = "이모티콘 캔버스에 추가";
+"Add to Emoticon Canvas" = "이모티콘 캔버스에 추가";
+"decorEmoticonCanvasBackAccessibilityTitle" = "자막 목록으로 돌아가기";
+"Back to Subtitle List" = "자막 목록으로 돌아가기";
+"decorEmoticonCanvasTextKindTitle" = "글자 스티커";
+"Text Sticker" = "글자 스티커";
+"decorEmoticonCanvasBubbleKindTitle" = "말풍선";
+"Speech Bubble" = "말풍선";
+"decorEmoticonCanvasStickerKindTitle" = "스티커";
+"Sticker" = "스티커";
+"decorEmoticonCanvasShapeKindTitle" = "도형";
+"Shape" = "도형";
 
 /* Screen: subtitles */
 "bilingualSubtitlePreparingMessage" = "이중 언어 자막 준비 중...";

@@ -49,6 +49,13 @@ package, never app code.
   its own screens. FINALiER state belongs to `UI/Release/Features/Decor/`,
   reached through one thin `ContentViewModel+Decor.swift` bridge; timeline bars
   belong to the multi-layer timeline owner, which consumes `DecorLayerBar`.
+  Until that owner exists the Emoticon Canvas row (`EMOCNV1209`) is its first
+  consumer: `DecorEmoticonCanvasLayout` (lanes, frame-to-x on the global
+  canvas's mapping, touch and drag rules) and `DecorEmoticonCanvasView` (the
+  row and the menus shown in the subtitle editor's place) stay in
+  `Features/Decor/`. `SubtitleSegmentsPanelView` only places the row, and
+  `SubtitleSegmentsPanelLayoutMetrics` only gives it height; which menu is
+  open is `DecorCoordinator` state, never `ContentViewModel`'s.
 - A format change needs both readers. `readableSchemas` is a set, and an older
   reader must treat a missing optional key as its documented default
   (`is_deleted` absent means "nothing was deleted").

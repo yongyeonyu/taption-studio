@@ -182,6 +182,12 @@ extension EditorCanvasView {
             gestureManager: timelineInteraction.subtitleGestureManager,
             canonicalLaneViewportWidth: canonicalLaneViewportWidth
         )
+        .environment(
+            \.decorEmoticonCanvas,
+            decorTab.map {
+                DecorEmoticonCanvasEnvironment(binding: $0, isEditable: !isDocumentEditingBlocked)
+            }
+        )
         .zIndex(timelineContext.keepsTouchWidgetVisibleDuringEditing ? 2 : 0)
         .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
     }

@@ -128,8 +128,6 @@ struct SubtitleStylePopupView: View {
     let isSpeakerLearningEnabled: Bool
     let onForgetLearnedSpeakerVoices: () -> Void
     let keyboardHeight: CGFloat
-    /// TXTDCR1205: the Decoration tab; nil hides it.
-    let decorTab: DecorTabBinding?
 
     @State var draft: SubtitleStyleSettings
     @State var draftSubtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat
@@ -183,10 +181,8 @@ struct SubtitleStylePopupView: View {
         isSpeakerRecognitionEnabled: Bool = true,
         isSpeakerLearningEnabled: Bool = true,
         onForgetLearnedSpeakerVoices: @escaping () -> Void = {},
-        keyboardHeight: CGFloat = 0,
-        decorTab: DecorTabBinding? = nil
+        keyboardHeight: CGFloat = 0
     ) {
-        self.decorTab = decorTab
         self.settings = settings
         self.isPremiumActive = isPremiumActive
         // Paid app, no feature gating (owner 2026-07-29): UHD subtitle-video
@@ -250,9 +246,9 @@ struct SubtitleStylePopupView: View {
         return raw == "effect" ? .text : StyleTab(rawValue: raw)
     }
 
-    static func availableTabs(showsSpeakerSettings: Bool, showsDecor: Bool = false) -> [StyleTab] {
+    static func availableTabs(showsSpeakerSettings: Bool) -> [StyleTab] {
         StyleTab.allCases.filter {
-            ($0 != .speaker || showsSpeakerSettings) && ($0 != .decor || showsDecor)
+            $0 != .speaker || showsSpeakerSettings
         }
     }
 
@@ -646,7 +642,7 @@ struct SubtitleStylePopupView: View {
 
     private var styleTabs: some View {
         CompactPopupSegmentedControl(
-            items: Self.availableTabs(showsSpeakerSettings: showsSpeakerSettings, showsDecor: decorTab != nil),
+            items: Self.availableTabs(showsSpeakerSettings: showsSpeakerSettings),
             selectedItem: selectedTab,
             title: { uiText($0.title) },
             showsPremiumBadge: {
@@ -922,10 +918,6 @@ struct SubtitleStylePopupView: View {
             return AnyView(speakerControls)
         case .system:
             return AnyView(systemControls)
-        case .decor:
-            // Decoration is edited in place and undone with Undo; it is not
-            // part of this popup's style draft.
-            return decorTab.map { AnyView(DecorTabView(binding: $0)) } ?? AnyView(EmptyView())
         }
     }
 
@@ -1459,7 +1451,6 @@ enum StyleTab: String, CaseIterable {
     case background
     case speaker
     case system
-    case decor
 
     var title: String {
         switch self {
@@ -1471,8 +1462,6 @@ enum StyleTab: String, CaseIterable {
             return AppUIStrings.subtitleStyleSpeakerTabTitle
         case .system:
             return AppUIStrings.subtitleStyleSystemTabTitle
-        case .decor:
-            return AppUIStrings.decorTabTitle
         }
     }
 }

@@ -2597,6 +2597,10 @@ struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private var surfaceTouch: (
             location: CGPoint, anchorFrame: Int, startedUptime: TimeInterval, maximumMovement: CGFloat
         )?
+        /// The touch the tap recognizer received and its touch-down event time.
+        /// A busy main thread delivers a quick tap late; event times keep it a tap.
+        private weak var tapTouch: UITouch?
+        private var tapTouchBeganTimestamp: TimeInterval?
 
         func tearDown() {
             NLEClipBodyDragOwnership.shared.setCanvasTouchActive(false, owner: self)
@@ -2830,12 +2834,35 @@ struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             true
         }
 
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            if gestureRecognizer is UITapGestureRecognizer {
+                tapTouch = touch
+                tapTouchBeganTimestamp = touch.timestamp
+            }
+            return true
+        }
+
         @objc func surfaceTapRecognized() {
+            // At recognition the touch's timestamp is its lift-off event time.
+            let eventElapsed = tapTouch.flatMap { touch in
+                tapTouchBeganTimestamp.map { touch.timestamp - $0 }
+            }
+            tapTouch = nil
+            tapTouchBeganTimestamp = nil
+            reportSurfaceTap(eventElapsed: eventElapsed)
+        }
+
+        /// `eventElapsed` is touch-down to lift-off in event time; without it the
+        /// processing clock is the fallback.
+        func reportSurfaceTap(eventElapsed: TimeInterval?) {
             guard let touch = surfaceTouch else { return }
             surfaceTouch = nil
             guard TimelineRulerMarkerTapPolicy.isTap(
                     maximumObservedMovement: touch.maximumMovement,
-                    elapsed: uptime() - touch.startedUptime
+                    elapsed: eventElapsed ?? (uptime() - touch.startedUptime)
                   ),
                   let frame = TimelineRulerMarkerTapPolicy.frame(
                     touchX: touch.location.x,

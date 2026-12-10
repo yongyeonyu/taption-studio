@@ -9,6 +9,7 @@ struct TimelineRulerMarkerTapTests {
         moves: [CGPoint] = [],
         end: CGPoint = CGPoint(x: 600, y: 10),
         elapsed: TimeInterval = 0.1,
+        eventElapsed: TimeInterval? = nil,
         cancelled: Bool = false
     ) -> (tapped: [Int], scrubbed: [Int]) {
         let coordinator = TimelineViewportScrubTouchOverlay.Coordinator()
@@ -31,7 +32,11 @@ struct TimelineRulerMarkerTapTests {
         for point in moves { coordinator.handleTouch(phase: .moved, location: point) }
         clock += elapsed
         coordinator.handleTouch(phase: cancelled ? .cancelled : .ended, location: end)
-        coordinator.surfaceTapRecognized()
+        if let eventElapsed {
+            coordinator.reportSurfaceTap(eventElapsed: eventElapsed)
+        } else {
+            coordinator.surfaceTapRecognized()
+        }
         return (tapped, scrubbed)
     }
 
@@ -48,6 +53,13 @@ struct TimelineRulerMarkerTapTests {
         // A drag that returns to its start is still a drag.
         #expect(run(moves: [CGPoint(x: 700, y: 10)]).tapped.isEmpty)
         #expect(run(elapsed: 0.6).tapped.isEmpty)
+    }
+
+    /// CVRHLD1205: a busy main thread processed a 0.1 s tap 0.89 s after
+    /// touch-down and the tap was dropped. The finger's own event times decide.
+    @Test func quickTapDeliveredLateIsStillATap() {
+        #expect(run(elapsed: 0.89, eventElapsed: 0.1).tapped == [1_000])
+        #expect(run(elapsed: 0.1, eventElapsed: 0.6).tapped.isEmpty)
     }
 
     /// Another recognizer cancels the overlay's touch at lift-off (seen on the
