@@ -1,9 +1,10 @@
 # Text stickers and decoration (`FEAT-034`, `TXTDCR1205`)
 
-Status 2026-12-05: design record. The shared value/rule module exists in
-`finalier-kit` (`FinalierDecorKit`); nothing is connected to the app yet. This
-file is the contract the implementation follows; `ACTION_ITEMS.md` carries the
-open work and gates.
+Status 2026-12-10: in the app (`TXTDCR1205`, 2026-12-08) and reached from the
+Emoticon Canvas row under the global canvas (`EMOCNV1209`, PR #55), which
+replaced the 꾸미기 tab described below. Not yet proved on a device. This file is
+the contract the implementation follows; `ACTION_ITEMS.md` (`FEAT-034`) carries
+the open work and gates.
 
 ## What the owner decided (2026-12-05)
 
