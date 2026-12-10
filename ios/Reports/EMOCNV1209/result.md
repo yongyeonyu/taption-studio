@@ -88,6 +88,17 @@ run). Simulator evidence does not replace the iPad check.
 | `ui1`..`ui5` | `DecorEmoticonCanvasUITests` while it was being written | see "Open defect" |
 | `final1` | 9 unit suites + `DecorEmoticonCanvasUITests/testAddAStickerFromTheEmoticonCanvasAndReturnToSubtitles` on the final source | 273 run, 273 passed, 0 skipped; all 14 `DecorEmoticonCanvasLayoutTests` and `theSubtitleStylePanelHasNoDecorationTab()` are in the log as passed |
 | `mutant1` | negative control: lane rule and body-drag rule deliberately broken, source restored afterwards | failed as required: `barsUseTheGlobalCanvasTimeAxis()`, `aTouchPicksTheLaneUnderTheFinger()`, `draggingTheBodyMovesTheItemAndKeepsItsLength()` |
+| `merge1` | after merging main (da1f2711b) | no evidence: the Mac went offline during the compile ("BUILD INTERRUPTED") |
+| `merge2` | merged source: `DecorEmoticonCanvasLayoutTests`, `EditorWidgetLayoutTests`, `DecorExportOverlayTests`, `DecorHandwritingCanvasTests`, `DecorEmoticonCanvasUITests` | build succeeded; 72 run, 71 passed, 1 failed: the UI test's last step (a tap on the bar reopens the menu) did not open the menu within 10 s; load average was about 60 to 80 |
+| `merge3` | the UI test alone, same source | 1 run, 1 passed |
+
+The `merge2` UI failure was not reproduced and its cause is not known: one
+failure and one pass on identical source, with `final1` passing before the
+merge. Treat "tap a bar to reopen its menu" as a point to check on the iPad.
+
+Merging main conflicted only in the generated `LanguageCatalog.json`; it was
+regenerated with `build_localization.py write` from the merged sources and
+`check` passes.
 
 `ContentViewModelTests` (its decoration tests included) ran in `focused3` only;
 the source changed after it only in `DecorEmoticonCanvasView.swift`
