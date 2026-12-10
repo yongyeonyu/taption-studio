@@ -1,7 +1,9 @@
 ---
 id: 20261208-2139-cohere-transcribe-2-finalier-stt
 created_at: 2026-12-08T21:39:00+09:00
-status: pending
+status: done
+finished_at: 2026-12-10T20:45+09:00
+commit: 1f8f1e3ca
 title: FINALiER 온디바이스 STT 후보 — Cohere Transcribe 2.0 / Nano CoreML 대조 (워드 타임스탬프 미export가 결정적)
 from: 비야
 request_id: CTR1208A03
@@ -123,3 +125,57 @@ basis: 대표 지시(2026-12-08) 「Taption down. Bokki plan. Finalier」 세 �
 - CoreML: <https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml> · <https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml>
 - FluidAudio: <https://github.com/FluidInference/FluidAudio/blob/main/Documentation/ASR/Cohere.md> · <https://github.com/FluidInference/FluidAudio/releases/tag/v0.18.6>
 - 공식 문서·리더보드: <https://docs.cohere.com/docs/transcribe> · <https://www.olewave.com/en/leaderboard/fa-bench> · <https://github.com/nyrahealth/nyra_speech_timing_benchmark>
+
+## 클로드 코드 회신
+
+처리일: 2026-12-08 ~ 2026-12-10. 요청 ID `CTR1208A03`, PR 52(병합 커밋 `1f8f1e3ca`). 상세 기록은 `ios/Reports/CTR1208A03/result.md`, 측정표는 같은 폴더의 `measurement.md`입니다.
+
+### 대표님 결정 (지시서 권고와 다르게 정하신 부분 포함)
+
+- 2026-12-08: 권고(1-A, 기록만)가 아니라 **Nano와 2.0을 모두 선택형 엔진으로 구현**. 기본 엔진은 WhisperKit 그대로, 자막 시각은 음성 구간 기준이며 그 한계를 고르는 화면에 적을 것.
+- 2026-12-08: 실제 모델 측정은 Nano와 2.0을 함께, 평가 세트(FLEURS 한·영·일)와 비교용 WhisperKit 기본 모델을 맥에 받아 진행.
+- 2026-12-09: iPad가 없어 시뮬레이터로 확인. 기본 엔진 모델도 시뮬레이터에 받아 끝까지 확인.
+- 2026-12-09: Cohere 선택 항목은 **음성인식 설정으로 옮겨 출시 빌드에 공개**. 설정의 AI 탭은 계속 닫음.
+
+### 한 일
+
+1. **FluidAudio 0.15.5 → 0.18.6**, `Diarizer` 트레이트만 사용(GPL 계열 TTS 데이터가 앱에 들어가지 않음을 확인). 화자 분리 결과는 같은 클립에서 이전 버전과 같은 행 배정.
+2. **Cohere Transcribe를 선택형 기기 내 엔진(베타)으로 추가.** 모델 파일은 고정 리비전·파일별 SHA-256로 받아 검증하고, 2.0은 메모리 12GB 이상 기기에서만 고를 수 있습니다. 실패하면 기본 엔진으로 되돌아갑니다. WhisperX·CTC 정렬은 복원하지 않았습니다.
+3. **실제 모델 측정(맥)** 과 그 과정에서 찾은 결함 1건 수정: 35초 창 이음매에서 문장이 끊길 때 마침표가 잘못 남던 문제.
+4. **노출 위치 이동**: 자동 자막 메뉴 "자동 자막" 탭의 음성 인식 모델 목록 아래. 출시 빌드에서 보입니다.
+5. **결함 1건 추가 수정**: 기본 엔진 모델이 없으면 Cohere를 골라도 자동 자막이 시작되지 않던 문제. Cohere로 예약된 실행은 기본 모델 없이 시작합니다.
+
+### 측정 요약 (맥, FLEURS dev 언어별 50문장, 낮을수록 좋음)
+
+| | Nano | 2.0 | WhisperKit turbo(엔진 단독) |
+|---|---|---|---|
+| 한국어 CER | 6.68% | 5.86% | 7.42% |
+| 영어 WER | 4.65% | 3.70% | 5.79% |
+| 일본어 CER | 3.00% | 1.72% | 9.99% |
+| 최대 메모리 | 0.59GB | 4.28GB | 0.30GB |
+
+- Nano 속도는 실시간의 약 0.024배. 2.0은 측정 당시 맥 메모리가 부족해 속도 수치가 불리하게 나왔습니다.
+- 한계: 맥 측정이지 iPad가 아닙니다. WhisperKit 열은 앱의 전체 파이프라인이 아니라 엔진 단독입니다. FLEURS는 낭독 음성입니다.
+
+### 테스트 결과
+
+- Cohere 단위 스위트 31건 통과(이음매 수정과 실행 게이트는 수정 전 실패를 확인).
+- iPad 시뮬레이터 UI 테스트: 섹션 표시, Nano 다운로드·취소·검증·선택(529,794,507바이트로 고정값 일치), 한국어 자동 자막 1회(26구간, 재시도 0, 자막 29줄, 메모리 경고 없음), 기본 엔진 복귀 이벤트, 삭제 모두 통과.
+- 전체 단위 테스트(최신 main 병합본): Swift Testing 8,809건 중 1건 실패, XCTest 673건 실패 0(27건 건너뜀). 실패 1건은 이 맥에 없는 시스템 글꼴 파일을 픽스처로 쓰는 글꼴 테스트로, 이번 작업이 건드린 파일이 아닙니다.
+
+### 남은 게이트 (실기기, 시뮬레이터로 닫지 않음)
+
+- iPad에서 Nano 속도·최대 메모리·발열, 기기 저장 공간과 실제 네트워크에서의 다운로드·취소·삭제.
+- 실제 촬영 영상(배경음, 여러 화자, 긴 연속 발화)으로 자동 자막 1회와 기본 엔진 복귀.
+- 8GB와 12GB 이상 iPad에서 2.0 행 표시.
+- 0.15.5 화자 모델이 설치된 앱을 업그레이드했을 때의 동작.
+- Release 빌드와 메인 스택(기기 1MB) 게이트. 업로드 전에 확인합니다.
+- 기기 밖 항목: 앱의 전체 Whisper 파이프라인과 같은 클립 비교, 35초 이음매를 넘는 문장이 두 줄로 나뉘는 한계, Cohere 실패 시 기본 모델이 없으면 복귀 실행이 사유만 표시하고 다운로드를 권하지 않는 점, 도움말 문장, App Store 설명·심사 노트(대표님 몫).
+
+### 하지 않은 것
+
+TestFlight 업로드, App Store Connect 변경, 유료 API 호출, 실기기 사용은 하지 않았습니다.
+
+### 커밋
+
+`c981068e8`(FluidAudio 0.18.6), `0fae6a780`(선택형 엔진), `1b8fc2230`(측정, 이음매 수정), `1d43fae18`(시뮬레이터 확인, UI 테스트), `93b714c05`(노출 위치 이동), `03a9359fd`(기본 모델 없이 시작, 기록).

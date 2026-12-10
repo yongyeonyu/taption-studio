@@ -371,6 +371,8 @@ Simulator iPad Air 11-inch (M4), iOS 27.0, no debug launch argument.
 | Delete returns the row to Download | Passed | `ui-delete.xcresult` |
 | Gate unit test | `onlyTheRunCohereIsArmedForMayStartWithoutTheDefaultModel()`; suite 31 of 31 | `s4-cohere-unit.xcresult` |
 | Whole `TaptionTests` target on the final source | 8,794 Swift Testing tests in 701 suites, 1 failed (the same font fixture missing on this Mac); 673 XCTest cases, 27 skipped, 0 failed | `full-merged3.xcresult` |
+| The same after merging the `main` of 2026-12-10 evening (11 more commits) | 8,809 Swift Testing tests in 702 suites, the same 1 failed; 673 XCTest cases, 27 skipped, 0 failed | `full-merged4.xcresult` |
+| Merge | PR 52 merged to `main` as `1f8f1e3ca`; bridge directive answered and moved to `pickle-bridge/done/` | |
 
 Release configuration: the mount point has no `#if DEBUG` and no launch flag,
 and the UI tests pass without `-FinalierExternalAIConnectionPreview`. No
