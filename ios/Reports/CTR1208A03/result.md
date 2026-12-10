@@ -323,7 +323,74 @@ Physical iPad only, none closed by the simulator:
 6. Main-stack budget: the simulator has an 8 MB main stack, the device 1 MB;
    Release stack gate before any upload.
 
-Not device-bound, still open: stage 3 items 2 to 5; whether Cohere should
-start without the default model, or say why it cannot (finding 2); Help text;
-App Store description review; reopening the AI category (owner decision).
+Not device-bound, still open at the end of stage 4 (see stage 5 for what
+changed): stage 3 items 2 to 5; Help text; App Store description review.
+
+## Stage 5 — shown in Release, start without the default model (2026-12-10)
+
+Owner 2026-12-09, decision cards: "기본 모델 받아 끝까지 확인" and "음성인식
+설정으로 옮겨 공개".
+
+### Cause
+
+Stage 4 found two things: the section sat inside the AI settings category,
+which is closed in Release, and Auto Caption with Cohere chosen did not start
+on an install without the default engine's model.
+
+### Solution
+
+- **Where it is now:** the Auto Caption menu, Auto Caption tab, directly
+  under the speech recognition model list (`WaveformVADRunPopupView`, case
+  `.autoCaption`). That is where models are already picked and downloaded,
+  and it has no Debug or Release gate. Removed from Settings > AI >
+  Providers; the AI category itself stays closed. Copy, limits text, the
+  12 GB reason on the 2.0 row, identifiers, localization and accessibility
+  labels are the section's own and did not change.
+- **Start without the default model (judged a defect, fixed):** two guards
+  ran before the Cohere branch and both asked for the default engine. The
+  Auto Caption stage (`ContentViewModel+AutoCaptionMenuRun.swift`) and
+  `startWhisperRecognition` now let the run pass when
+  `CohereTranscribeRunGate.hasArmedRun(forGeneration:)` is true for that run.
+  Only the run Cohere is armed for is affected; queue runs, the tab's own
+  start and the fallback run are unchanged.
+- Merged `origin/main` twice; the only conflict was the generated signature
+  in `LanguageCatalog.json`, regenerated with `build_localization.py write`
+  and verified with `check`.
+
+### Acceptance criteria and evidence
+
+Simulator iPad Air 11-inch (M4), iOS 27.0, no debug launch argument.
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| The section is reachable the way a user reaches it | Passed | `ui-menu-section.xcresult` |
+| A Cohere run starts with no default model installed | Failed before the fix (`unavailable`, then `No recognition model selected` after the first guard alone), passed after | `ui-caption-cohere.xcresult`, `ui-caption-cohere4.xcresult`, `ui-caption-cohere5.xcresult` |
+| One Korean Auto Caption run with Nano | Passed: `effective_engine=cohere_transcribe`, 26 windows, 26 units, 0 retried, 0 token-limit, 0 collapsed repeats; 76 s help sample in 77 s; 29 subtitle rows; app resident memory peaked at 1.28 GB; no memory warning | `ui-caption-cohere5.xcresult`, `ui-cohere-cohere.jsonl` |
+| Default engine model through the menu's own Download | Passed | `ui-default-model2.xcresult` |
+| Fallback when the installed files fail verification (8 bytes of one file overwritten, size kept) | Passed: `cohere_transcribe_fallback_default_engine`, `reason=model_verification_failed`, then the same run started again on the default engine. The test stops there; it does not wait for that run to finish | `ui-caption-fallback.xcresult`, `ui-cohere-fallback.jsonl` |
+| Delete returns the row to Download | Passed | `ui-delete.xcresult` |
+| Gate unit test | `onlyTheRunCohereIsArmedForMayStartWithoutTheDefaultModel()`; suite 31 of 31 | `s4-cohere-unit.xcresult` |
+| Whole `TaptionTests` target on the final source | 8,794 Swift Testing tests in 701 suites, 1 failed (the same font fixture missing on this Mac); 673 XCTest cases, 27 skipped, 0 failed | `full-merged3.xcresult` |
+
+Release configuration: the mount point has no `#if DEBUG` and no launch flag,
+and the UI tests pass without `-FinalierExternalAIConnectionPreview`. No
+Release build was run on the simulator or a device, so that stays a device
+gate together with the main-stack check.
+
+### Effect outside the app (owner's to decide and enter)
+
+- App Store description / What's New: an optional on-device recognition
+  engine (beta) is now selectable.
+- Review note: the models are downloaded from outside the app only when the
+  user taps Download (Nano about 530 MB, 2.0 about 4.3 GB).
+- Privacy label: no change expected; no audio leaves the device and the
+  download only fetches model files.
+- Help: `docs/help_backlog.md`.
+
+### Remaining gates (after stage 5)
+
+The physical iPad list of stage 4 is unchanged and none of it is closed.
+Also open: a Cohere run that fails with no default model installed ends in a
+failed fallback run that states its reason but does not offer the download;
+stage 3 items 2 to 5.
 

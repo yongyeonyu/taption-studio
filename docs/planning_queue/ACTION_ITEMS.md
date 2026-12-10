@@ -864,13 +864,14 @@ gates here.
   sound and several speakers; the app's full Whisper pipeline on the same
   clips for a like-for-like comparison; a sentence crossing a 35 s window seam
   still shows as two lines; Help text from `docs/help_backlog.md`; App Store
-  description review. Simulator check 2026-12-09 (result.md stage 4): section
-  screen and Nano download, cancel, verify and choose passed by UI test. Two
-  findings: the AI settings category is closed in Release, so users cannot
-  reach the section until the owner reopens it; and Auto Caption with Cohere
-  chosen does not start while the default engine's model is not installed
-  (stage ends `unavailable`), so decide whether it should start alone or say
-  why. The app-level run and the fallback were not shown on the simulator.
+  description review. Simulator check 2026-12-10 (result.md stages 4 and 5):
+  the section moved to the Auto Caption tab under the model list (owner
+  2026-12-09; shown in Release, the AI settings category stays closed); Nano
+  download, cancel, verify, choose and delete, one Korean Auto Caption run
+  with Nano and the fallback event passed by UI test; a Cohere run now starts
+  without the default engine's model. Still open: when Cohere fails and no
+  default model is installed the fallback run fails with its reason instead
+  of offering the download; App Store description and review note (owner).
 - **CANVENC1201 canvas export and BOKKI HEVC settings** (ADR
   `docs/product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md`,
   `ios/Reports/CANVENC1201/`): physical export proof (checklist below);
@@ -1743,16 +1744,15 @@ Boxes from QUEPRJ1129 to BGXPOS1126 below are the hand checks of `PV-011`.
   holds the model from a 0.15.5 build, update and run without downloading
   again; speaker labels on the owner's two-voice media match the previous
   build (`ios/Reports/CTR1208A03/result.md`).
-- [ ] **CTR1208A03 Cohere Transcribe (Beta).** Settings > AI > Providers:
-  download Nano, turn it on, run Auto Caption on real speech and read the
-  subtitles and their times; the fallback line when the model is deleted;
-  the 2.0 row on an 8 GB and on a 12 GB or larger iPad; delete frees the
-  space. Tell the owner before the first download. Needs a Debug build
-  started with `-FinalierExternalAIConnectionPreview` (the AI category is
-  closed in Release) and the default engine's model installed. Also note
-  speed, peak memory and heat of the Nano run, and upgrade an install that
-  holds the 0.15.5 speaker model. The simulator check of 2026-12-09 closes
-  none of this.
+- [ ] **CTR1208A03 Cohere Transcribe (Beta).** Auto Caption menu > Auto
+  Caption tab, under the model list: download Nano on device storage and a
+  real network, cancel once, turn it on, run Auto Caption on real footage and
+  read the subtitles and their times; note speed, peak memory and heat; the
+  fallback line when the model is missing; the 2.0 row on an 8 GB and on a
+  12 GB or larger iPad; delete frees the space; upgrade an install that holds
+  the 0.15.5 speaker model; Release build main-stack gate before upload. Tell
+  the owner before the first download. The simulator checks of 2026-12-10
+  close none of this.
 
 #### 2B. iPhone (not in the first public release; do before iPhone ships)
 

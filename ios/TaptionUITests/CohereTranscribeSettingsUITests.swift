@@ -78,6 +78,15 @@ final class CohereTranscribeSettingsUITests: XCTestCase {
         let menu = app.buttons["button.stt_recognition"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 60))
         tap(menu, in: app)
+        // The choice is the user's and may have been cleared since the
+        // download test; make it explicit for this run.
+        let use = element(app, "toggle.settings.cohere_recognition.use.\(Self.nano)")
+        XCTAssertTrue(use.waitForExistence(timeout: 10))
+        scroll(to: use, in: app)
+        let onValues = ["On", "켬"]
+        if !onValues.contains(use.value as? String ?? "") { tap(use, in: app) }
+        XCTAssertTrue(onValues.contains(use.value as? String ?? ""), "Nano could not be chosen for Auto Caption")
+        attach(app, "nano-chosen-\(expectation)")
         let start = app.buttons["button.auto_caption_menu.start"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         attach(app, "auto-caption-menu-\(expectation)")
