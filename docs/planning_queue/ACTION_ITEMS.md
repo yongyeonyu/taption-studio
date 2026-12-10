@@ -414,10 +414,13 @@ log or recording. Procedure: `taption-device-handoff`.
 - Tap adds a marker, drag scrubs (iPad `noon1204`). Hold-to-delete merged
   (PR #53, `7f9ff66c5`): simulator with the fix 2 of 3 passed, without it 0
   of 3 (`simab3`).
-- Open: a short tap is sometimes dropped because the 0.45 s tap window is
-  measured at processing time and a busy main thread delivers it late. Owner
-  chose 2026-12-10 to measure from the touch's event time; fix and behavior
-  test in progress (`ios/Reports/CVRHLD1205/result.md`, not yet merged).
+- Late-delivered short tap: the 0.45 s tap window is now measured from the
+  touch's event time, not processing time (PR #58, `382efdb12`, 2026-12-10).
+  Simulator: unit 9 of 9 passed; with the fix off only the new test
+  `quickTapDeliveredLateIsStillATap` failed; UI 2 of 2 passed twice
+  (`ios/Reports/CVRHLD1205/fix.out`).
+- Open risk (unmeasured): under heavy load the hold timer may fire before the
+  lift-off is processed, so a tap could still read as a delete.
 - Open: iPad `ipad4` (2026-12-09) ran both ruler tests and both failed at the
   precondition tap, with no `touchesBegan` logged; unexplained. Needs the
   owner at the iPad for the passcode.
