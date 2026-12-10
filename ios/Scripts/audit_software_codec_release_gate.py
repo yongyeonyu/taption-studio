@@ -113,7 +113,7 @@ REQUIRED_HELP_TOKENS = [
     "libfvad",
     "first-party code",
     "Neural Speaker Model",
-    "FluidAudio 0.15.5",
+    "FluidAudio 0.18.6",
     "fastcluster",
     "VBx",
     "Apache License 2.0",
@@ -355,7 +355,7 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
     ] + [
         "first-party code",
         "optional Neural Speaker Model",
-        "FluidAudio 0.15.5",
+        "FluidAudio 0.18.6",
         "downloaded only after the user chooses this engine",
     ]
     missing_notice_index_tokens = [

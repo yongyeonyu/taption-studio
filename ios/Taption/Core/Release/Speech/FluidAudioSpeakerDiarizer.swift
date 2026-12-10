@@ -6,8 +6,12 @@ import TaptionCoreEngine
 /// Second 화자 인식 engine: FluidAudio's offline (VBx) CoreML pipeline.
 ///
 /// License record (paid, closed-source App Store product):
-///  - SDK  — FluidAudio, Apache-2.0, pinned to v0.15.5
-///    (commit 19600a485baa4998812e4654b70d2bab8f2c9949).
+///  - SDK  — FluidAudio, Apache-2.0, pinned to v0.18.6
+///    (commit c95fd7a2b744a70d6c58631093d5b6f8eabc81cd).
+///    The package reference enables only the `Diarizer` trait. The default
+///    `TTS` trait bundles LuxTTS G2P data derived from espeak-ng
+///    (GPL-3.0-or-later), and `NemoTextProcessing` links a prebuilt binary the
+///    app never calls; neither may ship in this product.
 ///  - Weights — `FluidInference/speaker-diarization-coreml`, CC-BY-4.0, ungated,
 ///    pinned to revision 1ed7a662fdc7109e36d822db793ee6eebdaf8594. The
 ///    CC-BY attribution duty was accepted by the owner on 2026-08-05 and is

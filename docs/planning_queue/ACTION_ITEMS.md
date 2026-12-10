@@ -48,7 +48,6 @@ owner answers and the answer is written into its item.
 | D1 | The feature freeze (`W15`) is not being followed: features merged after the release. Restate it (freeze until 2A gate order is green) or drop it? | Freeze new features until the 2A gate order passes on the next candidate | plan |
 | D2 | Cloud AI as a monthly Pro subscription (2026-11-29) vs the paid-upfront, no-IAP release (2026-12-06): which holds for the next version? | Keep paid upfront; decide Pro only when the relay is ready | `FEAT-031` |
 | D3 | Cartesia cloud recognition (opt-in beta) ships in the next candidate: approve the privacy label, review notes and `AppStoreProductPageCopy` change in `ios/Reports/FNR1207A01/asc-changes.md`, and one live call? | Approve one live call, then the label change with the next candidate | `FNR1207A01` |
-| D4 | Cohere Transcribe 2.0 (`CTR1208A03` §7) | 1-A: record only, keep WhisperKit | bridge |
 | D5 | RB-003 leftovers (real ENOSPC, iCloud conflict on two devices, external relink): run, or accept the Debug-host run? | Accept the kill/preflight run; run ENOSPC only | `RB-003` |
 | D6 | PV-008's two behaviors (cut in a clip hidden during the run; cancel after an edit) | Accept as written | `PV-008` |
 | D7 | Default Pencil zigzag action | — | `W12` |
@@ -209,7 +208,7 @@ executed.
 | `FNR1207A01` | Cartesia Ink cloud recognition, opt-in, user key | Engine and Settings/run wiring in source, mock tests; interim replies | One live call (owner), UI test of section and prompt, device run, `D3` | `BUG-002`, `D3` |
 | `FNR1206A01` | WhisperX gap on device | Stage table confirmed from source (interim) | Device A/B with hand-timed reference (tell the owner before using a device), then §4-3 decision and final reply | `BUG-002` |
 | `PHG1208A01` | PostHog usage SDK, key out of source | In source with the Settings switch (PR #41); interim replies | Device arrival check, edit events not wired, owner's label/notes/privacy page | `PV-004` |
-| `CTR1208A03` | Cohere Transcribe 2.0 comparison | Directive only; recommends no replacement | `D4`, then reply and move to `done/` | `D4` |
+| `CTR1208A03` | Cohere Transcribe 2.0 comparison | Done 2026-12-10: FluidAudio 0.18.6, Cohere as an optional beta engine (owner 2026-12-08), shown in Release under the Auto Caption model list (owner 2026-12-09); replied and moved to `done/` | Device gates only | `CTR1208A03` under Feature, 2A |
 | `ELB1209A01` | ElevenLabs Scribe as a second cloud STT provider on the Cartesia path | Directive only; no code | Provider-neutral layer, catalog entry, runtime, tests, docs; one live call after approval | `FEAT-038` |
 
 ## Release blocker
@@ -460,6 +459,18 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 - **CANVENC1201 canvas export and HEVC settings**
   (`CANVAS_EXPORT_ENCODER_DESIGN.md`): physical export proof (2A); Final Cut
   transform mapping not verified.
+- **CTR1208A03 Cohere Transcribe, optional on-device engine, beta, and
+  FluidAudio 0.18.6** (`ios/Reports/CTR1208A03/result.md`, `measurement.md`):
+  in source and shown in Release in the Auto Caption tab under the model
+  list; the AI settings category stays closed. Measured on the Mac and run on
+  the iPad simulator (download, cancel, verify, choose, one Korean run,
+  fallback event, delete). Never run on a device (2A). Open besides the
+  device: real footage with background sound and several speakers; the app's
+  full Whisper pipeline on the same clips; a sentence crossing a 35 s window
+  seam shows as two lines; a Cohere run that fails with no default model
+  installed ends in a failed fallback that states its reason but does not
+  offer the download; Help text (`docs/help_backlog.md`); App Store
+  description and review note (owner).
 - **FEAT-001 Theme and chrome polish** (`THMPOL1104`): owner visual review.
 - **FEAT-002H Help tutorial** (`HelpTourCatalog`): iPad pass of first start,
   every chapter, light theme, VoiceOver, nine shortcut steps with a physical
@@ -778,6 +789,15 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   bars and buttons.
 - [ ] **FEAT-037 local correction** (next candidate, model downloaded): the
   seven-step checklist in `ios/Reports/QWNOPN1208/result.md`.
+- [ ] **CTR1208A03 Cohere Transcribe (Beta)** (tell the owner before the
+  first download): Auto Caption tab, under the model list. Nano download on
+  device storage and a real network, cancel once, turn it on, one Auto
+  Caption run on real footage; speed, peak memory and heat; the fallback line
+  when the model is missing; the 2.0 row on an 8 GB and on a 12 GB or larger
+  iPad; delete frees the space; Release build and main-stack gate.
+- [ ] **CTR1208A03 Neural Speaker Model on FluidAudio 0.18.6**: upgrade an
+  install that holds the 0.15.5 model, download again, speaker labels on the
+  owner's two-voice media match the previous build.
 - [ ] **FNR1207A01 cloud recognition** (next candidate, after `D3`): Settings >
   AI > Providers section, per-send prompt, one live run, on-device fallback.
 - [ ] **FEAT-028 screens** (DEBUG `-FinalierExternalAIConnectionPreview`):

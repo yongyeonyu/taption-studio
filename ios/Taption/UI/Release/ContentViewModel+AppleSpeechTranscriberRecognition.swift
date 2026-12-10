@@ -15,7 +15,8 @@ extension ContentViewModel {
 
     func startAppleSpeechTranscriberRecognition(
         powerAuthorization: AutoCaptionPowerRunAuthorization? = nil,
-        cloudRun: CartesiaInkArmedRun? = nil
+        cloudRun: CartesiaInkArmedRun? = nil,
+        cohereRun: CohereTranscribeArmedRun? = nil
     ) {
         let powerAuthorization = powerAuthorization ?? AutoCaptionPowerRunPolicy.authorization(
             route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
@@ -23,7 +24,7 @@ extension ContentViewModel {
         )
         let modelID = WhisperRecognitionModelID.appleSpeechTranscriber
         // The cloud engine needs no Apple speech assets on the device.
-        guard cloudRun != nil || whisperMenuModelIsReadyForRecognition(modelID) else {
+        guard cloudRun != nil || cohereRun != nil || whisperMenuModelIsReadyForRecognition(modelID) else {
             rejectWhisperMenuAction(
                 "start_recognition",
                 modelID: modelID,
@@ -209,7 +210,8 @@ extension ContentViewModel {
                 concurrentCutAnalysisTask: concurrentCutAnalysisTask,
                 concurrentCutAnalysisRequestID: concurrentCutAnalysisRequestID,
                 mediaSourceRevision: mediaSourceRevision,
-                cloudRun: cloudRun
+                cloudRun: cloudRun,
+                cohereRun: cohereRun
             )
         }
     }
@@ -224,7 +226,8 @@ extension ContentViewModel {
         concurrentCutAnalysisTask: Task<Void, Never>?,
         concurrentCutAnalysisRequestID: UUID?,
         mediaSourceRevision: UUID,
-        cloudRun: CartesiaInkArmedRun? = nil
+        cloudRun: CartesiaInkArmedRun? = nil,
+        cohereRun: CohereTranscribeArmedRun? = nil
     ) async {
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
         defer { finishWhisperRecognitionRequest(requestID) }
@@ -243,7 +246,7 @@ extension ContentViewModel {
         defer { STTWindowAccuracyProbe.shared.finish(jobID: probeJobID) }
 
         do {
-            if cloudRun == nil {
+            if cloudRun == nil, cohereRun == nil {
                 guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
                     throw AppleSpeechTranscriberRecognitionError.permissionDenied
                 }
@@ -305,7 +308,9 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .recognizing,
                 progressFraction: 0.2,
-                detailText: cloudRun == nil
+                detailText: cohereRun != nil
+                    ? AppUIStrings.cohereRecognizingDetail
+                    : cloudRun == nil
                     ? "Apple Speech transcribing"
                     : AppUIStrings.cartesiaSendingDetail
             )
@@ -316,7 +321,44 @@ extension ContentViewModel {
 
             let localeIdentifier = whisperRecognitionResolvedLocaleIdentifier()
             let output: AppleSpeechTranscriberRecognitionOutput
-            if cloudRun != nil {
+            var cohereDiagnostics: CohereTranscribeRunDiagnostics?
+            if let cohereRun {
+                // CTR1208A03: Cohere gives text only, so the speech sections
+                // have to be known before it decodes: they are the subtitle
+                // times. Without them the run falls back to the default engine.
+                let speechPlan = await vadTask.value
+                try checkWhisperRecognitionRequest(requestID)
+                let requestedLanguage = editorInterfaceSettings.voiceInputLocaleIdentifier
+                let cohereResult = try await cohereTranscribeRunGate.transcribe(
+                    run: cohereRun,
+                    extractedAudioURL: extractionResult.audioURL,
+                    speechRanges: speechPlan.speechRanges,
+                    speechSectionsAreKnown: speechPlan.runtimeStatus == "complete"
+                        || speechPlan.runtimeStatus == "empty",
+                    pinnedLocaleIdentifier: requestedLanguage?.isEmpty == false
+                        ? requestedLanguage
+                        : nil,
+                    resolvedLocaleIdentifier: localeIdentifier,
+                    mediaDurationSeconds: duration,
+                    onProgress: { [weak self] fraction in
+                        Task { @MainActor [weak self] in
+                            guard let self,
+                                  self.isCurrentWhisperRecognitionRequest(requestID),
+                                  self.whisperRecognitionMenuState.phase == .recognizing else { return }
+                            let progress = 0.2 + 0.6 * min(1, max(0, fraction))
+                            guard progress > self.whisperRecognitionMenuState.progressFraction else { return }
+                            self.updateWhisperRecognitionMenuState(
+                                phase: .recognizing,
+                                progressFraction: progress,
+                                detailText: AppUIStrings.cohereRecognizingDetail
+                            )
+                            self.updateAutoCaptionContinuedAnalysis(.autoCaption, progress: progress)
+                        }
+                    }
+                )
+                output = cohereResult.output
+                cohereDiagnostics = cohereResult.diagnostics
+            } else if cloudRun != nil {
                 // Extracted audio only, to Cartesia, with the user's key.
                 let wavURL = extractionResult.audioURL
                     .deletingPathExtension()
@@ -404,7 +446,9 @@ extension ContentViewModel {
             )
             await applyWhisperProgressiveSnapshotPreparingOffMain(
                 packet,
-                sourceLabel: (cloudRun == nil
+                sourceLabel: (cohereRun != nil
+                    ? AppleSpeechAutoCaptionBackend.cohereTranscribe
+                    : cloudRun == nil
                     ? AppleSpeechAutoCaptionBackend.speechTranscriber
                     : AppleSpeechAutoCaptionBackend.cartesiaInk).sourceLabel,
                 bypassPlaybackCoalescing: true,
@@ -502,6 +546,26 @@ extension ContentViewModel {
                 Self.whisperRecognitionVADFields(vadPlan),
                 uniquingKeysWith: { current, _ in current }
             )
+            if let cohereRun, let cohereDiagnostics {
+                fields["requested_engine"] = .string("cohere_transcribe")
+                fields["effective_engine"] = .string("cohere_transcribe")
+                fields["cohere_model_id"] = .string(cohereRun.modelID.rawValue)
+                fields.merge(
+                    cohereDiagnostics.automationFields,
+                    uniquingKeysWith: { _, new in new }
+                )
+                // A section the model stopped early in is said out loud, never
+                // passed off as a complete result.
+                // The combined run writes its own completion line afterwards,
+                // so the notice is handed over rather than set here only.
+                if cohereDiagnostics.tokenLimitWindowCount > 0 {
+                    let notice = AppUIStrings.cohereIncompleteSections(
+                        count: cohereDiagnostics.tokenLimitWindowCount
+                    )
+                    statusMessage = notice
+                    cohereTranscribeRunGate.setCompletionNotice(notice)
+                }
+            }
             logAutomation(
                 "apple_speechtranscriber_recognition_completed",
                 fields: fields
@@ -567,6 +631,19 @@ extension ContentViewModel {
                 ])
                 scheduleCartesiaInkOnDeviceFallback(cloudRun, notice: notice)
             }
+            // CTR1208A03: a Cohere run that failed starts the same request
+            // again on the default engine, with one line saying why.
+            if let cohereRun,
+               case let .runDefaultEngine(notice, reason) = CohereTranscribeFallbackPolicy.decision(for: error) {
+                statusMessage = notice
+                logAutomation("cohere_transcribe_fallback_default_engine", fields: [
+                    "requested_engine": .string("cohere_transcribe"),
+                    "cohere_model_id": .string(cohereRun.modelID.rawValue),
+                    "reason": .string(reason),
+                    "status": .string("fallback")
+                ])
+                scheduleCohereTranscribeDefaultEngineFallback(cohereRun, notice: notice)
+            }
             logAutomation(
                 "apple_speechtranscriber_recognition_failed",
                 fields: [
@@ -574,6 +651,7 @@ extension ContentViewModel {
                         WhisperRecognitionModelID.appleSpeechTranscriber.rawValue
                     ),
                     "cloud_engine": .bool(cloudRun != nil),
+                    "cohere_engine": .bool(cohereRun != nil),
                     "error": .string(String(describing: error)),
                     "removed_temporary_row_count": .int(removedTemporaryRows),
                     "status": .string("failed")

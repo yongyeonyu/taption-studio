@@ -94,6 +94,11 @@ enum HelpNoticeCatalog {
             fileNames: ["FluidInference-Speaker-Diarization-CC-BY-4.0.txt"]
         ),
         Definition(
+            id: "cohere-transcribe",
+            displayName: "Cohere Transcribe 2.0 models",
+            fileNames: ["Cohere-Transcribe-Apache-2.0.txt"]
+        ),
+        Definition(
             id: "fontvibe-kaomoji",
             displayName: "fontvibe-kaomoji",
             fileNames: ["fontvibe-kaomoji-CC-BY-4.0.txt"]

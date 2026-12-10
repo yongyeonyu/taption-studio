@@ -31,13 +31,25 @@
     RNNoise RNN VAD 코드/가중치의 BSD notice. 즉 packaged 오디오 third-party 경계는
     VAD 하나가 아니라 둘이며, 유료·클로즈드소스 배포 판정은 동일(BSD/Apache-2.0,
     copyleft 없음)하다.
-- **선택형 화자 인식:** `FluidAudio` 0.15.5
-  (commit `19600a485baa4998812e4654b70d2bab8f2c9949`, Apache-2.0)와
+- **선택형 화자 인식:** `FluidAudio` 0.18.6
+  (commit `c95fd7a2b744a70d6c58631093d5b6f8eabc81cd`, Apache-2.0)와
   `FluidInference/speaker-diarization-coreml` revision
   `1ed7a662fdc7109e36d822db793ee6eebdaf8594`(CC BY 4.0)을 사용한다.
   내장 음향 엔진은 first-party이고 다운로드가 없으며, 선택형 모델 가중치는 사용자가
   해당 엔진을 선택한 뒤에만 다운로드된다. 앱은 파일별 크기·SHA-256 manifest를 검증한
   뒤에만 FluidAudio에 로컬 경로를 넘긴다.
+- **선택형 음성 인식 엔진 Cohere Transcribe (베타, `CTR1208A03`):** 같은
+  `FluidAudio` 0.18.6의 `CoherePipeline`(Apache-2.0)으로 실행한다. 가중치는
+  `FluidInference/cohere-transcribe-2.0-nano-coreml` revision
+  `e662d2c9cf781c4a6303f023d99999e8acfcbe87`의 `q8`(529,794,507 bytes)와
+  `FluidInference/cohere-transcribe-2.0-coreml` revision
+  `3e9a4f2e3a86282173b26554533434beae79d29e`의 `f16`(4,255,175,806 bytes)이며,
+  두 변환본과 원본 `CohereLabs/cohere-transcribe-2.0(-nano)` 모두 모델 카드
+  표기 Apache-2.0, 접근 제한(gated) 없음(2026-12-08 메타데이터 확인). 앱에
+  번들하지 않고 사용자가 모델을 고른 뒤에만 내려받으며, 파일별 크기·SHA-256
+  manifest 검증 뒤에만 SDK에 로컬 경로를 넘긴다. FluidAudio는 `Diarizer`
+  trait만 켠다: 기본 trait의 `TTS`는 espeak-ng 유래 GPL-3.0 데이터
+  (`LuxTtsG2pResources`)를 번들하므로 켜면 안 된다.
 
 ## 유지해야 할 notice 규칙
 
@@ -52,6 +64,8 @@
   `FluidAudio-VBx-Apache-2.0.txt`와
   `FluidInference-Speaker-Diarization-CC-BY-4.0.txt`. 후자는 모델 출처,
   고정 revision, 변환 주체와 CC BY 4.0 원문을 함께 보존한다.
+- 선택형 Cohere Transcribe notice: `Cohere-Transcribe-Apache-2.0.txt`
+  (모델 출처, 고정 revision 두 개, 원본·변환 주체, Apache-2.0 원문).
 - 릴리즈 게이트 `ios/Scripts/audit_software_codec_release_gate.py`가 notice 파일 존재를
   검사한다. 새 오디오 third-party를 추가하면 notice 파일과 이 게이트를 함께 갱신한다.
 - 새 backend를 검토할 때는 코드 라이선스와 모델 가중치 라이선스를 **각각** 확인하고 출처
@@ -77,8 +91,8 @@
 - WebRTC patents grant: [webrtc.github.io/webrtc-org/license/additional-ip-grant](https://webrtc.github.io/webrtc-org/license/additional-ip-grant/)
 - `libfvad` repository: [github.com/dpirch/libfvad](https://github.com/dpirch/libfvad)
 - `libfvad` public header: [github.com/dpirch/libfvad/blob/master/include/fvad.h](https://github.com/dpirch/libfvad/blob/master/include/fvad.h)
-- `FluidAudio` v0.15.5 license:
-  [github.com/FluidInference/FluidAudio/blob/v0.15.5/LICENSE](https://github.com/FluidInference/FluidAudio/blob/v0.15.5/LICENSE)
+- `FluidAudio` v0.18.6 license:
+  [github.com/FluidInference/FluidAudio/blob/v0.18.6/LICENSE](https://github.com/FluidInference/FluidAudio/blob/v0.18.6/LICENSE)
 - FluidInference speaker-diarization Core ML model card:
   [huggingface.co/FluidInference/speaker-diarization-coreml](https://huggingface.co/FluidInference/speaker-diarization-coreml)
 - CC BY 4.0 legal code:

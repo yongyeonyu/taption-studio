@@ -81,6 +81,16 @@ to `CODEMAP.md`. Select one owner for each required layer:
 Use only the layers the feature actually needs. A feature folder is an ownership
 boundary, not permission to create duplicate policy or storage.
 
+Worked example, the optional Cohere Transcribe engine (`CTR1208A03`): the
+choice is app-preference state in `CohereTranscribeSelectionStore`; the run,
+its text rules and the device gate are UI-free owners in
+`Core/Release/Speech/Cohere/`; the model files have one persistence owner,
+`CohereTranscribeModelInstaller`; the run gate and the settings section live in
+`UI/Release/Features/CohereRecognition/`. `ContentViewModel` holds the gate and
+routes one armed run into the existing chunk-to-subtitle path; it owns no
+download, retry or timing rule of the engine. Nothing is written to the
+project format.
+
 ## ContentViewModel boundary
 
 `ContentViewModel` may:

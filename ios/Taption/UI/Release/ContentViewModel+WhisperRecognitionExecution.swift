@@ -197,7 +197,14 @@ extension ContentViewModel {
         // Owner 2026-07-30: an empty selection is legal, and it must fail
         // closed here. Reading `selectedModelID` would silently start the
         // launch-default model the user just deselected.
-        guard let modelID = whisperRecognitionMenuState.stt1ModelID else {
+        // CTR1208A03: a run armed for the Cohere engine needs no default
+        // model. With none installed the selection above resolves to empty,
+        // and the Cohere branch below must still be reached.
+        let usesCohere = cohereTranscribeRunGate.hasArmedRun(
+            forGeneration: combinedAutoCaptionMenuRunGenerationID
+        )
+        guard let modelID = whisperRecognitionMenuState.stt1ModelID
+            ?? (usesCohere ? WhisperRecognitionModelID.smallMultilingual : nil) else {
             rejectWhisperMenuAction(
                 "start_recognition",
                 modelID: .smallMultilingual,
@@ -210,9 +217,21 @@ extension ContentViewModel {
         if let cloudRun = cartesiaInkRunGate.consumeArmedRun(
             currentGeneration: combinedAutoCaptionMenuRunGenerationID
         ) {
+            cohereTranscribeRunGate.disarm()
             startAppleSpeechTranscriberRecognition(
                 powerAuthorization: authorization,
                 cloudRun: cloudRun
+            )
+            return
+        }
+        // CTR1208A03: the user's optional on-device engine, armed only for a
+        // run started from the Auto Caption menu while its model is ready.
+        if let cohereRun = cohereTranscribeRunGate.consumeArmedRun(
+            currentGeneration: combinedAutoCaptionMenuRunGenerationID
+        ) {
+            startAppleSpeechTranscriberRecognition(
+                powerAuthorization: authorization,
+                cohereRun: cohereRun
             )
             return
         }

@@ -58,8 +58,8 @@ struct SpeakerDiarizationEngineSelectionTests {
             SpeakerDiarizationEngineCatalog.descriptor(for: .fluidAudioPyannoteCommunity1)
         )
         #expect(neural?.hasPinnedArtifactManifest == true)
-        #expect(neural?.packageVersion == "0.15.5")
-        #expect(neural?.packageRevision == "19600a485baa4998812e4654b70d2bab8f2c9949")
+        #expect(neural?.packageVersion == "0.18.6")
+        #expect(neural?.packageRevision == "c95fd7a2b744a70d6c58631093d5b6f8eabc81cd")
         #expect(SpeakerDiarizationEngineCatalog.selectableDescriptors.count == 2)
 
         let manifest = SpeakerDiarizationEngineArtifacts.fluidAudioPyannoteCommunity1
@@ -293,8 +293,8 @@ struct SpeakerDiarizationEngineSelectionTests {
             codeLicense: "Apache-2.0",
             modelLicense: "CC-BY-4.0",
             requiresAttributionNotice: true,
-            packageVersion: "0.15.5",
-            packageRevision: "19600a485baa4998812e4654b70d2bab8f2c9949",
+            packageVersion: "0.18.6",
+            packageRevision: "c95fd7a2b744a70d6c58631093d5b6f8eabc81cd",
             isRuntimeBound: true
         )
         #expect(bound.hasPinnedArtifactManifest)

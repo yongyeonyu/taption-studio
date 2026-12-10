@@ -392,7 +392,7 @@ struct HelpContentTests {
             "dependency-taptionwebmcodecs": "1.1.1",
             "dependency-taption-waveform-runtime": "01.09.00",
             "dependency-swift-package-argmax-oss-swift": "1.0.0",
-            "dependency-swift-package-fluidaudio": "0.15.5",
+            "dependency-swift-package-fluidaudio": "0.18.6",
             "dependency-swift-package-swift-argument-parser": "1.8.2",
             "dependency-swift-package-swift-custom-dump": "1.6.1",
             "dependency-swift-package-swift-snapshot-testing": "1.19.2",
@@ -599,7 +599,7 @@ struct HelpContentTests {
         #expect(text.contains("open source") || text.contains("notices") || text.contains("오픈소스") || text.contains("고지"))
         #expect(englishText.contains("commercially compatible"))
         #expect(englishText.contains("every notice file"))
-        #expect(HelpNoticeCatalog.definitions.count == 14)
+        #expect(HelpNoticeCatalog.definitions.count == 15)
         #expect(Set(HelpNoticeCatalog.definitions.map(\.id)).count == HelpNoticeCatalog.definitions.count)
         #expect(
             Set(HelpNoticeCatalog.requiredFileNames).count

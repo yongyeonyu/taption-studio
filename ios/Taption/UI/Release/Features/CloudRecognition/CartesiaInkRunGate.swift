@@ -161,6 +161,9 @@ extension ContentViewModel {
             for: editorInterfaceSettings,
             translationEnabled: subtitleTranslationState.isEnabled
         ).contains(.autoCaption)
+        // CTR1208A03: every path below starts the run through this wrapper,
+        // so the user's optional on-device engine is armed for it.
+        let start = cohereTranscribeArmingStart(start, plansAutoCaption: plansAutoCaption)
         let projectID = loadedAISSProjectURL.map(FinalierProjectPaths.projectID(for:))
         guard plansAutoCaption,
               let projectID,

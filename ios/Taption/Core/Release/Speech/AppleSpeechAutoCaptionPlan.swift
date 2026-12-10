@@ -15,9 +15,14 @@ nonisolated enum AppleSpeechAutoCaptionBackend: String, Codable, Equatable, Send
     /// Chunks from the opt-in cloud engine (FNR1207A01). They ride the same
     /// chunk-to-subtitle path as the Apple engine.
     case cartesiaInk
+    /// Chunks from the optional on-device Cohere engine (CTR1208A03). No word
+    /// timestamps; same chunk-to-subtitle path as the Apple engine.
+    case cohereTranscribe
 
     var sourceLabel: String {
         switch self {
+        case .cohereTranscribe:
+            return "Cohere Transcribe"
         case .cartesiaInk:
             return "Cartesia Ink"
         case .speechTranscriber:
