@@ -1,16 +1,27 @@
-# Taption 00.03.81 (389)
+# Taption 00.03.82 (390)
 
-- Release app version: `00.03.81`
-- Document version: `00.03.81-ios`
-- App build number: `389`
-- Candidate source: `main` at `44b88fdb9` plus this version cut. iPad-only,
-  paid upfront. TestFlight candidate after 388, requested by the owner on
-  2026-12-11 (`TFB1211`). 388 stays attached to App Store version 00.03.80.
+- Release app version: `00.03.82`
+- Document version: `00.03.82-ios`
+- App build number: `390`
+- Candidate source: `main` at `6afee40a3` plus this version cut. iPad-only,
+  paid upfront. TestFlight candidate after 389, requested by the owner on
+  2026-12-11 (`TFB3901211`). 389 stays attached to App Store version 00.03.80.
   Later source changes need the next cut.
 
 ## Changes
 
-388 이후 추가된 변경:
+389 이후 추가된 변경 (코드 리뷰 수정 8건, `REV3891211`):
+
+- **수정**: 프로젝트에 저장된 꾸미기 데이터를 이 버전이 읽지 못해도 저장할 때 지우지 않고 그대로 둡니다.
+- **수정**: 텍스트 스티커를 고치다가 다른 항목을 고르거나 꾸미기 탭을 닫아도 입력한 글자가 저장됩니다.
+- **수정**: 자막 없이 꾸미기만 있는 프로젝트도 자막 입힌 영상으로 내보낼 수 있습니다.
+- **수정**: 이모티콘 캔버스에서 끌기가 끊겼다가 다시 시작될 때 이전 미리보기가 남지 않고, 편집할 수 없는 상태에서는 끌기를 적용하지 않습니다.
+- **수정**: 문자 그림 자막이 여러 줄로 접힐 때 화자 아바타와 머리 글자가 첫 줄에만 나옵니다.
+- **수정**: 기기 안 교정 모델이 다듬는 도중 실패해도 끝 처리가 한 번만 됩니다.
+- **수정**: Cohere 모델 내려받기를 메인 스레드 밖에서 하고, 실패하면 임시 파일을 지웁니다.
+- 내부: 개인화 학습 잡음 필터가 띄어쓰기만 고친 쌍을 숫자·기호 수정으로 세지 않습니다(Swift·Python 같은 결과).
+
+389의 변경(388 이후):
 
 - **수정**: 눈금자를 짧게 탭했는데 앱이 바빠 늦게 처리되어도 탭으로 인식합니다(손가락이 닿고 뗀 시각으로 판단). 마커를 길게 누르면 지웁니다. (`CVRHLD1205`, `CVRHLD1210`)
 - **수정**: 음성 모델을 불러오는 동안 자동 자막이 3 %에 멈춰 있던 문제를 고쳤습니다. (`STT3PC1206`)
@@ -164,6 +175,7 @@
 
 ## Evidence status
 
+- 390: 389 이후 앱 소스 변경은 `cc711662e` 한 건입니다. 그 커밋의 시뮬레이터 23개 묶음 268개 테스트 통과, 수정을 끄면 새 테스트 7개 실패 (`ios/Reports/REV3891211/result.md`). Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.82-390.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다.
 - 389: 388 이후 앱 소스 변경은 위 항목입니다. Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.81-389.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. 각 변경의 근거는 `ios/Reports/<ID>/result.md`에 있습니다.
 
 - 388: 387 이후 앱 소스 변경은 위 두 건입니다. 이 컷 트리의 시뮬레이터 전체 단위 테스트와 Release 스택 게이트 결과는 `ios/Reports/IPDXCU1201/result.md`, TestFlight 판정은 `ios/Reports/TestFlight/00.03.80-388.json`에 남습니다.
@@ -184,6 +196,10 @@
 - 384: 383과 같은 앱 소스입니다. 내보내기 설정 `testFlightInternalTestingOnly`를 `false`로 바꿔 App Store 심사에 붙일 수 있는 빌드로 다시 올립니다. 383은 내부 테스트 전용이라 심사 버전에 붙지 않았습니다(409, `ios/Reports/FREREL1201/result.md`).
 
 ## Candidate-specific unproved gates
+
+- 390에서 새로 열린 실기 항목:
+  - 텍스트 스티커 고치다 다른 항목 고르기·탭 닫기 뒤 글자 유지, 꾸미기만 있는 프로젝트 내보내기 (iPad).
+  - TestFlight로 받은 이 빌드의 설치, 실행, 영상 열기(iPad).
 
 - 389에서 새로 열린 실기 항목:
   - 눈금자 짧은 탭·길게 눌러 지우기의 손 느낌, 바쁠 때 탭이 지우기로 읽히지 않는지 (`CVRHLD1210`, iPad).
