@@ -387,6 +387,13 @@ nonisolated enum FinalierProjectStore {
                     source: .data(try DecorDocumentCodec.encode(snapshot.decorDocument))
                 )
             )
+        } else if packageExists,
+                  let preserved = undecodableDecorBlob(in: package, packageURL: packageURL) {
+            // REV389: a decor blob this build cannot read (newer schema or
+            // damaged) opened as an empty document. The user never saw or
+            // edited those items, so the bytes travel forward unchanged
+            // instead of being dropped by this save.
+            blobs.append(FinalierBlobInput(role: FinalierProjectPaths.decorRole, source: .data(preserved)))
         }
         let stagedAvatar = snapshot.stagedSpeakerAvatarAssets
         let workingFiles = FinalierProjectPaths.blobWorkingFiles(
@@ -443,6 +450,17 @@ nonisolated enum FinalierProjectStore {
             conflictHeadCount: result.conflictHeads.count,
             quarantined: result.quarantined
         )
+    }
+
+    /// The current head's decor blob bytes when they exist but do not decode;
+    /// nil when there is no such blob, it reads back, or it cannot be read.
+    private static func undecodableDecorBlob(in package: FinalierPackage, packageURL: URL) -> Data? {
+        guard let head = lightHead(of: packageURL),
+              let ref = head.generation.blobs.first(where: { $0.role == FinalierProjectPaths.decorRole }),
+              let data = try? package.readBlob(ref),
+              (try? DecorDocumentCodec.decode(data)) == nil
+        else { return nil }
+        return data
     }
 
     private static func blobInput(relativePath: String, url: URL) throws -> FinalierBlobInput {

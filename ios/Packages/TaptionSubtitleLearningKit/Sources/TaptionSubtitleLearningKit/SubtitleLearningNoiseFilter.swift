@@ -229,10 +229,15 @@ public nonisolated enum SubtitleLearningNoiseFilter {
             view.append(contentsOf: scalars.filter { !isLetter($0) && !isSpace($0) })
             return String(view)
         }
+        let rawMarks = marks(raw)
+        let targetMarks = marks(target)
+        // Same letters and same marks: only spacing changed (띄어쓰기), which
+        // is an ordinary correction, not a digits-or-symbols substitution.
+        guard rawMarks != targetMarks else { return nil }
         return NumericSymbolKey(
             language: language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-            raw: marks(raw),
-            target: marks(target)
+            raw: rawMarks,
+            target: targetMarks
         )
     }
 

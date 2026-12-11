@@ -201,6 +201,18 @@
       "expected": "numeric_symbol_one_off"
     },
     {
+      "name": "spacing only passes",
+      "pairID": "c28b5cec-837a-5524-9f0f-f02bb0d2eac2",
+      "rawText": "안녕 하세요 여러분",
+      "targetText": "안녕하세요 여러분",
+      "editCount": 1,
+      "undoCount": 0,
+      "reverted": false,
+      "reviewState": "reviewed",
+      "sttEngine": "whisper",
+      "expected": null
+    },
+    {
       "name": "period added first",
       "pairID": "9020d547-914b-56ed-ae2e-d193d31cf79e",
       "rawText": "정말 좋아요",

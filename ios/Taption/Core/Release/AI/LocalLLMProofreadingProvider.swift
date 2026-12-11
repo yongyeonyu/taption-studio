@@ -46,11 +46,13 @@ nonisolated enum LocalLLMProofreadingProvider {
         ))
         guard !chunks.isEmpty else { return [] }
         var results: [SubtitleProofreadingWordCandidate] = []
+        // Any polish call may load the model, so a failed or cancelled first
+        // chunk still has to free it.
         var didGenerate = false
         for chunk in chunks {
             guard !Task.isCancelled, !isBlocked() else { break }
-            guard case .success(let lines) = await polisher.polish(chunk) else { break }
             didGenerate = true
+            guard case .success(let lines) = await polisher.polish(chunk) else { break }
             guard let changes = ExternalAIPolishValidator.changes(from: lines, for: chunk) else { break }
             for change in changes {
                 let words = wordCandidates(segmentID: change.id, text: change.before, polished: change.after)

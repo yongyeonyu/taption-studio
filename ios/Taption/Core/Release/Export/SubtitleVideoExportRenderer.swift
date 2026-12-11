@@ -2099,6 +2099,35 @@ enum SubtitleVideoExportRenderer {
         return image
     }
 
+    /// ARTWRP1209: maps wrapped art rows back to rendered lines. Only the first
+    /// row of each source line keeps its avatar and speaker prefix; continuation
+    /// rows carry the text and colors alone, so one line never draws its avatar
+    /// or prefix span twice.
+    nonisolated static func artRenderedLines(
+        rows: [FeaturePhoneArtFont.Row],
+        sourceLines: [SubtitleVideoExportRenderedLine]
+    ) -> [SubtitleVideoExportRenderedLine] {
+        var seenSourceLines = Set<Int>()
+        return rows.enumerated().map { row, piece -> SubtitleVideoExportRenderedLine in
+            let source = sourceLines[piece.sourceLine]
+            let isFirstRow = seenSourceLines.insert(piece.sourceLine).inserted
+            return SubtitleVideoExportRenderedLine(
+                lineIndex: row,
+                text: piece.text,
+                avatarToken: isFirstRow ? source.avatarToken : nil,
+                avatarCropMode: isFirstRow ? source.avatarCropMode : nil,
+                avatarShowsBorder: isFirstRow ? source.avatarShowsBorder : false,
+                avatarBackgroundColorHex: isFirstRow ? source.avatarBackgroundColorHex : nil,
+                avatarBorderStyle: isFirstRow ? source.avatarBorderStyle : .default,
+                avatarBorderColorHex: isFirstRow ? source.avatarBorderColorHex : nil,
+                speakerColorHex: source.speakerColorHex,
+                textColorHex: source.textColorHex,
+                prefixText: isFirstRow ? source.prefixText : nil,
+                prefixStyle: isFirstRow ? source.prefixStyle : nil
+            )
+        }
+    }
+
     private nonisolated static func drawFrame(cue: SubtitleVideoExportRenderedCue, context: CGContext,
         width: Int, height: Int, style: RenderStyle, avatarCache: ExportAvatarImageCache? = nil,
         avatarRegionCollector: ((Int, CGRect) -> Void)? = nil) throws {
@@ -2121,25 +2150,7 @@ enum SubtitleVideoExportRenderer {
             )
             : nil
         let font = artLayout?.font ?? style.font
-        let frameLines = artLayout.map { layout in
-            layout.rows.enumerated().map { row, piece -> SubtitleVideoExportRenderedLine in
-                let source = cue.lines[piece.sourceLine]
-                return SubtitleVideoExportRenderedLine(
-                    lineIndex: row,
-                    text: piece.text,
-                    avatarToken: source.avatarToken,
-                    avatarCropMode: source.avatarCropMode,
-                    avatarShowsBorder: source.avatarShowsBorder,
-                    avatarBackgroundColorHex: source.avatarBackgroundColorHex,
-                    avatarBorderStyle: source.avatarBorderStyle,
-                    avatarBorderColorHex: source.avatarBorderColorHex,
-                    speakerColorHex: source.speakerColorHex,
-                    textColorHex: source.textColorHex,
-                    prefixText: source.prefixText,
-                    prefixStyle: source.prefixStyle
-                )
-            }
-        } ?? cue.lines
+        let frameLines = artLayout.map { artRenderedLines(rows: $0.rows, sourceLines: cue.lines) } ?? cue.lines
         // An art's rows share one left edge; the block follows the alignment.
         let rowAlignment: CTTextAlignment = cue.isPreformattedArt ? .left : style.alignment
         let paragraphStyle = paragraphStyle(

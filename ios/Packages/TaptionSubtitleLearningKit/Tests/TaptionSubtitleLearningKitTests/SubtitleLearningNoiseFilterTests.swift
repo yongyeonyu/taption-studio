@@ -80,9 +80,16 @@ struct SubtitleLearningNoiseFilterTests {
     }
 
     @Test func aRepeatedDigitsOnlyChangeIsAPatternAndStays() {
-        let once = SubtitleLearningNoiseFilter.Evidence(rawText: "값은 2,500원", targetText: "값은 2,500 원", editCount: 1)
+        let once = SubtitleLearningNoiseFilter.Evidence(rawText: "값은 2,500원", targetText: "값은 2500원", editCount: 1)
         #expect(SubtitleLearningNoiseFilter.verdicts(language: "ko", pairs: [once]) == [.numericSymbolOneOff])
         #expect(SubtitleLearningNoiseFilter.verdicts(language: "ko", pairs: [once, once]) == [nil, nil])
+    }
+
+    @Test func aSpacingOnlyCorrectionIsNotADigitsOrSymbolsChange() {
+        #expect(SubtitleLearningNoiseFilter.numericSymbolKey(language: "ko", rawText: "안녕 하세요", targetText: "안녕하세요") == nil)
+        #expect(SubtitleLearningNoiseFilter.numericSymbolKey(language: "ko", rawText: "값은 2,500원", targetText: "값은 2,500 원") == nil)
+        let spacing = SubtitleLearningNoiseFilter.Evidence(rawText: "안녕 하세요", targetText: "안녕하세요", editCount: 1)
+        #expect(SubtitleLearningNoiseFilter.verdicts(language: "ko", pairs: [spacing]) == [nil])
     }
 
     @Test func unknownLanguagesAreNotJudgedByScript() {

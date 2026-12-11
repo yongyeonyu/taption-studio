@@ -291,6 +291,41 @@ import Testing
         #expect(taskCancelled == .cancelled)
     }
 
+    /// The settings screen starts the download from a main-actor task. The
+    /// fetch, the multi-GB verification and the moves must still run off the
+    /// main thread; `onProgress` is called inline by the installer, so the
+    /// thread it reports is the installer's own.
+    @MainActor
+    @Test func theInstallerRunsOffTheMainThreadWhenStartedFromTheMainActor() async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CohereTranscribeTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let threads = ThreadLog()
+        await #expect(throws: CohereTranscribeModelInstaller.InstallError.self) {
+            _ = try await CohereTranscribeModelInstaller.download(
+                .transcribe2Nano,
+                baseURL: base,
+                availableByteCount: .some(.some(Int64.max)),
+                fetch: { _, _ in
+                    let file = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("cohere-fixture-\(UUID().uuidString)")
+                    try Data("not the pinned file".utf8).write(to: file)
+                    return file
+                },
+                onProgress: { _ in threads.record(Thread.isMainThread) }
+            )
+        }
+        #expect(!threads.values.isEmpty)
+        #expect(threads.values.allSatisfy { !$0 })
+    }
+
+    private final class ThreadLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var recorded: [Bool] = []
+        var values: [Bool] { lock.withLock { recorded } }
+        func record(_ isMain: Bool) { lock.withLock { recorded.append(isMain) } }
+    }
+
     private final class FetchLog: @unchecked Sendable {
         private let lock = NSLock()
         private var recorded: [URL] = []

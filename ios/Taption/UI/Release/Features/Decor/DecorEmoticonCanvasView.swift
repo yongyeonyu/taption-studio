@@ -36,6 +36,7 @@ struct DecorEmoticonCanvasView: View {
     @State private var drag: DragSession?
 
     private struct DragSession {
+        let startLocation: CGPoint
         let hit: DecorEmoticonCanvasLayout.Hit?
         let origin: DecorItem?
         var didMove = false
@@ -123,9 +124,15 @@ struct DecorEmoticonCanvasView: View {
     private func barGesture(bars: [DecorEmoticonCanvasLayout.Bar], width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { value in
-                if drag == nil {
+                if Self.startsNewDragSession(
+                    previousStart: drag?.startLocation, start: value.startLocation,
+                    translation: value.translation) {
+                    // REV389: a cancelled gesture never reaches onEnded, so its
+                    // session (and any preview it drew) is stale here.
+                    if drag?.didMove == true { decor.cancelPreview() }
                     let hit = DecorEmoticonCanvasLayout.hit(at: value.startLocation, bars: bars)
                     drag = DragSession(
+                        startLocation: value.startLocation,
                         hit: hit,
                         origin: hit.flatMap { hit in decor.document.items.first { $0.id == hit.id } })
                 }
@@ -150,11 +157,26 @@ struct DecorEmoticonCanvasView: View {
                     decor.selectedItemID = hit.id
                     return
                 }
+                // REV389: editing may have been locked (an export started)
+                // while the finger was down; drop the preview, commit nothing.
+                guard isEditable else {
+                    decor.cancelPreview()
+                    return
+                }
                 let result = DecorEmoticonCanvasLayout.dragged(
                     origin, zone: hit.zone, translationX: value.translation.width,
                     width: width, totalFrames: totalFrames)
                 binding.update(hit.id) { $0 = result }
             }
+    }
+
+    /// A drag whose start differs from the session's, or that reports no
+    /// movement yet, is a new gesture: the previous one was cancelled without
+    /// an end. (Restarting a live drag that returns exactly to zero only
+    /// re-reads the same item and hit.)
+    static func startsNewDragSession(previousStart: CGPoint?, start: CGPoint, translation: CGSize) -> Bool {
+        guard let previousStart else { return true }
+        return previousStart != start || translation == .zero
     }
 
     /// Kinds differ in brightness as well as hue, and carry a small picture.
