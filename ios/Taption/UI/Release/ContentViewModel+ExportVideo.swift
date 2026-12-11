@@ -643,6 +643,14 @@ extension ContentViewModel {
         }
     }
 
+    /// REV389: a burned export needs something to draw: a caption with text,
+    /// or visible decoration (the renderer accepts decoration alone).
+    static func videoWithSubtitlesExportHasContent(subtitles: [SubtitleSegment], hasDecor: Bool) -> Bool {
+        hasDecor || subtitles.contains {
+            !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
     func requestVideoWithSubtitlesExport(styleSettings: SubtitleStyleSettings) {
         guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         guard featureAccessSnapshot.videoWithSubtitlesExport.isVisible else {
@@ -669,9 +677,10 @@ extension ContentViewModel {
         let exportSubtitles = subtitlesApplyingTypingEffectForExport(
             effectiveSubtitlePresentationSubtitles(for: correctedSubtitlesForCurrentFPS())
         )
-        guard exportSubtitles.contains(where: {
-            !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }) else {
+        guard Self.videoWithSubtitlesExportHasContent(
+            subtitles: exportSubtitles,
+            hasDecor: decorExportData != nil
+        ) else {
             statusMessage = AppUIStrings.subtitleVideoExportNoSubtitleMessage
             return
         }

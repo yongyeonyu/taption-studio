@@ -58,6 +58,8 @@ struct LocalLLMProofreadingProviderTests {
             isBlocked: { false }, finish: { finished.bump() }
         )
         #expect(unavailable.isEmpty)
+        // A polish call was made, so the pool is released (a no-op when empty).
+        #expect(finished.count == 1)
         let asked = Flag()
         let busy = await LocalLLMProofreadingProvider.candidates(
             in: cues, polisher: FakePolisher { _ in asked.bump(); return .failure(.cancelled) },
@@ -65,7 +67,24 @@ struct LocalLLMProofreadingProviderTests {
         )
         #expect(busy.isEmpty)
         #expect(asked.count == 0)
-        #expect(finished.count == 0)
+        // The busy run never called polish, so it never touched the model.
+        #expect(finished.count == 1)
+    }
+
+    /// The model is loaded inside `polish`, so a first chunk that fails or is
+    /// cancelled after loading must still free it.
+    @Test func failedFirstChunkStillReleasesTheLoadedModel() async {
+        let cues = [SubtitleProofreadingScanCue(segmentID: UUID(), text: "I recieve the mail today")]
+        let asked = Flag()
+        let finished = Flag()
+        let found = await LocalLLMProofreadingProvider.candidates(
+            in: cues,
+            polisher: FakePolisher { _ in asked.bump(); return .failure(.cancelled) },
+            isBlocked: { false }, finish: { finished.bump() }
+        )
+        #expect(found.isEmpty)
+        #expect(asked.count == 1)
+        #expect(finished.count == 1)
     }
 
     @Test func successfulPassReturnsCandidatesAndReleasesTheModelOnce() async {

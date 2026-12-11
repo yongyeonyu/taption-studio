@@ -132,11 +132,12 @@ def numeric_symbol_key(language: str, raw_text: str, target_text: str) -> tuple[
         return None
     if [s for s in raw if _is_letter(s)] != [s for s in target if _is_letter(s)]:
         return None
-    return (
-        language.strip().lower(),
-        "".join(s for s in raw if not _is_letter(s) and not s.isspace()),
-        "".join(s for s in target if not _is_letter(s) and not s.isspace()),
-    )
+    raw_marks = "".join(s for s in raw if not _is_letter(s) and not s.isspace())
+    target_marks = "".join(s for s in target if not _is_letter(s) and not s.isspace())
+    # Same letters and same marks: only spacing changed, an ordinary correction.
+    if raw_marks == target_marks:
+        return None
+    return (language.strip().lower(), raw_marks, target_marks)
 
 
 def _count(row: dict[str, Any], key: str) -> int:

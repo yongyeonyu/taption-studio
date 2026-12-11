@@ -92,8 +92,15 @@ struct DecorTabView: View {
                 addControls
             }
         }
-        .onChange(of: decor.selectedItemID) { _, _ in syncDraftText() }
+        .onChange(of: decor.selectedItemID) { _, _ in
+            // REV389: the draft belongs to the sticker that was selected;
+            // save it before the field shows the newly selected one.
+            commitDraftText()
+            syncDraftText()
+        }
         .onAppear(perform: syncDraftText)
+        // Back to the subtitle list removes this view; keep a pending edit.
+        .onDisappear(perform: commitDraftText)
         .sheet(isPresented: $isHandwritingPresented) {
             DecorHandwritingSheet(
                 onDone: { drawing in
@@ -264,14 +271,28 @@ struct DecorTabView: View {
 
     private func commitDraftText() {
         guard let id = draftTextItemID, let item = decor.document.items.first(where: { $0.id == id }),
-              case .text(var sticker) = item.content else { return }
-        let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != sticker.text else {
+              case .text(let sticker) = item.content else { return }
+        guard let committed = Self.committedTextSticker(
+            items: decor.document.items, draftItemID: id, draftText: draftText)
+        else {
             draftText = sticker.text
             return
         }
+        binding.update(id) { $0.content = .text(committed) }
+    }
+
+    /// The text sticker that a pending draft turns `draftItemID` into, or nil
+    /// when there is nothing to commit (no such text item, an empty draft or
+    /// the text it already has).
+    static func committedTextSticker(
+        items: [DecorItem], draftItemID: String?, draftText: String
+    ) -> DecorTextSticker? {
+        guard let draftItemID, let item = items.first(where: { $0.id == draftItemID }),
+              case .text(var sticker) = item.content else { return nil }
+        let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != sticker.text else { return nil }
         sticker.text = trimmed
-        binding.update(id) { $0.content = .text(sticker) }
+        return sticker
     }
 
     static func solidHex(_ fill: DecorFill) -> String? {

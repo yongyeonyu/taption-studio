@@ -75,6 +75,13 @@ class NoiseFilterTests(unittest.TestCase):
         ):
             self.assertIn(reason, expected_reasons)
 
+    def test_spacing_only_correction_is_not_a_digits_or_symbols_change(self) -> None:
+        self.assertIsNone(noise_filter.numeric_symbol_key("ko", "안녕 하세요", "안녕하세요"))
+        self.assertIsNone(noise_filter.numeric_symbol_key("ko", "값은 2,500원", "값은 2,500 원"))
+        self.assertEqual(
+            noise_filter.numeric_symbol_key("ko", "값은 2,500원", "값은 2500원"), ("ko", "2,500", "2500")
+        )
+
     def test_shared_edit_distance_fixture(self) -> None:
         for case in _fixture()["metric_cases"]:
             distance, ratio = noise_filter.edit_metrics(case["raw"], case["target"])

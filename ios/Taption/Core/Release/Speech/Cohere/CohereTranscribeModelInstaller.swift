@@ -165,6 +165,10 @@ nonisolated enum CohereTranscribeModelInstaller {
     /// Fetches the pinned files into a staging directory, verifies the whole
     /// set, then publishes it with one move. `onProgress` receives 0…1 by
     /// bytes over the manifest total, including inside a large file.
+    ///
+    /// `@concurrent`: the caller is a main-actor task, and hashing a multi-GB
+    /// checkpoint plus the moves must not run on the main actor.
+    @concurrent
     static func download(
         _ id: CohereTranscribeModelID,
         baseURL: URL? = nil,
@@ -224,12 +228,18 @@ nonisolated enum CohereTranscribeModelInstaller {
                 let destinationURL = stagingURL
                     .appendingPathComponent(manifest.modelSubdirectory, isDirectory: true)
                     .appendingPathComponent(entry.relativePath, isDirectory: false)
-                try fileManager.createDirectory(
-                    at: destinationURL.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                try? fileManager.removeItem(at: destinationURL)
-                try fileManager.moveItem(at: temporaryURL, to: destinationURL)
+                do {
+                    try fileManager.createDirectory(
+                        at: destinationURL.deletingLastPathComponent(),
+                        withIntermediateDirectories: true
+                    )
+                    try? fileManager.removeItem(at: destinationURL)
+                    try fileManager.moveItem(at: temporaryURL, to: destinationURL)
+                } catch {
+                    // The fetched file lives outside staging; do not leak it.
+                    try? fileManager.removeItem(at: temporaryURL)
+                    throw error
+                }
                 completedBytes += entryBytes
                 onProgress?(min(1, Double(completedBytes) / totalBytes))
             }
@@ -261,11 +271,11 @@ nonisolated enum CohereTranscribeModelInstaller {
     /// bytes received so far for that file.
     static let urlSessionFetcher: FileFetcher = { url, onBytes in
         let observer = DownloadProgressObserver(onBytes: onBytes)
+        defer { observer.invalidate() }
         let (temporaryURL, response) = try await URLSession.shared.download(
             from: url,
             delegate: observer
         )
-        observer.invalidate()
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             try? FileManager.default.removeItem(at: temporaryURL)
             throw InstallError.downloadFailed(path: url.lastPathComponent)
