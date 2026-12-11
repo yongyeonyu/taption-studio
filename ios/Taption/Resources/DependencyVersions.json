@@ -130,6 +130,14 @@
       "scope": "shipping"
     },
     {
+      "id": "swift-package-posthog-ios",
+      "name": "posthog-ios",
+      "version": "3.98.2",
+      "kind": "package",
+      "sourceOwner": "https://github.com/PostHog/posthog-ios.git",
+      "scope": "shipping"
+    },
+    {
       "id": "swift-package-swift-transformers",
       "name": "swift-transformers",
       "version": "1.3.0",

@@ -1,17 +1,31 @@
-# Taption 00.03.80 (388)
+# Taption 00.03.81 (389)
 
-- Release app version: `00.03.80`
-- Document version: `00.03.80-ios`
-- App build number: `388`
-- Candidate source: `main` at `8c6e8c5fa` (387 cut merged with `2cce38604`)
-  plus this version cut. iPad-only, paid upfront (`RESUB1206`). TestFlight
-  candidate after 387, requested by the owner on 2026-12-06 (`FREREL1205`).
-  387 (00.03.79) stays the App Review resubmission build. Later source changes
-  need the next cut.
+- Release app version: `00.03.81`
+- Document version: `00.03.81-ios`
+- App build number: `389`
+- Candidate source: `main` at `44b88fdb9` plus this version cut. iPad-only,
+  paid upfront. TestFlight candidate after 388, requested by the owner on
+  2026-12-11 (`TFB1211`). 388 stays attached to App Store version 00.03.80.
+  Later source changes need the next cut.
 
 ## Changes
 
-387 이후 추가된 변경:
+388 이후 추가된 변경:
+
+- **수정**: 눈금자를 짧게 탭했는데 앱이 바빠 늦게 처리되어도 탭으로 인식합니다(손가락이 닿고 뗀 시각으로 판단). 마커를 길게 누르면 지웁니다. (`CVRHLD1205`, `CVRHLD1210`)
+- **수정**: 음성 모델을 불러오는 동안 자동 자막이 3 %에 멈춰 있던 문제를 고쳤습니다. (`STT3PC1206`)
+- **새 기능(베타)**: Cohere Transcribe를 기기 안 음성 인식 엔진으로 고를 수 있습니다. 기본 모델 없이 시작합니다. 화자 구분 라이브러리 FluidAudio 0.18.6. (`CTR1208A03`)
+- **새 기능(선택)**: 사용자 본인 키로 Cartesia 클라우드 음성 인식을 켤 수 있습니다. 기본은 꺼짐이고 실패하면 기기 안 인식으로 돌아갑니다. (`FNR1207A01`)
+- **새 기능**: 익명 사용 통계(PostHog)와 설정의 사용 통계 스위치. (`PHG1208A01`)
+- **새 기능**: 이모티콘 캔버스 줄에서 스티커·말풍선·손글씨를 고릅니다. 자막 꾸미기(스티커, 내 스티커, 손글씨)는 프로젝트에 저장되고 되돌릴 수 있으며 내보낸 영상에 들어갑니다. (`EMOCNV1209`, `TXTDCR1205`, `NXTBLD1208`)
+- **새 기능**: 카오모지 고르기에서 검색어를 입력해 찾습니다. 고르지 않고 닫으면 검색어가 지워집니다. 고른 카오모지와 문자 그림은 괄호·문장 경고를 내지 않고, SRT 묶음·번역·대기열 내보내기에서 문자 그림 경고를 냅니다. (`KAOSRC1208`, `KAOCLR1208`, `KAO1125A01`, `ART1125A01`, `ARTSRT1208`)
+- **새 기능(작업 중)**: 기기 안 Qwen3 교정 두 번째 단계와 줄 전체 제안 점선 밑줄. (`QWNOPN1208`)
+- **변경**: 설정의 앱 저장 공간에 모든 모델과 데이터 줄이 나옵니다. (`STRGBD1206`)
+- **변경**: 강조된 구간에만 손잡이, 화자 띠, 점선 무음, 타자 효과 표시가 시작 손잡이 위에 나옵니다. 무음 구간 화살표의 터치 영역이 자막 화살표와 같습니다. (`SEGPRO1205`, `SILARW1205`)
+- 내부: 개인화 학습 데이터 스키마 v2·잡음 필터, 키 보관·파일 암호화, 원격 학습 위임 형식. 번역 다시 그리기 토큰 수정. (`PERS1201A01`, `BYOA1204P3`)
+
+388의 변경(387 이후):
+
 
 - **변경**: 재생 버튼을 1초 누르면 토끼·거북이 대신 속도 슬라이더가 나옵니다. 오른쪽이 항상 빠르고 x0.1~x4.0을 40단계로 고릅니다. 느린 탐색은 설정의 세밀 탐색 속도를 따릅니다. (`SPDSLD1205`)
 - **변경**: 클립 이름 막대를 0.4초 누르면 그 자리에서 클립 순서를 바꿉니다. 손을 뗄 때 한 번만 저장되고, 제자리로 돌아오면 아무것도 바뀌지 않습니다. 특수 열의 클립 편집 버튼은 없앴습니다. (`LAYDRG1205`)
@@ -150,6 +164,8 @@
 
 ## Evidence status
 
+- 389: 388 이후 앱 소스 변경은 위 항목입니다. Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.81-389.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. 각 변경의 근거는 `ios/Reports/<ID>/result.md`에 있습니다.
+
 - 388: 387 이후 앱 소스 변경은 위 두 건입니다. 이 컷 트리의 시뮬레이터 전체 단위 테스트와 Release 스택 게이트 결과는 `ios/Reports/IPDXCU1201/result.md`, TestFlight 판정은 `ios/Reports/TestFlight/00.03.80-388.json`에 남습니다.
 - 387: 385 이후 앱 소스 변경은 위 항목입니다. `fdb6b7c87` 트리 자체의 전체 단위 테스트는 돌리지 않았습니다. `6f3e4f95c` 소스로 시뮬레이터 전체 단위 테스트 9,209개 통과·실패 0, Release 스택 게이트 896 KB 통과 (`ios/Reports/IPDXCU1201/result.md`). `2ceb1065b` iPad UI 테스트 5개 중 4개 통과(실패 1건은 덮어쓰기 단계의 기존 미결 항목, `head1205`). 이 후보의 Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.79-387.json`에 남습니다.
 - 385: 384 이후 앱 소스 변경은 위 세 건입니다. `RVNOTE1202` 심사 메모 테스트는 수정을 끄면 실패합니다(`ios/Reports/RVNOTE1202/result.md`). `DSGNRC1201` 테스트 결과는 그 보고서에 적습니다. 이 후보의 Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.78-385.json`에 남습니다.
@@ -168,6 +184,12 @@
 - 384: 383과 같은 앱 소스입니다. 내보내기 설정 `testFlightInternalTestingOnly`를 `false`로 바꿔 App Store 심사에 붙일 수 있는 빌드로 다시 올립니다. 383은 내부 테스트 전용이라 심사 버전에 붙지 않았습니다(409, `ios/Reports/FREREL1201/result.md`).
 
 ## Candidate-specific unproved gates
+
+- 389에서 새로 열린 실기 항목:
+  - 눈금자 짧은 탭·길게 눌러 지우기의 손 느낌, 바쁠 때 탭이 지우기로 읽히지 않는지 (`CVRHLD1210`, iPad).
+  - 자동 자막이 3 %에서 멈추지 않는지 (`STT3PC1206`).
+  - Cohere 엔진 선택과 실행, 이모티콘 캔버스·꾸미기 내보내기, 카오모지 검색.
+  - TestFlight로 받은 이 빌드의 설치, 실행, 영상 열기(iPad).
 
 - 388에서 새로 열린 실기 항목:
   - 재생 길게 누름 속도 슬라이더의 손 느낌과 음높이 유지 (`SPDSLD1205`).
