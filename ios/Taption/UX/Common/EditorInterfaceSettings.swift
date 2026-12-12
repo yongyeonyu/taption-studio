@@ -17,6 +17,18 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case wav
     }
 
+    /// Owner 2026-11-30 20:02: the user picks the Speech recognition engine
+    /// from Settings instead of the app replacing one engine with another on
+    /// its own. `auto` keeps the on-device Whisper route first and continues
+    /// with Deepgram only after Whisper fails; a pinned engine stays pinned
+    /// until it fails, and the fallback is announced before it runs.
+    /// AssemblyAI is deliberately absent: the owner excluded it on 2026-11-30.
+    enum SpeechRecognitionEngine: String, CaseIterable, Codable, Sendable {
+        case auto
+        case whisper
+        case deepgram
+    }
+
     enum VideoExportFormat: String, CaseIterable, Codable, Sendable {
         case mp4
         case mov
@@ -145,6 +157,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case speakerRecognitionEnabled
         case speakerRecognitionMaximumSpeakerCount
         case speakerLearningEnabled
+        case speechRecognitionEngine
     }
 
     static let displayedTextSizeBaselineOffset = 2
@@ -209,6 +222,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     /// remembers nothing: no voice profile is read, written or matched, so the
     /// engine keeps its per-video-only behaviour.
     static let defaultSpeakerLearningEnabled = true
+    /// Rendered by the Speech settings card; a stored value the build does not
+    /// know (a newer TestFlight, another device) falls back to `auto` instead
+    /// of failing the whole payload.
+    static let defaultSpeechRecognitionEngine: SpeechRecognitionEngine = .auto
 
     var invertsTrackpadDirection = true
     var trackpadHapticsEnabled = defaultTrackpadHapticsEnabled
@@ -271,6 +288,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var speakerRecognitionEnabled = defaultSpeakerRecognitionEnabled
     var speakerRecognitionMaximumSpeakerCount = defaultSpeakerRecognitionMaximumSpeakerCount
     var speakerLearningEnabled = defaultSpeakerLearningEnabled
+    var speechRecognitionEngine: SpeechRecognitionEngine = defaultSpeechRecognitionEngine
 
     /// 화자학습 only means anything while recognition itself can run, so callers
     /// should read this rather than the raw bit.
@@ -514,6 +532,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             max(Self.minimumSpeakerRecognitionMaximumSpeakerCount, speakerRecognitionMaximumSpeakerCount)
         )
         normalized.speakerLearningEnabled = speakerLearningEnabled
+        // Same fail-closed property as the other rider fields: an unknown raw
+        // value is already decoded as `auto`, so this copy can never widen it.
+        normalized.speechRecognitionEngine = speechRecognitionEngine
         normalized.customTheme = Self.validatedCustomTheme(customTheme)
         normalized.selectedUserThemeID = selectedUserThemeID
         if normalized.accentTheme == .custom, normalized.customTheme == nil {
@@ -621,6 +642,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingDisplayedMagnetSnappingStrengthStep(_ displayedStep: Int) -> EditorInterfaceSettings {
         var copy = self
         copy.magnetSnappingStrengthStep = Self.storedMagnetSnappingStrengthStep(forDisplayedStep: displayedStep)
+        return copy.normalized
+    }
+
+    func updatingSpeechRecognitionEngine(
+        _ engine: SpeechRecognitionEngine
+    ) -> EditorInterfaceSettings {
+        var copy = self
+        copy.speechRecognitionEngine = engine
         return copy.normalized
     }
 
@@ -1084,6 +1113,16 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             Bool.self,
             forKey: .speakerLearningEnabled
         ) ?? Self.defaultSpeakerLearningEnabled
+        // An unknown engine raw value (settings written by a newer build) must
+        // not throw and reset every unrelated preference, so decode the string
+        // and fall back only this field.
+        let rawSpeechRecognitionEngine = try container.decodeIfPresent(
+            String.self,
+            forKey: .speechRecognitionEngine
+        )
+        let speechRecognitionEngine = rawSpeechRecognitionEngine
+            .flatMap(SpeechRecognitionEngine.init(rawValue:))
+            ?? Self.defaultSpeechRecognitionEngine
 
         var decoded = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -1133,6 +1172,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         decoded.speakerRecognitionEnabled = speakerRecognitionEnabled
         decoded.speakerRecognitionMaximumSpeakerCount = speakerRecognitionMaximumSpeakerCount
         decoded.speakerLearningEnabled = speakerLearningEnabled
+        decoded.speechRecognitionEngine = speechRecognitionEngine
         decoded.customTheme = Self.validatedCustomTheme(customTheme)
         decoded.selectedUserThemeID = selectedUserThemeID
         if decoded.accentTheme == .custom, decoded.customTheme == nil {
@@ -1198,6 +1238,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             forKey: .speakerRecognitionMaximumSpeakerCount
         )
         try container.encode(normalized.speakerLearningEnabled, forKey: .speakerLearningEnabled)
+        try container.encode(
+            normalized.speechRecognitionEngine,
+            forKey: .speechRecognitionEngine
+        )
     }
 
     /// Deduplicates the rail placement (a button appears at most once) and caps

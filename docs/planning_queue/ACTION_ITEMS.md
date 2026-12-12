@@ -540,12 +540,14 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   merged (PR #67), key fields in Settings > System for both providers
   (`ELB1212A01`, PR #68). Open: one live call per provider (owner's key and
   approval) and the iPad key entry on the next candidate.
-- **STTENG1130 Deepgram engine choice** (branch
-  `feat/stt-engine-selection-1130`, 164 commits behind on 2026-12-10, owner
-  2026-12-05: keep, do not merge): never built or tested. Before any merge:
-  port its route into `tools/finalier-ai-relay/` instead of a second relay,
-  rebase, keep it hidden until the relay ships, build and test, measure Whisper
-  vs Deepgram on 1- and 20-minute sources. Overlaps `FEAT-038`.
+- **STTENG1130 Deepgram engine choice** (merged hidden by `STTENG1212`,
+  `ios/Reports/STTENG1212/result.md`): the route lives in
+  `tools/finalier-ai-relay/` (`POST /v1/stt/transcribe`, same App Attest and
+  credit gate as feature 1, Pro only); the Settings choice shows only in a
+  build with `FINALIER_AI_RELAY_BASE_URL`, which no build sets yet. Open:
+  relay deploy and `DEEPGRAM_API_KEY` (owner), app-side entitlement
+  presentation, one live call, and the Whisper vs Deepgram measurement on 1-
+  and 20-minute sources. Overlaps `FEAT-038`.
 
 ### In progress — AI assist and external AI
 

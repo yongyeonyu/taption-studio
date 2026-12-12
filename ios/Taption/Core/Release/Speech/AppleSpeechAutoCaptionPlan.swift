@@ -11,6 +11,11 @@ nonisolated enum AppleSpeechAutoCaptionBackend: String, Codable, Equatable, Send
     case dictationTranscriber
     case sfSpeechRecognizerOnDevice
     case sfSpeechRecognizerServer
+    /// Owner 2026-11-30 20:02: Deepgram is a selectable Auto Caption engine
+    /// next to the Apple/Whisper routes. It produces the same chunk shape so
+    /// the existing caption mapper and editable track stay one path; the name
+    /// of this enum is historical and now means "speech auto-caption backend".
+    case deepgramExternal
     case unsupported
     /// Chunks from the opt-in cloud engine (FNR1207A01). They ride the same
     /// chunk-to-subtitle path as the Apple engine.
@@ -37,6 +42,8 @@ nonisolated enum AppleSpeechAutoCaptionBackend: String, Codable, Equatable, Send
             return "Apple Speech Legacy"
         case .sfSpeechRecognizerServer:
             return "Apple Speech Server"
+        case .deepgramExternal:
+            return "Deepgram"
         case .unsupported:
             return "Unsupported Speech Backend"
         }
