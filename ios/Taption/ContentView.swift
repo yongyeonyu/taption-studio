@@ -1250,7 +1250,9 @@ struct ContentView: View {
     private var mainNavigationCartesiaSendPromptBase: some View {
         mainNavigationLumaPromptBase
             .alert(
-                appUILocalization.text(AppUIStrings.cartesiaSendPromptTitle),
+                appUILocalization.text(
+                    (model.cartesiaInkSendPrompt?.provider ?? .cartesiaInk).copy.sendPromptTitle
+                ),
                 isPresented: Binding(
                     get: { model.cartesiaInkSendPrompt != nil },
                     set: { if !$0, model.cartesiaInkSendPrompt != nil { model.cancelCartesiaInkSendPrompt() } }
@@ -1268,7 +1270,7 @@ struct ContentView: View {
             } message: {
                 Text(
                     appUILocalization.text(
-                        AppUIStrings.cartesiaSendPromptMessage,
+                        (model.cartesiaInkSendPrompt?.provider ?? .cartesiaInk).copy.sendPromptMessage,
                         replacements: [
                             "{minutes}": String(model.cartesiaInkSendPrompt?.roundedMinutes ?? 1)
                         ]

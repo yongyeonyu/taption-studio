@@ -42,6 +42,7 @@ FORBIDDEN_RUNTIME_PATTERNS = {
         r"api\.anthropic\.com",
         r"api\.cartesia\.ai",
         r"api\.cohere\.ai",
+        r"api\.elevenlabs\.io",
         r"api\.mistral\.ai",
         r"api\.openai\.com",
         r"generativelanguage\.googleapis\.com",
@@ -52,6 +53,7 @@ FORBIDDEN_RUNTIME_PATTERNS = {
         r"\bCARTESIA_API_KEY\b",
         r"\bCLAUDE_API_KEY\b",
         r"\bCOHERE_API_KEY\b",
+        r"\bELEVENLABS_API_KEY\b",
         r"\bGEMINI_API_KEY\b",
         r"\bGOOGLE_AI_API_KEY\b",
         r"\bMISTRAL_API_KEY\b",
@@ -80,6 +82,11 @@ PROVIDER_HOST_ALLOWLIST = {
     # opt-in engine with the user's own key. Only its runtime names the host.
     "ios/Taption/Core/Release/Speech/CartesiaInkRecognitionRuntime.swift": {
         "provider_api_url": [r"api\.cartesia\.ai"],
+    },
+    # ELB1209A01 (owner 2026-12-09, 2026-12-12): ElevenLabs Scribe as the
+    # second opt-in cloud recognition provider, same frame as Cartesia.
+    "ios/Taption/Core/Release/Speech/ElevenLabsScribeRecognitionRuntime.swift": {
+        "provider_api_url": [r"api\.elevenlabs\.io"],
     },
 }
 

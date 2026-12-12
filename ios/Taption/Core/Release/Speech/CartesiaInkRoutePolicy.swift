@@ -25,9 +25,16 @@ nonisolated enum CartesiaInkCredentialError: Error, Equatable, Sendable {
 }
 
 nonisolated struct CartesiaInkKeychainCredentialStore: CartesiaInkCredentialStoring {
-    static let service = "com.taption.studio.cloud-stt.cartesia-key"
+    static let service = CloudSTTProvider.cartesiaInk.keychainService
     static let account = "user-key"
     static let maximumLength = 512
+
+    /// ELB1209A01: one store per provider, each under its own service name.
+    let service: String
+
+    init(provider: CloudSTTProvider = .cartesiaInk) {
+        service = provider.keychainService
+    }
 
     static func normalized(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -39,7 +46,7 @@ nonisolated struct CartesiaInkKeychainCredentialStore: CartesiaInkCredentialStor
     private var baseQuery: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: Self.account
         ]
     }
@@ -77,24 +84,32 @@ nonisolated struct CartesiaInkKeychainCredentialStore: CartesiaInkCredentialStor
 /// turns them on; both live in app preferences on this device, never in the
 /// project package, so a shared project arrives without consent.
 nonisolated final class CartesiaInkSelectionStore: @unchecked Sendable {
-    static let selectedKey = "finalier.cloudSTT.cartesia.selected.v1"
-    static let consentKey = "finalier.cloudSTT.cartesia.projectConsent.v1"
+    static let selectedKey = CloudSTTProvider.cartesiaInk.selectedDefaultsKey
+    static let consentKey = CloudSTTProvider.cartesiaInk.consentDefaultsKey
 
+    /// ELB1209A01: each provider keeps its own choice and consent, so consent
+    /// given for one provider never covers another.
+    let provider: CloudSTTProvider
+    private let selectedKey: String
+    private let consentKey: String
     private let defaults: UserDefaults
     private let lock = NSLock()
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, provider: CloudSTTProvider = .cartesiaInk) {
         self.defaults = defaults
+        self.provider = provider
+        selectedKey = provider.selectedDefaultsKey
+        consentKey = provider.consentDefaultsKey
     }
 
     /// False on a fresh install and in every build configuration.
     var isCloudEngineSelected: Bool {
-        get { defaults.bool(forKey: Self.selectedKey) }
+        get { defaults.bool(forKey: selectedKey) }
         set {
             if newValue {
-                defaults.set(true, forKey: Self.selectedKey)
+                defaults.set(true, forKey: selectedKey)
             } else {
-                defaults.removeObject(forKey: Self.selectedKey)
+                defaults.removeObject(forKey: selectedKey)
             }
         }
     }
@@ -108,15 +123,15 @@ nonisolated final class CartesiaInkSelectionStore: @unchecked Sendable {
             var all = ids()
             if granted { all.insert(projectID.uuidString) } else { all.remove(projectID.uuidString) }
             if all.isEmpty {
-                defaults.removeObject(forKey: Self.consentKey)
+                defaults.removeObject(forKey: consentKey)
             } else {
-                defaults.set(all.sorted(), forKey: Self.consentKey)
+                defaults.set(all.sorted(), forKey: consentKey)
             }
         }
     }
 
     private func ids() -> Set<String> {
-        Set(defaults.stringArray(forKey: Self.consentKey) ?? [])
+        Set(defaults.stringArray(forKey: consentKey) ?? [])
     }
 }
 

@@ -312,7 +312,7 @@ extension ContentViewModel {
                     ? AppUIStrings.cohereRecognizingDetail
                     : cloudRun == nil
                     ? "Apple Speech transcribing"
-                    : AppUIStrings.cartesiaSendingDetail
+                    : (cloudRun?.provider ?? .cartesiaInk).copy.sendingDetail
             )
             updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
@@ -358,17 +358,19 @@ extension ContentViewModel {
                 )
                 output = cohereResult.output
                 cohereDiagnostics = cohereResult.diagnostics
-            } else if cloudRun != nil {
-                // Extracted audio only, to Cartesia, with the user's key.
+            } else if let cloudRun {
+                // Extracted audio only, to the confirmed provider, with the
+                // user's key (FNR1207A01, ELB1209A01).
                 let wavURL = extractionResult.audioURL
                     .deletingPathExtension()
-                    .appendingPathExtension("cartesia.wav")
+                    .appendingPathExtension(cloudRun.provider.temporaryAudioExtension)
                 temporaryAudioURLs.append(wavURL)
                 output = try await cartesiaInkRunGate.transcribe(
                     extractedAudioURL: extractionResult.audioURL,
                     wavURL: wavURL,
                     localeIdentifier: localeIdentifier,
-                    mediaDurationSeconds: duration
+                    mediaDurationSeconds: duration,
+                    provider: cloudRun.provider
                 )
             } else {
                 output = try await appleSpeechTranscriberRecognitionRuntime.transcribe(
@@ -450,7 +452,7 @@ extension ContentViewModel {
                     ? AppleSpeechAutoCaptionBackend.cohereTranscribe
                     : cloudRun == nil
                     ? AppleSpeechAutoCaptionBackend.speechTranscriber
-                    : AppleSpeechAutoCaptionBackend.cartesiaInk).sourceLabel,
+                    : (cloudRun?.provider ?? .cartesiaInk).backend).sourceLabel,
                 bypassPlaybackCoalescing: true,
                 recognitionRequestID: requestID
             )
@@ -623,9 +625,12 @@ extension ContentViewModel {
             // with a one-line notice. A cloud failure never ends without
             // subtitles being attempted on the device.
             if let cloudRun,
-               case let .runOnDevice(notice, reason) = CartesiaInkFallbackPolicy.decision(for: error) {
+               case let .runOnDevice(notice, reason) = CartesiaInkFallbackPolicy.decision(
+                   for: error, provider: cloudRun.provider
+               ) {
                 statusMessage = notice
                 logAutomation("cartesia_ink_fallback_on_device", fields: [
+                    "provider": .string(cloudRun.provider.rawValue),
                     "reason": .string(reason),
                     "status": .string("fallback")
                 ])

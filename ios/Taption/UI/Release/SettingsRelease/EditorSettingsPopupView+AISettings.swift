@@ -164,6 +164,12 @@ private struct AISettingsCategoryView: View {
             ExternalAIConnectionSectionView(coordinator: externalAIConnection)
 
             CartesiaInkSettingsSectionView()
+            // ELB1209A01: the second cloud provider, under the same label.
+            CartesiaInkSettingsSectionView(
+                provider: .elevenLabsScribe,
+                showsSectionLabel: false,
+                credentials: CartesiaInkKeychainCredentialStore(provider: .elevenLabsScribe)
+            )
 
             ExternalAIPolishSectionView(
                 session: externalAIPolish,

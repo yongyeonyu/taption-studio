@@ -195,9 +195,15 @@ struct CustomFontLibraryStoreTests {
         // the simulator registers its own `LastResort.otf` (different bytes
         // from the host file), so importing the host copy is a PostScript-name
         // duplicate that the store correctly refuses (CTFontManager 305).
+        // DBG3901212: macOS 27.2 no longer ships the first face, which made
+        // this test fail at its precondition; the first host face present wins.
         let sourceURL = try fontFixtureURL(
             environmentKey: "TAPTION_TEST_CUSTOM_FONT_OTF",
-            fallbackPath: "/System/Library/Fonts/Supplemental/NotoSansCanadianAboriginal-Regular.otf"
+            fallbackPaths: [
+                "/System/Library/Fonts/Supplemental/NotoSansCanadianAboriginal-Regular.otf",
+                "/System/Library/Fonts/Supplemental/NotoSansJavanese-Regular.otf",
+                "/System/Library/Fonts/Supplemental/NotoSansTifinagh-Regular.otf"
+            ]
         )
         let directoryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(
@@ -1238,5 +1244,15 @@ struct CustomFontLibraryStoreTests {
         let url = URL(fileURLWithPath: path)
         try #require(FileManager.default.fileExists(atPath: url.path))
         return url
+    }
+
+    private func fontFixtureURL(
+        environmentKey: String,
+        fallbackPaths: [String]
+    ) throws -> URL {
+        let path = ProcessInfo.processInfo.environment[environmentKey]
+            ?? fallbackPaths.first { FileManager.default.fileExists(atPath: $0) }
+            ?? fallbackPaths[0]
+        return try fontFixtureURL(environmentKey: environmentKey, fallbackPath: path)
     }
 }

@@ -6,8 +6,23 @@ import SwiftUI
 /// user's own key and an explicit confirmation that audio is sent to Cartesia.
 /// The key is typed into a secure field and never shown back.
 struct CartesiaInkSettingsSectionView: View {
-    var selection = CartesiaInkSelectionStore()
+    /// ELB1209A01: one card set per provider; the section label shows once.
+    var provider: CloudSTTProvider = .cartesiaInk
+    var showsSectionLabel = true
+    var selections: [CloudSTTProvider: CartesiaInkSelectionStore] = Dictionary(
+        uniqueKeysWithValues: CloudSTTProvider.allCases.map { ($0, CartesiaInkSelectionStore(provider: $0)) }
+    )
     var credentials: any CartesiaInkCredentialStoring = CartesiaInkKeychainCredentialStore()
+
+    private var selection: CartesiaInkSelectionStore {
+        selections[provider] ?? CartesiaInkSelectionStore(provider: provider)
+    }
+
+    private var copy: CloudSTTProviderCopy { provider.copy }
+
+    private var identifierSuffix: String {
+        provider == .cartesiaInk ? "" : ".\(provider.rawValue)"
+    }
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -20,14 +35,18 @@ struct CartesiaInkSettingsSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
-            SettingsPopupSectionLabel(title: text(AppUIStrings.cartesiaSettingsSectionTitle))
+            if showsSectionLabel {
+                SettingsPopupSectionLabel(title: text(AppUIStrings.cartesiaSettingsSectionTitle))
+            }
 
             SettingsPopupCard {
                 VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
-                    detailText(AppUIStrings.cartesiaSettingsSectionDetail)
+                    if showsSectionLabel {
+                        detailText(AppUIStrings.cloudRecognitionSettingsSectionDetail)
+                    }
 
                     HStack(alignment: .firstTextBaseline, spacing: TaptionPopupMetrics.rowSpacing) {
-                        Text(verbatim: "Cartesia Ink")
+                        Text(verbatim: provider.serviceName)
                             .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .medium))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         Spacer(minLength: TaptionPopupMetrics.rowSpacing)
@@ -38,11 +57,11 @@ struct CartesiaInkSettingsSectionView: View {
                             .foregroundStyle(hasKey
                                 ? editorInterfaceSettings.palette.accentPrimary
                                 : editorInterfaceSettings.palette.mutedText)
-                            .accessibilityIdentifier("label.settings.cloud_recognition.status")
+                            .accessibilityIdentifier("label.settings.cloud_recognition.status\(identifierSuffix)")
                     }
                     .accessibilityElement(children: .combine)
 
-                    SecureField(text(AppUIStrings.cartesiaSettingsKeyFieldTitle), text: $keyDraft)
+                    SecureField(text(copy.settingsKeyFieldTitle), text: $keyDraft)
                         .textContentType(.password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -52,18 +71,18 @@ struct CartesiaInkSettingsSectionView: View {
                         .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
                         .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                         .settingsPopupValueChrome()
-                        .accessibilityLabel(text(AppUIStrings.cartesiaSettingsKeyFieldTitle))
-                        .accessibilityIdentifier("field.settings.cloud_recognition.key")
+                        .accessibilityLabel(text(copy.settingsKeyFieldTitle))
+                        .accessibilityIdentifier("field.settings.cloud_recognition.key\(identifierSuffix)")
                         .onSubmit(saveKey)
 
-                    detailText(AppUIStrings.cartesiaSettingsKeyStorageDetail)
+                    detailText(copy.settingsKeyStorageDetail)
 
                     HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                         actionButton(
                             title: hasKey
                                 ? AppUIStrings.settingsAIConnectionReplaceKeyTitle
                                 : AppUIStrings.settingsAIConnectionSaveKeyTitle,
-                            identifier: "button.settings.cloud_recognition.save_key",
+                            identifier: "button.settings.cloud_recognition.save_key\(identifierSuffix)",
                             isProminent: true,
                             isEnabled: CartesiaInkKeychainCredentialStore.normalized(keyDraft) != nil,
                             action: saveKey
@@ -71,7 +90,7 @@ struct CartesiaInkSettingsSectionView: View {
                         if hasKey {
                             actionButton(
                                 title: AppUIStrings.settingsAIConnectionDeleteKeyTitle,
-                                identifier: "button.settings.cloud_recognition.delete_key",
+                                identifier: "button.settings.cloud_recognition.delete_key\(identifierSuffix)",
                                 isProminent: false,
                                 isEnabled: true,
                                 action: deleteKey
@@ -89,38 +108,42 @@ struct CartesiaInkSettingsSectionView: View {
             SettingsPopupCard {
                 HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                     VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
-                        Text(text(AppUIStrings.cartesiaSettingsUseTitle))
+                        Text(text(copy.settingsUseTitle))
                             .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .medium))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        detailText(AppUIStrings.cartesiaSettingsUseDetail)
+                        detailText(copy.settingsUseDetail)
                     }
                     Spacer(minLength: TaptionPopupMetrics.rowSpacing)
                     SettingsPopupToggleControl(
-                        title: text(AppUIStrings.cartesiaSettingsUseTitle),
-                        detail: text(AppUIStrings.cartesiaSettingsUseDetail),
+                        title: text(copy.settingsUseTitle),
+                        detail: text(copy.settingsUseDetail),
                         isOn: isSelected,
                         isEnabled: hasKey || isSelected,
-                        accessibilityID: "toggle.settings.cloud_recognition.use",
+                        accessibilityID: "toggle.settings.cloud_recognition.use\(identifierSuffix)",
                         action: toggleSelection
                     )
                 }
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("section.settings.cloud_recognition")
+        .accessibilityIdentifier("section.settings.cloud_recognition\(identifierSuffix)")
         .onAppear(perform: refresh)
+        // Choosing the other provider turns this one off; show that at once.
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            refresh()
+        }
         .alert(
-            text(AppUIStrings.cartesiaTransferConfirmTitle),
+            text(copy.transferConfirmTitle),
             isPresented: $isConfirmingTransfer
         ) {
             Button(text(AppUIStrings.cartesiaTransferConfirmButton)) {
                 guard CartesiaInkRoutePolicy.canSelect(hasKey: hasKey, transferConfirmed: true) else { return }
-                selection.isCloudEngineSelected = true
+                CloudSTTProviderSelection.select(provider, stores: selections)
                 refresh()
             }
             Button(text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {}
         } message: {
-            Text(text(AppUIStrings.cartesiaTransferConfirmMessage))
+            Text(text(copy.transferConfirmMessage))
         }
     }
 

@@ -318,7 +318,7 @@ import Testing
         #expect(WhisperRecognitionBackendCatalog.primaryBackendID == .whisperKit)
         #expect(WhisperRecognitionBackendCatalog.primary.id == .whisperKit)
         #expect(!WhisperRecognitionBackendCatalog.v1RuntimeCandidates.contains { $0.id == .cartesiaInk })
-        #expect(WhisperRecognitionBackendCatalog.cloudOptInBackends.map(\.id) == [.cartesiaInk])
+        #expect(WhisperRecognitionBackendCatalog.cloudOptInBackends.map(\.id) == [.cartesiaInk, .elevenLabsScribe])
         #expect(!WhisperRecognitionBackendSpikeCatalog.releaseCandidateIDs().contains(.cartesiaInk))
         // No recognition model the user can pick maps to the cloud backend.
         #expect(!WhisperRecognitionModelID.allCases.map(\.rawValue).contains { $0.contains("cartesia") })

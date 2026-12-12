@@ -112,15 +112,19 @@ nonisolated enum CartesiaInkRecognitionError: Error, Equatable, Sendable {
     }
 
     /// English source of the one-line notice; the UI localizes it.
-    var userMessage: String {
+    var userMessage: String { userMessage(for: .cartesiaInk) }
+
+    /// ELB1209A01: the notice names the provider that failed.
+    func userMessage(for provider: CloudSTTProvider) -> String {
+        let copy = provider.copy
         switch self {
-        case .missingKey: return AppUIStrings.cartesiaFallbackMissingKey
+        case .missingKey: return copy.fallbackMissingKey
         case .offline: return AppUIStrings.cartesiaFallbackOffline
-        case .unauthorized: return AppUIStrings.cartesiaFallbackUnauthorized
-        case .rateLimited: return AppUIStrings.cartesiaFallbackRateLimited
-        case .timedOut: return AppUIStrings.cartesiaFallbackTimedOut
+        case .unauthorized: return copy.fallbackUnauthorized
+        case .rateLimited: return copy.fallbackRateLimited
+        case .timedOut: return copy.fallbackTimedOut
         case .server, .rejected, .unreadableResponse, .noWordTimestamps:
-            return AppUIStrings.cartesiaFallbackServer
+            return copy.fallbackServer
         }
     }
 }
@@ -134,11 +138,11 @@ nonisolated enum CartesiaInkFallbackPolicy {
         case stop
     }
 
-    static func decision(for error: Error) -> Decision {
+    static func decision(for error: Error, provider: CloudSTTProvider = .cartesiaInk) -> Decision {
         if error is CancellationError { return .stop }
         if let urlError = error as? URLError, urlError.code == .cancelled { return .stop }
         let mapped = CartesiaInkRecognitionError.from(transportError: error)
-        return .runOnDevice(notice: mapped.userMessage, reason: mapped.logToken)
+        return .runOnDevice(notice: mapped.userMessage(for: provider), reason: mapped.logToken)
     }
 }
 
