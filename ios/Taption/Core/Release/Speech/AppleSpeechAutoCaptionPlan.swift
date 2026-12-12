@@ -15,6 +15,8 @@ nonisolated enum AppleSpeechAutoCaptionBackend: String, Codable, Equatable, Send
     /// Chunks from the opt-in cloud engine (FNR1207A01). They ride the same
     /// chunk-to-subtitle path as the Apple engine.
     case cartesiaInk
+    /// Chunks from the second opt-in cloud provider (ELB1209A01).
+    case elevenLabsScribe
     /// Chunks from the optional on-device Cohere engine (CTR1208A03). No word
     /// timestamps; same chunk-to-subtitle path as the Apple engine.
     case cohereTranscribe
@@ -25,6 +27,8 @@ nonisolated enum AppleSpeechAutoCaptionBackend: String, Codable, Equatable, Send
             return "Cohere Transcribe"
         case .cartesiaInk:
             return "Cartesia Ink"
+        case .elevenLabsScribe:
+            return "ElevenLabs Scribe"
         case .speechTranscriber:
             return "Apple Speech"
         case .dictationTranscriber:

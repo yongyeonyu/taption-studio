@@ -14,6 +14,9 @@ nonisolated enum WhisperRecognitionBackendID: String, CaseIterable, Codable, Sen
     /// Cloud batch recognition with the user's own key (FNR1207A01, owner
     /// 2026-12-08: beta, opt-in). Never the default engine.
     case cartesiaInk = "cartesia_ink"
+    /// Second cloud provider with the user's own key (ELB1209A01). Never the
+    /// default engine.
+    case elevenLabsScribe = "elevenlabs_scribe"
 }
 
 nonisolated enum WhisperRecognitionAcceleration: String, Codable, Sendable {
@@ -145,6 +148,16 @@ nonisolated enum WhisperRecognitionBackendCatalog {
         WhisperRecognitionBackendDescriptor(
             id: .cartesiaInk,
             displayName: "Cartesia Ink",
+            acceleration: .vendorSDK,
+            networkPolicy: .networkRuntimeRequired,
+            supportsTimestamps: true,
+            supportsStreaming: false,
+            isPrimaryV1Candidate: false,
+            releaseGate: "user_key_consent_and_owner_approved_live_call"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .elevenLabsScribe,
+            displayName: "ElevenLabs Scribe",
             acceleration: .vendorSDK,
             networkPolicy: .networkRuntimeRequired,
             supportsTimestamps: true,
@@ -389,6 +402,19 @@ nonisolated enum WhisperRecognitionBackendSpikeCatalog {
             return blockedReport(
                 descriptor,
                 sourceReference: "Cartesia batch speech-to-text, model ink-whisper",
+                licenseStatus: "vendor_terms_user_key_no_sdk",
+                minimumOSStatus: "network_required_no_sdk",
+                supportStatus: "word_timestamps_documented_live_call_not_run",
+                modelSizeStorageStatus: "no_on_device_model",
+                readiness: .requiresUserKeyAndConsent,
+                sameClipProofPath: sameClipProofPath,
+                baselineProofRunID: baselineProofRunID,
+                blockerSummary: "Cloud opt-in with the user's key; sends extracted audio after consent. Live call needs owner approval."
+            )
+        case .elevenLabsScribe:
+            return blockedReport(
+                descriptor,
+                sourceReference: "ElevenLabs batch speech-to-text, model scribe_v3",
                 licenseStatus: "vendor_terms_user_key_no_sdk",
                 minimumOSStatus: "network_required_no_sdk",
                 supportStatus: "word_timestamps_documented_live_call_not_run",

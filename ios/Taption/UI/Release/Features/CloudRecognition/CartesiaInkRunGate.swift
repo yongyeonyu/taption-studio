@@ -5,6 +5,8 @@ nonisolated struct CartesiaInkSendPrompt: Identifiable, Equatable, Sendable {
     let id = UUID()
     let audioDurationSeconds: TimeInterval
     let needsProjectConsent: Bool
+    /// ELB1209A01: the provider the audio would go to.
+    var provider: CloudSTTProvider = .cartesiaInk
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 
@@ -18,6 +20,8 @@ nonisolated struct CartesiaInkSendPrompt: Identifiable, Equatable, Sendable {
 /// and for nothing else.
 struct CartesiaInkArmedRun {
     let id = UUID()
+    /// ELB1209A01: the provider the user confirmed for this run.
+    var provider: CloudSTTProvider = .cartesiaInk
     /// Starts the same combined run again; used for the on-device fallback.
     let restart: @MainActor () -> Void
 }
@@ -27,9 +31,14 @@ struct CartesiaInkArmedRun {
 /// recognition is what happens whenever anything here is missing.
 @MainActor
 final class CartesiaInkRunGate {
+    /// Cartesia's stores, as before ELB1209A01.
     let selection: CartesiaInkSelectionStore
     let credentials: any CartesiaInkCredentialStoring
     private let runtime: CartesiaInkRecognitionRuntime
+    /// ELB1209A01: every provider's choice and key, Cartesia included.
+    let selections: [CloudSTTProvider: CartesiaInkSelectionStore]
+    let credentialStores: [CloudSTTProvider: any CartesiaInkCredentialStoring]
+    private let elevenLabsRuntime: ElevenLabsScribeRecognitionRuntime
 
     private var armedRun: CartesiaInkArmedRun?
     private var armedGeneration: UUID?
@@ -39,22 +48,38 @@ final class CartesiaInkRunGate {
     init(
         selection: CartesiaInkSelectionStore = CartesiaInkSelectionStore(),
         credentials: any CartesiaInkCredentialStoring = CartesiaInkKeychainCredentialStore(),
-        runtime: CartesiaInkRecognitionRuntime = CartesiaInkRecognitionRuntime()
+        runtime: CartesiaInkRecognitionRuntime = CartesiaInkRecognitionRuntime(),
+        elevenLabsSelection: CartesiaInkSelectionStore = CartesiaInkSelectionStore(provider: .elevenLabsScribe),
+        elevenLabsCredentials: any CartesiaInkCredentialStoring =
+            CartesiaInkKeychainCredentialStore(provider: .elevenLabsScribe),
+        elevenLabsRuntime: ElevenLabsScribeRecognitionRuntime = ElevenLabsScribeRecognitionRuntime()
     ) {
         self.selection = selection
         self.credentials = credentials
         self.runtime = runtime
+        self.selections = [.cartesiaInk: selection, .elevenLabsScribe: elevenLabsSelection]
+        self.credentialStores = [.cartesiaInk: credentials, .elevenLabsScribe: elevenLabsCredentials]
+        self.elevenLabsRuntime = elevenLabsRuntime
+    }
+
+    /// The provider the user chose, if any.
+    var selectedProvider: CloudSTTProvider? {
+        CloudSTTProviderSelection.selectedProvider(stores: selections)
     }
 
     func route(projectID: UUID?, sendConfirmed: Bool) -> CartesiaInkRoutePolicy.Route {
-        // The key is read only once the engine is selected, so an install that
-        // never chose it does not touch the Keychain.
-        let isSelected = selection.isCloudEngineSelected
+        // The key is read only once a provider is selected, so an install that
+        // never chose one does not touch the Keychain.
+        guard let provider = selectedProvider,
+              let store = selections[provider],
+              let keys = credentialStores[provider] else {
+            return .onDevice(.notSelected)
+        }
         return CartesiaInkRoutePolicy.route(
-            isSelected: isSelected,
-            hasKey: isSelected && credentials.hasKey,
+            isSelected: true,
+            hasKey: keys.hasKey,
             projectID: projectID,
-            hasProjectConsent: projectID.map(selection.isConsentGranted(projectID:)) ?? false,
+            hasProjectConsent: projectID.map(store.isConsentGranted(projectID:)) ?? false,
             sendConfirmed: sendConfirmed
         )
     }
@@ -99,22 +124,32 @@ final class CartesiaInkRunGate {
         extractedAudioURL: URL,
         wavURL: URL,
         localeIdentifier: String,
-        mediaDurationSeconds: TimeInterval
+        mediaDurationSeconds: TimeInterval,
+        provider: CloudSTTProvider = .cartesiaInk
     ) async throws -> AppleSpeechTranscriberRecognitionOutput {
         let started = ProcessInfo.processInfo.systemUptime
-        let key = credentials.readKey()
+        let key = credentialStores[provider]?.readKey()
         guard key != nil else { throw CartesiaInkRecognitionError.missingKey }
         try await Task.detached(priority: .userInitiated) {
             try CartesiaInkAudioPackager.writeWAV(from: extractedAudioURL, to: wavURL)
         }.value
-        let output = try await runtime.transcribe(
-            audioURL: wavURL, localeIdentifier: localeIdentifier, apiKey: key
-        )
+        let output: CartesiaInkRecognitionOutput
+        switch provider {
+        case .cartesiaInk:
+            output = try await runtime.transcribe(
+                audioURL: wavURL, localeIdentifier: localeIdentifier, apiKey: key
+            )
+        case .elevenLabsScribe:
+            output = try await elevenLabsRuntime.transcribe(
+                audioURL: wavURL, localeIdentifier: localeIdentifier, apiKey: key
+            )
+        }
         return Self.recognitionOutput(
             from: output,
             requestedLocaleIdentifier: localeIdentifier,
             mediaDurationSeconds: mediaDurationSeconds,
-            elapsed: ProcessInfo.processInfo.systemUptime - started
+            elapsed: ProcessInfo.processInfo.systemUptime - started,
+            backend: provider.backend
         )
     }
 
@@ -124,7 +159,8 @@ final class CartesiaInkRunGate {
         from output: CartesiaInkRecognitionOutput,
         requestedLocaleIdentifier: String,
         mediaDurationSeconds: TimeInterval,
-        elapsed: TimeInterval
+        elapsed: TimeInterval,
+        backend: AppleSpeechAutoCaptionBackend = .cartesiaInk
     ) -> AppleSpeechTranscriberRecognitionOutput {
         let locale = output.languageCode ?? requestedLocaleIdentifier
         let chunks = output.chunks.map {
@@ -135,7 +171,7 @@ final class CartesiaInkRunGate {
                 isFinal: true,
                 confidence: nil,
                 speaker: nil,
-                backend: .cartesiaInk,
+                backend: backend,
                 localeIdentifier: locale
             )
         }
@@ -177,25 +213,36 @@ extension ContentViewModel {
         cartesiaInkRunGate.holdStart(start, projectID: projectID)
         cartesiaInkSendPrompt = CartesiaInkSendPrompt(
             audioDurationSeconds: max(0, videoState.duration),
-            needsProjectConsent: needsConsent
+            needsProjectConsent: needsConsent,
+            provider: cartesiaInkRunGate.selectedProvider ?? .cartesiaInk
         )
     }
 
     /// "Send": records the project's consent and starts the run with the
     /// cloud engine armed for it.
     func confirmCartesiaInkSend() {
+        let promptedProvider = cartesiaInkSendPrompt?.provider
         cartesiaInkSendPrompt = nil
         let pending = cartesiaInkRunGate.takePendingStart()
         guard let start = pending.start, let projectID = pending.projectID else { return }
-        cartesiaInkRunGate.selection.setConsent(true, projectID: projectID)
+        // The consent and the armed run belong to the provider the prompt
+        // named; if the choice changed meanwhile, nothing is sent.
+        guard let provider = cartesiaInkRunGate.selectedProvider, provider == promptedProvider else {
+            start()
+            return
+        }
+        cartesiaInkRunGate.selections[provider]?.setConsent(true, projectID: projectID)
         guard cartesiaInkRunGate.route(projectID: projectID, sendConfirmed: true) == .cloud else {
             start()
             return
         }
-        cartesiaInkRunGate.arm(CartesiaInkArmedRun(restart: start))
+        cartesiaInkRunGate.arm(CartesiaInkArmedRun(provider: provider, restart: start))
         start()
         cartesiaInkRunGate.bindArmedRun(toGeneration: combinedAutoCaptionMenuRunGenerationID)
-        logAutomation("cartesia_ink_send_confirmed", fields: ["status": .string("armed")])
+        logAutomation("cartesia_ink_send_confirmed", fields: [
+            "status": .string("armed"),
+            "provider": .string(provider.rawValue)
+        ])
     }
 
     /// "Use on-device": the ordinary run, nothing sent.

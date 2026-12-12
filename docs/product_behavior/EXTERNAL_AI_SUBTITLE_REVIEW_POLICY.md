@@ -51,6 +51,13 @@ provider_sdk_in_release=false
   outputs to train its models unless the account opted out, state no
   retention period, and offer zero retention to Enterprise accounts only:
   the consent text must say so. A live call needs the owner's approval.
+- Owner decision 2026-12-09, repeated 2026-12-12 (`ELB1209A01`): ElevenLabs
+  Scribe (`scribe_v3`, batch) joins Cartesia as a second provider in the same
+  frame (selection, own key in the Keychain, project consent, per-send summary,
+  extracted audio only, on-device fallback). One provider is chosen at a time.
+  ElevenLabs offers zero retention to enterprise accounts only (API reference
+  read 2026-12-12), so the consent text says the audio may be kept and never
+  says it is not. A live call needs the owner's approval.
 - Subtitle text leaves the device only after per-project consent and a summary
   confirmation of each send.
 - The app bundle carries no provider key, provider SDK or long-lived relay
@@ -68,6 +75,9 @@ provider_sdk_in_release=false
   the 2026-12-08 decision above (selection, key, project consent, per-send
   summary). `CartesiaInkRecognitionRuntime.swift` is the only file that names
   the host.
+- Extracted audio sent directly to ElevenLabs with the user's own key, under
+  the same rules (`ELB1209A01`). `ElevenLabsScribeRecognitionRuntime.swift` is
+  the only file that names the host.
 - Relay-side provider keys stored only as Worker secrets; relay-side usage
   limits, a monthly budget stop and a response cache keyed by a request hash.
 - Later, a provider request made by the app with the user's own key, kept in
@@ -80,7 +90,7 @@ provider_sdk_in_release=false
 
 - Sending video, waveform images, frame thumbnails, project files, or source
   media URLs to an external AI service; sending audio anywhere but the relay's
-  Deepgram route or the opt-in Cartesia route, or without consent and the
+  Deepgram route or the opt-in Cartesia or ElevenLabs route, or without consent and the
   per-send summary; a cloud engine as the default recognition engine.
 - Shipping OpenAI/Gemini/Claude or similar provider SDKs in the app target.
 - Any provider key, or a long-lived relay key or server token, built into the
