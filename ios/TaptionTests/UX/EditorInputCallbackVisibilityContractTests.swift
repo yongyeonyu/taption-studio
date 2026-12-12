@@ -537,35 +537,6 @@ struct EditorInputCallbackVisibilityContractTests {
         ))
     }
 
-    @Test func clipReorderTapUsesOneSynchronousFocusPlan() throws {
-        let contentViewSource = try sourceFile("Taption/ContentView.swift")
-        let callback = try sourceSlice(
-            contentViewSource,
-            from: "onSelectNLEClipReorderThumbnail: { clipID in",
-            to: "onMoveNLEClipReorderThumbnail: { clipID, targetIndex in"
-        )
-        try expect(
-            "clipReorderModeCoordinator.select(clipID: clipID)",
-            before: "model.focusNLEClipReorderClip(clipID)",
-            in: callback
-        )
-        #expect(!callback.contains("model.seek("))
-
-        let modelSource = try sourceFile(
-            "Taption/UI/Release/ContentViewModel+NLEClipReorderMode.swift"
-        )
-        let focus = try sourceSlice(
-            modelSource,
-            from: "func focusNLEClipReorderClip(",
-            to: "func nleClipReorderResolvedSourceURLByClipID()"
-        )
-        try expect("pausePlaybackForTimelineInteraction()", before: "seek(", in: focus)
-        try expect("seek(", before: "selectedSubtitleID = plan.subtitleID", in: focus)
-        #expect(focus.contains("subtitle_resolved"))
-        #expect(!focus.contains("DispatchQueue.main.async"))
-        #expect(!focus.contains("Task {"))
-    }
-
     private func sourceFile(_ relativePath: String) throws -> String {
         try EditorSourceContractReader.read(relativePath)
     }

@@ -169,7 +169,6 @@ struct TimelinePresentationContext {
 
     /// Transient thumbnail-order mode. The feature coordinator owns this value;
     /// the timeline only renders it and routes intents back to that owner.
-    var clipReorderModePresentation: ClipReorderModePresentation = .idle
 
     /// Prebuilt boundary lookup for touch-widget haptics. Constructed only
     /// when subtitle/clip source state changes; 240 Hz gesture samples perform
@@ -313,7 +312,6 @@ extension TimelinePresentationContext: Equatable {
             lhs.nleTimelineClips == rhs.nleTimelineClips &&
             lhs.timelineFillerState == rhs.timelineFillerState &&
             lhs.nleClipTransitions == rhs.nleClipTransitions &&
-            lhs.clipReorderModePresentation == rhs.clipReorderModePresentation &&
             lhs.speechRanges == rhs.speechRanges &&
             lhs.cutBoundaryCandidates == rhs.cutBoundaryCandidates
     }
@@ -495,17 +493,7 @@ struct TimelineInteractionCallbacks {
     /// to the swiped side. Defaulted so existing construction sites — including
     /// the landscape editing controls — compile and stay opted out.
     var onCommitTrackpadToolColumnSide: (EditorInterfaceSettings.TrackpadToolColumnSide) -> Void = { _ in }
-    var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
     var onEditSelectedNLEClipTransition: () -> Void = {}
-    var onSelectNLEClipReorderThumbnail: (String) -> Void = { _ in }
-    var onMoveNLEClipReorderThumbnail: (String, Int) -> Bool = { _, _ in
-        false
-    }
-    var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
-    var onResetNLEClipReorderMode: () -> Void = {}
-    var onDeleteSelectedNLEClipInReorderMode: () -> Void = {}
-    var onCancelNLEClipReorderMode: () -> Void = {}
-    var onConfirmNLEClipReorderMode: () -> Void = {}
     var onBeginNLEClipInPlaceReorder: (String) -> Bool = { _ in false }
     var onMoveNLEClipInPlaceReorder: (String, Int) -> Bool = { _, _ in false }
     var onEndNLEClipInPlaceReorder: (_ cancelled: Bool) -> Void = { _ in }

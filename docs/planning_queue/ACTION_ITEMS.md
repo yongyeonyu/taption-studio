@@ -537,8 +537,9 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 ### In progress — cloud recognition
 
 - **FEAT-038 Second cloud STT provider** (`ELB1209A01`, ElevenLabs Scribe):
-  add a provider-neutral layer on the Cartesia path, opt-in, user key, on-device
-  fallback; mock tests; one live call after the owner's approval. Not started.
+  merged (PR #67), key fields in Settings > System for both providers
+  (`ELB1212A01`, PR #68). Open: one live call per provider (owner's key and
+  approval) and the iPad key entry on the next candidate.
 - **STTENG1130 Deepgram engine choice** (branch
   `feat/stt-engine-selection-1130`, 164 commits behind on 2026-12-10, owner
   2026-12-05: keep, do not merge): never built or tested. Before any merge:
@@ -603,15 +604,6 @@ PyTorch pickle or GPL FFmpeg in the app).
 
 - `ios/Packages/TaptionVideoOutputKit/Package.resolved` and `Test Videos/`
   stay untracked; never commit them.
-- `LAYDRG1205` dead Clip Edit code: `ClipReorderTouchpadView`,
-  `ClipReorderThumbnailProvider.swift`, `clipReorderModePresentation` branches
-  (`VideoTimelinePanels.swift`, `TimelineLandscapeEditingFrameControls.swift`,
-  `TrackpadSpecialTouchAreaView.swift`, `EditorCanvasView*`), mode callbacks
-  in `TimelineContexts.swift` and `ContentView.swift`, strings
-  `clipReorderModeButtonTitle`, `clipReorderModeHint`, thumbnail-panel titles
-  and their pinned tests. Remove in one change with one timeline writer; keep
-  `ClipReorderModeCoordinator`, the session engine and
-  `ContentViewModel+NLEClipReorderMode.swift`.
 - Work-volume integrity (`IPDSIM1202`): damaged objects seen on the ExFAT
   drive's sparse bundles; backups `FINBAK1201` verified on the volume and in
   `~/Documents/FINALiER-Backups/FINBAK1201`. Before trusting a failed link,

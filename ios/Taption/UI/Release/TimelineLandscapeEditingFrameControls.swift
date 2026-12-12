@@ -74,30 +74,9 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                     onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded
                 )
-                .allowsHitTesting(!context.clipReorderModePresentation.isActive)
-                .accessibilityHidden(context.clipReorderModePresentation.isActive)
 
-                if context.clipReorderModePresentation.isActive {
-                    ClipReorderTouchpadView(
-                        filmstripTopInset: controlColumnLayout.specialAreaFrame.minY,
-                        onSelect: callbacks.onSelectNLEClipReorderThumbnail,
-                        onSelectSubtitle: { callbacks.onSelectSubtitleSegment($0, nil) },
-                        onMove: callbacks.onMoveNLEClipReorderThumbnail,
-                        onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
-                        onReset: callbacks.onResetNLEClipReorderMode,
-                        onCancel: callbacks.onCancelNLEClipReorderMode,
-                        onConfirm: callbacks.onConfirmNLEClipReorderMode,
-                        onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode,
-                        canUndo: context.canUndoSubtitleEdit,
-                        onUndo: { _ = callbacks.onTrackpadHistoryAction(.undo) },
-                        canRedo: context.canRedoSubtitleEdit,
-                        onRedo: { _ = callbacks.onTrackpadHistoryAction(.redo) }
-                    )
-                    .zIndex(20)
-                }
 
-                if !context.clipReorderModePresentation.isActive,
-                   TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
+                if TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
                     hasSilencePlayheadAddDraft: context.silencePlayheadAddDraft != nil
                 ) {
                     EditorTapDismissOverlay(onDismiss: callbacks.onCancelSilencePlayheadAdd)
@@ -106,16 +85,12 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .overlay {
-                if ClipReorderTouchWidgetChromePolicy.showsBoundary(
-                    isClipReorderModeActive: context.clipReorderModePresentation.isActive
-                ) {
-                    Rectangle()
-                        .strokeBorder(
-                            editorInterfaceSettings.palette.touchWidgetBorder,
-                            lineWidth: 1
-                        )
-                        .allowsHitTesting(false)
-                }
+                Rectangle()
+                    .strokeBorder(
+                        editorInterfaceSettings.palette.touchWidgetBorder,
+                        lineWidth: 1
+                    )
+                    .allowsHitTesting(false)
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("panel.touchpad.frame")
@@ -123,9 +98,6 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
     }
 
     private var touchWidgetPopupInteractionState: TouchWidgetPopupInteractionState {
-        if context.clipReorderModePresentation.isActive {
-            return .popupPresented
-        }
         // ui15 parity (review C2): a split draft keeps the trackpad live for
         // the split-playhead scrub in landscape too — .popupPresented froze
         // the whole pad until confirm/cancel.
@@ -236,9 +208,6 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("toolbar.trackpad.zoom")
         }
-        .allowsHitTesting(!context.clipReorderModePresentation.isActive)
-        .opacity(context.clipReorderModePresentation.isActive ? 0 : 1)
-        .accessibilityHidden(context.clipReorderModePresentation.isActive)
     }
 
     /// Flexible cell: even when the slot height clamps the square button size,
@@ -402,7 +371,6 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
                     scope
                 )
             },
-            isClipReorderModeActive: context.clipReorderModePresentation.isActive,
             canEditSelectedClipTransition:
                 context.selectedNLEClipTransitionPair != nil,
             onEditSelectedClipTransition:
@@ -421,9 +389,6 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
         .padding(.vertical, TaptionDesignMetrics.hairlineSpacing)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.trackpad.special.frame")
-        .allowsHitTesting(!context.clipReorderModePresentation.isActive)
-        .opacity(context.clipReorderModePresentation.isActive ? 0 : 1)
-        .accessibilityHidden(context.clipReorderModePresentation.isActive)
     }
 
     private var selectedSpeakerAvatarTarget: TrackpadSpeakerAvatarTarget? {

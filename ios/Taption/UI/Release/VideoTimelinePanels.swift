@@ -254,8 +254,7 @@ struct SubtitleSegmentsPanelView: View {
         BorderPanel(title: AppUIStrings.subtitleSegmentsPanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
                 let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
-                let isPlaybackWidgetAtTop = !context.clipReorderModePresentation.isActive
-                    && editorInterfaceSettings.playbackWidgetPosition.usesTopPlaybackLane
+                let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition.usesTopPlaybackLane
                 let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
                     && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
                 // Phase 2 (batch 2026-08-04 #10): on restructured phone
@@ -271,8 +270,7 @@ struct SubtitleSegmentsPanelView: View {
                     && isPlaybackWidgetAtTop
                     && !putsTouchWidgetAboveTimeline
                     && !usesPhonePortraitRestructure
-                let usesLandscapeEditingControlColumn = !context.clipReorderModePresentation.isActive
-                    && context.showsEmbeddedTouchControls
+                let usesLandscapeEditingControlColumn = context.showsEmbeddedTouchControls
                     && VideoTimelineModePresentationPolicy.usesLandscapeEditingControlColumn(
                     editorUIMode: context.editorUIMode,
                     isTimelineTextEditingOrPreservingKeyboard: context.isTimelineTextEditingOrPreservingKeyboard,
@@ -305,8 +303,7 @@ struct SubtitleSegmentsPanelView: View {
                     // The landscape-editing control column renders its own zoom
                     // row; never let both mount (duplicate zoom ids).
                     showsEmbeddedTouchControls: context.showsEmbeddedTouchControls
-                        && !usesLandscapeEditingControlColumn
-                        && !context.clipReorderModePresentation.isActive,
+                        && !usesLandscapeEditingControlColumn,
                     putsTouchWidgetAboveTimeline: putsTouchWidgetAboveTimeline,
                     trackpadHeight: metrics.touchWidgetHeight
                 )
@@ -322,13 +319,6 @@ struct SubtitleSegmentsPanelView: View {
                     )
                     : 0
                 let timelineContentWidth = max(1, proxy.size.width - reservedLandscapeControlColumnWidth)
-                let clipReorderOverlayHeight = ClipReorderTouchpadLayout.presentationHeight(
-                    containerHeight: max(
-                        0,
-                        metrics.touchWidgetHeight - phoneZoomStripLaneHeight
-                    ),
-                    isCompact: proxy.size.width < 600
-                )
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
                         if showsTouchWidgetArea, putsTouchWidgetAboveTimeline {
@@ -336,7 +326,6 @@ struct SubtitleSegmentsPanelView: View {
                                 trackpadHeight: metrics.trackpadHeight,
                                 totalWidth: timelineContentWidth,
                                 showsControlColumn: !usesLandscapeEditingControlColumn
-                                    && !context.clipReorderModePresentation.isActive
                             )
                             // Portrait integrated edit mode lets the special
                             // control column extend downward over the timeline
@@ -374,8 +363,7 @@ struct SubtitleSegmentsPanelView: View {
                                     metrics.touchWidgetHeight - phoneZoomStripLaneHeight
                                 ),
                                 totalWidth: timelineContentWidth,
-                                showsControlColumn: !usesLandscapeEditingControlColumn
-                                    && !context.clipReorderModePresentation.isActive,
+                                showsControlColumn: !usesLandscapeEditingControlColumn,
                                 showsZoomToolbar: !showsPhoneZoomStrip,
                                 showsPhoneCompactZoom: showsPhoneZoomStrip
                             )
@@ -383,19 +371,6 @@ struct SubtitleSegmentsPanelView: View {
                     }
                     .frame(width: timelineContentWidth, height: proxy.size.height, alignment: .topLeading)
 
-                    if context.clipReorderModePresentation.isActive,
-                       context.editorUIMode != .landscapeEditing {
-                        clipReorderTouchpadArea(
-                            trackpadHeight: clipReorderOverlayHeight,
-                            totalWidth: timelineContentWidth
-                        )
-                        .frame(
-                            width: timelineContentWidth,
-                            height: proxy.size.height,
-                            alignment: putsTouchWidgetAboveTimeline ? .top : .bottom
-                        )
-                        .zIndex(90)
-                    }
 
                     if usesLandscapeEditingControlColumn {
                         let columnHeight = metrics.landscapeEditingControlColumnHeight
@@ -524,9 +499,6 @@ struct SubtitleSegmentsPanelView: View {
     }
 
     private var touchWidgetPopupInteractionState: TouchWidgetPopupInteractionState {
-        if context.clipReorderModePresentation.isActive {
-            return .popupPresented
-        }
         if context.subtitleSplitDraft != nil {
             return .subtitleSplitPresented
         }
@@ -839,7 +811,6 @@ struct SubtitleSegmentsPanelView: View {
                 onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                 onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded
             )
-            .allowsHitTesting(!context.clipReorderModePresentation.isActive)
 
         }
         .frame(width: mainTrackpadWidth, height: trackpadHeight)
@@ -852,7 +823,6 @@ struct SubtitleSegmentsPanelView: View {
             .frame(width: specialColumnLayout.zoomToolbarFrame.width, alignment: .trailing)
             .allowsHitTesting(
                 !isTouchWidgetPopupPresented
-                    && !context.clipReorderModePresentation.isActive
             )
         let trackpadSpecialArea =
             ZStack(alignment: .topLeading) {
@@ -917,7 +887,6 @@ struct SubtitleSegmentsPanelView: View {
                     onEnterControlColumnReposition: {
                         repositionController.activate(.controlColumn)
                     },
-                    isClipReorderModeActive: context.clipReorderModePresentation.isActive,
                     canEditSelectedClipTransition:
                         context.selectedNLEClipTransitionPair != nil,
                     onEditSelectedClipTransition:
@@ -1045,8 +1014,7 @@ struct SubtitleSegmentsPanelView: View {
                 .zIndex(90)
             }
 
-            if !context.clipReorderModePresentation.isActive,
-               TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
+            if TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(
                 hasSilencePlayheadAddDraft: context.silencePlayheadAddDraft != nil
             ) {
                 EditorTapDismissOverlay(onDismiss: callbacks.onCancelSilencePlayheadAdd)
@@ -1099,10 +1067,7 @@ struct SubtitleSegmentsPanelView: View {
             )
         )
         .overlay(alignment: .topLeading) {
-            if ClipReorderTouchWidgetChromePolicy.showsBoundary(
-                isClipReorderModeActive: context.clipReorderModePresentation.isActive,
-                isOtherwiseHidden: shouldHideLandscapeEditingBoundary
-            ) {
+            if !shouldHideLandscapeEditingBoundary {
                 Rectangle()
                     .strokeBorder(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
                     .frame(width: totalWidth, height: trackpadHeight - 1)
@@ -1110,10 +1075,7 @@ struct SubtitleSegmentsPanelView: View {
             }
         }
         .overlay(alignment: .top) {
-            if ClipReorderTouchWidgetChromePolicy.showsBoundary(
-                isClipReorderModeActive: context.clipReorderModePresentation.isActive,
-                isOtherwiseHidden: shouldHideLandscapeEditingBoundary
-            ) {
+            if !shouldHideLandscapeEditingBoundary {
                 // ui357-B2: the waveform/global-segment bottom ↔ touch-surface top
                 // boundary uses the SAME canonical vertical-divider metric
                 // (palette.divider @ interWidgetDividerThickness, full opacity)
@@ -1161,28 +1123,6 @@ struct SubtitleSegmentsPanelView: View {
         }
     }
 
-    private func clipReorderTouchpadArea(
-        trackpadHeight: CGFloat,
-        totalWidth: CGFloat
-    ) -> some View {
-        ClipReorderTouchpadView(
-            filmstripTopInset: 0,
-            onSelect: callbacks.onSelectNLEClipReorderThumbnail,
-            onSelectSubtitle: { callbacks.onSelectSubtitleSegment($0, nil) },
-            onMove: callbacks.onMoveNLEClipReorderThumbnail,
-            onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
-            onReset: callbacks.onResetNLEClipReorderMode,
-            onCancel: callbacks.onCancelNLEClipReorderMode,
-            onConfirm: callbacks.onConfirmNLEClipReorderMode,
-            onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode,
-            canUndo: context.canUndoSubtitleEdit,
-            onUndo: { _ = callbacks.onTrackpadHistoryAction(.undo) },
-            canRedo: context.canRedoSubtitleEdit,
-            onRedo: { _ = callbacks.onTrackpadHistoryAction(.redo) }
-        )
-        .frame(width: totalWidth, height: trackpadHeight)
-    }
-
     private func trackpadControlColumn(
         trackpadHeight: CGFloat,
         totalWidth: CGFloat
@@ -1211,7 +1151,6 @@ struct SubtitleSegmentsPanelView: View {
             .frame(width: layout.zoomToolbarFrame.width, alignment: .trailing)
             .allowsHitTesting(
                 !isTouchWidgetPopupPresented
-                    && !context.clipReorderModePresentation.isActive
             )
         let trackpadSpecialArea = TrackpadSpecialTouchAreaView(
             isVideoLoaded: context.isVideoLoaded,
@@ -1270,7 +1209,6 @@ struct SubtitleSegmentsPanelView: View {
             },
             speakerAvatarTarget: selectedSpeakerAvatarTarget,
             onChooseSpeakerAvatarExpression: chooseSelectedSpeakerAvatarExpression,
-            isClipReorderModeActive: context.clipReorderModePresentation.isActive,
             canEditSelectedClipTransition:
                 context.selectedNLEClipTransitionPair != nil,
             onEditSelectedClipTransition:

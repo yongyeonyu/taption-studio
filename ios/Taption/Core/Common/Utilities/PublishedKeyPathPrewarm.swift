@@ -22,7 +22,6 @@ enum PublishedKeyPathPrewarm {
         all += AvatarPackManagerCoordinator.publishedKeyPathsForPrewarm()
         all += BatchCaptionQueueCoordinator.publishedKeyPathsForPrewarm()
         all += BatchCaptionQueueRunCoordinator.publishedKeyPathsForPrewarm()
-        all += ClipReorderDragPointerState.publishedKeyPathsForPrewarm()
         all += ClipReorderModeCoordinator.publishedKeyPathsForPrewarm()
         all += CollectionCutExportCoordinator.publishedKeyPathsForPrewarm()
         all += CollectionQueueOutputCoordinator.publishedKeyPathsForPrewarm()

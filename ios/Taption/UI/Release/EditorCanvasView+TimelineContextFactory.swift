@@ -173,7 +173,6 @@ extension EditorCanvasView {
             nleClipTransitions: nleClipTransitions,
             nleClipTransitionProjection: nleClipTransitionProjection,
             selectedNLEClipTransitionPair: selectedNLEClipTransitionPair,
-            clipReorderModePresentation: clipReorderModePresentation,
             trackpadSegmentBoundaryIndex: trackpadSegmentBoundaryIndex,
             selectedNLEClipID: selectedNLEClipID,
             isPlayheadSnapped: isPlayheadSnapped,
@@ -351,18 +350,10 @@ extension EditorCanvasView {
                     editorInterfaceSettings.updatingTrackpadToolColumnSide(side)
                 )
             },
-            onBeginNLEClipReorderMode: onBeginNLEClipReorderMode,
             onEditSelectedNLEClipTransition: {
                 guard let selectedNLEClipTransitionPair else { return }
                 onEditNLEClipTransition(selectedNLEClipTransitionPair)
             },
-            onSelectNLEClipReorderThumbnail: onSelectNLEClipReorderThumbnail,
-            onMoveNLEClipReorderThumbnail: onMoveNLEClipReorderThumbnail,
-            onEndNLEClipReorderThumbnailDrag: onEndNLEClipReorderThumbnailDrag,
-            onResetNLEClipReorderMode: onResetNLEClipReorderMode,
-            onDeleteSelectedNLEClipInReorderMode: onDeleteSelectedNLEClipInReorderMode,
-            onCancelNLEClipReorderMode: onCancelNLEClipReorderMode,
-            onConfirmNLEClipReorderMode: onConfirmNLEClipReorderMode,
             onBeginNLEClipInPlaceReorder: onBeginNLEClipInPlaceReorder,
             onMoveNLEClipInPlaceReorder: onMoveNLEClipInPlaceReorder,
             onEndNLEClipInPlaceReorder: onEndNLEClipInPlaceReorder

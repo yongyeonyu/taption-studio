@@ -334,21 +334,10 @@ struct EditorCanvasView: View {
     var nleClipTransitions: [NLEClipTransition] = []
     var nleClipTransitionProjection: NLEClipTransitionProjection? = nil
     var nleClipTransitionProjectionKey: NLEClipTransitionProjectionKey? = nil
-    var clipReorderModePresentation: ClipReorderModePresentation = .idle
-    var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
     var onWillPresentPopup: () -> Void = {}
     var onEditNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var onDeleteNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var onResizeNLEClipTransition: (NLEClipTransitionPair, Int, Bool) -> Void = { _, _, _ in }
-    var onSelectNLEClipReorderThumbnail: (String) -> Void = { _ in }
-    var onMoveNLEClipReorderThumbnail: (String, Int) -> Bool = { _, _ in
-        false
-    }
-    var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
-    var onResetNLEClipReorderMode: () -> Void = {}
-    var onDeleteSelectedNLEClipInReorderMode: () -> Void = {}
-    var onCancelNLEClipReorderMode: () -> Void = {}
-    var onConfirmNLEClipReorderMode: () -> Void = {}
     var onBeginNLEClipInPlaceReorder: (String) -> Bool = { _ in false }
     var onMoveNLEClipInPlaceReorder: (String, Int) -> Bool = { _, _ in false }
     var onEndNLEClipInPlaceReorder: (_ cancelled: Bool) -> Void = { _ in }
@@ -1302,8 +1291,7 @@ struct EditorCanvasView: View {
                                 from: widgetSpecs,
                                 topReservedHeight: topReservedHeight
                             )?.maxY,
-                            anchorsPhoneTransportPill: !clipReorderModePresentation.isActive
-                                && PhoneTransportPillPlacement.isActive(
+                            anchorsPhoneTransportPill: PhoneTransportPillPlacement.isActive(
                                     isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone,
                                     editorUIMode: editorUIMode
                                 )

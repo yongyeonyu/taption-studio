@@ -65,9 +65,7 @@ extension EditorCanvasView {
             onMoveDown: moveDownForKeyboardShortcut,
             onRequestSubtitleOverwrite: requestSubtitleOverwriteProposalFromKeyboard,
             onTabPressed: { handleTabPressed(source: "keyboard_tab") },
-            onEscapePressed: clipReorderModePresentation.isActive
-                ? onCancelNLEClipReorderMode
-                : handleKeyboardEscapePressed,
+            onEscapePressed: handleKeyboardEscapePressed,
             isSubtitleSplitPopupPresented: pendingSubtitleSplitDraft != nil,
             onAdjustSubtitleSplitPlayhead: adjustSubtitleSplitPlayheadByKeyboard,
             onConfirmSubtitleSplit: confirmPendingSubtitleSplitFromKeyboard,
