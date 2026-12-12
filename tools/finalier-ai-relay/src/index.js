@@ -3,6 +3,7 @@
 //   POST /v1/attest                  register a device key (refused while the App Attest root certificate is not configured)
 //   POST /v1/entitlement             present the StoreKit signed transaction for the Pro subscription
 //   POST /v1/subtitle/context-check  feature 1: context correction proposals (Bedrock Converse)
+//   POST /v1/stt/transcribe          speech recognition of extracted audio (Deepgram, audio/wav body)
 // Every route but /v1/challenge and /v1/attest needs an App Attest assertion over the exact body.
 // Nothing is logged: no body, key, token or upstream answer. Provider keys are Worker secrets only.
 import { dayKey, openGate, settleFailure, settleSuccess } from "./ai-gate.js";
@@ -12,6 +13,7 @@ import { PAYLOAD_LIMITS, buildConverseRequest, readFindings, validateRequest } f
 import { verifyEntitlement } from "./entitlement.js";
 import { AI_PRICING, spendOf } from "./pinned/ai-pricing.js";
 import { bedrockConfig, converse } from "./pinned/bedrock.js";
+import { STT_LIMITS, FEATURE as STT_FEATURE, isWavRequest, readTranscribeQuery, spendMicros, transcribe } from "./speech-to-text.js";
 import { D1Store } from "./store-d1.js";
 
 const FEATURE = "context_correction";
@@ -184,7 +186,48 @@ async function contextCheckRoute(request, ctx) {
   }
 }
 
-const ROUTES = { "/v1/challenge": "challenge", "/v1/attest": "attest", "/v1/entitlement": "entitlement", "/v1/subtitle/context-check": "context-check" };
+/**
+ * Speech recognition. The body is the WAV itself; the assertion covers those exact bytes like any other body.
+ * The query is read first, so a malformed request never spends a challenge or a gate slot.
+ */
+async function transcribeRoute(request, ctx) {
+  const query = readTranscribeQuery(request.url);
+  if (query.error) return error(query.error, 400);
+  const apiKey = typeof ctx.env.DEEPGRAM_API_KEY === "string" ? ctx.env.DEEPGRAM_API_KEY.trim() : "";
+  if (!apiKey) return error("provider_not_configured", 503, { fallback: "on_device" });
+  const raw = await readBody(request, STT_LIMITS.maxBodyBytes);
+  if (!raw) return error("input_too_large", 413, { fallback: "on_device" });
+  if (raw.length === 0) return error("audio_empty", 422);
+  const auth = await authenticate(request, raw, ctx);
+  if (auth.response) return auth.response;
+
+  const { store, now, config } = ctx;
+  const gate = await openGate({
+    store, now, keyId: auth.keyId, device: auth.device, feature: STT_FEATURE, monthCapUsd: config.monthCapUsd,
+    inputCharacters: raw.length, requestedMaxTokens: null,
+  });
+  if (gate.refusal) return refused(gate.refusal);
+  try {
+    const answer = await transcribe({ apiKey, query, audio: raw, fetcher: ctx.fetcher });
+    if (!answer.ok) {
+      // Audio Deepgram already processed is billed, so it still goes into the month ledger; the device keeps its day slot.
+      if (answer.billedSeconds) await settleFailure({ store, now, spend: { micros: spendMicros(answer.billedSeconds), unknown: 0 } });
+      return error(answer.error, answer.status, { fallback: "on_device" }, answer.status === 429 ? { "retry-after": "5" } : {});
+    }
+    await settleSuccess({ store, now, keyId: auth.keyId, feature: STT_FEATURE, spend: { micros: spendMicros(answer.seconds), unknown: 0 } });
+    return new Response(answer.text, {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "no-store", "x-finalier-audio-seconds": String(Math.round(answer.seconds)) },
+    });
+  } finally {
+    await gate.release();
+  }
+}
+
+const ROUTES = {
+  "/v1/challenge": "challenge", "/v1/attest": "attest", "/v1/entitlement": "entitlement", "/v1/subtitle/context-check": "context-check",
+  "/v1/stt/transcribe": "transcribe",
+};
 
 /**
  * `deps` is for tests and for wiring: `now`, `fetcher`, `store`, `cryptoImpl`, `attestationVerifier`,
@@ -194,17 +237,19 @@ export async function handle(request, env, deps = {}) {
   const route = ROUTES[new URL(request.url).pathname];
   if (!route) return error("not_found", 404);
   if (request.method !== "POST") return error("method_not_allowed", 405, {}, { allow: "POST" });
-  if (!isJsonRequest(request)) return error("unsupported_media_type", 415);
+  // Only the speech route takes audio, and it takes nothing else.
+  if (route === "transcribe" ? !isWavRequest(request) : !isJsonRequest(request)) return error("unsupported_media_type", 415);
   const config = relayConfig(env);
   if (!config) return error("not_configured", 503);
   const ctx = {
-    config, now: deps.now ?? Date.now(), fetcher: deps.fetcher ?? fetch, store: deps.store ?? new D1Store(env.RELAY_DB),
+    config, env, now: deps.now ?? Date.now(), fetcher: deps.fetcher ?? fetch, store: deps.store ?? new D1Store(env.RELAY_DB),
     cryptoImpl: deps.cryptoImpl ?? webCrypto, rootSha256: deps.rootSha256,
   };
   ctx.attestationVerifier = deps.attestationVerifier ?? attestationVerifierFor(config.attest, env.APP_ATTEST_ROOT_CA_PEM, ctx.cryptoImpl);
   if (route === "challenge") return challengeRoute(ctx);
   if (route === "attest") return attestRoute(request, ctx);
   if (route === "entitlement") return entitlementRoute(request, ctx);
+  if (route === "transcribe") return transcribeRoute(request, ctx);
   return contextCheckRoute(request, ctx);
 }
 

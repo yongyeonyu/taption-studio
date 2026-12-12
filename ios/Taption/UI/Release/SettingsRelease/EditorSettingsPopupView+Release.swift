@@ -2026,6 +2026,12 @@ extension EditorSettingsPopupView {
     /// the stores and persisted keys behind them are unchanged.
     var speechCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            // Owner 2026-11-30 20:02: the engine choice is inserted here; the
+            // existing rows below keep their order and behaviour. STTENG1212:
+            // hidden until the relay ships (no relay URL in this build).
+            if STTEngineRelayConfiguration.showsEngineChoice {
+                sttEngineSettingsRow
+            }
             waveformFloorRow
             waveformHeightRow
             voiceSettingsCompactSection

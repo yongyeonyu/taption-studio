@@ -14,6 +14,8 @@ export const RELAY_RATE = Object.freeze({ lockMs: 60_000, busyRetrySeconds: 5 })
 /** Per-feature limits (design 3.2). `maxOutputTokens` is this build's proposal; the design gives no figure. */
 export const FEATURE_LIMITS = Object.freeze({
   context_correction: Object.freeze({ dailyRequests: 60, perMinute: 6, maxInputCharacters: 12_000, maxOutputTokens: 1_500 }),
+  // STTENG1130 caps (6 a day, 1 a minute). For speech the input size is the WAV body in bytes, not characters.
+  speech_to_text: Object.freeze({ dailyRequests: 6, perMinute: 1, maxInputCharacters: 48 * 1024 * 1024, maxOutputTokens: 0 }),
 });
 
 const DAY_MS = 86_400_000;

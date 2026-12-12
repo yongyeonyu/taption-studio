@@ -214,7 +214,9 @@ struct AutoCaptionMergedMenuTests {
         // records a failure instead of returning, so later enabled stages run.
         #expect(run.contains("for stage in pendingStages"))
         #expect(run.contains("startManualWaveformSpeechRegionDetection("))
-        #expect(run.contains("startWhisperRecognition(powerAuthorization:"))
+        // STTENG1212: the Settings engine choice routes the recognition stage.
+        #expect(run.contains("startSelectedSTTEngineRecognition("))
+        #expect(run.contains("powerAuthorization: powerAuthorization,"))
         #expect(run.contains("startVideoClipAnalysisDetection("))
         #expect(run.contains("startSpeakerDiarization()"))
         #expect(run.contains("case .translation:"))
