@@ -68,6 +68,10 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     /// copy restores clips, and clip edits also move captions, so the rows
     /// have to come back with them. Nil in a copy written by an older build.
     let subtitles: [SubtitleSegment]?
+    /// TYPFX1212: the jamo typing-effect lines and speed at capture time. An
+    /// unsaved toggle lives only in memory, so the copy has to carry it. Nil
+    /// in a copy written by an older build.
+    let subtitleTypingEffect: SubtitleTypingEffectSettings?
 
     init(
         playheadFrame: Int,
@@ -84,7 +88,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         markers: [TaptionProjectMarkerRecord] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
         hasVideoCanvasDisplaySettingsPayload: Bool = true,
-        subtitles: [SubtitleSegment]? = nil
+        subtitles: [SubtitleSegment]? = nil,
+        subtitleTypingEffect: SubtitleTypingEffectSettings? = nil
     ) {
         self.playheadFrame = playheadFrame
         self.zoomScale = zoomScale
@@ -101,6 +106,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         self.hasVideoCanvasDisplaySettingsPayload = hasVideoCanvasDisplaySettingsPayload
         self.subtitles = subtitles
+        self.subtitleTypingEffect = subtitleTypingEffect
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -117,6 +123,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         case markers
         case videoCanvasDisplaySettings
         case subtitles
+        case subtitleTypingEffect
     }
 
     init(from decoder: Decoder) throws {
@@ -161,6 +168,10 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
             hasVideoCanvasDisplaySettingsPayload = false
         }
         subtitles = try container.decodeIfPresent([SubtitleSegment].self, forKey: .subtitles)
+        subtitleTypingEffect = try container.decodeIfPresent(
+            SubtitleTypingEffectSettings.self,
+            forKey: .subtitleTypingEffect
+        )
     }
 
     func encode(to encoder: Encoder) throws {
@@ -178,6 +189,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         try container.encode(markers, forKey: .markers)
         try container.encode(videoCanvasDisplaySettings, forKey: .videoCanvasDisplaySettings)
         try container.encodeIfPresent(subtitles, forKey: .subtitles)
+        try container.encodeIfPresent(subtitleTypingEffect, forKey: .subtitleTypingEffect)
     }
 }
 

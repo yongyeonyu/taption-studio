@@ -92,6 +92,10 @@ struct EditorCloseRestorePoint {
         var savedMarkers: [TaptionProjectMarkerRecord]
         var savedVideoCanvasDisplaySettings: VideoCanvasDisplaySettings
         var savedProjectUserSettings: TaptionProjectUserSettingsAsset
+        /// TYPFX1212: the typing-effect lines and their saved baseline, so the
+        /// effect and its unsaved state come back with the rows they key on.
+        var subtitleTypingEffect: SubtitleTypingEffectSettings
+        var savedSubtitleTypingEffect: SubtitleTypingEffectSettings
     }
 
     let kind: Kind
@@ -115,6 +119,7 @@ struct EditorCloseRestorePoint {
         }
         if let subtitle {
             counts["subtitles"] = subtitle.subtitles.count
+            counts["typing_effect_lines"] = subtitle.subtitleTypingEffect.lineIDs.count
             counts["saved_timeline_fillers"] = subtitle.savedTimelineFillerState.clips.count
             counts["reference_tracks"] = subtitle.projectReferenceTracks.count
             counts["translation_tracks"] = subtitle.subtitleTranslationState.tracks.count

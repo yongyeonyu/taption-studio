@@ -278,6 +278,30 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.subtitles == before)
     }
 
+    /// TYPFX1212: the jamo typing effect keys on the rows the close removes.
+    /// A save while the subtitles are closed moves the saved baseline, so the
+    /// restore has to bring back the close-time baseline too, or an unsaved
+    /// toggle reads as saved and never reaches the package.
+    @Test func subtitleCloseRestoreBringsBackTheUnsavedTypingEffect() {
+        let model = loadedSubtitleModel()
+        model.resetSubtitleSaveBaseline()
+        let lineID = model.subtitles[0].id
+        model.setSubtitleTypingEffect(true, for: lineID)
+        #expect(model.hasUnsavedSubtitleTypingEffectChanges)
+        let typingAtClose = model.subtitleTypingEffect
+
+        model.closeCurrentSubtitlesForRegeneration()
+        // A save in the gap rebaselines everything to the closed state.
+        model.resetSubtitleSaveBaseline()
+        model.subtitleTypingEffect = .empty
+        model.refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
+
+        #expect(model.undoSubtitleEdit() == true)
+        #expect(model.subtitleTypingEffect == typingAtClose)
+        #expect(model.isSubtitleTypingEffectEnabled(for: lineID))
+        #expect(model.hasUnsavedSubtitleTypingEffectChanges)
+    }
+
     // MARK: - Bounds and safety
 
     /// Owner (round 2): one snapshot per kind. Closing the video and then the

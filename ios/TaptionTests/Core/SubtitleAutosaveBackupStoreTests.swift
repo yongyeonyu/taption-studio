@@ -176,6 +176,26 @@ struct SubtitleAutosaveBackupStoreTests {
         #expect(legacy.timelineFillerState == .empty)
     }
 
+    /// TYPFX1212: the typing-effect state round-trips, and a copy written
+    /// before the field existed decodes with no typing state at all.
+    @Test func typingEffectRoundTripsAndLegacyEnvironmentHasNone() throws {
+        let typed = SubtitleTypingEffectSettings(lineIDs: [UUID(), UUID()], speed: 2)
+        let env = SubtitleAutosaveBackupEnvironment(
+            playheadFrame: 12, zoomScale: 1, editHistory: nil, subtitleTypingEffect: typed
+        )
+        let encoded = try JSONEncoder().encode(env)
+        #expect(try JSONDecoder().decode(SubtitleAutosaveBackupEnvironment.self, from: encoded)
+            .subtitleTypingEffect == typed)
+
+        var legacyObject = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacyObject.removeValue(forKey: "subtitleTypingEffect")
+        let legacy = try JSONDecoder().decode(
+            SubtitleAutosaveBackupEnvironment.self,
+            from: try JSONSerialization.data(withJSONObject: legacyObject)
+        )
+        #expect(legacy.subtitleTypingEffect == nil)
+    }
+
     @Test func transitionDetailsRoundTripAndLegacyEnvironmentDefaultsToEmpty() throws {
         let transition = NLEClipTransition(
             leftClipID: "left",
