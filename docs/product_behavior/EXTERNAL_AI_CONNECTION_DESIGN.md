@@ -291,6 +291,93 @@ Run states: `idle`, `consentRequired`, `confirming`, `running(progress)`,
   summary (Phase 2) and Help/privacy/review copy. Open gates are in
   `FEAT-028` and `BUG-009` of `ACTION_ITEMS.md`.
 
+## Phase 3 architecture (ADR `BYOA1213P3`)
+
+**Status:** Accepted for implementation 2026-12-13 (owner's "BYOA 구조설계 및
+구현"); the AI tab stays closed, so nothing here reaches users yet.
+**Deciders:** the owner (대표님).
+
+### Context
+
+- Phase 2 shipped two tasks, polish and translation review, behind the closed
+  AI tab. Each has its own task file, its own Claude request and its own
+  copy of the same run state machine (`ExternalAIPolishCoordinator`,
+  `ExternalAITranslationReviewCoordinator`: consent → confirm → chunked run →
+  stale check → proposal → accept as one Undo).
+- Phase 3 adds three tasks: speaker-label context review (`BUG-002`), the
+  project glossary, and bracketed sound descriptions. Copying the state
+  machine three more times makes five copies of the code that guards consent,
+  staleness and cancellation, the part that must never drift.
+- Constraints that do not move: text only leaves the device after the per-send
+  confirmation; the AI proposes and the user accepts; an accepted proposal is
+  one Undo step; a stale snapshot is refused; only the transport file names the
+  provider host; no provider text reaches a log or the UI unvalidated; speaker
+  names are the user's data.
+- A text model cannot hear the audio. It can say a laugh is likely from the
+  words around it, but not where the laugh is.
+
+### Decision
+
+1. **One generic run engine.** `ExternalAIProposalTask` describes a task as
+   pure values (snapshot, chunking, the answer it expects, validation into
+   changes). `ExternalAIProposalCoordinator<Task>` is the only state machine;
+   it carries the consent, confirmation, revision, cancellation and accept
+   rules once. The request is a closure the session supplies from the
+   transport, so tests need no network.
+2. **Each task owns three files**: the task values (Core), the Claude request
+   (`ExternalAIClaudeTransport+<Task>.swift`, the only file of the task that
+   sees provider bytes), and the session that maps the document in and the
+   accepted changes out through one model mutation seam (one Undo).
+3. **Speaker review sends no names.** Distinct speakers become opaque labels
+   (`A`, `B`, …) for the request and are mapped back on the device; the answer
+   may only pick one of those labels. Rows whose lines carry different
+   speakers are not sent.
+4. **The glossary is a proposal list, not an edit.** Accepted terms go to the
+   existing glossary owner (`WordCorrectionGlossary` rules) so one list feeds
+   correction, translation and TTS. No new store.
+5. **Sound descriptions take their timing from the device.** Apple's on-device
+   sound classifier (`SoundAnalysis`, built-in laughter/applause/music classes)
+   finds when; the external AI may only word the cue in the subtitle language.
+   A cue never comes from text alone.
+6. **Polish and translation review move onto the engine later**, one at a
+   time, each with its existing tests unchanged. They are not rewritten in
+   this batch.
+
+### Options considered
+
+| | A. Copy the coordinator per task | B. Generic engine + task values (chosen) | C. One "do everything" prompt |
+|---|---|---|---|
+| Complexity | Low per task, grows with every task | Medium once, low per task | Low code, high validation |
+| Safety rules | Five copies to keep equal | One place | One place, but one answer must satisfy every validator |
+| Cost to the user | Per task | Per task | One call, but a failure loses all results |
+| Testability | Each copy tested again | Engine tested once with a fake task | Hard: answers mix kinds |
+
+**A** is how Phase 2 started; it was fine for two tasks. **C** saves calls
+but a single bad field rejects the whole proposal and the user cannot choose
+per task. **B** keeps each task small and the rules in one place.
+
+### Consequences
+
+- Easier: a new task is three small files and its tests; consent, staleness
+  and cancellation behave the same everywhere.
+- Harder: the engine is generic Swift (associated types); task authors read
+  one protocol first.
+- Revisit: moving polish and translation review onto the engine; whether the
+  relay transport (`FEAT-031`) implements the same request closures.
+
+### Action items
+
+1. [x] Engine: `ExternalAIProposalTask`, `ExternalAIProposalCoordinator`, tests
+   with a fake task (consent, confirm, stale, cancel, partial failure, accept).
+2. [x] Speaker review: task values with label mapping, Claude request, model
+   seam `applySubtitleBulkSpeakerEdits` (one Undo), session, section in the
+   AI tab (DEBUG preview only), tests.
+3. [ ] Glossary: task values, Claude request, accept into the glossary owner.
+4. [ ] Sound descriptions: on-device detection first (`SoundAnalysis`), then
+   the wording task.
+5. [ ] Move polish and translation review onto the engine.
+6. [ ] `W10` real-key check before any of this is shown outside DEBUG.
+
 ## Plan
 
 `FEAT-028` in `ACTION_ITEMS.md` holds the phases (0 design and gate, 1

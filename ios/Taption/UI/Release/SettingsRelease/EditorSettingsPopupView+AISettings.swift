@@ -61,6 +61,7 @@ private struct AISettingsCategoryView: View {
     @StateObject private var coordinator = AISettingsCoordinator()
     @StateObject private var externalAIConnection: ExternalAIConnectionCoordinator
     @State private var externalAIPolish = ExternalAIPolishSession()
+    @State private var externalAISpeakerReview = ExternalAISpeakerReviewSession()
     @State private var selectedTab: AISettingsTab = .correctionNotes
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -167,6 +168,15 @@ private struct AISettingsCategoryView: View {
 
             ExternalAIPolishSectionView(
                 session: externalAIPolish,
+                document: .init(
+                    captions: captions, revision: sourceRevision,
+                    language: nil, projectID: externalAIConnection.projectID
+                ),
+                hasStoredKey: externalAIConnection.hasStoredKey
+            )
+
+            ExternalAISpeakerReviewSectionView(
+                session: externalAISpeakerReview,
                 document: .init(
                     captions: captions, revision: sourceRevision,
                     language: nil, projectID: externalAIConnection.projectID

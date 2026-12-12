@@ -4143,6 +4143,18 @@
 "{minutes} min {seconds} s" = "{minutes} min {seconds} s";
 "sttEngineMegabyteTemplate" = "{size} MB";
 "{size} MB" = "{size} MB";
+"settingsAISpeakerReviewTitle" = "Check Speakers";
+"Check Speakers" = "Check Speakers";
+"settingsAISpeakerReviewDetail" = "Sends this project's subtitle text with anonymous speaker labels to Claude, which suggests rows whose speaker does not fit the conversation. Nothing changes until you apply them. Text and timing stay the same.";
+"Sends this project's subtitle text with anonymous speaker labels to Claude, which suggests rows whose speaker does not fit the conversation. Nothing changes until you apply them. Text and timing stay the same." = "Sends this project's subtitle text with anonymous speaker labels to Claude, which suggests rows whose speaker does not fit the conversation. Nothing changes until you apply them. Text and timing stay the same.";
+"settingsAISpeakerReviewRunningTemplate" = "Checking speakers: {value1} of {value2}";
+"Checking speakers: {value1} of {value2}" = "Checking speakers: {value1} of {value2}";
+"settingsAISpeakerReviewNoChangesMessage" = "No speaker changes suggested.";
+"No speaker changes suggested." = "No speaker changes suggested.";
+"settingsAISpeakerReviewAppliedTemplate" = "Changed the speaker of {value1} subtitles. One Undo restores them.";
+"Changed the speaker of {value1} subtitles. One Undo restores them." = "Changed the speaker of {value1} subtitles. One Undo restores them.";
+"settingsAISpeakerReviewCancelledMessage" = "Speaker check cancelled.";
+"Speaker check cancelled." = "Speaker check cancelled.";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "Fillers and Silences";
