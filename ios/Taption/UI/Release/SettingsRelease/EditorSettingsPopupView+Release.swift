@@ -2035,6 +2035,8 @@ extension EditorSettingsPopupView {
     var systemCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             voiceInputLocaleRow
+            // ELB1212A01: the user's own cloud recognition keys (Keychain, this device only).
+            CloudRecognitionSettingsSection()
             temporaryStorageRow
             modelStorageRow
             storageBreakdownRow

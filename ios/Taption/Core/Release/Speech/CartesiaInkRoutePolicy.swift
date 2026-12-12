@@ -68,6 +68,8 @@ nonisolated struct CartesiaInkKeychainCredentialStore: CartesiaInkCredentialStor
         var attributes = baseQuery
         attributes[kSecValueData as String] = Data(normalized.utf8)
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        // ELB1212A01: never iCloud Keychain; the key stays encrypted on this device.
+        attributes[kSecAttrSynchronizable as String] = kCFBooleanFalse
         let status = SecItemAdd(attributes as CFDictionary, nil)
         guard status == errSecSuccess else { throw CartesiaInkCredentialError.keychain(status: status) }
     }
