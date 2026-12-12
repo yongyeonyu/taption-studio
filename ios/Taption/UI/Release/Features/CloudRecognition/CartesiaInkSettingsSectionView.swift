@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Settings > AI > Providers: the opt-in cloud recognition engine
-/// (FNR1207A01, beta). On-device recognition is the default; this section is
+/// Settings > System: the opt-in cloud recognition engine (FNR1207A01, beta;
+/// moved out of the closed AI tab by ELB1212A01 so Release builds show it). On-device recognition is the default; this section is
 /// the only place the cloud engine can be chosen, and choosing it needs the
 /// user's own key and an explicit confirmation that audio is sent to Cartesia.
 /// The key is typed into a secure field and never shown back.
@@ -207,5 +207,20 @@ struct CartesiaInkSettingsSectionView: View {
         )
         .disabled(!isEnabled)
         .taptionDisabledAppearance(!isEnabled)
+    }
+}
+
+/// ELB1212A01: both cloud providers' key and use cards, one section label.
+/// Lives in Settings > System, which Release builds show.
+struct CloudRecognitionSettingsSection: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
+            CartesiaInkSettingsSectionView()
+            CartesiaInkSettingsSectionView(
+                provider: .elevenLabsScribe,
+                showsSectionLabel: false,
+                credentials: CartesiaInkKeychainCredentialStore(provider: .elevenLabsScribe)
+            )
+        }
     }
 }

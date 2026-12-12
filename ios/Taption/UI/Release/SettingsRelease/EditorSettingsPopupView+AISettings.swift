@@ -163,13 +163,7 @@ private struct AISettingsCategoryView: View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
             ExternalAIConnectionSectionView(coordinator: externalAIConnection)
 
-            CartesiaInkSettingsSectionView()
-            // ELB1209A01: the second cloud provider, under the same label.
-            CartesiaInkSettingsSectionView(
-                provider: .elevenLabsScribe,
-                showsSectionLabel: false,
-                credentials: CartesiaInkKeychainCredentialStore(provider: .elevenLabsScribe)
-            )
+            // ELB1212A01: cloud recognition keys moved to Settings > System.
 
             ExternalAIPolishSectionView(
                 session: externalAIPolish,
