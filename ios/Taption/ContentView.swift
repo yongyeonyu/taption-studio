@@ -2210,6 +2210,10 @@ struct ContentView: View {
                 model: model,
                 isLocked: { batchCaptionQueue.isForegroundDocumentLocked }
             ))
+            .environment(\.subtitleBulkSpeakerEdit, SubtitleBulkSpeakerEditBridge(
+                model: model,
+                isLocked: { batchCaptionQueue.isForegroundDocumentLocked }
+            ))
             .environment(\.subtitleTranslationReview, SubtitleTranslationReviewBridge(
                 projectURL: model.loadedAISSProjectURL
             ) { [weak model] track in

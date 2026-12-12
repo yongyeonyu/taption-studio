@@ -4143,6 +4143,18 @@
 "{minutes} min {seconds} s" = "{minutes}분 {seconds}초";
 "sttEngineMegabyteTemplate" = "{size} MB";
 "{size} MB" = "{size} MB";
+"settingsAISpeakerReviewTitle" = "화자 확인";
+"Check Speakers" = "화자 확인";
+"settingsAISpeakerReviewDetail" = "이 프로젝트의 자막 텍스트를 익명 화자 표시와 함께 Claude로 보내, 대화 흐름에 맞지 않는 화자를 제안받습니다. 적용하기 전에는 아무것도 바뀌지 않으며, 텍스트와 타이밍은 그대로입니다.";
+"Sends this project's subtitle text with anonymous speaker labels to Claude, which suggests rows whose speaker does not fit the conversation. Nothing changes until you apply them. Text and timing stay the same." = "이 프로젝트의 자막 텍스트를 익명 화자 표시와 함께 Claude로 보내, 대화 흐름에 맞지 않는 화자를 제안받습니다. 적용하기 전에는 아무것도 바뀌지 않으며, 텍스트와 타이밍은 그대로입니다.";
+"settingsAISpeakerReviewRunningTemplate" = "화자 확인 중: {value2}개 중 {value1}개";
+"Checking speakers: {value1} of {value2}" = "화자 확인 중: {value2}개 중 {value1}개";
+"settingsAISpeakerReviewNoChangesMessage" = "바꿀 화자가 없습니다.";
+"No speaker changes suggested." = "바꿀 화자가 없습니다.";
+"settingsAISpeakerReviewAppliedTemplate" = "자막 {value1}개의 화자를 바꿨습니다. 실행 취소 한 번으로 되돌릴 수 있습니다.";
+"Changed the speaker of {value1} subtitles. One Undo restores them." = "자막 {value1}개의 화자를 바꿨습니다. 실행 취소 한 번으로 되돌릴 수 있습니다.";
+"settingsAISpeakerReviewCancelledMessage" = "화자 확인을 취소했습니다.";
+"Speaker check cancelled." = "화자 확인을 취소했습니다.";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "군말·무음 정리";

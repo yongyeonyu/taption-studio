@@ -113,6 +113,17 @@ Owners, rules and the decision record are in
   accepted changes through `SubtitleBulkTextEditBridge` (one Undo);
   `ExternalAIPolishSectionView` shows the summary, progress and checklist.
   Proof: `ExternalAIPolishTests`.
+- Phase 3 engine (ADR `BYOA1213P3`): `ExternalAIProposalEngine.swift` holds the
+  `ExternalAIProposalTask` protocol (pure task values) and the one generic
+  `ExternalAIProposalCoordinator` (consent, per-send confirmation, stale,
+  cancel, accept once). New tasks use it; polish and translation review keep
+  their own coordinators until moved.
+- Speaker check: `ExternalAISpeakerReviewTask` (opaque `A`/`B` labels, chunks,
+  validator), `ExternalAIClaudeTransport+SpeakerReview`, and
+  `ExternalAISpeakerReviewSession`/`SectionView`. Accepted changes apply through
+  `SubtitleBulkSpeakerEditBridge` → `applySubtitleBulkSpeakerEdits` (one Undo;
+  text and timing unchanged; mixed-speaker rows are never sent or changed).
+  Proof: `ExternalAISpeakerReviewTests`.
 - Focused proof: `ios/TaptionTests/Core/ExternalAI/ExternalAIConnectionTests.swift`
   and `ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`.
 
