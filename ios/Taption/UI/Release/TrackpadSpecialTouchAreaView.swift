@@ -333,7 +333,6 @@ struct TrackpadSpecialTouchAreaView: View {
     /// share one `controlColumnFrame` and already flip sides together). `nil`
     /// disables the feature for this instance.
     var onEnterControlColumnReposition: (() -> Void)? = nil
-    var isClipReorderModeActive = false
     var canEditSelectedClipTransition = false
     var onEditSelectedClipTransition: () -> Void = {}
     var canUndo = false
@@ -443,7 +442,7 @@ struct TrackpadSpecialTouchAreaView: View {
                         ForEach(row) { descriptor in
                             scriptButton(
                                 descriptor: descriptor,
-                                enabled: isEnabled && !isClipReorderModeActive
+                                enabled: isEnabled
                             )
                                 .frame(width: columnWidth, height: rowHeight)
                         }
@@ -463,7 +462,7 @@ struct TrackpadSpecialTouchAreaView: View {
         HStack(spacing: 0) {
             historyControlButton(
                 systemName: "arrow.uturn.backward",
-                enabled: isEnabled && canUndo && !isClipReorderModeActive,
+                enabled: isEnabled && canUndo,
                 badgeCount: undoCount,
                 accessibilityID: "button.trackpad.history.undo",
                 accessibilityLabel: appUILocalization.text("Undo"),
@@ -473,7 +472,7 @@ struct TrackpadSpecialTouchAreaView: View {
             .helpCoreTutorialAnchor(.specialUndo)
             historyControlButton(
                 systemName: "arrow.uturn.forward",
-                enabled: isEnabled && canRedo && !isClipReorderModeActive,
+                enabled: isEnabled && canRedo,
                 badgeCount: 0,
                 accessibilityID: "button.trackpad.history.redo",
                 accessibilityLabel: appUILocalization.text("Redo"),
@@ -543,8 +542,7 @@ struct TrackpadSpecialTouchAreaView: View {
         HStack(spacing: 0) {
             clipReorderControlButton(
                 enabled: isEnabled
-                    && canEditSelectedClipTransition
-                    && !isClipReorderModeActive,
+                    && canEditSelectedClipTransition,
                 accessibilityID: "button.trackpad.clip_transition.edit",
                 accessibilityLabel: AppUIStrings.clipTransitionSpecialButtonTitle,
                 diagnosticsAction: "clip_transition_edit",

@@ -49,7 +49,7 @@ extension EditorCanvasView {
             from: renderedSpecs,
             topReservedHeight: topReservedHeight
         )
-        let isMainPlaybackWidgetVisible = !clipReorderModePresentation.isActive
+        let isMainPlaybackWidgetVisible = true
         let playbackTransportLiftAdjustment = isMainPlaybackWidgetVisible
             ? transportLiftAdjustment(
                 subtitleSegmentsFrame: playbackSubtitleSegmentsFrame,
@@ -316,7 +316,6 @@ extension EditorCanvasView {
             phoneAnchoredPillLift: phoneAnchoredPillLift,
             isMainPlaybackWidgetVisible: isMainPlaybackWidgetVisible,
             onCommitPlaybackWidgetPosition: { position in
-                guard !clipReorderModePresentation.isActive else { return }
                 onApplyEditorInterfaceSettings(
                     editorInterfaceSettings.updatingPlaybackWidgetPosition(position)
                 )

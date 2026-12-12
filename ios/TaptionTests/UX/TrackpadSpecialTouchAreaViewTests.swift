@@ -5,6 +5,32 @@ import Testing
 @testable import Taption
 
 struct TrackpadSpecialTouchAreaViewTests {
+    @Test func clipReorderAndTransitionEditOccupyTheLastTwoColumnRow() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("let rowCount = max(rows.count + (showsHistoryRow ? 2 : 1), 1)"))
+        #expect(source.contains("clipReorderControlRow(rowHeight: rowHeight)"))
+        // LAYDRG1205: a held clip body reorders in place, so the Clip Edit
+        // entry button is gone and the row keeps only the transition button.
+        #expect(!source.contains("button.trackpad.clip_reorder.begin"))
+        #expect(source.contains("button.trackpad.clip_transition.edit"))
+        #expect(!source.contains("rectangle.2.swap"))
+        #expect(!source.contains("clipEditModeGlyph"))
+        #expect(source.contains("Image(systemName: \"slider.horizontal.3\")"))
+        #expect(!source.contains("diagnosticsAction: \"clip_reorder_begin\""))
+        #expect(!source.contains("onBeginClipReorderMode"))
+        #expect(!source.contains("button.trackpad.clip_reorder.cancel"))
+        #expect(!source.contains("button.trackpad.clip_reorder.confirm"))
+        #expect(!source.contains("isClipReorderModeActive"))
+    }
+
     @Test func historyButtonsUseOneExtendedRowAndExactUndoBadgeValue() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
@@ -377,299 +403,6 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(source.components(separatedBy: ".disabled(!enabled)").count - 1 == 2)
     }
 
-    @Test func clipReorderAndTransitionEditOccupyTheLastTwoColumnRow() throws {
-        let source = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"),
-            encoding: .utf8
-        )
-
-        #expect(source.contains("let rowCount = max(rows.count + (showsHistoryRow ? 2 : 1), 1)"))
-        #expect(source.contains("clipReorderControlRow(rowHeight: rowHeight)"))
-        // LAYDRG1205: a held clip body reorders in place, so the Clip Edit
-        // entry button is gone and the row keeps only the transition button.
-        #expect(!source.contains("button.trackpad.clip_reorder.begin"))
-        #expect(source.contains("button.trackpad.clip_transition.edit"))
-        #expect(!source.contains("rectangle.2.swap"))
-        #expect(!source.contains("clipEditModeGlyph"))
-        #expect(source.contains("Image(systemName: \"slider.horizontal.3\")"))
-        #expect(!source.contains("diagnosticsAction: \"clip_reorder_begin\""))
-        #expect(!source.contains("onBeginClipReorderMode"))
-        #expect(!source.contains("button.trackpad.clip_reorder.cancel"))
-        #expect(!source.contains("button.trackpad.clip_reorder.confirm"))
-        #expect(source.contains("&& !isClipReorderModeActive"))
-    }
-
-    @Test func clipReorderUsesTheBuild132TouchpadSurfaceInEveryComposition() throws {
-        let releaseDirectory = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Taption/UI/Release")
-        let standardSource = try String(
-            contentsOf: releaseDirectory.appendingPathComponent("VideoTimelinePanels.swift"),
-            encoding: .utf8
-        )
-        let landscapeControlsSource = try String(
-            contentsOf: releaseDirectory.appendingPathComponent(
-                "TimelineLandscapeEditingFrameControls.swift"
-            ),
-            encoding: .utf8
-        )
-        let landscapeFrameSource = try String(
-            contentsOf: releaseDirectory.appendingPathComponent(
-                "Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
-            ),
-            encoding: .utf8
-        )
-        let editorCanvasSource = try String(
-            contentsOf: releaseDirectory.appendingPathComponent("EditorCanvasView.swift"),
-            encoding: .utf8
-        )
-        let multiFingerHistorySource = try String(
-            contentsOf: releaseDirectory.appendingPathComponent(
-                "EditorMultiFingerUndoRedoGestureLayer.swift"
-            ),
-            encoding: .utf8
-        )
-        let contentViewSource = try String(
-            contentsOf: releaseDirectory
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("ContentView.swift"),
-            encoding: .utf8
-        )
-        let touchpadSource = try String(
-            contentsOf: releaseDirectory.appendingPathComponent(
-                "Features/ClipReorderMode/ClipReorderThumbnailProvider.swift"
-            ),
-            encoding: .utf8
-        )
-
-        for source in [standardSource, landscapeControlsSource] {
-            #expect(source.contains("ClipReorderTouchpadView("))
-            #expect(source.contains("filmstripTopInset:"))
-            #expect(source.contains(".allowsHitTesting(!context.clipReorderModePresentation.isActive)"))
-            #expect(source.contains("return .popupPresented"))
-            #expect(source.contains("onSelect: callbacks.onSelectNLEClipReorderThumbnail"))
-            #expect(source.contains("onReset: callbacks.onResetNLEClipReorderMode"))
-            #expect(source.contains(
-                "onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode"
-            ))
-            #expect(source.contains("onCancel: callbacks.onCancelNLEClipReorderMode"))
-            #expect(source.contains("onConfirm: callbacks.onConfirmNLEClipReorderMode"))
-            #expect(source.contains("canUndo: context.canUndoSubtitleEdit"))
-            #expect(source.contains(
-                "onUndo: { _ = callbacks.onTrackpadHistoryAction(.undo) }"
-            ))
-            #expect(source.contains("canRedo: context.canRedoSubtitleEdit"))
-            #expect(source.contains(
-                "onRedo: { _ = callbacks.onTrackpadHistoryAction(.redo) }"
-            ))
-        }
-        #expect(!editorCanvasSource.contains("ClipReorderModalView("))
-        #expect(!editorCanvasSource.contains("ClipReorderTouchpadView("))
-        #expect(editorCanvasSource.contains("EditorMultiFingerUndoRedoGestureLayer("))
-        #expect(editorCanvasSource.contains("isEnabled: !isAppModalInputBlocked"))
-        #expect(multiFingerHistorySource.contains("numberOfTouchesRequired = touchCount"))
-        #expect(multiFingerHistorySource.contains(
-            "TimelineTrackpadGesturePolicy.historyAction("
-        ))
-        #expect(contentViewSource.contains(
-            "@State private var clipReorderModeCoordinator: ClipReorderModeCoordinator"
-        ))
-        #expect(!contentViewSource.contains(
-            "@StateObject private var clipReorderModeCoordinator"
-        ))
-        #expect(contentViewSource.contains(
-            ".environmentObject(clipReorderModeCoordinator)"
-        ))
-        #expect(touchpadSource.contains("struct ClipReorderTouchpadView: View"))
-        #expect(touchpadSource.contains(
-            "@EnvironmentObject private var clipReorderModeCoordinator"
-        ))
-        #expect(touchpadSource.contains("ZStack(alignment: .bottom)"))
-        #expect(touchpadSource.contains("var filmstripTopInset: CGFloat = 0"))
-        #expect(standardSource.contains("ClipReorderTouchpadLayout.presentationHeight("))
-        #expect(!touchpadSource.contains(".offset(y: proxy.size.height - presentationHeight)"))
-        #expect(touchpadSource.contains(".padding(.top, layout.topInset)"))
-        #expect(touchpadSource.contains(
-            "ClipReorderDragActivationPolicy.reachesPromotionThreshold("
-        ))
-        #expect(touchpadSource.contains("static let promotionDistance: CGFloat = 8"))
-        #expect(touchpadSource.contains("DragGesture(\n            minimumDistance: 0"))
-        #expect(!touchpadSource.contains("minimumPressDuration: 0.5"))
-        #expect(!touchpadSource.contains(".exclusively(before: SpatialTapGesture())"))
-        #expect(!touchpadSource.contains(".sequenced("))
-        #expect(touchpadSource.contains("endDragIfNeeded(selectAfterDrop: false)"))
-        #expect(!touchpadSource.contains("selectionScrollSuppressionClipID"))
-        #expect(!touchpadSource.contains("touchDownSelectionGesture(for: descriptor)"))
-        #expect(touchpadSource.contains("selectFromTap(descriptor.id)"))
-        #expect(touchpadSource.contains("TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity("))
-        #expect(touchpadSource.contains("requestScroll(to: descriptor.id, anchor: .center)"))
-        #expect(touchpadSource.contains(".scrollPosition($filmstripScrollPosition)"))
-        #expect(touchpadSource.contains(".onScrollGeometryChange("))
-        #expect(!touchpadSource.contains("filmstripPanSurface"))
-        #expect(touchpadSource.contains("filmstripSeekBar"))
-        #expect(touchpadSource.contains("descriptor.subtitleRows"))
-        #expect(touchpadSource.contains("ClipEditSubtitleViewport("))
-        #expect(standardSource.contains(
-            "&& !context.clipReorderModePresentation.isActive"
-        ))
-        #expect(standardSource.contains("filmstripTopInset: 0"))
-        #expect(standardSource.contains("let clipReorderOverlayHeight ="))
-        #expect(standardSource.contains("clipReorderTouchpadArea("))
-        #expect(standardSource.contains(
-            "context.editorUIMode != .landscapeEditing"
-        ))
-        #expect(standardSource.contains("totalWidth: timelineContentWidth\n                        )"))
-        #expect(!standardSource.contains("showsControlColumn: !usesLandscapeEditingControlColumn\n                        )"))
-        #expect(standardSource.contains("height: proxy.size.height"))
-        #expect(standardSource.contains("alignment: putsTouchWidgetAboveTimeline ? .top : .bottom"))
-        #expect(touchpadSource.contains(
-            "footer(moveAvailability: moveAvailability, isCompact: isCompact)\n                        .padding(.horizontal, horizontalPadding)"
-        ))
-        #expect(!touchpadSource.contains(
-            "}\n                .padding(.horizontal, horizontalPadding)\n                .padding(.bottom, 12)"
-        ))
-        #expect(touchpadSource.contains("ClipEditHorizontalPanLane("))
-        #expect(touchpadSource.contains(
-            "accessibilityIdentifier(\"trackpad.clip_edit.horizontal_pan.\\(clipID)\")"
-        ))
-        #expect(touchpadSource.contains("onScrollVisibilityChange"))
-        #expect(touchpadSource.contains("ClipReorderThumbnailDecodeLimiter(limit: 3)"))
-        #expect(touchpadSource.contains("title: AppUIStrings.clipReorderResetTitle"))
-        #expect(touchpadSource.contains(
-            "enabled: presentation.hasChanges && draggedClipID == nil"
-        ))
-        #expect(touchpadSource.contains("historyButton("))
-        #expect(touchpadSource.contains(
-            "accessibilityID: \"button.trackpad.clip_edit.undo\""
-        ))
-        #expect(touchpadSource.contains(
-            "accessibilityID: \"button.trackpad.clip_edit.redo\""
-        ))
-        let resetButton = try #require(touchpadSource.range(
-            of: "title: AppUIStrings.clipReorderResetTitle"
-        ))
-        let undoButton = try #require(touchpadSource.range(
-            of: "accessibilityID: \"button.trackpad.clip_edit.undo\""
-        ))
-        let redoButton = try #require(touchpadSource.range(
-            of: "accessibilityID: \"button.trackpad.clip_edit.redo\""
-        ))
-        #expect(resetButton.lowerBound < undoButton.lowerBound)
-        #expect(undoButton.lowerBound < redoButton.lowerBound)
-        #expect(touchpadSource.contains(".allowsHitTesting(maximumOffsetX > 0)"))
-        #expect(touchpadSource.contains(".accessibilityHidden(maximumOffsetX <= 0)"))
-        #expect(touchpadSource.contains(".overlay(alignment: .bottomTrailing)"))
-        #expect(touchpadSource.contains(".opacity(0.5)"))
-        #expect(touchpadSource.contains("accessibilityIdentifier(\"widget.trackpad.clip_reorder\")"))
-        #expect(touchpadSource.contains(".interpolation(.high)"))
-        #expect(touchpadSource.contains("NSCache<NSString, UIImage>()"))
-        #expect(touchpadSource.contains("func cachedImage("))
-        #expect(touchpadSource.contains("liftedThumbnail("))
-        #expect(touchpadSource.contains(".opacity(isDragging ? 0 : 1)"))
-        #expect(!touchpadSource.contains("accentPrimary.opacity(0.76)"))
-        #expect(landscapeFrameSource.contains(
-            "if !timelineContext.clipReorderModePresentation.isActive"
-        ))
-        #expect(landscapeControlsSource.components(
-            separatedBy: ".accessibilityHidden(context.clipReorderModePresentation.isActive)"
-        ).count == 4)
-        #expect(landscapeControlsSource.components(
-            separatedBy: ".opacity(context.clipReorderModePresentation.isActive ? 0 : 1)"
-        ).count == 3)
-    }
-
-    @Test func clipEditSubtitleListAndInvisiblePanLaneKeepTheirInputContracts() throws {
-        let source = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent(
-                    "Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift"
-                ),
-            encoding: .utf8
-        )
-        let subtitleStart = try #require(source.range(
-            of: "private struct ClipEditSubtitleViewport: View"
-        ))
-        let laneStart = try #require(source.range(
-            of: "private struct ClipEditHorizontalPanLane: View"
-        ))
-        let laneEnd = try #require(source.range(
-            of: "nonisolated enum ClipReorderDragActivationPolicy"
-        ))
-        let liftedStart = try #require(source.range(
-            of: "private func liftedThumbnail("
-        ))
-        let liftedEnd = try #require(source.range(
-            of: "private func thumbnailArtwork("
-        ))
-        let subtitleSource = String(source[subtitleStart.lowerBound..<laneStart.lowerBound])
-        let laneSource = String(source[laneStart.lowerBound..<laneEnd.lowerBound])
-        let liftedSource = String(source[liftedStart.lowerBound..<liftedEnd.lowerBound])
-
-        #expect(subtitleSource.contains("ScrollView(.vertical"))
-        #expect(!subtitleSource.contains(".scrollPosition("))
-        #expect(!subtitleSource.contains("DragGesture("))
-        #expect(!subtitleSource.contains("scrollTo("))
-        #expect(subtitleSource.contains("onSelect(subtitleID)"))
-        #expect(!subtitleSource.contains("prefix(3)"))
-        #expect(source.contains("isMoveEnabled = false"))
-        #expect(source.contains("guard isMoveEnabled else"))
-        #expect(source.contains("button.trackpad.clip_edit.move_toggle"))
-
-        #expect(laneSource.contains("Color.clear"))
-        #expect(!laneSource.contains(".fill("))
-        #expect(!laneSource.contains(".stroke("))
-        #expect(laneSource.contains(".contentShape(Rectangle())"))
-        #expect(laneSource.contains("DragGesture(minimumDistance: 0, coordinateSpace: .global)"))
-        #expect(laneSource.contains("ClipEditPanAxisPolicy.lockedAxis("))
-        #expect(laneSource.contains("ClipEditPanEvent("))
-        #expect(laneSource.contains("onHorizontalPan(nil)"))
-        #expect(laneSource.contains(
-            "accessibilityIdentifier(\"trackpad.clip_edit.horizontal_pan.\\(clipID)\")"
-        ))
-        #expect(source.contains("static let horizontalPanLaneHeight: CGFloat = 20"))
-        #expect(source.contains("static let compactFooterHeight: CGFloat = 92"))
-        #expect(source.contains("VStack(spacing: 4)"))
-        #expect(source.contains("selectionControls(moveAvailability: moveAvailability, compact: true)"))
-        #expect(source.contains("mutationControls(compact: true)"))
-        #expect(source.components(
-            separatedBy: ".frame(height: horizontalPanLaneHeight)"
-        ).count == 3)
-
-        #expect(liftedSource.contains("slotWidth: CGFloat"))
-        #expect(liftedSource.contains("ClipEditSubtitleViewport("))
-        #expect(liftedSource.contains("rows: descriptor.subtitleRows"))
-        #expect(!liftedSource.contains("prefix(3)"))
-        #expect(!liftedSource.contains(".scaleEffect("))
-        #expect(source.contains("ClipReorderCardSlotLayoutPolicy.resolve("))
-        #expect(source.components(separatedBy: "slotWidth: cardLayout.slotWidth").count == 3)
-        #expect(source.contains(".scrollDisabled(true)"))
-        #expect(source.contains("ClipReorderFilmstripSeekGeometryPreferenceKey"))
-        #expect(source.contains("filmstripSeekGeometry"))
-        #expect(source.contains(
-            "ClipReorderFilmstripSeekPolicy.translatedContentOffset("
-        ))
-        #expect(!source.contains(
-            "setFilmstripOffset(horizontalPanStartOffsetX - translationX)"
-        ))
-        #expect(source.contains("horizontalPanOwnerClipID == clipID"))
-        #expect(source.contains("horizontalPanOwnerClipID != clipID"))
-        #expect(source.contains("resetHorizontalPanOwner()"))
-        #expect(source.components(separatedBy: ".onDisappear(perform: resetPanState)").count == 2)
-        #expect(!source.contains("filmstripPanGesture"))
-        #expect(source.contains(".accessibilityElement(children: .contain)"))
-        #expect(!source.contains(".accessibilityElement(children: .ignore)"))
-    }
-
     @Test func onlyFourSpecialButtonVisualsAreTenPercentLarger() throws {
         #expect(TrackpadSpecialTouchAreaStyle.enlargedGlyphScale == 1.1)
         for action in [
@@ -726,18 +459,5 @@ struct TrackpadSpecialTouchAreaViewTests {
                 displayScale: .nan
             ) == CGSize(width: 240, height: 104)
         )
-    }
-
-    @Test func clipReorderModeSuppressesOnlyTheTouchWidgetBoundary() {
-        #expect(ClipReorderTouchWidgetChromePolicy.showsBoundary(
-            isClipReorderModeActive: false
-        ))
-        #expect(!ClipReorderTouchWidgetChromePolicy.showsBoundary(
-            isClipReorderModeActive: true
-        ))
-        #expect(!ClipReorderTouchWidgetChromePolicy.showsBoundary(
-            isClipReorderModeActive: false,
-            isOtherwiseHidden: true
-        ))
     }
 }

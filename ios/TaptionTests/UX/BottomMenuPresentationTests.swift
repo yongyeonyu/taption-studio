@@ -1132,32 +1132,6 @@ struct BottomMenuPresentationTests {
         #expect(shared.contains(".offset(y: repositionPreviewOffset)"))
     }
 
-    @Test func clipReorderOmitsMainPlaybackWithoutChangingStoredPosition() throws {
-        let canvas = try Self.sourceText("Taption/UI/Release/EditorCanvasView.swift")
-        let callSite = try Self.sourceText(
-            "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift"
-        )
-        let shared = try EditorSourceContractReader.sharedEditorBottomMenuSources()
-        let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
-        let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
-        let landscape = try Self.sourceText(
-            "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
-        )
-
-        #expect(canvas.contains("var effectiveEditorInterfaceSettings: EditorInterfaceSettings"))
-        #expect(canvas.contains("editorInterfaceSettings\n    }"))
-        #expect(!canvas.contains("applyingClipReorderPlaybackWidgetOverride"))
-        #expect(callSite.contains(
-            "let isMainPlaybackWidgetVisible = !clipReorderModePresentation.isActive"
-        ))
-        #expect(shared.contains("var isMainPlaybackWidgetVisible = true"))
-        for source in [pad, phone] {
-            #expect(source.contains("if isMainPlaybackWidgetVisible {"))
-            #expect(source.contains("FooterVideoTransportControlsView("))
-        }
-        #expect(landscape.contains("if !clipReorderModePresentation.isActive {"))
-    }
-
     @Test func bottomPlaybackLaneKeepsTheWidgetInsideTheTouchpad() throws {
         let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
         let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")

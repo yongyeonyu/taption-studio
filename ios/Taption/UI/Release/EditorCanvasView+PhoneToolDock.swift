@@ -83,8 +83,8 @@ extension EditorCanvasView {
             PhoneEditorTopBarView(
                 title: title,
                 // Same rule the key column had: history waits for clip reorder to end.
-                canUndo: canUndoSubtitleEdit && !clipReorderModePresentation.isActive,
-                canRedo: canRedoSubtitleEdit && !clipReorderModePresentation.isActive,
+                canUndo: canUndoSubtitleEdit,
+                canRedo: canRedoSubtitleEdit,
                 hasUnsavedChanges: hasUnsavedPersistenceMetadataChanges,
                 onAction: { performPhoneTopBarAction($0) },
                 onTitle: isVideoLoaded ? { requestVideoInfo() } : nil

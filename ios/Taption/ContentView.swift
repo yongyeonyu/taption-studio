@@ -23,7 +23,6 @@ struct ContentView: View {
     @ObservedObject private var backgroundBurnedExportCoordinator =
         BackgroundBurnedExportCoordinator.shared
     @State private var clipReorderModeCoordinator: ClipReorderModeCoordinator
-    @State private var isClipReorderModeActive = false
     @Environment(\.isLaunchSplashComplete) private var isLaunchSplashComplete
     @Environment(\.launchDocumentInbox) private var launchDocumentInbox
     @State private var isHelpPresented = false
@@ -92,7 +91,6 @@ struct ContentView: View {
             }
         }
         clipReorderModeCoordinator.finish()
-        isClipReorderModeActive = false
         model.endNLEClipReorderPreviewSession()
     }
 
@@ -102,7 +100,6 @@ struct ContentView: View {
     private func endNLEClipReorderModeAfterDocumentRestore() {
         clipReorderModeCoordinator.cancelScheduledDocumentPreview()
         clipReorderModeCoordinator.finish()
-        isClipReorderModeActive = false
         model.endNLEClipReorderPreviewSession()
     }
 
@@ -110,8 +107,7 @@ struct ContentView: View {
     /// Clip Edit used, without its mode presentation.
     private func beginNLEClipInPlaceReorder(clipID: String) -> Bool {
         guard !batchCaptionQueue.isForegroundDocumentLocked,
-              !model.isSubtitleVideoExportInProgress,
-              !isClipReorderModeActive else {
+              !model.isSubtitleVideoExportInProgress else {
             return false
         }
         guard clipReorderModeCoordinator.begin(
@@ -134,8 +130,7 @@ struct ContentView: View {
     }
 
     private func moveNLEClipInPlaceReorder(clipID: String, to targetIndex: Int) -> Bool {
-        guard !isClipReorderModeActive,
-              !batchCaptionQueue.isForegroundDocumentLocked,
+        guard !batchCaptionQueue.isForegroundDocumentLocked,
               clipReorderModeCoordinator.moveForLivePreview(
                   clipID: clipID,
                   to: targetIndex
@@ -157,8 +152,7 @@ struct ContentView: View {
     /// that returned to its entry slot, and a conflict all restore the entry
     /// document; a lift that never moved closes without touching it.
     private func endNLEClipInPlaceReorder(cancelled: Bool) {
-        guard !isClipReorderModeActive,
-              clipReorderModeCoordinator.presentation.isActive else {
+        guard clipReorderModeCoordinator.presentation.isActive else {
             return
         }
         guard clipReorderModeCoordinator.didApplyMove else {
@@ -204,7 +198,6 @@ struct ContentView: View {
     private func commitNLEClipReorderModeIfPossible() {
         guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
             clipReorderModeCoordinator.finish()
-            isClipReorderModeActive = false
             model.endNLEClipReorderPreviewSession()
             return
         }
@@ -218,7 +211,6 @@ struct ContentView: View {
         }
         guard model.confirmNLEClipReorder(from: snapshot) else { return }
         clipReorderModeCoordinator.finish()
-        isClipReorderModeActive = false
         model.endNLEClipReorderPreviewSession()
     }
 
@@ -3060,17 +3052,8 @@ struct ContentView: View {
                 model.selectSubtitle(segmentID)
             },
             onSelectSubtitleWithPlayhead: { segmentID, preferredFrame in
-                let targetFrame = preferredFrame ?? (isClipReorderModeActive
-                    ? model.subtitle(for: segmentID).map {
-                        FrameClockSync.frame(for: $0.start, fps: model.videoState.normalizedFPS)
-                    }
-                    : nil)
+                let targetFrame = preferredFrame
                 model.selectSubtitleAndSyncPlayback(segmentID, preferredFrame: targetFrame)
-                if isClipReorderModeActive,
-                   let frame = targetFrame,
-                   let clipID = model.syncedNLEClipID(at: frame) {
-                    _ = clipReorderModeCoordinator.select(clipID: clipID)
-                }
             },
             onEditSubtitleText: { segmentID, newText in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
@@ -3231,33 +3214,6 @@ struct ContentView: View {
             nleClipTransitions: activeClipTransitions,
             nleClipTransitionProjection: activeClipTransitionProjection.projection,
             nleClipTransitionProjectionKey: activeClipTransitionProjection.key,
-            clipReorderModePresentation: isClipReorderModeActive
-                ? clipReorderModeCoordinator.presentation
-                : .idle,
-            onBeginNLEClipReorderMode: { preferredClipID in
-                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                guard !model.isSubtitleVideoExportInProgress else { return }
-                let didBegin = clipReorderModeCoordinator.begin(
-                    documentSnapshot: model.makeNLEClipReorderDocumentSnapshot(),
-                    clips: model.nleTimelineDrawnClips,
-                    preferredClipID: preferredClipID,
-                    resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID(),
-                    projectionCache: model.nleClipEditProjectionCache,
-                    presentationSubtitles: presentedTimelineSubtitles,
-                    speechTimelineAnalysis: model.transcriptStore.snapshot.analysis,
-                    expectedTimelineRevision: model.nleTimelineClipsRevision
-                )
-                if didBegin {
-                    model.recordNLEClipEditProjectionCacheUse(
-                        used: clipReorderModeCoordinator.usedProjectionCache
-                    )
-                    isClipReorderModeActive = true
-                    if let snapshot = clipReorderModeCoordinator.documentSnapshot {
-                        model.beginNLEClipReorderPreviewSession(from: snapshot)
-                    }
-                    clipReorderModeCoordinator.followSelection(from: model)
-                }
-            },
             onWillPresentPopup: {
                 model.cancelNLEClipTransitionEdit()
             },
@@ -3276,105 +3232,6 @@ struct ContentView: View {
                     durationFrames: durationFrames,
                     finished: finished
                 )
-            },
-            onSelectNLEClipReorderThumbnail: { clipID in
-                guard clipReorderModeCoordinator.select(clipID: clipID) else { return }
-                _ = model.focusNLEClipReorderClip(clipID)
-            },
-            onMoveNLEClipReorderThumbnail: { clipID, targetIndex in
-                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
-                guard clipReorderModeCoordinator.moveForLivePreview(
-                    clipID: clipID,
-                    to: targetIndex
-                ) else {
-                    return false
-                }
-                clipReorderModeCoordinator.scheduleCurrentDocumentOrderPreview {
-                    orderedClipIDs,
-                    activeClipID in
-                    applyScheduledNLEClipReorderPreview(
-                        orderedClipIDs: orderedClipIDs,
-                        activeClipID: activeClipID
-                    )
-                }
-                return true
-            },
-            onEndNLEClipReorderThumbnailDrag: {
-                clipReorderModeCoordinator.flushScheduledDocumentPreview()
-                guard clipReorderModeCoordinator.presentation.isActive else { return }
-                clipReorderModeCoordinator.endDrag()
-                if let snapshot = clipReorderModeCoordinator.documentSnapshot {
-                    guard model.settleNLEClipReorderPreview(from: snapshot) else {
-                        endNLEClipReorderModeAfterDocumentRestore()
-                        return
-                    }
-                    clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
-                        model.subtitleSourceRevision
-                    )
-                }
-            },
-            onResetNLEClipReorderMode: {
-                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                guard let plan = clipReorderModeCoordinator.reset() else { return }
-                applyScheduledNLEClipReorderPreview(plan)
-                if let snapshot = clipReorderModeCoordinator.documentSnapshot {
-                    guard model.settleNLEClipReorderPreview(from: snapshot) else {
-                        endNLEClipReorderModeAfterDocumentRestore()
-                        return
-                    }
-                    clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
-                        model.subtitleSourceRevision
-                    )
-                }
-            },
-            onDeleteSelectedNLEClipInReorderMode: {
-                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                guard let plan = clipReorderModeCoordinator.stageDeleteSelected() else {
-                    return
-                }
-                applyScheduledNLEClipReorderPreview(plan)
-                if let selectedClipID = plan.selectedClipID,
-                   let clip = plan.clips.first(where: { $0.id == selectedClipID }) {
-                    model.seek(
-                        toFrame: clip.timelineStartFrame,
-                        exact: true,
-                        clearsSelection: false
-                    )
-                }
-                clipReorderModeCoordinator.recordExpectedTimelineRevision(
-                    model.nleTimelineClipsRevision
-                )
-                clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
-                    model.subtitleSourceRevision
-                )
-            },
-            onCancelNLEClipReorderMode: {
-                cancelNLEClipReorderModeIfNeeded()
-            },
-            onConfirmNLEClipReorderMode: {
-                guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                clipReorderModeCoordinator.flushScheduledDocumentPreview()
-                guard let snapshot = clipReorderModeCoordinator.documentSnapshot else {
-                    clipReorderModeCoordinator.finish()
-                    isClipReorderModeActive = false
-                    model.endNLEClipReorderPreviewSession()
-                    return
-                }
-                guard !clipReorderModeCoordinator.hasDocumentConflict(
-                    currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
-                    timelineRevision: model.nleTimelineClipsRevision,
-                    subtitleSourceRevision: model.subtitleSourceRevision
-                ) else {
-                    cancelNLEClipReorderModeIfNeeded()
-                    return
-                }
-                let invalidatedTransitionCount = model
-                    .invalidatedNLEClipTransitionCount(afterReorderFrom: snapshot)
-                if invalidatedTransitionCount > 0 {
-                    pendingClipReorderTransitionRemovalCount = invalidatedTransitionCount
-                } else {
-                    commitNLEClipReorderModeIfPossible()
-                }
             },
             onBeginNLEClipInPlaceReorder: { beginNLEClipInPlaceReorder(clipID: $0) },
             onMoveNLEClipInPlaceReorder: { moveNLEClipInPlaceReorder(clipID: $0, to: $1) },
@@ -3443,10 +3300,6 @@ struct ContentView: View {
             onCancelPreviewedFrameJump: { frame in model.rollbackPreviewedFrameJump(to: frame) },
             onSeekToFrame: { frame in
                 model.jumpToFrame(frame)
-                if isClipReorderModeActive,
-                   let clipID = model.syncedNLEClipID(at: frame) {
-                    _ = clipReorderModeCoordinator.select(clipID: clipID)
-                }
             },
             projectDisplayName: model.savedProjectDisplayName,
             onUpdateVideoCanvasDisplaySettings: { settings in
@@ -3467,9 +3320,6 @@ struct ContentView: View {
             },
             onSelectNLEClip: { clipID in
                 _ = model.focusNLEClip(clipID)
-                if isClipReorderModeActive {
-                    _ = clipReorderModeCoordinator.select(clipID: clipID)
-                }
             },
             onSelectNLEClipForScrub: { clipID in
                 model.selectedNLEClipID = clipID
