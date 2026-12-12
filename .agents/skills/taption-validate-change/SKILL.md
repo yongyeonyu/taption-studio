@@ -110,6 +110,15 @@ Report a suite that cannot be made to fail as no evidence, not as PASS.
   `/tmp` or `~/Library`.
 - Reuse identical compiler/index settings for a shared DerivedData lane;
   changing flags between host and test builds invalidates its build cache.
+- An incremental Debug build can keep running the old code after an
+  opaque-result source (`func x() -> some View`, `var x: some View`, not
+  `body`) changes: another file that embeds it is not recompiled, so the app
+  shows the old layout or crashes (INCBLD1212). Right before a direct
+  `xcodebuild` on a reused lane, while holding the lock, run
+  `python3 ios/Scripts/incremental_build_guard.py --derived-data <lane>`.
+  `run_xcodebuild_quiet`, `build_xcode27_device.sh` and `check_release_stack.sh`
+  already run it. A result that contradicts the source is a stale build until a
+  clean build reproduces it.
 - If the only large volume is ExFAT (no symlinks, no extended attributes),
   put DerivedData, `TMPDIR` and `SourcePackages` on an APFS sparse image created
   on it (`hdiutil create -type SPARSE -fs APFS`), mount it for the run, and

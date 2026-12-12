@@ -69,6 +69,9 @@ COMMON_FLAGS=(
 source "$SCRIPT_DIR/build_lock.sh"
 taption_build_lock_acquire || exit 3
 cd "$IOS_DIR"
+# INCBLD1212: the Debug build-for-testing below is incremental; clear a stale
+# build before reusing the lane.
+python3 "$SCRIPT_DIR/incremental_build_guard.py" --derived-data "$DERIVED_DATA" || exit 1
 
 echo "Release stack gate: ${STACK_KB} KB on simulator $SIMULATOR"
 if ! xcodebuild build "${COMMON_FLAGS[@]}" -configuration Release > "$BUILD_LOG" 2>&1; then
