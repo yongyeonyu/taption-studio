@@ -889,8 +889,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
 
     /// Budget ≤ 110s. Splits the playhead subtitle through the scissors
     /// (subtitle target, popup confirm) asserting the visible tile count grows,
-    /// then long-presses a tile and drags horizontally to range-select the
-    /// neighbor and executes 덮치기 (overwrite) from
+    /// then sweeps from a tile into its neighbor to range-select it and executes 덮치기 (overwrite) from
     /// `popup.subtitle_selection_actions`, asserting the neighbor was consumed.
     @MainActor
     func testPhysicalSubtitleSplitThenCoverOverwritesNeighbor() throws {
@@ -961,7 +960,8 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             let tile = tiles.element(boundBy: index)
             guard tile.exists else { continue }
             let frame = tile.frame
-            guard frame.width > 30, app.frame.insetBy(dx: 40, dy: 0).contains(
+            // A sweep must start more than 36 pt from any cue edge.
+            guard frame.width > 90, app.frame.insetBy(dx: 40, dy: 0).contains(
                 CGPoint(x: frame.midX, y: frame.midY)
             ) else { continue }
             let distance = abs(frame.midX - app.frame.midX)
@@ -979,21 +979,24 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             step: "subtitle-cover",
             startFrame: currentPlayheadFrame(app)
         )
-        // Long-press (activation 0.4s, stationary) then drag right ≥ 24pt to
-        // range-select the NEXT segment; release resolves the selection popup.
+        // BUG-015: a selection sweep is a drag without a hold (a 0.4 s hold is
+        // Reorder, SUBTITLE_SEGMENT_UX_SCENARIO.md item 2). Sweep from the
+        // cue's centre to 40 pt past its end so the finger lands in the NEXT
+        // cue; release opens the selection popup.
         let pressOrigin = tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let sweepDistance = tile.frame.width / 2 + 40
         pressOrigin.press(
-            forDuration: 0.55,
-            thenDragTo: pressOrigin.withOffset(CGVector(dx: 70, dy: 0)),
-            withVelocity: .slow,
-            thenHoldForDuration: 0.3
+            forDuration: 0.05,
+            thenDragTo: pressOrigin.withOffset(CGVector(dx: sweepDistance, dy: 0)),
+            withVelocity: .default,
+            thenHoldForDuration: 0.1
         )
         let selectionPopup = app.descendants(matching: .any)["popup.subtitle_selection_actions"].firstMatch
         if !selectionPopup.waitForExistence(timeout: 4) {
             attachFailureContext(app, step: "subtitle-cover", element: tile)
             XCTFail(
-                "Long-press range selection did not open popup.subtitle_selection_actions "
-                    + "(release after a \(70)pt rightward hold-drag)"
+                "Selection sweep did not open popup.subtitle_selection_actions "
+                    + "(release after a \(Int(sweepDistance))pt rightward sweep)"
             )
             return
         }

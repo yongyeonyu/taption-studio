@@ -104,16 +104,9 @@ extension SubtitleFrameTrackView {
         targetFrame: Int,
         resolutionContext: SubtitleSegmentSelectionActionState.ResolutionContext
     ) -> SubtitleSegmentSelectionActionState? {
-        guard let anchorRange = resolutionContext.frameRanges[anchorSegmentID] else {
-            return nil
-        }
-        let translationX = targetFrame == anchorRange.startFrame
-            ? 0
-            : (targetFrame < anchorRange.startFrame ? -1 : 1)
-        return SubtitleSegmentSelectionActionState.resolve(
+        SubtitleSegmentSelectionActionState.resolveSweep(
             using: resolutionContext,
             anchorSegmentID: anchorSegmentID,
-            translationX: CGFloat(translationX),
             targetFrame: targetFrame
         )
     }
