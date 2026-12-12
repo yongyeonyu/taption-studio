@@ -426,11 +426,16 @@ log or recording. Procedure: `taption-device-handoff`.
 
 ### BUG-015 — Selection sweep opens no selection popup on the iPad
 
-- `testPhysicalSubtitleSplitThenCoverOverwritesNeighbor` fails at its cover
-  step; its 0.55 s hold is Reorder under `SUBTITLE_SEGMENT_UX_SCENARIO.md`
-  item 2, and a quick sweep also opened no `popup.subtitle_selection_actions`.
-  Next: the same sweep on the simulator with `segmentSweepSelectionGesture`
-  logging, then harness or product.
+- Cause found (`BUGSWP1212`, 2026-12-12): the track sweep passed a translation
+  of ±1 to the selection resolver, whose direction threshold is 24 pt, so
+  every sweep selected the anchor alone and the popup (2+ cues) never opened.
+  Fixed in source: `SubtitleSegmentSelectionActionState.resolveSweep`
+  takes the direction from the finger's frame. Unit: 3 new tests pass, 2 fail
+  with the fix off.
+- `testPhysicalSubtitleSplitThenCoverOverwritesNeighbor` now sweeps without a
+  hold (the 0.55 s hold was Reorder). On the simulator it stops earlier, at
+  "no subtitle row near the playhead after trackpad move", with or without the
+  fix. Open: one iPad run of that test.
 
 ### BUG-016 — Auto caption stays at 3 % (`STT3PC1206`)
 

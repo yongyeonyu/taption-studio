@@ -129,6 +129,34 @@ struct SubtitleSegmentSelectionActionState: Identifiable, Equatable, Sendable {
         )
     }
 
+    /// Selection sweep on the subtitle track: the direction comes from where
+    /// the finger is (`targetFrame` against the anchor's start), not from a
+    /// translation distance. BUG-015: the sweep passed a translation of ±1,
+    /// below the 24 pt direction threshold, so every sweep resolved to the
+    /// anchor alone and never opened the selection popup.
+    static func resolveSweep(
+        using context: ResolutionContext,
+        anchorSegmentID: UUID,
+        targetFrame: Int
+    ) -> SubtitleSegmentSelectionActionState? {
+        guard let anchorRange = context.frameRanges[anchorSegmentID] else {
+            return nil
+        }
+        let threshold = SubtitleSegmentLongPressMergeGesturePolicy.minimumHorizontalTranslation
+        let translationX: CGFloat
+        if targetFrame == anchorRange.startFrame {
+            translationX = 0
+        } else {
+            translationX = targetFrame < anchorRange.startFrame ? -threshold : threshold
+        }
+        return resolve(
+            using: context,
+            anchorSegmentID: anchorSegmentID,
+            translationX: translationX,
+            targetFrame: targetFrame
+        )
+    }
+
     static func resolve(
         using context: ResolutionContext,
         anchorSegmentID: UUID,

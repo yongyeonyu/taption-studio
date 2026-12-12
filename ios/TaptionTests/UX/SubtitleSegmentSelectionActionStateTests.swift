@@ -19,6 +19,65 @@ struct SubtitleSegmentSelectionActionStateTests {
         #expect(context.lastIndex(startFrameLessThanOrEqualTo: 120) == 2)
     }
 
+    /// BUG-015: a selection sweep that ends inside the next cue selects both
+    /// cues, so release opens the Merge | Overwrite | Delete popup.
+    @Test func sweepIntoNextCueSelectsBothCues() {
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Third")
+        let context = SubtitleSegmentSelectionActionState.ResolutionContext(
+            from: [first, second, third],
+            fps: 30
+        )
+        let insideSecond = FrameClockSync.segmentFrameRange(for: second, fps: 30).lowerBound + 5
+
+        let selection = SubtitleSegmentSelectionActionState.resolveSweep(
+            using: context,
+            anchorSegmentID: first.id,
+            targetFrame: insideSecond
+        )
+
+        #expect(selection?.selectedSegmentIDs == [first.id, second.id])
+        #expect(selection?.direction == .next)
+        #expect(selection?.allowsOverwrite == true)
+    }
+
+    @Test func sweepTowardPreviousCueSelectsBothCues() {
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        let context = SubtitleSegmentSelectionActionState.ResolutionContext(
+            from: [first, second],
+            fps: 30
+        )
+
+        let selection = SubtitleSegmentSelectionActionState.resolveSweep(
+            using: context,
+            anchorSegmentID: second.id,
+            targetFrame: 10
+        )
+
+        #expect(selection?.selectedSegmentIDs == [first.id, second.id])
+        #expect(selection?.direction == .previous)
+    }
+
+    @Test func sweepInsideAnchorSelectsAnchorOnly() {
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        let context = SubtitleSegmentSelectionActionState.ResolutionContext(
+            from: [first, second],
+            fps: 30
+        )
+
+        let selection = SubtitleSegmentSelectionActionState.resolveSweep(
+            using: context,
+            anchorSegmentID: first.id,
+            targetFrame: 12
+        )
+
+        #expect(selection?.selectedSegmentIDs == [first.id])
+        #expect(selection?.allowsOverwrite == false)
+    }
+
     @Test func resolveReturnsAnchorOnlyBeforeThreshold() {
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let second = SubtitleSegment(index: 2, start: 1.2, end: 2.0, text: "Second")
