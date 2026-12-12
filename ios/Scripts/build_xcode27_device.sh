@@ -25,6 +25,8 @@ taption_build_lock_acquire || exit 1
 
 cd "$IOS_DIR"
 set +e
+# INCBLD1212: clear a stale incremental build before reusing the lane.
+python3 "$SCRIPT_DIR/incremental_build_guard.py" --derived-data "$DERIVED_DATA_PATH" || { taption_build_lock_release; exit 1; }
 DEVELOPER_DIR="$XCODE_DEVELOPER_DIR" xcodebuild build \
   -project taption.xcodeproj \
   -scheme Taption \

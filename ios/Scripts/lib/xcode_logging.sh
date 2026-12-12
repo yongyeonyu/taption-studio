@@ -100,8 +100,18 @@ run_xcodebuild_quiet() {
   fi
 
   local start_epoch end_epoch xcodebuild_status git_sha manifest_path logging_dir repo_root
-  start_epoch="$(date -u '+%s')"
   logging_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  # INCBLD1212: a reused DerivedData lane can keep a stale incremental build
+  # after an opaque-result (`some View`) source changes; the guard clears the
+  # app intermediates first.
+  local previous_arg=""
+  for arg in "$@"; do
+    if [[ "$previous_arg" == "-derivedDataPath" ]]; then
+      python3 "$logging_dir/../incremental_build_guard.py" --derived-data "$arg" || return 1
+    fi
+    previous_arg="$arg"
+  done
+  start_epoch="$(date -u '+%s')"
   repo_root="$(cd "$logging_dir/../../.." && pwd)"
   git_sha="$(git -C "$repo_root" rev-parse HEAD 2>/dev/null || true)"
   manifest_path="${log_path}.json"
