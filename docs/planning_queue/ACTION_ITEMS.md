@@ -612,8 +612,6 @@ PyTorch pickle or GPL FFmpeg in the app).
   run the `ld -r` check in `ios/Reports/IPDXCU1201/result.md`. `D10`.
 - `W16` design layer: review literal `.semibold` and `cornerRadius` 8/12
   values one by one (`DSGNRC1201`); timeline core excluded.
-- `W13` jamo typing effect: close-restore payload and autosave of an unsaved
-  toggle (`JAM1125A01`).
 - Help rewrite notes per feature: `docs/help_backlog.md`.
 
 ## Documentation drift
@@ -747,7 +745,9 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   one badge per visible line, no clipped "--".
 - [ ] **JAM1125A01 jamo typing effect.** Undo restores a speed change; split
   keeps both halves green; save/reopen keeps it; SRT export cumulative and
-  burned video; the project's own SRT stays one cue per line.
+  burned video; the project's own SRT stays one cue per line. Next candidate
+  (`TYPFX1212`): toggle an effect without saving, force-quit, reopen and
+  accept the recovery: the effect is back and the project shows unsaved.
 - [ ] **KBF1127A01 floating keyboard toolbar** (automated parts pass). Rotate
   and hide/show: still above the keyboard; floating keyboard; picker at the
   keyboard edge fully visible; playback disables it; VoiceOver move hint and

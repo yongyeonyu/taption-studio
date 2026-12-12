@@ -1385,6 +1385,66 @@ extension ContentViewModelTests {
         #expect(eventNames.contains("nle_multiclip_autosave_restored"))
     }
 
+    /// TYPFX1212: a typing-effect toggle made after the last save lived only
+    /// in memory; the recovery copy now carries it.
+    @Test func aRecoveryCopyOnTheOpenedHeadRestoresAnUnsavedTypingEffect() async throws {
+        let localProject = makeLocalProjectStore()
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let recentSuiteName = "ContentViewModelRecoveryTypingTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let projectURL = try await writeSessionReplacementProject(
+            named: "Recovery Typing", text: "Head", in: localProject.directory
+        )
+        let autosaveStore = SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory())
+        var restoredFields: [String: AutomationLogValue] = [:]
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: recentDefaults),
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: autosaveStore,
+            automationLogger: { event, fields in
+                if event == "nle_multiclip_autosave_restored" { restoredFields = fields }
+            }
+        )
+        model.loadFinalierProject(from: projectURL)
+        let identity = try #require(FinalierProjectStore.autosaveBackupIdentity(of: projectURL))
+        let entry = try #require(model.recentProjects.first { $0.isFinalierProject })
+        let context = try #require(entry.autosaveContext)
+        let lineID = try #require(model.subtitles.first { !$0.isGap }?.id)
+
+        // Toggle only, no text edit: then lose the session without a save.
+        model.setSubtitleTypingEffect(true, for: lineID)
+        let typed = model.subtitleTypingEffect
+        model.performAutosaveBackup(reason: "background")
+        await model.subtitleAutosaveBackupWriteTask?.value
+        #expect(try autosaveStore.backup(for: context)?.env?.subtitleTypingEffect == typed)
+
+        model.loadFinalierProject(from: projectURL)
+        #expect(!model.isSubtitleTypingEffectEnabled(for: lineID))
+        model.restoreRecentAutosaveNLETimelineIfAvailable(
+            for: entry,
+            openedFinalierHead: (projectID: identity.projectID, generationID: identity.headGenerationID)
+        )
+
+        #expect(model.isSubtitleTypingEffectEnabled(for: lineID))
+        #expect(model.hasUnsavedSubtitleTypingEffectChanges)
+        #expect(restoredFields["typing_effect_restored"] == .bool(true))
+    }
+
+    @Test func recoveryTypingEffectIsRestoredOnlyOverAMatchedPackageHead() {
+        let policy = SubtitleAutosaveRestorePolicy.self
+        let typed = SubtitleTypingEffectSettings(lineIDs: [UUID()], speed: 1.5)
+        #expect(policy.typingEffectToRestore(copy: typed, current: .empty, openedOverPackageHead: true) == typed)
+        // A copy from an older build has no typing state.
+        #expect(policy.typingEffectToRestore(copy: nil, current: .empty, openedOverPackageHead: true) == nil)
+        #expect(policy.typingEffectToRestore(copy: typed, current: typed, openedOverPackageHead: true) == nil)
+        // A toggle the user removed before the copy is restored as removed.
+        #expect(policy.typingEffectToRestore(copy: .empty, current: typed, openedOverPackageHead: true) == .empty)
+        #expect(policy.typingEffectToRestore(copy: typed, current: .empty, openedOverPackageHead: false) == nil)
+    }
+
     @Test func recoveryRowsAreRestoredOnlyOverAMatchedPackageHead() {
         let policy = SubtitleAutosaveRestorePolicy.self
         let head = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Head")]

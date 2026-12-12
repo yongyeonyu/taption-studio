@@ -467,8 +467,14 @@ extension ContentViewModel {
                 current: subtitles,
                 openedOverPackageHead: openedFinalierHead != nil
             )
+            // TYPFX1212: same gate as the rows; the effect is keyed by row id.
+            let restoredTypingEffect = SubtitleAutosaveRestorePolicy.typingEffectToRestore(
+                copy: env.subtitleTypingEffect,
+                current: subtitleTypingEffect,
+                openedOverPackageHead: openedFinalierHead != nil
+            )
             guard shouldRestoreTimeline || shouldRestoreCanvas || shouldRestoreCutBoundaries
-                    || restoredSubtitles != nil else {
+                    || restoredSubtitles != nil || restoredTypingEffect != nil else {
                 return
             }
             if shouldRestoreTimeline {
@@ -513,6 +519,10 @@ extension ContentViewModel {
                 subtitles = restoredSubtitles
                 refreshSubtitleUnsavedChanges()
             }
+            if let restoredTypingEffect {
+                subtitleTypingEffect = restoredTypingEffect
+                refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
+            }
             prewarmLoadedProjectEditingRuntime(source: "recent_project_autosave_restore")
             logAutomation(
                 "nle_multiclip_autosave_restored",
@@ -524,6 +534,7 @@ extension ContentViewModel {
                     "cut_boundary_restored": .bool(shouldRestoreCutBoundaries),
                     "cut_boundary_count": .int(env.cutBoundaries.count),
                     "subtitles_restored": .bool(restoredSubtitles != nil),
+                    "typing_effect_restored": .bool(restoredTypingEffect != nil),
                     "nle_multiclip_autosave_restore_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "status": .string("ok")
                 ]
@@ -551,6 +562,18 @@ private extension String {
 
 /// REVFIX1128 #2: which subtitle rows a recovery copy puts back.
 nonisolated enum SubtitleAutosaveRestorePolicy {
+    /// TYPFX1212: the copy's typing-effect state, under the same rule as the
+    /// rows: only over a matched package head, only when it differs, and never
+    /// from a copy that predates the field.
+    static func typingEffectToRestore(
+        copy: SubtitleTypingEffectSettings?,
+        current: SubtitleTypingEffectSettings,
+        openedOverPackageHead: Bool
+    ) -> SubtitleTypingEffectSettings? {
+        guard openedOverPackageHead, let copy, copy != current else { return nil }
+        return copy
+    }
+
     /// The copy's rows, when it has any, they differ from the opened rows,
     /// and the copy was matched to the opened package head. Nil otherwise: a
     /// copy from an older build has no rows, and a media session has no head

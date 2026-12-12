@@ -280,7 +280,8 @@ extension ContentViewModel {
             cutBoundaries: currentProjectCutBoundariesForPersistence(),
             markers: currentProjectMarkersForPersistence(),
             videoCanvasDisplaySettings: videoCanvasDisplaySettings,
-            subtitles: subtitles
+            subtitles: subtitles,
+            subtitleTypingEffect: subtitleTypingEffect
         )
 
         let srtContent = srtExportContent(for: effectiveSRTSaveFormat, usesStoredTimeline: true)
