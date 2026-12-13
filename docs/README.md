@@ -39,6 +39,7 @@ owner document needed for the task.
 | [`PRIVACY_MOSAIC_DESIGN.md`](product_behavior/PRIVACY_MOSAIC_DESIGN.md) | Unshipped record `PRIVMOS1208`: one-tap on-device face, plate and logo masking (free feature) — not approved to start |
 | [`CANVAS_EXPORT_ENCODER_DESIGN.md`](product_behavior/CANVAS_EXPORT_ENCODER_DESIGN.md) | ADR `CANVENC1201` (accepted): canvas-to-export parity and the BOKKI Encoder HEVC engine in FINALiER |
 | [`MONETIZATION_AND_HELP_POLICY.md`](product_behavior/MONETIZATION_AND_HELP_POLICY.md) | Paid-upfront pricing, no-ads/no-IAP policy and the Help copy source rule |
+| [`SUBTITLE_EMPHASIS_DESIGN.md`](product_behavior/SUBTITLE_EMPHASIS_DESIGN.md) | Accepted record `EMPHDS1213` (2026-12-13): subtitle emphasis as a separate layer apart from speaker colour, in SRT, preview and video (`FEAT-028` Phase 4) — not built yet |
 | [`TEXT_STICKER_DECOR_DESIGN.md`](product_behavior/TEXT_STICKER_DECOR_DESIGN.md) | Stickers and decoration contract (`FEAT-034`), in the app since 2026-12-08 |
 | [`TIMELINE_LAYERS_DESIGN.md`](product_behavior/TIMELINE_LAYERS_DESIGN.md) | In-place clip reorder (stage 1, in source) and the unbuilt layer stages 2–5 (`LAYDRG1205`) |
 | [`MULTIPLATFORM_SUPPORT_PLAN.md`](product_behavior/MULTIPLATFORM_SUPPORT_PLAN.md) | Unshipped Mac Catalyst, iPhone and iPhone Duo plan (`FEAT-035`, `MACCAT1205`) |
