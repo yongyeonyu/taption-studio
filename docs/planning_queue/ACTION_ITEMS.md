@@ -524,11 +524,11 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 
 - **FEAT-035 Mac, iPhone, iPhone Duo** (`MULTIPLATFORM_SUPPORT_PLAN.md`; one
   purchase, price unchanged). Catalyst slices for all six binary
-  XCFrameworks (2026-12-13). The app builds and launches for Mac Catalyst on
-  branch `claude/maccat-m2` only; open: Mac menus, windows, shortcuts, files,
-  microphone and the hands-on Mac checklist (stage 1). No
-  TestFlight or review build enables another family before the owner
-  schedules it.
+  XCFrameworks (2026-12-13). The app builds and launches for Mac Catalyst,
+  in `main` since 2026-12-13 (owner); the iPad app stays `UIDeviceFamily`
+  `[2]`. Open: Mac menus, windows, shortcuts, files, microphone, Release Mac
+  build and the hands-on Mac checklist (stage 1); adding the macOS platform
+  and uploading a Mac build in App Store Connect is the owner's step.
 - **FEAT-002 iPhone editor** (`boundaries/editor-ui.md`): hands-on physical
   iPhone pass (2B); fix the relaunch flake in
   `PhoneSurfaceScreenshotUITests`/`PhonePopupInventoryUITests` ("start-ch2

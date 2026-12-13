@@ -9,6 +9,11 @@ Owner-facing plan: https://claude.ai/artifact/Uu8eRnHrMVMaBm9CXZ8kJj
    update after approval. A device family cannot be removed once released, so
    no TestFlight or review build may enable another family or Mac Catalyst
    before the owner schedules it.
+   Update 2026-12-13: the owner had the Mac Catalyst switch merged into
+   `main` (`MACCAT1205` M2). The iPad app's `UIDeviceFamily` stays `[2]`;
+   the Mac app appears on the App Store only when the macOS platform is added
+   in App Store Connect and a Mac build is uploaded, which stays the owner's
+   step.
 2. Mac support is **Mac Catalyst from the start**, not "iPad app on Apple
    silicon" (which was the recommendation) and not a native macOS rewrite.
 3. Order: **Mac, then iPhone, then iPhone Duo** (the foldable released
@@ -68,11 +73,11 @@ Notes for the last three slices (finished 2026-12-13):
 | Stage | Work | Done when |
 |---|---|---|
 | 0 | iPad-only resubmission, no change from this plan | Approved |
-| 1 | Finish the three slices; enable Catalyst on the app target on a branch; fix compile errors; Mac menus, window sizes, shortcuts, file import/export, microphone | The app builds for Mac Catalyst and passes a hands-on Mac checklist |
+| 1 | Finish the three slices; enable Catalyst on the app target; fix compile errors; Mac menus, window sizes, shortcuts, file import/export, microphone | The app builds for Mac Catalyst and passes a hands-on Mac checklist |
 | 2 | iPhone: `ACTION_ITEMS.md` Phase 6 and checklist 2B on the shared iPhone 11 Pro (announce to the owner before any device action) | One candidate passes 2A and 2B |
 | 3 | iPhone Duo: replace the 71 `userInterfaceIdiom` branches with size-based layout so the unfolded inner display gets the wide layout; keep edit state across fold and unfold; check closed, half-open and open postures in the simulator | Fold and unfold never lose playhead, selection or undo |
 
-### Stage 1 progress (2026-12-13, branch `claude/maccat-m2`)
+### Stage 1 progress (2026-12-13, merged to `main` at the owner's word)
 
 - The app builds for Mac Catalyst (Debug, arm64) and opens its first-run
   screen on this Mac. Settings on the app target only: `SUPPORTS_MACCATALYST`,
