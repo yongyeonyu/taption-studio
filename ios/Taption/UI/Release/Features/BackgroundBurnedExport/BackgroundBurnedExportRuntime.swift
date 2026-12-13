@@ -42,6 +42,7 @@ enum BackgroundBurnedExportRuntime {
             jobDirectory: directory
         )
         renderResources.decorData = snapshot.decorData
+        renderResources.subtitleEmphasis = snapshot.subtitleEmphasis ?? .empty
         AutomationLogger.shared.log("background_burned_export_run_started", fields: [
             "job_id": .string(snapshot.jobID.uuidString),
             "run_generation": .string(job.executionGeneration.uuidString),

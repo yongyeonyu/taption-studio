@@ -468,6 +468,7 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
         LocalizedActiveSubtitlePresentation?
     @State private var localizedProjectFrame: Int?
     @Environment(\.subtitleTypingEffect) private var subtitleTypingEffect
+    @Environment(\.subtitleEmphasis) private var subtitleEmphasis
 
     var body: some View {
         let displayedActiveSubtitleSegment =
@@ -501,6 +502,11 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
                     isPremiumActive: isPremiumActive,
                     projectFrame: displayedProjectFrame,
                     fps: fps,
+                    emphasis: SubtitleEmphasisPresentation.spans(
+                        subtitleEmphasis,
+                        for: displayedActiveSubtitleSegment,
+                        typingEffect: subtitleTypingEffect
+                    ),
                     allowsAvatarEditing: allowsAvatarEditing,
                     onAvatarInteractionBegan: onAvatarInteractionBegan,
                     onAvatarEdit: onAvatarEdit

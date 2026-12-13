@@ -2307,8 +2307,12 @@ struct ContentView: View {
         )
         #endif
         decoratedMainNavigationStack
-            // JAM1125A01: typing-effect selection for the editor rows and timeline.
-            .environment(\.subtitleTypingEffect, model.subtitleTypingEffect)
+            // JAM1125A01 + EMPHDS1213: typing effect and emphasis for the
+            // editor rows, timeline and player overlay, in one modifier.
+            .modifier(SubtitleTextLayersEnvironment(
+                typingEffect: model.subtitleTypingEffect,
+                emphasis: model.subtitleEmphasis
+            ))
             .taptionPopupMenu(title: appUILocalization.text(BatchCaptionQueueStrings.captionChoiceTitle),
                 systemImage: "captions.bubble",
                 isPresented: Binding(get: { captionOutputChoice.isPresented }, set: { presented in

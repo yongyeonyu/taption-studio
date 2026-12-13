@@ -314,3 +314,18 @@ nonisolated enum SubtitleEmphasisSRT {
         return result
     }
 }
+
+/// EMPHDS1213: what the player overlay draws for the active caption. A
+/// typing-effect line types its words out, so it carries no emphasis, the
+/// same rule as the exports.
+nonisolated enum SubtitleEmphasisPresentation {
+    static func spans(
+        _ emphasis: SubtitleEmphasis,
+        for segment: SubtitleSegment?,
+        typingEffect: SubtitleTypingEffectSettings
+    ) -> [SubtitleEmphasisSpan] {
+        guard let segment, !emphasis.isEmpty,
+              !typingEffect.lineIDs.contains(segment.id) else { return [] }
+        return emphasis.spans(for: segment.id)
+    }
+}
