@@ -243,6 +243,24 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
         glossaryStatus = .added(count: added, savedImmediately: !defersPersistence)
     }
 
+    /// Adds glossary lines the user already reviewed elsewhere (the external AI
+    /// glossary checklist, ADR `BYOA1213P3`) through the same admission and
+    /// draft/save path as a confirmed file import. Returns how many rules were
+    /// added; duplicates and conflicts with the current note add nothing.
+    @discardableResult
+    func addReviewedGlossary(data: Data) -> Int {
+        pendingGlossaryData = data
+        glossaryStatus = nil
+        confirmGlossaryImport()
+        guard case .added(let count, _) = glossaryStatus else { return 0 }
+        return count
+    }
+
+    /// Lowercased sources and targets of the visible note (draft included).
+    var knownGlossaryWords: Set<String> {
+        Set(note.rules.flatMap { [$0.from.lowercased(), $0.to.lowercased()] })
+    }
+
     /// The visible note (draft included) as a CSV glossary. The view presents the
     /// file exporter and reports the outcome through `finishGlossaryExport`.
     func makeGlossaryExport() -> WordCorrectionGlossary.Export? {

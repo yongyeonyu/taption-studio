@@ -4155,6 +4155,20 @@
 "Changed the speaker of {value1} subtitles. One Undo restores them." = "Changed the speaker of {value1} subtitles. One Undo restores them.";
 "settingsAISpeakerReviewCancelledMessage" = "Speaker check cancelled.";
 "Speaker check cancelled." = "Speaker check cancelled.";
+"settingsAIGlossaryTitle" = "Suggest Glossary";
+"Suggest Glossary" = "Suggest Glossary";
+"settingsAIGlossaryDetail" = "Sends this project's subtitle text to Claude, which suggests misspelled names and terms. Applied terms are added to the correction note; subtitles do not change until you apply the note.";
+"Sends this project's subtitle text to Claude, which suggests misspelled names and terms. Applied terms are added to the correction note; subtitles do not change until you apply the note." = "Sends this project's subtitle text to Claude, which suggests misspelled names and terms. Applied terms are added to the correction note; subtitles do not change until you apply the note.";
+"settingsAIGlossaryRunningTemplate" = "Finding terms: {value1} of {value2}";
+"Finding terms: {value1} of {value2}" = "Finding terms: {value1} of {value2}";
+"settingsAIGlossaryNoChangesMessage" = "No new terms suggested.";
+"No new terms suggested." = "No new terms suggested.";
+"settingsAIGlossaryAppliedTemplate" = "Added {value1} terms to the correction note.";
+"Added {value1} terms to the correction note." = "Added {value1} terms to the correction note.";
+"settingsAIGlossaryCancelledMessage" = "Glossary suggestion cancelled.";
+"Glossary suggestion cancelled." = "Glossary suggestion cancelled.";
+"settingsAIGlossaryOccurrencesTemplate" = "{value1} times";
+"{value1} times" = "{value1} times";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "Fillers and Silences";
