@@ -158,6 +158,13 @@ Owners, rules and the decision record are in
   Spans apply as memo markers through the same bridge to
   `applyProposedMemoMarkers` (one Undo; a marker that already has a memo is
   kept). Proof: `ExternalAIShortsTests`.
+- Transcript Q&A (Phase 4): `ExternalAITranscriptQuestionTask` (question plus
+  rows in chunks, matches bounded and deduplicated),
+  `ExternalAIClaudeTransport+TranscriptQuestion` (question, row text and
+  whole-second starts only), `ExternalAITranscriptQuestionSession`/`SectionView`.
+  Results only navigate through the same bridge's `jumpToSubtitle`
+  (`selectSubtitleAndSyncPlayback`); no document change, no Undo entry.
+  Proof: `ExternalAITranscriptQuestionTests`.
 - Focused proof: `ios/TaptionTests/Core/ExternalAI/ExternalAIConnectionTests.swift`
   and `ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`.
 

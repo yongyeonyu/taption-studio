@@ -4222,6 +4222,25 @@
 "Marked {value1} spans. Undo removes the markers in one step." = "구간 {value1}개를 표시했습니다. 실행 취소 한 번으로 마커를 지울 수 있습니다.";
 "settingsAIShortsCancelledMessage" = "쇼츠 구간 찾기를 취소했습니다.";
 "Shorts search cancelled." = "쇼츠 구간 찾기를 취소했습니다.";
+"settingsAIQuestionTitle" = "영상에 질문하기";
+"Ask About This Video" = "영상에 질문하기";
+"settingsAIQuestionDetail" = "질문과 이 프로젝트의 자막 텍스트, 줄 시간을 Claude에 보내 답이 되는 줄을 찾습니다. 결과를 누르면 그 위치로 플레이헤드가 이동하며, 프로젝트는 바뀌지 않습니다.";
+"Sends your question and this project's subtitle text with line times to Claude, which points to the lines that answer it. Tap a result to move the playhead there; nothing in the project changes." = "질문과 이 프로젝트의 자막 텍스트, 줄 시간을 Claude에 보내 답이 되는 줄을 찾습니다. 결과를 누르면 그 위치로 플레이헤드가 이동하며, 프로젝트는 바뀌지 않습니다.";
+"settingsAIQuestionPlaceholder" = "영상에 대한 질문";
+"Question about the video" = "영상에 대한 질문";
+"settingsAIQuestionAskTitle" = "질문하기";
+"Ask" = "질문하기";
+"settingsAIQuestionRunningMessage" = "답을 찾는 중…";
+"Looking for the answer…" = "답을 찾는 중…";
+"settingsAIQuestionNoMatchesMessage" = "이 질문에 답하는 줄이 없습니다.";
+"No line answers this question." = "이 질문에 답하는 줄이 없습니다.";
+"settingsAIQuestionMissingMessage" = "그 줄은 이제 프로젝트에 없습니다.";
+"That line is no longer in the project." = "그 줄은 이제 프로젝트에 없습니다.";
+"settingsAIQuestionCancelledMessage" = "질문을 취소했습니다.";
+"Question cancelled." = "질문을 취소했습니다.";
+"settingsAIQuestionCloseTitle" = "닫기";
+"settingsAIQuestionJumpHint" = "플레이헤드를 이 줄로 옮깁니다.";
+"Moves the playhead to this line." = "플레이헤드를 이 줄로 옮깁니다.";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "군말·무음 정리";

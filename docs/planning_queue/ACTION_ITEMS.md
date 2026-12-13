@@ -568,10 +568,11 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   the overlapping row); every task on the one proposal engine
   (`BYOA1213P6`); publishing text with chapters as chapter markers
   (`BYOA1213P7`); Shorts spans as start/end memo markers (`BYOA1213P8`);
+  transcript Q&A that moves the playhead (`BYOA1213P9`);
   the AI tab stays closed in Release (DEBUG
   `-FinalierExternalAIConnectionPreview`). Open: see each screen, `W10`,
   Release stack gate; detection on long real media (time, heat), sound cues as
-  their own rows in empty time; Phase 4 Q&A and emphasis; Phase 5 storyboard (`FEAT-018`);
+  their own rows in empty time; Phase 4 emphasis (inline-span model, owner decision); Phase 5 storyboard (`FEAT-018`);
   Phase 6 real time and learning.
 
 ### Not started

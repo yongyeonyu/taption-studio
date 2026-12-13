@@ -112,23 +112,28 @@ extension ContentViewModel {
     }
 }
 
-/// The seam the AI settings panel uses to add chapter markers without holding
-/// the view model; injected by the document host.
+/// The seam the AI settings panel uses to add chapter and memo markers, and
+/// to move the playhead to a subtitle (transcript Q&A), without holding the
+/// view model; injected by the document host. One bridge keeps the ContentView
+/// environment chain short (device main-stack budget).
 struct ProposedChapterMarkerBridge {
     let isAvailable: Bool
     private let applyChapters: @MainActor ([ProposedChapterMarker]) -> Int
     private let applyMemoMarkers: @MainActor ([ProposedMemoMarker]) -> Int
+    private let jumpToSubtitleRow: @MainActor (UUID) -> Bool
 
     static let unavailable = ProposedChapterMarkerBridge(isAvailable: false) { _ in 0 }
 
     init(
         isAvailable: Bool = true,
         applyMemos: @escaping @MainActor ([ProposedMemoMarker]) -> Int = { _ in 0 },
+        jumpToSubtitle: @escaping @MainActor (UUID) -> Bool = { _ in false },
         apply: @escaping @MainActor ([ProposedChapterMarker]) -> Int
     ) {
         self.isAvailable = isAvailable
         self.applyChapters = apply
         self.applyMemoMarkers = applyMemos
+        self.jumpToSubtitleRow = jumpToSubtitle
     }
 
     @MainActor
@@ -138,6 +143,11 @@ struct ProposedChapterMarkerBridge {
             applyMemos: { [weak model] memos in
                 guard let model, !isLocked() else { return 0 }
                 return model.applyProposedMemoMarkers(memos)
+            },
+            jumpToSubtitle: { [weak model] id in
+                guard let model, model.subtitle(for: id) != nil else { return false }
+                model.selectSubtitleAndSyncPlayback(id)
+                return true
             },
             apply: { [weak model] chapters in
                 guard let model, !isLocked() else { return 0 }
@@ -151,6 +161,15 @@ struct ProposedChapterMarkerBridge {
     func applyMemos(_ memos: [ProposedMemoMarker]) -> Int {
         guard isAvailable else { return 0 }
         return applyMemoMarkers(memos)
+    }
+
+    /// Selects the subtitle and moves the playhead to it; false when the row
+    /// no longer exists.
+    @MainActor
+    @discardableResult
+    func jumpToSubtitle(_ id: UUID) -> Bool {
+        guard isAvailable else { return false }
+        return jumpToSubtitleRow(id)
     }
 
     @MainActor
