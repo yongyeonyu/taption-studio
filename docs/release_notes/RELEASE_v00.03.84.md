@@ -1,16 +1,21 @@
-# Taption 00.03.83 (391)
+# Taption 00.03.84 (392)
 
-- Release app version: `00.03.83`
-- Document version: `00.03.83-ios`
-- App build number: `391`
-- Candidate source: `main` at `ba90f96b2` plus this version cut. iPad-only,
-  paid upfront. Physical iPad candidate for the subtitle emphasis check,
-  requested by the owner on 2026-12-13 (`EMPHDV1213`). Not uploaded to
-  TestFlight. Later source changes need the next cut.
+- Release app version: `00.03.84`
+- Document version: `00.03.84-ios`
+- App build number: `392`
+- Candidate source: `main` at `a4f85d17d` plus this version cut. iPad-only,
+  paid upfront. Physical iPad candidate for the owner's all-tests-on-device
+  run, requested on 2026-12-13 (`DEVALL1213`). Not uploaded to TestFlight.
+  Later source changes need the next cut.
 
 ## Changes
 
-390 이후 추가된 변경:
+391 이후 추가된 변경:
+
+- **변경**: Cohere Transcribe 2.0을 메모리 8 GB 이상 iPad(M1 이후 전부)에서 내려받을 수 있습니다. 전에는 12 GB 이상이었습니다. 6 GB 기기에는 "8 GB 이상 필요"라고 안내합니다. (`COH8GB1213`)
+- 내부: Mac Catalyst로도 빌드됩니다(Mac 전용 조건문, 바이너리 조각). iPad 앱의 지원 기기는 그대로 iPad입니다. (`MACCAT1205`)
+
+391의 변경(390 이후):
 
 - **새 기능**: 자막 강조. 자막 안 단어를 굵게·기울임·밑줄·색(4가지)으로 강조합니다. 글자, 시간, 화자는 바뀌지 않고 실행 취소 한 번으로 되돌립니다. 프로젝트에 저장되고 복구·닫기 후 다시 열기에서도 남습니다. (`EMPH1213S1`)
   - 미리보기와 자막 입힌 영상·자막 영상에 같은 모양으로 그립니다. 타자 효과 줄과 문자 그림에는 넣지 않습니다. (`EMPH1213S4`)
@@ -187,6 +192,7 @@
 
 ## Evidence status
 
+- 392: 391 이후 앱 소스 변경은 위 두 건입니다. `CohereTranscribeTests` 32개 통과, 옛 기준이면 1개 실패 (`ios/Reports/COH8GB1213/result.md`). Mac 빌드 근거는 `ios/Reports/MACCAT1205/result.md`. 실기기 결과는 `ios/Reports/DEVALL1213/result.md`에 적습니다.
 - 390: 389 이후 앱 소스 변경은 `cc711662e` 한 건입니다. 그 커밋의 시뮬레이터 23개 묶음 268개 테스트 통과, 수정을 끄면 새 테스트 7개 실패 (`ios/Reports/REV3891211/result.md`). Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.82-390.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다.
 - 389: 388 이후 앱 소스 변경은 위 항목입니다. Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.81-389.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. 각 변경의 근거는 `ios/Reports/<ID>/result.md`에 있습니다.
 
@@ -209,6 +215,8 @@
 
 ## Candidate-specific unproved gates
 
+- 392에서 새로 열린 실기 항목 (`DEVALL1213`, iPad):
+  - 8 GB iPad에서 Cohere 2.0 줄이 열리고, 내려받기와 한 번 실행이 메모리 부족으로 끝나지 않는지.
 - 391에서 새로 열린 실기 항목 (`EMPHDV1213`, iPad):
   - 강조가 든 SRT 가져오기, 미리보기의 굵게·기울임·밑줄·색, 단어 선택 메뉴 "강조", 줄 메뉴 "강조 지우기", 실행 취소.
   - 자막 입힌 영상에 강조가 미리보기와 같은 모양으로 들어가는지.
