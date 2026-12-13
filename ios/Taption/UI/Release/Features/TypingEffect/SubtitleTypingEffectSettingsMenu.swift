@@ -143,6 +143,7 @@ extension SubtitleEditorRowContextAction {
         case .splitAtPlayhead: "split"
         case .addMarker: "add_marker"
         case .deleteMarker: "delete_marker"
+        case .removeEmphasis: "remove_emphasis"
         case .delete: "delete"
         }
     }

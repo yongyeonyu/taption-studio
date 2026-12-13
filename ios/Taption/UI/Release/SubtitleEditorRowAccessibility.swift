@@ -382,7 +382,8 @@ enum SubtitleEditorRowAccessibility {
         isGap: Bool,
         isEditingText: Bool,
         hasMarker: Bool,
-        hasTypingEffect: Bool = false
+        hasTypingEffect: Bool = false,
+        hasEmphasis: Bool = false
     ) -> [SubtitleEditorRowContextAction] {
         guard allowsContentEditing, !isGap, !isEditingText else { return [] }
         var actions: [SubtitleEditorRowContextAction] = [.splitAtPlayhead, .addMarker]
@@ -390,6 +391,9 @@ enum SubtitleEditorRowAccessibility {
             actions.append(.deleteMarker)
         }
         actions.append(.openTypingEffectSettings)
+        if hasEmphasis {
+            actions.append(.removeEmphasis)
+        }
         actions.append(.delete)
         return actions
     }
@@ -413,6 +417,8 @@ enum SubtitleEditorRowAccessibility {
             return localization.text(AppUIStrings.segmentContextMenuTypingEffectTitle)
         case .setTypingEffectSpeed(let preset):
             return typingEffectSpeedName(preset, localization)
+        case .removeEmphasis:
+            return localization.text(AppUIStrings.segmentContextMenuRemoveEmphasisTitle)
         case .delete:
             return localization.text(AppUIStrings.segmentContextMenuDeleteTitle)
         }
@@ -434,11 +440,16 @@ enum SubtitleEditorRowAccessibility {
 
     enum ContextActionRoute: Equatable {
         case openTypingEffectSettings
+        case removeEmphasis
         case dispatch
     }
 
     static func contextActionRoute(_ action: SubtitleEditorRowContextAction) -> ContextActionRoute {
-        action == .openTypingEffectSettings ? .openTypingEffectSettings : .dispatch
+        switch action {
+        case .openTypingEffectSettings: .openTypingEffectSettings
+        case .removeEmphasis: .removeEmphasis
+        default: .dispatch
+        }
     }
 
     static func typingEffectSpeedName(
@@ -547,8 +558,28 @@ extension SubtitleEditorRowView {
             isGap: segment.isGap,
             isEditingText: isEditingText,
             hasMarker: !markerFramesInSegment.isEmpty,
-            hasTypingEffect: subtitleTypingEffect.contains(segment.id)
+            hasTypingEffect: subtitleTypingEffect.contains(segment.id),
+            hasEmphasis: hasSubtitleEmphasis
         )
+    }
+
+    /// EMPHDS1213 stage 5: whether this line has emphasis the row menu can remove.
+    var hasSubtitleEmphasis: Bool {
+        !segment.isGap && !subtitleEmphasis.spans(for: segment.id).isEmpty
+    }
+
+    /// "Emphasize" in the edit menu of a selection; none on a typing-effect
+    /// line, which types its words out.
+    var subtitleEmphasisEditMenu: SubtitleEmphasisEditMenu? {
+        guard allowsContentEditing, !segment.isGap, subtitleEmphasisBridge.isAvailable,
+              !subtitleTypingEffect.contains(segment.id) else { return nil }
+        let segmentID = segment.id
+        let bridge = subtitleEmphasisBridge
+        return SubtitleEmphasisEditMenu(localization: appUILocalization) { span in
+            // The span is measured on the field's text: commit it first.
+            flushPendingTextCommit()
+            return bridge.applyEmphasis([(segmentID: segmentID, span: span)]) > 0
+        }
     }
 
     /// The one entry point for the menu and the accessibility actions.
@@ -558,6 +589,9 @@ extension SubtitleEditorRowView {
         switch SubtitleEditorRowAccessibility.contextActionRoute(action) {
         case .openTypingEffectSettings:
             isTypingEffectSettingsPresented = true
+        case .removeEmphasis:
+            flushPendingTextCommit()
+            subtitleEmphasisBridge.removeEmphasis(from: segment.id)
         case .dispatch:
             onContextAction(segment, action)
         }

@@ -329,3 +329,41 @@ nonisolated enum SubtitleEmphasisPresentation {
         return emphasis.spans(for: segment.id)
     }
 }
+
+/// EMPHDS1213 stage 5: the span a text selection in the editor describes.
+extension SubtitleEmphasisSpan {
+    /// Nil when the selection is empty, only spaces or crosses a line. The
+    /// selection is trimmed of spaces; `occurrence` counts the same words
+    /// earlier on that line, so the span lands exactly where it was selected.
+    /// A whole line may be emphasised by hand.
+    static func selection(
+        _ range: NSRange,
+        in text: String,
+        style: SubtitleEmphasisStyle,
+        colorHex: String? = nil
+    ) -> SubtitleEmphasisSpan? {
+        guard range.length > 0, let selected = Range(range, in: text) else { return nil }
+        var lower = selected.lowerBound
+        var upper = selected.upperBound
+        while lower < upper, text[lower].isWhitespace { lower = text.index(after: lower) }
+        while lower < upper, text[text.index(before: upper)].isWhitespace { upper = text.index(before: upper) }
+        guard lower < upper else { return nil }
+        let phrase = String(text[lower..<upper])
+        guard !phrase.contains("\n") else { return nil }
+        let lineStart = text[..<lower].lastIndex(of: "\n").map { text.index(after: $0) } ?? text.startIndex
+        let line = text[..<lineStart].filter { $0 == "\n" }.count
+        var searchStart = lineStart
+        var occurrence = 0
+        while let match = text.range(of: phrase, range: searchStart..<upper) {
+            if match.lowerBound == lower {
+                return SubtitleEmphasisSpan(
+                    line: line, phrase: phrase, occurrence: occurrence, style: style, colorHex: colorHex
+                )
+            }
+            occurrence += 1
+            searchStart = match.upperBound
+        }
+        // An earlier copy overlaps the selection: no occurrence index can name it.
+        return nil
+    }
+}
