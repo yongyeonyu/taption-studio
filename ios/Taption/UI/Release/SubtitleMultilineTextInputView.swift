@@ -105,6 +105,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var isInputLocked = false
     var allowsFocusAcquisition = true
     var keepsKeyboardLocked = false
+    /// EMPHDS1213 stage 5: "Emphasize" in the selection's edit menu.
+    var emphasisMenu: SubtitleEmphasisEditMenu? = nil
 
     private var softwareKeyboardAppearance: UIKeyboardAppearance {
         editorInterfaceSettings.palette.usesDarkSoftwareKeyboardAppearance
@@ -139,7 +141,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         onMarkedWordTap: ((SubtitleProofreadingRequest) -> Void)? = nil,
         isInputLocked: Bool = false,
         allowsFocusAcquisition: Bool = true,
-        keepsKeyboardLocked: Bool = false
+        keepsKeyboardLocked: Bool = false,
+        emphasisMenu: SubtitleEmphasisEditMenu? = nil
     ) {
         _text = text
         _isFocused = isFocused
@@ -171,6 +174,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         self.isInputLocked = isInputLocked
         self.allowsFocusAcquisition = allowsFocusAcquisition
         self.keepsKeyboardLocked = keepsKeyboardLocked
+        self.emphasisMenu = emphasisMenu
     }
 
     func makeCoordinator() -> Coordinator {
@@ -1283,6 +1287,17 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 parent.isFocused = false
             }
             return false
+        }
+
+        /// Puts "Emphasize" first in a selection's edit menu; nil keeps the
+        /// system menu as it is.
+        func textView(
+            _ textView: UITextView,
+            editMenuForTextIn range: NSRange,
+            suggestedActions: [UIMenuElement]
+        ) -> UIMenu? {
+            guard let menu = parent.emphasisMenu?.menu(for: range, in: textView.text ?? "") else { return nil }
+            return UIMenu(children: [menu] + suggestedActions)
         }
 
         func textView(

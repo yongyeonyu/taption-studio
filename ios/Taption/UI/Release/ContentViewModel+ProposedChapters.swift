@@ -124,6 +124,8 @@ struct ProposedChapterMarkerBridge {
     /// EMPHDS1213 stage 3: accepted AI emphasis, one Undo. Kept on this bridge
     /// so ContentView's environment chain does not grow (main-stack budget).
     private let applyEmphasisSpans: @MainActor ([(segmentID: UUID, span: SubtitleEmphasisSpan)]) -> Int
+    /// EMPHDS1213 stage 5: the row menu's "remove emphasis", one Undo.
+    private let removeEmphasisSpans: @MainActor (UUID) -> Bool
 
     static let unavailable = ProposedChapterMarkerBridge(isAvailable: false) { _ in 0 }
 
@@ -132,6 +134,7 @@ struct ProposedChapterMarkerBridge {
         applyMemos: @escaping @MainActor ([ProposedMemoMarker]) -> Int = { _ in 0 },
         jumpToSubtitle: @escaping @MainActor (UUID) -> Bool = { _ in false },
         applyEmphasis: @escaping @MainActor ([(segmentID: UUID, span: SubtitleEmphasisSpan)]) -> Int = { _ in 0 },
+        removeEmphasis: @escaping @MainActor (UUID) -> Bool = { _ in false },
         apply: @escaping @MainActor ([ProposedChapterMarker]) -> Int
     ) {
         self.isAvailable = isAvailable
@@ -139,6 +142,7 @@ struct ProposedChapterMarkerBridge {
         self.applyMemoMarkers = applyMemos
         self.jumpToSubtitleRow = jumpToSubtitle
         self.applyEmphasisSpans = applyEmphasis
+        self.removeEmphasisSpans = removeEmphasis
     }
 
     @MainActor
@@ -159,6 +163,11 @@ struct ProposedChapterMarkerBridge {
                 // A typing-effect line types its words out: no emphasis.
                 let typing = Set(model.subtitleTypingEffect.lineIDs)
                 return model.addSubtitleEmphasis(items.filter { !typing.contains($0.segmentID) })
+            },
+            removeEmphasis: { [weak model] id in
+                guard let model, !isLocked(), !model.subtitleEmphasisSpans(for: id).isEmpty else { return false }
+                model.removeAllSubtitleEmphasis(from: id)
+                return true
             },
             apply: { [weak model] chapters in
                 guard let model, !isLocked() else { return 0 }
@@ -190,6 +199,14 @@ struct ProposedChapterMarkerBridge {
     func applyEmphasis(_ items: [(segmentID: UUID, span: SubtitleEmphasisSpan)]) -> Int {
         guard isAvailable else { return 0 }
         return applyEmphasisSpans(items)
+    }
+
+    /// Removes every emphasis of one caption as one Undo step.
+    @MainActor
+    @discardableResult
+    func removeEmphasis(from segmentID: UUID) -> Bool {
+        guard isAvailable else { return false }
+        return removeEmphasisSpans(segmentID)
     }
 
     @MainActor

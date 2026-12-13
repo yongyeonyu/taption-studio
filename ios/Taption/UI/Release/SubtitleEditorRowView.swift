@@ -67,6 +67,9 @@ enum SubtitleEditorRowContextAction: Equatable, Sendable {
     /// reaches the editor dispatcher.
     case openTypingEffectSettings
     case setTypingEffectSpeed(SubtitleTypingEffectSpeedPreset)
+    /// EMPHDS1213 stage 5: removes every emphasis of this line. The row
+    /// handles it through the emphasis bridge.
+    case removeEmphasis
     case delete
 }
 
@@ -183,6 +186,8 @@ struct SubtitleEditorRowView: View, Equatable {
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.appUILocalization) var appUILocalization
     @Environment(\.subtitleTypingEffect) var subtitleTypingEffect
+    @Environment(\.subtitleEmphasis) var subtitleEmphasis
+    @Environment(\.proposedChapterMarkers) var subtitleEmphasisBridge
     let textCommitDebounceNanoseconds: UInt64 = 180_000_000
 
     init(
@@ -485,6 +490,11 @@ struct SubtitleEditorRowView: View, Equatable {
                 SubtitleEditorRowAccessibility.contextActionName(.openTypingEffectSettings, appUILocalization)
             ) {
                 performRowContextAction(.openTypingEffectSettings)
+            }
+            if hasSubtitleEmphasis {
+                Button(SubtitleEditorRowAccessibility.contextActionName(.removeEmphasis, appUILocalization)) {
+                    performRowContextAction(.removeEmphasis)
+                }
             }
             Button(
                 appUILocalization.text(AppUIStrings.segmentContextMenuDeleteTitle),

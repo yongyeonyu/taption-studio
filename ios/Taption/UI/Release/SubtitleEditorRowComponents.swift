@@ -490,7 +490,8 @@ extension SubtitleEditorRowView {
                                 editorInterfaceSettings.palette.destructiveAccent,
                             onMarkedWordTap: onRequestProofreading,
                             allowsFocusAcquisition: isEditingText && !shouldSuppressTextFocus,
-                            keepsKeyboardLocked: false
+                            keepsKeyboardLocked: false,
+                            emphasisMenu: subtitleEmphasisEditMenu
                         )
                             .onAppear {
                                 PencilEditEntryDiagnostics.recordEditingRowMounted(

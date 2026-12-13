@@ -419,9 +419,16 @@ Caption text, timing, ids and speakers never change.
   colour. Accepting goes through `ProposedChapterMarkerBridge.applyEmphasis`
   (no new ContentView environment) into the emphasis owner, one Undo;
   typing-effect lines are skipped. Section in the AI settings Providers tab.
-- **Not built yet (stages 5, 6):** manual selection and the row-menu remove,
-  SRT import of the tags.
+- **Manual (stage 5):** selecting words in the editing field puts
+  "Emphasize" (bold, italic, underline, four colours) first in the edit menu
+  (`SubtitleEmphasisEditMenu`, `SubtitleEmphasisSpan.selection` keeps the
+  exact occurrence); the row menu and its accessibility twin get "Remove
+  emphasis" when the line has some. Both go through
+  `ProposedChapterMarkerBridge` (`applyEmphasis`, `removeEmphasis`), one Undo
+  each; typing-effect lines get no menu.
+- **Not built yet (stage 6):** SRT import of the tags.
 - **Proof:** `SubtitleEmphasisTests`, `ExternalAIEmphasisTests`,
+  `SubtitleEmphasisManualTests`,
   `SubtitleEmphasisRenderTests` (raster
   pixels), `ContentViewModelTests` emphasis tests; physical preview/export
   proof is separate.
