@@ -39,11 +39,11 @@ the binary lock.
 | TaptionAOMCodecs | `ios/ThirdParty/aom-codecs/Scripts/add_catalyst_slice.sh` | Slice in the tree; iOS binaries byte-identical |
 | TaptionWebMCodecs | `ios/ThirdParty/webm-codecs/Scripts/add_catalyst_slice.sh` | Slice in the tree; iOS binaries byte-identical |
 | TaptionWaveformRuntime | `ios/Scripts/add_catalyst_slice_taption_waveform_runtime.sh` | Slice in the tree; `--verify-existing` passes including a Catalyst consumer typecheck |
-| TaptionDav1d | `ios/ThirdParty/dav1d/Scripts/add_catalyst_slice.sh` | Script written; compile reached install, packaging step not run to the end |
-| TaptionWebRTCAPM | `ios/ThirdParty/WebRTCAPM/Scripts/add_catalyst_slice.sh` | Script written; library and bridge compile, packaging step not run to the end |
-| TaptionCutAnalysisKit | `ios/Scripts/add_catalyst_slice_taption_cut_analysis_runtime.sh` | Script written; packaging step not run to the end |
+| TaptionDav1d | `ios/Packages/TaptionDav1d/…` via `ios/ThirdParty/dav1d/Scripts/add_catalyst_slice.sh` | Slice in the tree (2026-12-13); iOS binaries byte-identical |
+| TaptionWebRTCAPM | `ios/ThirdParty/WebRTCAPM/Scripts/add_catalyst_slice.sh` | Slice in the tree (2026-12-13); iOS binaries byte-identical; checksum in `SOURCE.md` |
+| TaptionCutAnalysisKit | `ios/Scripts/add_catalyst_slice_taption_cut_analysis_runtime.sh` | Slice in the tree (2026-12-13), contract 1.4.0; iOS and macOS slices byte-identical |
 
-Notes for the three open rows:
+Notes for the last three slices (finished 2026-12-13):
 
 - dav1d needs `meson` and `ninja` (installed with Homebrew on the build Mac,
   owner-approved 2026-12-05).
