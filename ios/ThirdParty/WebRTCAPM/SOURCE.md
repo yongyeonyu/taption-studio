@@ -13,6 +13,7 @@
 
 - `ios-arm64/libTaptionWebRTCAPM-ios.a`: `dd6c6f2b11f1233e6ccfdbd5f50fb9b512135e8dcf53753392d08db6c190b90e`
 - `ios-arm64-simulator/libTaptionWebRTCAPM-sim.a`: `ad99de78bc6efcdf580bd1a744ee7fdecddcd8f45f208f2b7a7c905bf6bd1015`
+- `ios-arm64-maccatalyst/libTaptionWebRTCAPM-catalyst.a`: `f027c5a1bdcd0217f655c51948d44ee7ed215630de1b93f4a71730990255910e` (built by `Scripts/add_catalyst_slice.sh`; the two iOS libraries above are unchanged)
 
 ## License scope
 
