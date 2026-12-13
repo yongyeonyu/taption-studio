@@ -66,6 +66,17 @@ cp "$OUTPUT/ios-arm64/TaptionDav1d.framework/Modules/module.modulemap" \
     "$framework/Modules/module.modulemap"
 cp "$OUTPUT/ios-arm64/TaptionDav1d.framework/Info.plist" "$framework/Info.plist"
 
+# A Catalyst app embeds frameworks as macOS bundles, which need the versioned
+# layout (Versions/A with Current, Headers, Modules and Resources symlinks).
+# The iOS slices keep their shallow layout.
+mkdir -p "$framework/Versions/A/Resources"
+mv "$framework/TaptionDav1d" "$framework/Headers" "$framework/Modules" "$framework/Versions/A/"
+mv "$framework/Info.plist" "$framework/Versions/A/Resources/Info.plist"
+ln -s A "$framework/Versions/Current"
+for entry in TaptionDav1d Headers Modules Resources; do
+    ln -s "Versions/Current/$entry" "$framework/$entry"
+done
+
 # Reuse the shipped iOS slices byte for byte.
 mkdir -p "$BUILD_ROOT/device" "$BUILD_ROOT/simulator"
 cp -R "$OUTPUT/ios-arm64/TaptionDav1d.framework" "$BUILD_ROOT/device/"

@@ -62,7 +62,8 @@ meson setup "$build_dir" "$WEBRTC_APM_SOURCE" \
     --cross-file "$cross_file" \
     --prefix "$install_dir" \
     --default-library static \
-    -Dbuildtype=release
+    -Dbuildtype=release \
+    -Dneon=enabled
 meson compile -C "$build_dir"
 meson install -C "$build_dir"
 
