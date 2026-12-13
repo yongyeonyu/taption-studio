@@ -186,7 +186,9 @@ extension ContentViewModel {
             savedVideoCanvasDisplaySettings: savedVideoCanvasDisplaySettings,
             savedProjectUserSettings: savedProjectUserSettings,
             subtitleTypingEffect: subtitleTypingEffect,
-            savedSubtitleTypingEffect: savedSubtitleTypingEffect
+            subtitleEmphasis: subtitleEmphasis,
+            savedSubtitleTypingEffect: savedSubtitleTypingEffect,
+            savedSubtitleEmphasis: savedSubtitleEmphasis
         )
         return EditorCloseRestorePoint(kind: .subtitles, video: nil, subtitle: payload)
     }
@@ -360,8 +362,11 @@ extension ContentViewModel {
         savedVideoCanvasDisplaySettings = payload.savedVideoCanvasDisplaySettings
         savedProjectUserSettings = payload.savedProjectUserSettings
         subtitleTypingEffect = payload.subtitleTypingEffect
+        subtitleEmphasis = payload.subtitleEmphasis
         savedSubtitleTypingEffect = payload.savedSubtitleTypingEffect
+        savedSubtitleEmphasis = payload.savedSubtitleEmphasis
         refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
+        refreshSubtitleEmphasisUnsavedChanges(scheduleAutosave: false)
         if usesSourceSubtitleStructure {
             reprojectSourceSubtitles(reason: "close_restore")
         }

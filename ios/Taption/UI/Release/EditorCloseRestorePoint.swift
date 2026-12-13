@@ -95,7 +95,9 @@ struct EditorCloseRestorePoint {
         /// TYPFX1212: the typing-effect lines and their saved baseline, so the
         /// effect and its unsaved state come back with the rows they key on.
         var subtitleTypingEffect: SubtitleTypingEffectSettings
+        var subtitleEmphasis: SubtitleEmphasis
         var savedSubtitleTypingEffect: SubtitleTypingEffectSettings
+        var savedSubtitleEmphasis: SubtitleEmphasis
     }
 
     let kind: Kind

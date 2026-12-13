@@ -1433,6 +1433,54 @@ extension ContentViewModelTests {
         #expect(restoredFields["typing_effect_restored"] == .bool(true))
     }
 
+    /// EMPHDS1213: a recovery copy brings back unsaved emphasis too.
+    @Test func aRecoveryCopyOnTheOpenedHeadRestoresUnsavedEmphasis() async throws {
+        let localProject = makeLocalProjectStore()
+        try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let recentSuiteName = "ContentViewModelRecoveryEmphasisTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let projectURL = try await writeSessionReplacementProject(
+            named: "Recovery Emphasis", text: "Head", in: localProject.directory
+        )
+        let autosaveStore = SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory())
+        var restoredFields: [String: AutomationLogValue] = [:]
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: recentDefaults),
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: autosaveStore,
+            automationLogger: { event, fields in
+                if event == "nle_multiclip_autosave_restored" { restoredFields = fields }
+            }
+        )
+        model.loadFinalierProject(from: projectURL)
+        let identity = try #require(FinalierProjectStore.autosaveBackupIdentity(of: projectURL))
+        let entry = try #require(model.recentProjects.first { $0.isFinalierProject })
+        let context = try #require(entry.autosaveContext)
+        let lineID = try #require(model.subtitles.first { !$0.isGap }?.id)
+
+        // Emphasis only, no text edit: then lose the session without a save.
+        let span = try #require(SubtitleEmphasisSpan(line: 0, phrase: "Head", style: .italic))
+        #expect(model.addSubtitleEmphasis([(lineID, span)]) == 1)
+        let typed = model.subtitleEmphasis
+        model.performAutosaveBackup(reason: "background")
+        await model.subtitleAutosaveBackupWriteTask?.value
+        #expect(try autosaveStore.backup(for: context)?.env?.subtitleEmphasis == typed)
+
+        model.loadFinalierProject(from: projectURL)
+        #expect(model.subtitleEmphasisSpans(for: lineID).isEmpty)
+        model.restoreRecentAutosaveNLETimelineIfAvailable(
+            for: entry,
+            openedFinalierHead: (projectID: identity.projectID, generationID: identity.headGenerationID)
+        )
+
+        #expect(model.subtitleEmphasisSpans(for: lineID) == [span])
+        #expect(model.hasUnsavedSubtitleEmphasisChanges)
+        #expect(restoredFields["emphasis_restored"] == .bool(true))
+    }
+
     @Test func recoveryTypingEffectIsRestoredOnlyOverAMatchedPackageHead() {
         let policy = SubtitleAutosaveRestorePolicy.self
         let typed = SubtitleTypingEffectSettings(lineIDs: [UUID()], speed: 1.5)

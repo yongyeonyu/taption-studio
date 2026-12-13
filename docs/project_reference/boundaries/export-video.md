@@ -381,3 +381,28 @@ ids never change.
   keep the line id, so the export recomputes. Split and merge pass it on through
   `SubtitleTypingEffectSettings.inheriting(from:into:)` in the three
   `registerSubtitleEdit` paths; this is not a separate Undo step.
+
+## Subtitle emphasis boundary (`EMPHDS1213`)
+
+A presentation layer over caption words
+([`SUBTITLE_EMPHASIS_DESIGN.md`](../../product_behavior/SUBTITLE_EMPHASIS_DESIGN.md)).
+Caption text, timing, ids and speakers never change.
+
+- **Value:** `Core/Common/Emphasis/SubtitleEmphasis.swift` owns the spans
+  (line, phrase, occurrence, style, colour from a palette apart from the
+  speaker colours), anchor matching, pruning, split/merge inheritance and the
+  SRT tag writer `SubtitleEmphasisSRT`.
+- **Persistence:** its own generation blob `subtitle-emphasis.json`
+  (`FinalierProjectPaths.subtitleEmphasisRole`), written only when a caption
+  has emphasis; spans whose words are gone are pruned at save. Autosave
+  copies and close-restore carry it like the typing effect.
+- **Bridge:** `ContentViewModel+SubtitleEmphasis.swift` adds and removes spans;
+  each change is one `SubtitleEditHistory` step (`beforeEmphasis`/`afterEmphasis`).
+- **Export:** only the user's SRT export writes tags
+  (`srtExportContent(appliesEmphasis: true)`), inside the speaker
+  `<font color>` wrapper of `SRTSpeakerColorCodec`. The project's own SRT,
+  autosave and backups stay plain. Typing-effect rows carry no emphasis.
+- **Not built yet (stages 3-6):** AI proposals, preview and burned-in video,
+  manual selection and the row-menu remove, SRT import of the tags.
+- **Proof:** `SubtitleEmphasisTests`, `ContentViewModelTests` emphasis tests.
+

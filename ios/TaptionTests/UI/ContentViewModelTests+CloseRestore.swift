@@ -302,6 +302,27 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.hasUnsavedSubtitleTypingEffectChanges)
     }
 
+    /// EMPHDS1213: emphasis comes back with the rows it keys on, like the
+    /// typing effect.
+    @Test func subtitleCloseRestoreBringsBackUnsavedEmphasis() throws {
+        let model = loadedSubtitleModel()
+        model.resetSubtitleSaveBaseline()
+        let line = model.subtitles[0]
+        let phrase = try #require(line.text.split(separator: " ").first.map(String.init))
+        let span = try #require(SubtitleEmphasisSpan(line: 0, phrase: phrase, style: .bold))
+        #expect(model.addSubtitleEmphasis([(line.id, span)]) == 1)
+        let emphasisAtClose = model.subtitleEmphasis
+
+        model.closeCurrentSubtitlesForRegeneration()
+        model.resetSubtitleSaveBaseline()
+        model.subtitleEmphasis = .empty
+        model.refreshSubtitleEmphasisUnsavedChanges(scheduleAutosave: false)
+
+        #expect(model.undoSubtitleEdit() == true)
+        #expect(model.subtitleEmphasis == emphasisAtClose)
+        #expect(model.hasUnsavedSubtitleEmphasisChanges)
+    }
+
     // MARK: - Bounds and safety
 
     /// Owner (round 2): one snapshot per kind. Closing the video and then the

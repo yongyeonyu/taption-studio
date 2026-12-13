@@ -48,12 +48,18 @@ enum SRTSpeakerColorCodec {
     nonisolated static func formattedLines(
         for segment: SubtitleSegment,
         mode: SRTSpeakerColorMode,
-        styleSettings: SubtitleStyleSettings? = nil
+        styleSettings: SubtitleStyleSettings? = nil,
+        emphasis: [SubtitleEmphasisSpan] = []
     ) -> [String] {
         let normalizedText = normalizedExportText(segment.text)
         guard !normalizedText.isEmpty else { return [] }
 
-        let lines = normalizedText.components(separatedBy: "\n")
+        // EMPHDS1213: emphasis tags go inside the speaker wrapper, so the
+        // outer `<font color>` keeps meaning the speaker of the line.
+        let lines = SubtitleEmphasisSRT.decorated(
+            lines: normalizedText.components(separatedBy: "\n"),
+            spans: emphasis
+        )
         guard mode == .speakerColorTags else {
             return lines
         }

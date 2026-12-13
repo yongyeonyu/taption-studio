@@ -137,6 +137,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
     let speechRanges: [WaveformSpeechRange]
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let subtitleTypingEffect: SubtitleTypingEffectSettings
+    let subtitleEmphasis: SubtitleEmphasis
     /// TXTDCR1205: text stickers and decoration, saved as their own blob.
     let decorDocument: DecorDocument
     let waveformVADSettings: WaveformVADSensitivitySettings
@@ -173,6 +174,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         speechRanges: [WaveformSpeechRange] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
         subtitleTypingEffect: SubtitleTypingEffectSettings = .empty,
+        subtitleEmphasis: SubtitleEmphasis = .empty,
         decorDocument: DecorDocument = DecorDocument(),
         waveformVADSettings: WaveformVADSensitivitySettings = .default,
         waveformVADEnabled: Bool = false,
@@ -203,6 +205,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         self.speechRanges = speechRanges
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         self.subtitleTypingEffect = subtitleTypingEffect
+        self.subtitleEmphasis = subtitleEmphasis
         self.decorDocument = decorDocument
         self.waveformVADSettings = waveformVADSettings
         self.waveformVADEnabled = waveformVADEnabled
@@ -486,6 +489,7 @@ nonisolated enum FinalierDocumentMapper {
     static func assetState(
         from decoded: FinalierDecodedDocument,
         subtitleTypingEffect: SubtitleTypingEffectSettings = .empty,
+        subtitleEmphasis: SubtitleEmphasis = .empty,
         decorDocument: DecorDocument = DecorDocument()
     ) -> TaptionFCPXMLProjectAssetState {
         let timeline = decoded.timeline
@@ -507,6 +511,7 @@ nonisolated enum FinalierDocumentMapper {
             clipTransitions: timeline.clipTransitions ?? [],
             clipTransitionDetails: timeline.clipTransitionDetails ?? [],
             subtitleTypingEffect: subtitleTypingEffect,
+            subtitleEmphasis: subtitleEmphasis,
             decorDocument: decorDocument
         )
     }

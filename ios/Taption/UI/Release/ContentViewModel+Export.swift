@@ -381,7 +381,8 @@ extension ContentViewModel {
         func srtExportContent(
             for saveFormat: SRTSpeakerColorMode,
             usesStoredTimeline: Bool = false,
-            appliesTypingEffect: Bool = false
+            appliesTypingEffect: Bool = false,
+            appliesEmphasis: Bool = false
         ) -> String {
             let corrected = usesStoredTimeline
                 ? correctedStoredSubtitlesForCurrentFPS()
@@ -393,7 +394,8 @@ extension ContentViewModel {
             return SRTExport.contents(
                 for: appliesTypingEffect ? subtitlesApplyingTypingEffectForExport(presented) : presented,
                 speakerColorMode: saveFormat,
-                styleSettings: subtitleStyleSettings.normalized
+                styleSettings: subtitleStyleSettings.normalized,
+                emphasis: appliesEmphasis ? subtitleEmphasis.pruned(to: presented) : .empty
             )
         }
 

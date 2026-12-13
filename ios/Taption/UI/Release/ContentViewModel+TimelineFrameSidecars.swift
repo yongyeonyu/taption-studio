@@ -153,6 +153,7 @@ extension ContentViewModel {
         let assetState = FinalierDocumentMapper.assetState(
             from: decoded,
             subtitleTypingEffect: opened.subtitleTypingEffect,
+            subtitleEmphasis: opened.subtitleEmphasis,
             decorDocument: opened.decorDocument
         )
         let clips = TimelineFrameSidecarIndexBuilder.clips(from: clipRecords)

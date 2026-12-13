@@ -246,6 +246,9 @@ final class ContentViewModel: ObservableObject {
     /// JAM1125A01: lines that show the jamo typing effect. Value owner:
     /// `SubtitleTypingEffectSettings`; this property only composes it.
     @Published var subtitleTypingEffect = SubtitleTypingEffectSettings.empty
+    /// EMPHDS1213: inline emphasis of caption words. Value owner:
+    /// `SubtitleEmphasis`; this property only composes it.
+    @Published var subtitleEmphasis = SubtitleEmphasis.empty
     /// TXTDCR1205: text stickers and decoration. State owner is
     /// `DecorCoordinator`; this model only composes it (`ContentViewModel+Decor`).
     let decor = DecorCoordinator()
@@ -1086,6 +1089,8 @@ final class ContentViewModel: ObservableObject {
     var hasUnsavedVideoCanvasDisplaySettingsChanges = false
     var savedSubtitleTypingEffect = SubtitleTypingEffectSettings.empty
     var hasUnsavedSubtitleTypingEffectChanges = false
+    var savedSubtitleEmphasis = SubtitleEmphasis.empty
+    var hasUnsavedSubtitleEmphasisChanges = false
     var savedProjectUserSettings = TaptionProjectUserSettingsAsset.default
     var hasUnsavedProjectUserSettingsChanges = false
     /// REVFIX1128 #7: an audio-enhancement result was installed into the
@@ -2818,7 +2823,7 @@ final class ContentViewModel: ObservableObject {
 
     var srtExportDocument: SRTExportDocument {
         SRTExportDocument(
-            content: srtExportContent(for: effectiveSRTSaveFormat, appliesTypingEffect: true),
+            content: srtExportContent(for: effectiveSRTSaveFormat, appliesTypingEffect: true, appliesEmphasis: true),
             preferredFilename: srtExportFilename
         )
     }
@@ -2871,6 +2876,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
             || hasUnsavedSubtitleTypingEffectChanges
+            || hasUnsavedSubtitleEmphasisChanges
             || decor.hasUnsavedChanges
             || hasUnsavedProjectUserSettingsChanges
     }
@@ -2890,6 +2896,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
             || hasUnsavedSubtitleTypingEffectChanges
+            || hasUnsavedSubtitleEmphasisChanges
             || decor.hasUnsavedChanges
     }
 

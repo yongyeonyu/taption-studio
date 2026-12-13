@@ -19,7 +19,10 @@ Read from source at `aa6fde735`:
   whole line. Export wraps each line in its speaker colour when
   `SRTSpeakerColorMode.speakerColorTags` is on. Import reads the colour
   of a whole-line wrapper as a speaker and then strips every font tag.
-- No code reads or writes `<b>`, `<i>` or `<u>`. Import drops them as text noise.
+- No code reads or writes `<b>`, `<i>` or `<u>`. Import keeps them as literal
+  text in the caption (corrected 2026-12-13: an earlier draft said import
+  drops them). Re-importing an exported SRT with emphasis therefore shows the
+  tags as text until stage 6.
 - The project's `settings.json` key set is the format kit's contract with the
   sibling app, so a new feature does not add keys there. The jamo typing
   effect (`JAM1125A01`) already solved this with its own generation blob,

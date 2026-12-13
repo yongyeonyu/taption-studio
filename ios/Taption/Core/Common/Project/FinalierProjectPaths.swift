@@ -29,6 +29,8 @@ nonisolated enum FinalierProjectPaths {
     static let recognitionBaselineRole = "recognition-original-subtitles.json"
     /// JAM1125A01: app-owned typing-effect selection. Absent = no effect.
     static let subtitleTypingEffectRole = "subtitle-typing-effect.json"
+    /// EMPHDS1213: app-owned inline emphasis of caption words. Absent = none.
+    static let subtitleEmphasisRole = "subtitle-emphasis.json"
     /// TXTDCR1205: text stickers and decoration. Schema and codec belong to
     /// `FinalierDecorKit`; absent = no decoration.
     static let decorRole = "decor.json"
