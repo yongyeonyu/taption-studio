@@ -13,6 +13,13 @@ nonisolated struct ProposedChapterMarker: Equatable, Sendable {
     let title: String
 }
 
+/// A plain memo marker proposed by an AI task (for example a Shorts span
+/// start or end). Memos never feed the chapter export.
+nonisolated struct ProposedMemoMarker: Equatable, Sendable {
+    let time: TimeInterval
+    let memo: String
+}
+
 extension ContentViewModel {
     /// Applies `chapters` as ONE marker edit (one Undo step). A frame that
     /// already carries a chapter title is left alone; a plain memo marker on
@@ -60,6 +67,49 @@ extension ContentViewModel {
         refreshMarkerUnsavedChanges()
         return applied
     }
+
+    /// Applies `memos` as ONE marker edit (one Undo step). A frame whose
+    /// marker already has a memo is left alone; an empty marker gets the memo;
+    /// otherwise a new marker is added. Returns how many markers gained a memo.
+    @discardableResult
+    func applyProposedMemoMarkers(_ memos: [ProposedMemoMarker]) -> Int {
+        let fps = videoState.normalizedFPS
+        let subtitleFrames = FrameClockSync.frame(for: subtitles.map(\.end).max() ?? 0, fps: fps, mode: .nearest) + 1
+        let totalFrames = max(1, videoState.totalFrames, timelineCutBoundaryCandidates.totalFrames, subtitleFrames)
+        let before = timelineMarkers.markers
+        var store = timelineMarkers
+        var applied = 0
+        var seenFrames = Set<Int>()
+        for item in memos {
+            let memo = String(item.memo.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2_000))
+            let frame = FrameClockSync.clampedFrame(
+                FrameClockSync.frame(for: max(0, item.time), fps: fps, mode: .nearest),
+                totalFrames: totalFrames
+            )
+            guard !memo.isEmpty, seenFrames.insert(frame).inserted else { continue }
+            if let existing = store.nearestMarker(to: frame, maximumDistance: 0) {
+                guard existing.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                store = store.updatingMemo(id: existing.id, memo: memo)
+            } else {
+                let id = "marker-\(UUID().uuidString.lowercased())"
+                store = store.adding(frame: frame, id: id, label: memo, totalFrames: totalFrames)
+            }
+            applied += 1
+        }
+        logAutomation(
+            "proposed_memo_markers_applied",
+            fields: [
+                "requested_count": .int(memos.count),
+                "applied_count": .int(applied),
+                "status": .string(applied > 0 ? "ok" : "nothing_applied")
+            ]
+        )
+        guard applied > 0 else { return 0 }
+        timelineMarkers = store
+        registerMarkerEdit(before: before)
+        refreshMarkerUnsavedChanges()
+        return applied
+    }
 }
 
 /// The seam the AI settings panel uses to add chapter markers without holding
@@ -67,20 +117,40 @@ extension ContentViewModel {
 struct ProposedChapterMarkerBridge {
     let isAvailable: Bool
     private let applyChapters: @MainActor ([ProposedChapterMarker]) -> Int
+    private let applyMemoMarkers: @MainActor ([ProposedMemoMarker]) -> Int
 
     static let unavailable = ProposedChapterMarkerBridge(isAvailable: false) { _ in 0 }
 
-    init(isAvailable: Bool = true, apply: @escaping @MainActor ([ProposedChapterMarker]) -> Int) {
+    init(
+        isAvailable: Bool = true,
+        applyMemos: @escaping @MainActor ([ProposedMemoMarker]) -> Int = { _ in 0 },
+        apply: @escaping @MainActor ([ProposedChapterMarker]) -> Int
+    ) {
         self.isAvailable = isAvailable
         self.applyChapters = apply
+        self.applyMemoMarkers = applyMemos
     }
 
     @MainActor
     init(model: ContentViewModel, isLocked: @escaping @MainActor () -> Bool = { false }) {
-        self.init(isAvailable: true) { [weak model] chapters in
-            guard let model, !isLocked() else { return 0 }
-            return model.applyProposedChapterMarkers(chapters)
-        }
+        self.init(
+            isAvailable: true,
+            applyMemos: { [weak model] memos in
+                guard let model, !isLocked() else { return 0 }
+                return model.applyProposedMemoMarkers(memos)
+            },
+            apply: { [weak model] chapters in
+                guard let model, !isLocked() else { return 0 }
+                return model.applyProposedChapterMarkers(chapters)
+            }
+        )
+    }
+
+    @MainActor
+    @discardableResult
+    func applyMemos(_ memos: [ProposedMemoMarker]) -> Int {
+        guard isAvailable else { return 0 }
+        return applyMemoMarkers(memos)
     }
 
     @MainActor

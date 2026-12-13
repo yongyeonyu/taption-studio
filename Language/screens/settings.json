@@ -7566,6 +7566,84 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIShortsTitle",
+      "source": "Shorts Spans",
+      "eng": "Shorts Spans",
+      "kor": "쇼츠 구간",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIShortsDetail",
+      "source": "Sends this project's subtitle text with line times to Claude, which suggests up to three spans of 60 seconds or less that work as shorts. Spans you apply are marked with start and end markers; the video is not cut.",
+      "eng": "Sends this project's subtitle text with line times to Claude, which suggests up to three spans of 60 seconds or less that work as shorts. Spans you apply are marked with start and end markers; the video is not cut.",
+      "kor": "이 프로젝트의 자막 텍스트와 줄 시간을 Claude에 보내 쇼츠로 쓸 만한 60초 이하 구간을 최대 세 개 제안받습니다. 적용한 구간은 시작·끝 마커로 표시되며, 영상은 자르지 않습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIShortsRunningMessage",
+      "source": "Finding shorts spans…",
+      "eng": "Finding shorts spans…",
+      "kor": "쇼츠 구간을 찾는 중…",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIShortsNoChangesMessage",
+      "source": "No span stands alone as a short.",
+      "eng": "No span stands alone as a short.",
+      "kor": "쇼츠로 따로 쓸 만한 구간이 없습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIShortsAppliedTemplate",
+      "source": "Marked {value1} spans. Undo removes the markers in one step.",
+      "eng": "Marked {value1} spans. Undo removes the markers in one step.",
+      "kor": "구간 {value1}개를 표시했습니다. 실행 취소 한 번으로 마커를 지울 수 있습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIShortsCancelledMessage",
+      "source": "Shorts search cancelled.",
+      "eng": "Shorts search cancelled.",
+      "kor": "쇼츠 구간 찾기를 취소했습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

@@ -386,6 +386,10 @@ per task. **B** keeps each task small and the rules in one place.
    markers through `applyProposedChapterMarkers` (one Undo; a frame that
    already has a chapter title is kept). Text goes to the clipboard. Long
    transcripts are sampled into one request under 40,000 characters.
+8. [x] Phase 4 Shorts spans (`BYOA1213P8`): up to three runs of whole rows,
+   8–60 s, no overlap; times come from the rows. Accepted spans become
+   start/end memo markers (`applyProposedMemoMarkers`, one Undo); the video
+   is not cut. A transcript over 40,000 characters sends its beginning.
 
 ## Plan
 
