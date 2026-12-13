@@ -372,7 +372,8 @@ per task. **B** keeps each task small and the rules in one place.
 2. [x] Speaker review: task values with label mapping, Claude request, model
    seam `applySubtitleBulkSpeakerEdits` (one Undo), session, section in the
    AI tab (DEBUG preview only), tests.
-3. [ ] Glossary: task values, Claude request, accept into the glossary owner.
+3. [x] Glossary: task values, Claude request, accept into the glossary owner
+   (`BYOA1213P4`).
 4. [ ] Sound descriptions: on-device detection first (`SoundAnalysis`), then
    the wording task.
 5. [ ] Move polish and translation review onto the engine.

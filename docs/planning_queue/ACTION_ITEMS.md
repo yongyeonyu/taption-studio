@@ -562,10 +562,11 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   transport after the relay. In source: connection section and Keychain store
   (`BYOA1130P1`), batch polish (`BYOA1204P2`) and translation review
   (`BYOA1204P3`), speaker check on the shared proposal engine
-  (`BYOA1213P3`, ADR in the design record), all one-Undo proposals; the AI tab
-  stays closed in Release (DEBUG `-FinalierExternalAIConnectionPreview`).
-  Open: see each screen, `W10`, Release stack gate; Phase 3 glossary and sound
-  descriptions (on-device detection first); polish and translation review onto
+  (`BYOA1213P3`, ADR in the design record), all one-Undo proposals; glossary
+  proposals that add accepted terms to the correction note (`BYOA1213P4`); the
+  AI tab stays closed in Release (DEBUG `-FinalierExternalAIConnectionPreview`).
+  Open: see each screen, `W10`, Release stack gate; Phase 3 sound descriptions
+  (on-device detection first); polish and translation review onto
   the engine; Phase 4 publishing/emphasis; Phase 5 storyboard (`FEAT-018`);
   Phase 6 real time and learning.
 
@@ -804,7 +805,8 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 - [ ] **FEAT-028 screens** (DEBUG `-FinalierExternalAIConnectionPreview`):
   connection section off by default; batch polish, translation review and
   speaker check apply, Undo and Redo each redraw (`BYOA1204P2`, `BYOA1204P3`,
-  `BYOA1213P3`).
+  `BYOA1213P3`); glossary terms appear in the correction note after Save
+  (`BYOA1213P4`).
 - [ ] **ZIGZAG1130** Pencil thresholds, after the capture view exists.
 - [ ] **Unit tests on the device** (`IPDGAT1130`): backup and the owner's yes
   first.

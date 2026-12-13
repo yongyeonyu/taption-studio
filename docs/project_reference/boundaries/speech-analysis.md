@@ -124,6 +124,13 @@ Owners, rules and the decision record are in
   `SubtitleBulkSpeakerEditBridge` → `applySubtitleBulkSpeakerEdits` (one Undo;
   text and timing unchanged; mixed-speaker rows are never sent or changed).
   Proof: `ExternalAISpeakerReviewTests`.
+- Glossary proposals: `ExternalAIGlossaryTask` (text-only chunks, validator:
+  one word each side, new to the note, really occurs as a whole word),
+  `ExternalAIClaudeTransport+Glossary`, and `ExternalAIGlossarySession`/
+  `SectionView`. Accepted terms go to the correction note through
+  `WordCorrectionNoteEditorViewModel.addReviewedGlossary(data:)`, the same
+  admission as a glossary file (`WordCorrectionGlossary`); subtitles are not
+  edited. Proof: `ExternalAIGlossaryTests`.
 - Focused proof: `ios/TaptionTests/Core/ExternalAI/ExternalAIConnectionTests.swift`
   and `ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`.
 
