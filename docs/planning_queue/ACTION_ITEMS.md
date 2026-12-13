@@ -504,11 +504,21 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   auto-caption SRT.
 - **FEAT-034 Stickers and Emoticon Canvas** (`TXTDCR1205`, `EMOCNV1209`;
   `TEXT_STICKER_DECOR_DESIGN.md`): stickers, emoji, My Stickers, caption to
-  sticker, handwriting, burned export and the canvas row under the global
-  canvas are in source (PR #55). Open: VoiceOver focus rectangle of a bar
-  covers the whole row (fix before release); Release stack gate; photo
-  cutout, animated stickers, pack export/import, stickers following caption
-  edits and cuts; BOKKI Editor adoption of the shared kit.
+  sticker, handwriting and burned export are in source (PR #55). EMOSEG1213
+  (owner 2026-12-13): one emoticon segment row directly under the subtitle
+  segments on the zoomed timeline (overlapping stickers overlap in the row,
+  front one on top) and a read-only emoticon lane inside the global canvas
+  box replace the row under the global canvas. Open: VoiceOver focus
+  rectangle of a bar covers the whole row (fix before release); Release stack
+  gate; playhead line does not cross the emoticon row; photo cutout, animated
+  stickers, pack export/import, stickers following caption edits and cuts;
+  BOKKI Editor adoption of the shared kit; emoticons into the Final Cut
+  export as one PNG clip per sticker with an "Emoticons" role, keyframes or a
+  short alpha movie for motion (owner 2026-12-13, 1-1 and 2-1); emoticons into
+  the LumaFusion archive later, once a sample archive made in LumaFusion is
+  available (owner 3-1) (`EMOTICON_INTERCHANGE_DESIGN.md`); the transparent
+  subtitle video does not draw decoration although the design record says it
+  does.
 - **FEAT-037 Local Qwen3 subtitle correction** (`QWNOPN1208`, owner
   2026-12-08): local model is the default corrector, dictionary check without
   it, download about 1 GB, no auto-download. In source: polish runtime, second
@@ -787,14 +797,20 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   subtitle timing equal the source; HEVC with a keyframe every second
   (`ffprobe`); Speed Cut shows the not-applied notice.
 - [ ] **FEAT-034 stickers on the Emoticon Canvas** (next candidate). From the
-  row under the global canvas, portrait and landscape: bars line up with the
-  subtitle bars; overlapping stickers in separate lanes; add text, bubble,
+  emoticon row under the subtitle segments, portrait and landscape: bars line
+  up with the subtitle blocks and move with them in playback, scrub and pinch;
+  the global canvas box shows the emoticon lane inside its border;
+  overlapping stickers overlap in the one row, front one on top; add text, bubble,
   emoji, handwriting (쓴 그대로 재생 replays), shape; new sticker at the
   playhead, selected; tap a bar or sticker opens its menu, back returns to the
   subtitle list at the same scroll; body drag moves and end drag trims with
   one Undo each; locked items stay; caption to sticker; My Stickers survives a
   relaunch; reopen and burned export match the preview; VoiceOver reads row,
   bars and buttons.
+- [ ] **FEAT-034 LumaFusion sample for emoticons** (owner 3-1, later): in
+  LumaFusion, put one PNG on an overlay track, move, scale, rotate and fade
+  it, export the project archive and hand it over; emoticon export to
+  LumaFusion starts from it (`EMOTICON_INTERCHANGE_DESIGN.md`).
 - [ ] **FEAT-037 local correction** (next candidate, model downloaded): the
   seven-step checklist in `ios/Reports/QWNOPN1208/result.md`.
 - [ ] **CTR1208A03 Cohere Transcribe (Beta)** (tell the owner before the

@@ -48,11 +48,17 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     var onMarkerTap: (TimelineMarker) -> Void = { _ in }
     var showsPlayheadIndicator = true
     var prefersHighPriorityScrubGesture = true
+    /// EMOSEG1213: height of the emoticon lane at the bottom of the box. The
+    /// marker, silence and subtitle lanes keep the space above it; the
+    /// visible-window box, the playhead line, the outer border and the scrub
+    /// cover the whole height, the lane included. 0 = no lane.
+    var emoticonLaneHeight: CGFloat = 0
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: (Int, Bool) -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.decorEmoticonCanvas) private var decorEmoticonCanvas
     @State private var isScrubGestureActive = false
     @State private var scrubAnchor: (frame: Int, point: CGPoint)?
     @State private var scrubRecognizerSampleCount = 0
@@ -93,7 +99,15 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             lhs.selectedNLEClipID == rhs.selectedNLEClipID &&
             lhs.timelineMarkers == rhs.timelineMarkers &&
             lhs.showsPlayheadIndicator == rhs.showsPlayheadIndicator &&
-            lhs.prefersHighPriorityScrubGesture == rhs.prefersHighPriorityScrubGesture
+            lhs.prefersHighPriorityScrubGesture == rhs.prefersHighPriorityScrubGesture &&
+            lhs.emoticonLaneHeight == rhs.emoticonLaneHeight
+    }
+
+    /// The emoticon lane never takes more than a third of the box, so the
+    /// marker, silence and subtitle lanes stay readable.
+    nonisolated static func resolvedEmoticonLaneHeight(_ requested: CGFloat, boxHeight: CGFloat) -> CGFloat {
+        guard requested > 0, boxHeight > 0 else { return 0 }
+        return min(requested, (boxHeight / 3).rounded(.down))
     }
 
     var body: some View {
@@ -132,15 +146,45 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 zoomState: zoomState
             )
 
+            let laneHeight = Self.resolvedEmoticonLaneHeight(emoticonLaneHeight, boxHeight: size.height)
+            let lanesSize = CGSize(width: size.width, height: max(1, size.height - laneHeight))
             ZStack(alignment: .topLeading) {
                 Canvas(rendersAsynchronously: false) { context, canvasSize in
+                    if laneHeight > 0 {
+                        // One box: the background runs under the emoticon lane.
+                        context.fill(
+                            Path(CGRect(origin: .zero, size: canvasSize)),
+                            with: .color(editorInterfaceSettings.palette.globalCanvasBackground)
+                        )
+                    }
                     draw(
                         snapshot: snapshot,
-                        in: CGRect(origin: .zero, size: canvasSize),
+                        in: CGRect(origin: .zero, size: CGSize(
+                            width: canvasSize.width,
+                            height: max(1, canvasSize.height - laneHeight)
+                        )),
                         context: context
                     )
+                    if laneHeight > 0 {
+                        let usesLightCanvas = editorInterfaceSettings.palette.globalCanvasUsesLightAppearance
+                        context.stroke(
+                            Path(CGRect(origin: .zero, size: canvasSize)),
+                            with: .color(usesLightCanvas ? Color.black.opacity(0.18) : Color.white.opacity(0.18)),
+                            lineWidth: 1
+                        )
+                    }
                 }
                 .allowsHitTesting(false)
+
+                if laneHeight > 0, let decorEmoticonCanvas {
+                    DecorEmoticonOverviewLaneView(
+                        environment: decorEmoticonCanvas,
+                        totalFrames: snapshot.totalFrames
+                    )
+                    .frame(width: size.width, height: max(1, laneHeight - 2))
+                    .offset(y: lanesSize.height)
+                    .allowsHitTesting(false)
+                }
 
                 // IMPORTANT!! The global overview is part of the same live
                 // pinch contract. Its viewport/playhead chrome is a tiny
@@ -190,7 +234,9 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                         snapshot: snapshot,
                         width: size.width
                     ),
-                    tapGesture: tapGesture(snapshot: snapshot, size: size),
+                    // Markers live in the top band of the lanes above the
+                    // emoticon lane, so their hit test keeps that size.
+                    tapGesture: tapGesture(snapshot: snapshot, size: lanesSize),
                     prefersHighPriorityGesture: prefersHighPriorityScrubGesture
                 )
             )
