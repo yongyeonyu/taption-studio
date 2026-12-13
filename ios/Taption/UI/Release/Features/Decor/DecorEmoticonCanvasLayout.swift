@@ -2,15 +2,18 @@ import CoreGraphics
 import FinalierDecorKit
 import Foundation
 
-/// EMOCNV1209 pure rules of the Emoticon Canvas row: which lane an item sits
-/// in, where its bar is drawn, what a touch lands on and what a drag does.
+/// EMOCNV1209 pure rules of the Emoticon Canvas: where an item's bar is
+/// drawn, what a touch lands on and what a drag does.
 ///
-/// The row is drawn directly under the global canvas and uses the same
-/// frame-to-x mapping (`SubtitleGlobalCanvasFrameGeometry.unitPosition`), so a
-/// bar lines up with the subtitle bars above it. Values in, values out.
+/// EMOSEG1213 (owner 2026-12-13): every item sits in ONE row. Items that
+/// overlap in time are drawn on top of each other in stacking order (larger
+/// `layer` in front, then document order; the selected item on top), and a
+/// touch picks the front-most bar under the finger. The same bars are drawn
+/// twice: in the zoomed emoticon row under the subtitle segments (the zoomed
+/// timeline's frame-to-x mapping) and as a thin lane inside the global
+/// canvas box (`SubtitleGlobalCanvasFrameGeometry.unitPosition`). Values in,
+/// values out.
 nonisolated enum DecorEmoticonCanvasLayout {
-    /// Lanes drawn before further overlaps share the last lane.
-    static let maximumLanes = 4
     /// A bar never becomes too thin to see on a long video.
     static let minimumBarWidth: CGFloat = 3
     /// A touch reaches a thin bar as if it were this wide.
@@ -30,7 +33,6 @@ nonisolated enum DecorEmoticonCanvasLayout {
     struct Bar: Equatable, Identifiable, Sendable {
         let id: String
         let kind: Kind
-        let lane: Int
         let rect: CGRect
         let startFrame: Int
         let endFrameExclusive: Int
@@ -62,52 +64,57 @@ nonisolated enum DecorEmoticonCanvasLayout {
         }
     }
 
-    /// First free lane for each item, earliest start first. Items that overlap
-    /// in time never share a lane.
-    static func lanes(for items: [DecorItem]) -> [String: Int] {
-        let ordered = items.enumerated().sorted {
-            ($0.element.startFrame, $0.element.layer, $0.offset) < ($1.element.startFrame, $1.element.layer, $1.offset)
+    /// Indices of `items` from back to front: smaller `layer` first, then
+    /// document order (a later item is in front), the selected item last.
+    static func drawOrder(of items: [DecorItem], selectedID: String? = nil) -> [Int] {
+        items.indices.sorted { lhs, rhs in
+            let lhsSelected = items[lhs].id == selectedID
+            let rhsSelected = items[rhs].id == selectedID
+            if lhsSelected != rhsSelected { return rhsSelected }
+            if items[lhs].layer != items[rhs].layer { return items[lhs].layer < items[rhs].layer }
+            return lhs < rhs
         }
-        var laneEnds: [Int] = []
-        var result: [String: Int] = [:]
-        for (_, item) in ordered {
-            let end = max(item.startFrame + 1, item.endFrameExclusive)
-            if let free = laneEnds.firstIndex(where: { $0 <= item.startFrame }) {
-                laneEnds[free] = end
-                result[item.id] = free
-            } else {
-                laneEnds.append(end)
-                result[item.id] = laneEnds.count - 1
-            }
-        }
-        return result
     }
 
     static func x(forFrame frame: Int, width: CGFloat, totalFrames: Int) -> CGFloat {
         width * CGFloat(SubtitleGlobalCanvasFrameGeometry.unitPosition(forFrame: frame, totalFrames: totalFrames))
     }
 
-    /// The bars of a document in a row of `size`, in document order.
-    static func bars(for document: DecorDocument, size: CGSize, totalFrames: Int) -> [Bar] {
+    /// The bars of a document in the global canvas's emoticon lane of `size`,
+    /// back to front.
+    static func bars(
+        for document: DecorDocument, size: CGSize, totalFrames: Int, selectedID: String? = nil
+    ) -> [Bar] {
         guard size.width > 0, size.height > 0, totalFrames > 0 else { return [] }
-        let lanes = lanes(for: document.items)
-        let laneCount = min(maximumLanes, max(1, (lanes.values.max() ?? 0) + 1))
-        let laneHeight = size.height / CGFloat(laneCount)
+        return bars(
+            for: document, rowHeight: size.height, rowWidth: size.width, selectedID: selectedID,
+            xForFrame: { x(forFrame: $0, width: size.width, totalFrames: totalFrames) })
+    }
+
+    /// The bars of a document in one row `rowHeight` tall, back to front,
+    /// with any frame-to-x mapping (the zoomed timeline's or the global
+    /// canvas's). Every bar spans the row's full height: overlapping items
+    /// overlap on screen.
+    static func bars(
+        for document: DecorDocument, rowHeight: CGFloat, rowWidth: CGFloat, selectedID: String? = nil,
+        xForFrame: (Int) -> CGFloat
+    ) -> [Bar] {
+        guard rowHeight > 0, rowWidth > 0 else { return [] }
         // Time, lock and attachment come from the kit's timeline contract
         // (`DecorLayerBar`); only the picture kind is read from the content.
-        return zip(document.items, DecorTimeline.bars(for: document)).map { item, layerBar in
-            let lane = min(lanes[layerBar.id] ?? 0, laneCount - 1)
-            let startX = x(forFrame: layerBar.startFrame, width: size.width, totalFrames: totalFrames)
-            let endX = x(forFrame: layerBar.endFrameExclusive, width: size.width, totalFrames: totalFrames)
+        let layerBars = DecorTimeline.bars(for: document)
+        guard layerBars.count == document.items.count else { return [] }
+        return drawOrder(of: document.items, selectedID: selectedID).map { index in
+            let item = document.items[index]
+            let layerBar = layerBars[index]
+            let startX = xForFrame(layerBar.startFrame)
+            let endX = xForFrame(layerBar.endFrameExclusive)
             let width = max(minimumBarWidth, endX - startX)
-            let originX = min(startX, max(0, size.width - width))
+            let originX = min(startX, max(0, rowWidth - width))
             return Bar(
                 id: layerBar.id,
                 kind: kind(of: item.content),
-                lane: lane,
-                rect: CGRect(
-                    x: originX, y: CGFloat(lane) * laneHeight + 1,
-                    width: width, height: max(1, laneHeight - 2)),
+                rect: CGRect(x: originX, y: 1, width: width, height: max(1, rowHeight - 2)),
                 startFrame: layerBar.startFrame,
                 endFrameExclusive: layerBar.endFrameExclusive,
                 isLocked: layerBar.isLocked,
@@ -117,8 +124,9 @@ nonisolated enum DecorEmoticonCanvasLayout {
         }
     }
 
-    /// The bar a touch lands on. A bar under the finger wins; otherwise the
-    /// nearest bar whose widened reach covers the touch.
+    /// The bar a touch lands on, from `bars` in back-to-front order. A bar
+    /// under the finger wins, the front-most when several overlap; otherwise
+    /// the nearest bar whose widened reach covers the touch.
     static func hit(at point: CGPoint, bars: [Bar]) -> Hit? {
         var best: (bar: Bar, distance: CGFloat)?
         for bar in bars {
@@ -127,7 +135,7 @@ nonisolated enum DecorEmoticonCanvasLayout {
             let dx = max(0, max(bar.rect.minX - point.x, point.x - bar.rect.maxX))
             let dy = max(0, max(bar.rect.minY - point.y, point.y - bar.rect.maxY))
             let distance = dx + dy
-            // Later items win a tie: they are drawn on top.
+            // Later bars win a tie: they are drawn in front.
             if distance <= (best?.distance ?? .infinity) { best = (bar, distance) }
         }
         guard let bar = best?.bar else { return nil }
@@ -139,6 +147,17 @@ nonisolated enum DecorEmoticonCanvasLayout {
         if x <= bar.rect.minX + edgeZoneWidth { return .start }
         if x >= bar.rect.maxX - edgeZoneWidth { return .end }
         return .body
+    }
+
+    /// The item after a drag on the zoomed row, where one frame is
+    /// `pointsPerFrame` wide.
+    static func dragged(
+        _ item: DecorItem, zone: Zone, translationX: CGFloat, pointsPerFrame: CGFloat, totalFrames: Int
+    ) -> DecorItem {
+        guard pointsPerFrame > 0 else { return item }
+        return dragged(
+            item, zone: zone, translationX: translationX,
+            width: pointsPerFrame * CGFloat(totalFrames), totalFrames: totalFrames)
     }
 
     /// Frames a horizontal drag of `translationX` covers in a row `width` wide.

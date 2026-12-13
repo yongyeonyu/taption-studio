@@ -20,16 +20,24 @@ extension EnvironmentValues {
     }
 }
 
-/// The Emoticon Canvas: one row under the global canvas with a bar for every
-/// sticker, speech bubble and handwriting, on the same time axis as the bars
-/// above it. Tap a bar to select it; drag its body to move it in time and an
-/// end to change its length. A drag is shown every input frame and committed
-/// once, as one Undo step, on release.
+/// The bars of the emoticon row, drawn in the zoomed timeline's content
+/// coordinates (EMOSEG1213: one row under the subtitle segments). Every
+/// sticker, speech bubble and handwriting has a bar; items that overlap in
+/// time overlap in the row, the one in front drawn last. Tap a bar to select
+/// it; drag its body to move it in time and an end to change its length. A
+/// drag is shown every input frame and committed once, as one Undo step, on
+/// release. Only the bars take touches: the empty row passes them on to the
+/// timeline underneath (pan, pinch).
 struct DecorEmoticonCanvasView: View {
     let binding: DecorTabBinding
     let isEditable: Bool
     let totalFrames: Int
     let framesPerSecond: Double
+    /// Width of the content the bars are laid out in.
+    let rowWidth: CGFloat
+    /// Width of one frame in that content.
+    let pointsPerFrame: CGFloat
+    let xForFrame: (Int) -> CGFloat
     @ObservedObject private var decor: DecorCoordinator
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -42,11 +50,17 @@ struct DecorEmoticonCanvasView: View {
         var didMove = false
     }
 
-    init(environment: DecorEmoticonCanvasEnvironment, totalFrames: Int, framesPerSecond: Double) {
+    init(
+        environment: DecorEmoticonCanvasEnvironment, totalFrames: Int, framesPerSecond: Double,
+        rowWidth: CGFloat, pointsPerFrame: CGFloat, xForFrame: @escaping (Int) -> CGFloat
+    ) {
         binding = environment.binding
         isEditable = environment.isEditable
         self.totalFrames = totalFrames
         self.framesPerSecond = framesPerSecond
+        self.rowWidth = rowWidth
+        self.pointsPerFrame = pointsPerFrame
+        self.xForFrame = xForFrame
         _decor = ObservedObject(wrappedValue: environment.binding.decor)
     }
 
@@ -55,24 +69,28 @@ struct DecorEmoticonCanvasView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let size = proxy.size
             let bars = DecorEmoticonCanvasLayout.bars(
-                for: decor.presentedDocument, size: size, totalFrames: totalFrames)
+                for: decor.presentedDocument, rowHeight: proxy.size.height, rowWidth: rowWidth,
+                selectedID: decor.selectedItemID, xForFrame: xForFrame)
             ZStack(alignment: .topLeading) {
-                palette.globalCanvasBackground
                 ForEach(Array(bars.enumerated()), id: \.element.id) { index, bar in
                     barView(bar, index: index)
                 }
             }
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .contentShape(Rectangle())
-            .gesture(barGesture(bars: bars, width: size.width))
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .contentShape(DecorEmoticonBarHitShape(rects: bars.map(Self.hitRect(for:))))
+            .gesture(barGesture(bars: bars))
         }
-        .overlay(alignment: .trailing) { addButton }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(text(AppUIStrings.decorEmoticonCanvasTitle))
         .accessibilityIdentifier("panel.emoticon_canvas")
         .onDisappear { decor.cancelPreview() }
+    }
+
+    /// Where a touch reaches a bar: a thin bar as wide as a touch target.
+    static func hitRect(for bar: DecorEmoticonCanvasLayout.Bar) -> CGRect {
+        let reach = max(0, (DecorEmoticonCanvasLayout.minimumHitWidth - bar.rect.width) / 2)
+        return bar.rect.insetBy(dx: -reach, dy: -bar.rect.minY)
     }
 
     private func barView(_ bar: DecorEmoticonCanvasLayout.Bar, index: Int) -> some View {
@@ -102,26 +120,7 @@ struct DecorEmoticonCanvasView: View {
             .offset(x: bar.rect.minX, y: bar.rect.minY)
     }
 
-    private var addButton: some View {
-        Button {
-            decor.isAddMenuPresented = true
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(palette.chromeInk(0.9))
-                .frame(
-                    width: TaptionControlMetrics.minimumTouchTargetHeight,
-                    height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .background(palette.panelBackground.opacity(0.88))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEditable)
-        .accessibilityLabel(text(AppUIStrings.decorEmoticonCanvasAddAccessibilityTitle))
-        .accessibilityIdentifier("button.emoticon_canvas.add")
-    }
-
-    private func barGesture(bars: [DecorEmoticonCanvasLayout.Bar], width: CGFloat) -> some Gesture {
+    private func barGesture(bars: [DecorEmoticonCanvasLayout.Bar]) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { value in
                 if Self.startsNewDragSession(
@@ -147,7 +146,7 @@ struct DecorEmoticonCanvasView: View {
                 decor.preview(
                     DecorEmoticonCanvasLayout.dragged(
                         origin, zone: hit.zone, translationX: value.translation.width,
-                        width: width, totalFrames: totalFrames))
+                        pointsPerFrame: pointsPerFrame, totalFrames: totalFrames))
             }
             .onEnded { value in
                 let session = drag
@@ -165,7 +164,7 @@ struct DecorEmoticonCanvasView: View {
                 }
                 let result = DecorEmoticonCanvasLayout.dragged(
                     origin, zone: hit.zone, translationX: value.translation.width,
-                    width: width, totalFrames: totalFrames)
+                    pointsPerFrame: pointsPerFrame, totalFrames: totalFrames)
                 binding.update(hit.id) { $0 = result }
             }
     }
@@ -179,8 +178,12 @@ struct DecorEmoticonCanvasView: View {
         return previousStart != start || translation == .zero
     }
 
-    /// Kinds differ in brightness as well as hue, and carry a small picture.
     private func color(for kind: DecorEmoticonCanvasLayout.Kind) -> Color {
+        Self.color(for: kind, palette: palette)
+    }
+
+    /// Kinds differ in brightness as well as hue, and carry a small picture.
+    static func color(for kind: DecorEmoticonCanvasLayout.Kind, palette: EditorChromePalette) -> Color {
         let opacity = DecorEmoticonCanvasLayout.fillOpacity(for: kind)
         switch kind {
         case .text, .bubble: return palette.globalCanvasSubtitleAccent.opacity(opacity)
@@ -204,6 +207,87 @@ struct DecorEmoticonCanvasView: View {
         "\(DecorEmoticonCanvasLayout.clockText(frame: bar.startFrame, framesPerSecond: framesPerSecond))"
             + " – "
             + "\(DecorEmoticonCanvasLayout.clockText(frame: bar.endFrameExclusive, framesPerSecond: framesPerSecond))"
+    }
+}
+
+/// The touch area of the bars only, so the empty row stays the timeline's.
+struct DecorEmoticonBarHitShape: Shape {
+    let rects: [CGRect]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for hitRect in rects { path.addRect(hitRect) }
+        return path
+    }
+}
+
+/// The add button at the trailing end of the emoticon row (EMOCNV1209 item 4).
+struct DecorEmoticonAddButton: View {
+    let environment: DecorEmoticonCanvasEnvironment
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        let palette = editorInterfaceSettings.palette
+        Button {
+            environment.binding.decor.isAddMenuPresented = true
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(palette.chromeInk(0.9))
+                .frame(
+                    width: TaptionControlMetrics.minimumTouchTargetHeight,
+                    height: TaptionControlMetrics.minimumTouchTargetHeight)
+                .background(palette.panelBackground.opacity(0.88))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!environment.isEditable)
+        .accessibilityLabel(appUILocalization.text(AppUIStrings.decorEmoticonCanvasAddAccessibilityTitle))
+        .accessibilityIdentifier("button.emoticon_canvas.add")
+    }
+}
+
+/// EMOSEG1213: the emoticon lane inside the global canvas box: the same bars
+/// on the whole-video axis, thin and read-only (the box stays one scrub
+/// surface, like its silence and subtitle lanes).
+struct DecorEmoticonOverviewLaneView: View {
+    let totalFrames: Int
+    @ObservedObject private var decor: DecorCoordinator
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    /// Items on the lane, for the panel's accessibility sentinel.
+    static func itemCount(_ environment: DecorEmoticonCanvasEnvironment?) -> Int {
+        environment?.binding.decor.presentedDocument.items.count ?? 0
+    }
+
+    init(environment: DecorEmoticonCanvasEnvironment, totalFrames: Int) {
+        self.totalFrames = totalFrames
+        _decor = ObservedObject(wrappedValue: environment.binding.decor)
+    }
+
+    var body: some View {
+        let palette = editorInterfaceSettings.palette
+        let document = decor.presentedDocument
+        let selectedID = decor.selectedItemID
+        Canvas { context, size in
+            let bars = DecorEmoticonCanvasLayout.bars(
+                for: document, size: size, totalFrames: totalFrames, selectedID: selectedID)
+            for bar in bars {
+                let path = Path(roundedRect: bar.rect, cornerRadius: 2, style: .continuous)
+                context.fill(
+                    path,
+                    with: .color(
+                        DecorEmoticonCanvasView.color(for: bar.kind, palette: palette)
+                            .opacity(bar.isHidden ? 0.3 : 1)))
+                context.stroke(
+                    path,
+                    with: .color(bar.id == selectedID ? palette.chromeInk(0.95) : palette.chromeInk(0.28)),
+                    lineWidth: bar.id == selectedID ? 1.5 : 0.5)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
