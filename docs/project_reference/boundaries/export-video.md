@@ -412,9 +412,17 @@ Caption text, timing, ids and speakers never change.
   (`SubtitleTextLayersEnvironment`); the background burned job carries it in
   its snapshot (`subtitleEmphasis`, nil for older jobs). Typing-effect lines
   and text art carry no emphasis.
-- **Not built yet (stages 3, 5, 6):** AI proposals, manual selection and the
-  row-menu remove, SRT import of the tags.
-- **Proof:** `SubtitleEmphasisTests`, `SubtitleEmphasisRenderTests` (raster
+- **AI proposals (stage 3):** `ExternalAIEmphasisTask` on the shared
+  proposal engine sends caption lines only and keeps an answer only when the
+  phrase is on that line, is not the whole line, crosses no span and leaves
+  at most two places per line; colour proposals take the first emphasis
+  colour. Accepting goes through `ProposedChapterMarkerBridge.applyEmphasis`
+  (no new ContentView environment) into the emphasis owner, one Undo;
+  typing-effect lines are skipped. Section in the AI settings Providers tab.
+- **Not built yet (stages 5, 6):** manual selection and the row-menu remove,
+  SRT import of the tags.
+- **Proof:** `SubtitleEmphasisTests`, `ExternalAIEmphasisTests`,
+  `SubtitleEmphasisRenderTests` (raster
   pixels), `ContentViewModelTests` emphasis tests; physical preview/export
   proof is separate.
 

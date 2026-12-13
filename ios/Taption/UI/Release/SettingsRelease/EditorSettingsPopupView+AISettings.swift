@@ -67,6 +67,7 @@ private struct AISettingsCategoryView: View {
     @State private var externalAIPublishing = ExternalAIPublishingSession()
     @State private var externalAIShorts = ExternalAIShortsSession()
     @State private var externalAIQuestion = ExternalAITranscriptQuestionSession()
+    @State private var externalAIEmphasis = ExternalAIEmphasisSession()
     @State private var selectedTab: AISettingsTab = .correctionNotes
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -222,6 +223,15 @@ private struct AISettingsCategoryView: View {
 
             ExternalAIShortsSectionView(
                 session: externalAIShorts,
+                document: .init(
+                    captions: captions, revision: sourceRevision,
+                    language: currentLanguageTag, projectID: externalAIConnection.projectID
+                ),
+                hasStoredKey: externalAIConnection.hasStoredKey
+            )
+
+            ExternalAIEmphasisSectionView(
+                session: externalAIEmphasis,
                 document: .init(
                     captions: captions, revision: sourceRevision,
                     language: currentLanguageTag, projectID: externalAIConnection.projectID
