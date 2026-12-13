@@ -800,8 +800,10 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   first download): Auto Caption tab, under the model list. Nano download on
   device storage and a real network, cancel once, turn it on, one Auto
   Caption run on real footage; speed, peak memory and heat; the fallback line
-  when the model is missing; the 2.0 row on an 8 GB and on a 12 GB or larger
-  iPad; delete frees the space; Release build and main-stack gate.
+  when the model is missing; the 2.0 row offered on an 8 GB M1-or-later iPad
+  and refused on a 6 GB one (gate lowered from 12 GB, owner 2026-12-13,
+  `COH8GB1213`), and one 2.0 run on an 8 GB iPad that the system does not end
+  for memory; delete frees the space; Release build and main-stack gate.
 - [ ] **CTR1208A03 Neural Speaker Model on FluidAudio 0.18.6**: upgrade an
   install that holds the 0.15.5 model, download again, speaker labels on the
   owner's two-voice media match the previous build.

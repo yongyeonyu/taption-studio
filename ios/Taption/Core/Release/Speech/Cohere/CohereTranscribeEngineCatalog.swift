@@ -79,15 +79,16 @@ nonisolated enum CohereTranscribeEngineCatalog {
     static let packageVersion = "0.18.6"
     static let packageRevision = "c95fd7a2b744a70d6c58631093d5b6f8eabc81cd"
 
-    /// The 2.0 checkpoint may be chosen on devices sold with 12 GB of memory
-    /// or more. Reason: the SDK documents 4.2 GB resident for it, and that
-    /// has to fit beside the editor inside the per-app limit of an 8 GB
-    /// device, which is not documented. Devices report a little less than
-    /// their nominal size, so the check sits at 10 GiB: above every 8 GB
-    /// device, below every 12 GB one. Provisional until measured on an iPad.
-    static let transcribe2MinimumPhysicalMemoryBytes: UInt64 = 10 * 1024 * 1024 * 1024
+    /// The 2.0 checkpoint may be chosen on devices sold with 8 GB of memory
+    /// or more, which covers every M1 or later iPad (owner, 2026-12-13,
+    /// COH8GB1213; it was 12 GB before). The SDK documents 4.2 GB resident
+    /// for it, so on an 8 GB device it runs close to the per-app limit; that
+    /// is unmeasured on an iPad. Devices report a little less than their
+    /// nominal size, so the check sits at 7 GiB: above every 6 GB device,
+    /// below every 8 GB one.
+    static let transcribe2MinimumPhysicalMemoryBytes: UInt64 = 7 * 1024 * 1024 * 1024
     /// The size the reason shown to the user names.
-    static let transcribe2NominalMemoryGigabytes = 12
+    static let transcribe2NominalMemoryGigabytes = 8
 
     static let descriptors: [CohereTranscribeModelDescriptor] = [
         CohereTranscribeModelDescriptor(
