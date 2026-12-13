@@ -572,7 +572,7 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   the AI tab stays closed in Release (DEBUG
   `-FinalierExternalAIConnectionPreview`). Open: see each screen, `W10`,
   Release stack gate; detection on long real media (time, heat), sound cues as
-  their own rows in empty time; Phase 4 emphasis (inline-span model, owner decision); Phase 5 storyboard (`FEAT-018`);
+  their own rows in empty time; Phase 4 emphasis (design `SUBTITLE_EMPHASIS_DESIGN.md`, owner decisions); Phase 5 storyboard (`FEAT-018`);
   Phase 6 real time and learning.
 
 ### Not started
@@ -599,7 +599,8 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   `LAYDRG1205` stage 3; provider blocked on `EXP-002`).
 - **FEAT-003 LumaFusion package**, **FEAT-004 Pexels import**, **FEAT-010
   Export profiles**, **FEAT-018 Storyboard handoff.**
-- Unapproved design records: `FCPXML_STYLE_LEARNING_1208.md` (`FCPCUT1208`),
+- Unapproved design records: `SUBTITLE_EMPHASIS_DESIGN.md` (`EMPHDS1213`,
+  three owner decisions), `FCPXML_STYLE_LEARNING_1208.md` (`FCPCUT1208`),
   `PRIVACY_MOSAIC_DESIGN.md` (`PRIVMOS1208`).
 
 ## Experiment

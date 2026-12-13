@@ -394,8 +394,10 @@ per task. **B** keeps each task small and the rules in one place.
    chunks; up to five matched rows per chunk with a short note. Results are
    navigation only (select the subtitle, move the playhead, list stays
    open); the document never changes.
-10. [ ] Emphasis: needs an export-only inline-span model apart from speaker
-    colour (see "Differences" item above) and the owner's decision first.
+10. [ ] Emphasis: design record
+    [`SUBTITLE_EMPHASIS_DESIGN.md`](SUBTITLE_EMPHASIS_DESIGN.md) (`EMPHDS1213`)
+    proposes a separate text-anchored layer apart from speaker colour; it
+    waits for three owner decisions.
 
 ## Plan
 
