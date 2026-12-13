@@ -152,6 +152,12 @@ Owners, rules and the decision record are in
   `ContentViewModel+ProposedChapters.swift` (timeline marker owner, one Undo,
   subtitles unchanged); title, description and thumbnail copy go to the
   clipboard. Proof: `ExternalAIPublishingTests`.
+- Shorts spans (Phase 4): `ExternalAIShortsTask` (row runs of 8–60 s, no
+  overlap, at most three), `ExternalAIClaudeTransport+Shorts` (row text with
+  start/end in tenths of a second), `ExternalAIShortsSession`/`SectionView`.
+  Spans apply as memo markers through the same bridge to
+  `applyProposedMemoMarkers` (one Undo; a marker that already has a memo is
+  kept). Proof: `ExternalAIShortsTests`.
 - Focused proof: `ios/TaptionTests/Core/ExternalAI/ExternalAIConnectionTests.swift`
   and `ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`.
 

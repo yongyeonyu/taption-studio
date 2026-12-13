@@ -4210,6 +4210,18 @@
 "settingsAIPublishingThumbnailLabel" = "Thumbnail copy";
 "Thumbnail copy" = "Thumbnail copy";
 "settingsAIPublishingChapterLabel" = "Chapter";
+"settingsAIShortsTitle" = "Shorts Spans";
+"Shorts Spans" = "Shorts Spans";
+"settingsAIShortsDetail" = "Sends this project's subtitle text with line times to Claude, which suggests up to three spans of 60 seconds or less that work as shorts. Spans you apply are marked with start and end markers; the video is not cut.";
+"Sends this project's subtitle text with line times to Claude, which suggests up to three spans of 60 seconds or less that work as shorts. Spans you apply are marked with start and end markers; the video is not cut." = "Sends this project's subtitle text with line times to Claude, which suggests up to three spans of 60 seconds or less that work as shorts. Spans you apply are marked with start and end markers; the video is not cut.";
+"settingsAIShortsRunningMessage" = "Finding shorts spans…";
+"Finding shorts spans…" = "Finding shorts spans…";
+"settingsAIShortsNoChangesMessage" = "No span stands alone as a short.";
+"No span stands alone as a short." = "No span stands alone as a short.";
+"settingsAIShortsAppliedTemplate" = "Marked {value1} spans. Undo removes the markers in one step.";
+"Marked {value1} spans. Undo removes the markers in one step." = "Marked {value1} spans. Undo removes the markers in one step.";
+"settingsAIShortsCancelledMessage" = "Shorts search cancelled.";
+"Shorts search cancelled." = "Shorts search cancelled.";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "Fillers and Silences";
