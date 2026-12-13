@@ -46,6 +46,10 @@ final class ExternalAIProposalCoordinator<Work: ExternalAIProposalTask>: Observa
         var request: Request
         /// Returns how many changes were really applied.
         var apply: @MainActor ([Work.Change]) -> Int
+        /// Replaces the revision comparison when "still current" means more
+        /// than the document revision (translation review: same track, same
+        /// translations).
+        var isCurrent: (@MainActor (Work.Snapshot) -> Bool)? = nil
     }
 
     struct Proposal: Equatable {
@@ -72,6 +76,8 @@ final class ExternalAIProposalCoordinator<Work: ExternalAIProposalTask>: Observa
     @Published private(set) var state: State = .idle
     private let dependencies: Dependencies
     private var pending: Work.Snapshot?
+    /// The snapshot of the run whose proposal is shown, for the accept check.
+    private var running: Work.Snapshot?
     private var runTask: Task<Void, Never>?
 
     init(dependencies: Dependencies) {
@@ -100,15 +106,15 @@ final class ExternalAIProposalCoordinator<Work: ExternalAIProposalTask>: Observa
             state = .consentRequired
             return
         }
-        let revision = Work.revision(of: snapshot)
-        guard dependencies.currentRevision() == revision else {
+        guard isCurrent(snapshot) else {
             state = .stale
             return
         }
         let chunks = Work.chunks(for: snapshot)
+        running = snapshot
         state = .running(completed: 0, total: chunks.count)
         runTask = Task { [weak self] in
-            await self?.run(chunks, sourceRevision: revision)
+            await self?.run(chunks, snapshot: snapshot)
         }
     }
 
@@ -126,12 +132,14 @@ final class ExternalAIProposalCoordinator<Work: ExternalAIProposalTask>: Observa
     }
 
     func accept(_ ids: Set<UUID>) {
-        guard case .proposalReady(let proposal) = state else { return }
-        guard dependencies.currentRevision() == proposal.sourceRevision else {
+        guard case .proposalReady(let proposal) = state, let snapshot = running else { return }
+        guard isCurrent(snapshot) else {
+            running = nil
             state = .stale
             return
         }
         let accepted = proposal.changes.filter { ids.contains($0.id) }
+        running = nil
         guard !accepted.isEmpty else {
             state = .idle
             return
@@ -140,15 +148,20 @@ final class ExternalAIProposalCoordinator<Work: ExternalAIProposalTask>: Observa
         state = applied > 0 ? .applied(count: applied) : .stale
     }
 
-    private func run(_ chunks: [Work.Chunk], sourceRevision: Int) async {
+    private func isCurrent(_ snapshot: Work.Snapshot) -> Bool {
+        if let isCurrent = dependencies.isCurrent { return isCurrent(snapshot) }
+        return dependencies.currentRevision() == Work.revision(of: snapshot)
+    }
+
+    private func run(_ chunks: [Work.Chunk], snapshot: Work.Snapshot) async {
         var proposal = Proposal(
-            sourceRevision: sourceRevision, changes: [], completedChunks: 0,
+            sourceRevision: Work.revision(of: snapshot), changes: [], completedChunks: 0,
             totalChunks: chunks.count, stoppedBy: nil
         )
         for chunk in chunks {
             if Task.isCancelled { proposal.stoppedBy = .cancelled; break }
             guard dependencies.isConsentGranted() else { proposal.stoppedBy = .cancelled; break }
-            guard dependencies.currentRevision() == sourceRevision else {
+            guard isCurrent(snapshot) else {
                 finish(.stale)
                 return
             }
@@ -166,7 +179,7 @@ final class ExternalAIProposalCoordinator<Work: ExternalAIProposalTask>: Observa
             }
             if proposal.stoppedBy != nil { break }
         }
-        guard dependencies.currentRevision() == sourceRevision else {
+        guard isCurrent(snapshot) else {
             finish(.stale)
             return
         }
@@ -181,6 +194,7 @@ final class ExternalAIProposalCoordinator<Work: ExternalAIProposalTask>: Observa
 
     private func finish(_ final: State) {
         runTask = nil
+        if case .proposalReady = final {} else { running = nil }
         state = final
     }
 }

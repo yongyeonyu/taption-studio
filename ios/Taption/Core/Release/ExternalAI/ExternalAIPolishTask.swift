@@ -40,20 +40,12 @@ nonisolated enum ExternalAIChunkPlanner {
         let cues = snapshot.cues.filter {
             !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
-        var ranges: [Range<Int>] = []
-        var start = 0
-        var characters = 0
-        for (index, cue) in cues.enumerated() {
-            let isFull = index - start >= maximumCues
-                || characters + cue.text.count > maximumCharacters
-            if index > start, isFull {
-                ranges.append(start..<index)
-                start = index
-                characters = 0
-            }
-            characters += cue.text.count
-        }
-        if start < cues.count { ranges.append(start..<cues.count) }
+        let ranges = ExternalAIChunkRanges.ranges(
+            count: cues.count,
+            maximumItems: maximumCues,
+            maximumCharacters: maximumCharacters,
+            characters: { cues[$0].text.count }
+        )
         return ranges.map { range in
             ExternalAIPolishChunk(
                 language: snapshot.language,
@@ -100,6 +92,26 @@ nonisolated enum ExternalAIPolishValidator {
 
     private static func lineCount(_ text: String) -> Int {
         text.components(separatedBy: "\n").count
+    }
+}
+
+/// Polish on the shared proposal engine (ADR `BYOA1213P3` decision 6).
+nonisolated enum ExternalAIPolishTask: ExternalAIProposalTask {
+    static func revision(of snapshot: ExternalAIPolishSnapshot) -> Int { snapshot.sourceRevision }
+
+    static func sendSummary(of snapshot: ExternalAIPolishSnapshot) -> ExternalAISendSummary {
+        ExternalAISendSummary(items: snapshot.cues.count, characters: snapshot.characterCount)
+    }
+
+    static func chunks(for snapshot: ExternalAIPolishSnapshot) -> [ExternalAIPolishChunk] {
+        ExternalAIChunkPlanner.chunks(for: snapshot)
+    }
+
+    static func changes(
+        from lines: [ExternalAIPolishLine],
+        for chunk: ExternalAIPolishChunk
+    ) -> [ExternalAIPolishChange]? {
+        ExternalAIPolishValidator.changes(from: lines, for: chunk)
     }
 }
 
