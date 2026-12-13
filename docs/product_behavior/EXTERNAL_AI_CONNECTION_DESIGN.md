@@ -374,8 +374,9 @@ per task. **B** keeps each task small and the rules in one place.
    AI tab (DEBUG preview only), tests.
 3. [x] Glossary: task values, Claude request, accept into the glossary owner
    (`BYOA1213P4`).
-4. [ ] Sound descriptions: on-device detection first (`SoundAnalysis`), then
-   the wording task.
+4. [x] Sound descriptions: on-device detection first (`SoundAnalysis`), then
+   the wording task (`BYOA1213P5`). The cue is prefixed to the row the sound
+   overlaps; cues as their own rows in empty time stay open.
 5. [ ] Move polish and translation review onto the engine.
 6. [ ] `W10` real-key check before any of this is shown outside DEBUG.
 

@@ -13,6 +13,7 @@ nonisolated enum SubtitleBulkTextEditKind: String, Equatable, Sendable {
     case findReplace = "find_replace"
     case textCleanup = "text_cleanup"
     case externalAIPolish = "external_ai_polish"
+    case externalAISoundDescription = "external_ai_sound_description"
 }
 
 nonisolated struct SubtitleBulkTextEditOutcome: Equatable, Sendable {

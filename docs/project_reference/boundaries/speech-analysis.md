@@ -131,6 +131,16 @@ Owners, rules and the decision record are in
   `WordCorrectionNoteEditorViewModel.addReviewedGlossary(data:)`, the same
   admission as a glossary file (`WordCorrectionGlossary`); subtitles are not
   edited. Proof: `ExternalAIGlossaryTests`.
+- Sound descriptions: `Core/Release/SoundEvents/SoundEventDetection.swift`
+  (on-device `SNClassifySoundRequest` over every audio track of the playing
+  asset, windows merged by `SoundEventMerger`; no audio leaves the device),
+  `ExternalAISoundDescriptionTask` (event → overlapping or nearest row, one
+  per row, bracketed rows skipped; cue validator),
+  `ExternalAIClaudeTransport+SoundDescription` (sends sound kind and row text
+  only), `ExternalAISoundDescriptionSession`/`SectionView`. The audio comes
+  through `SoundEventAudioSourceBridge` (ContentView environment); accepted
+  cues apply through the bulk text edit (`externalAISoundDescription`, one
+  Undo, timing unchanged). Proof: `ExternalAISoundDescriptionTests`.
 - Focused proof: `ios/TaptionTests/Core/ExternalAI/ExternalAIConnectionTests.swift`
   and `ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`.
 

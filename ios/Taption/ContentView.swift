@@ -2214,6 +2214,7 @@ struct ContentView: View {
                 model: model,
                 isLocked: { batchCaptionQueue.isForegroundDocumentLocked }
             ))
+            .environment(\.soundEventAudioSource, SoundEventAudioSourceBridge(model: model))
             .environment(\.subtitleTranslationReview, SubtitleTranslationReviewBridge(
                 projectURL: model.loadedAISSProjectURL
             ) { [weak model] track in

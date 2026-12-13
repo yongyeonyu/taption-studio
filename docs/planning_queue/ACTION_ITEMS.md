@@ -563,10 +563,12 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   (`BYOA1130P1`), batch polish (`BYOA1204P2`) and translation review
   (`BYOA1204P3`), speaker check on the shared proposal engine
   (`BYOA1213P3`, ADR in the design record), all one-Undo proposals; glossary
-  proposals that add accepted terms to the correction note (`BYOA1213P4`); the
-  AI tab stays closed in Release (DEBUG `-FinalierExternalAIConnectionPreview`).
-  Open: see each screen, `W10`, Release stack gate; Phase 3 sound descriptions
-  (on-device detection first); polish and translation review onto
+  proposals that add accepted terms to the correction note (`BYOA1213P4`);
+  sound descriptions with on-device detection (`BYOA1213P5`, cue prefixed to
+  the overlapping row); the AI tab stays closed in Release (DEBUG
+  `-FinalierExternalAIConnectionPreview`). Open: see each screen, `W10`,
+  Release stack gate; detection on long real media (time, heat), sound cues as
+  their own rows in empty time; polish and translation review onto
   the engine; Phase 4 publishing/emphasis; Phase 5 storyboard (`FEAT-018`);
   Phase 6 real time and learning.
 
@@ -806,7 +808,8 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   connection section off by default; batch polish, translation review and
   speaker check apply, Undo and Redo each redraw (`BYOA1204P2`, `BYOA1204P3`,
   `BYOA1213P3`); glossary terms appear in the correction note after Save
-  (`BYOA1213P4`).
+  (`BYOA1213P4`); Find Sounds on a clip with laughter or applause, then apply
+  and Undo (`BYOA1213P5`).
 - [ ] **ZIGZAG1130** Pencil thresholds, after the capture view exists.
 - [ ] **Unit tests on the device** (`IPDGAT1130`): backup and the owner's yes
   first.
