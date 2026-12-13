@@ -19,7 +19,7 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
         let app = launchStagedFixture()
         waitForEditor(in: app, context: "main capture")
         waitForWaveformLoadingToFinish(in: app)
-        attachScreen(named: "app-store-01-editor")
+        attachScreen(named: "app-store-04-editor")
         terminate(app)
 
         let analysisApp = launchStagedFixture(
@@ -28,7 +28,7 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
         waitForEditor(in: analysisApp, context: "Video Analysis capture")
         let analysisPopup = analysisApp.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
         XCTAssertTrue(analysisPopup.waitForExistence(timeout: 8), "Video Analysis popup did not open")
-        attachScreen(named: "app-store-02-video-analysis")
+        attachScreen(named: "app-store-01-video-analysis")
         terminate(analysisApp)
 
         let textStyleApp = launchStagedFixture(
@@ -37,7 +37,7 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
         waitForEditor(in: textStyleApp, context: "text style capture")
         let stylePanel = textStyleApp.descendants(matching: .any)["panel.subtitle_style"].firstMatch
         XCTAssertTrue(stylePanel.waitForExistence(timeout: 8), "Subtitle style panel did not open")
-        attachScreen(named: "app-store-03-caption-style-text")
+        attachScreen(named: "app-store-02-caption-style-text")
         terminate(textStyleApp)
 
         let backgroundStyleApp = launchStagedFixture(
@@ -54,7 +54,7 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
             backgroundStylePanel.waitForExistence(timeout: 8),
             "Background subtitle style panel did not open"
         )
-        attachScreen(named: "app-store-04-caption-style-background")
+        attachScreen(named: "app-store-05-caption-style-background")
         terminate(backgroundStyleApp)
 
         // The style panel no longer has an export tab; export lives in its
@@ -70,7 +70,7 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
             .descendants(matching: .any)["menu.subtitle_style.footer_export"]
             .firstMatch
         XCTAssertTrue(exportMenu.waitForExistence(timeout: 8), "Export popup did not open")
-        attachScreen(named: "app-store-05-export")
+        attachScreen(named: "app-store-03-export")
         terminate(exportStyleApp)
 
         let helpApp = launchStagedFixture(
