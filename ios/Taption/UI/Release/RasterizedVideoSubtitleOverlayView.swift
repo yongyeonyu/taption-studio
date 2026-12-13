@@ -24,7 +24,8 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
         displayedVideoWidth: CGFloat? = nil,
         fullscreenReferenceVideoWidth: CGFloat? = nil,
         projectFrame: Int = 0,
-        fps: Double = 30
+        fps: Double = 30,
+        emphasis: [SubtitleEmphasisSpan] = []
     ) throws -> VideoPlayerSubtitleRasterizedFrame {
         let renderSize = resolvedRenderSize(
             sourceVideoSize: sourceVideoSize,
@@ -54,7 +55,8 @@ nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
                 for: segment.updatingText(text),
                 settings: settings,
                 projectFrame: projectFrame,
-                fps: fps
+                fps: fps,
+                emphasis: emphasis
             )
         } else {
             cue = SubtitleVideoExportRenderedCue(
@@ -201,6 +203,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
     let isPremiumActive: Bool
     let projectFrame: Int
     let fps: Double
+    /// EMPHDS1213: the active caption's emphasis, drawn into the raster.
+    var emphasis: [SubtitleEmphasisSpan] = []
     var allowsAvatarEditing = false
     var onAvatarInteractionBegan: () -> Void = {}
     var onAvatarEdit: (
@@ -252,14 +256,16 @@ struct RasterizedVideoSubtitleOverlayView: View {
         displayedVideoWidth: CGFloat? = nil,
         fullscreenReferenceVideoWidth: CGFloat? = nil,
         projectFrame: Int = 0,
-        fps: Double = 30
+        fps: Double = 30,
+        emphasis: [SubtitleEmphasisSpan] = []
     ) -> String {
         let cueSignature = segment.map {
             SubtitleVideoExportRenderer.renderedCue(
                 for: $0.updatingText(text),
                 settings: settings,
                 projectFrame: projectFrame,
-                fps: fps
+                fps: fps,
+                emphasis: emphasis
             ).renderSignature
         } ?? text
         let renderSize = VideoPlayerSubtitleOverlayRasterizer.resolvedRenderSize(
@@ -286,7 +292,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
             displayedVideoWidth: videoContentRect.width,
             fullscreenReferenceVideoWidth: fullscreenReferenceVideoWidth,
             projectFrame: projectFrame,
-            fps: fps
+            fps: fps,
+            emphasis: emphasis
         )
     }
 
@@ -472,7 +479,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
                     displayedVideoWidth: videoContentRect.width,
                     fullscreenReferenceVideoWidth: fullscreenReferenceVideoWidth,
                     projectFrame: projectFrame,
-                    fps: fps
+                    fps: fps,
+                    emphasis: emphasis
                 )
             }
             guard !Task.isCancelled else {

@@ -210,7 +210,8 @@ extension ContentViewModel {
                     ).utf8)).map { String(format: "%02x", $0) }.joined()
                 ),
                 customFontSnapshot: renderResources.customFontSnapshot,
-                decorData: decorExportData
+                decorData: decorExportData,
+                subtitleEmphasis: subtitleEmphasisForExport(subtitles)
             )
             let runtimeSource = try await BackgroundBurnedExportRuntime.makeSource(
                 snapshot: snapshot,

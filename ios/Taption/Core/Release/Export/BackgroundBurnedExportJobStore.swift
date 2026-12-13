@@ -372,6 +372,9 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
     /// TXTDCR1205: the project's encoded decoration (`decor.json`), drawn under
     /// the subtitles. nil for a project without decoration and for older jobs.
     let decorData: Data?
+    /// EMPHDS1213: the emphasis the job draws. nil for older jobs and for a
+    /// project without emphasis.
+    let subtitleEmphasis: SubtitleEmphasis?
     let createdAt: Date
 
     init(
@@ -402,6 +405,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
         loudnessNormalization: BackgroundBurnedExportLoudnessSettings? = nil,
         customFontSnapshot: CustomFontLibrarySnapshot? = nil,
         decorData: Data? = nil,
+        subtitleEmphasis: SubtitleEmphasis? = nil,
         createdAt: Date = Date()
     ) {
         self.schemaVersion = schemaVersion
@@ -434,6 +438,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
         self.renderResources = renderResources
         self.loudnessNormalization = loudnessNormalization
         self.decorData = decorData
+        self.subtitleEmphasis = subtitleEmphasis?.isEmpty == false ? subtitleEmphasis : nil
         self.createdAt = createdAt
     }
 
@@ -468,6 +473,7 @@ nonisolated struct BackgroundBurnedExportSnapshot: Codable, Equatable, Sendable 
             loudnessNormalization: loudnessNormalization,
             customFontSnapshot: renderResources?.customFontSnapshot,
             decorData: decorData,
+            subtitleEmphasis: subtitleEmphasis,
             createdAt: createdAt
         )
     }

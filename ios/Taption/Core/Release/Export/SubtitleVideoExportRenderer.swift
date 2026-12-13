@@ -28,6 +28,9 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
     /// look. `nil`/inherited leaves every glyph exactly as before.
     let prefixText: String?
     let prefixStyle: ResolvedSubtitlePrefixStyle?
+    /// EMPHDS1213: inline emphasis on this line's words. Drawn by both the
+    /// player overlay raster and the burned/subtitle-only export.
+    let emphasis: [SubtitleEmphasisSpan]
 
     nonisolated init(
         lineIndex: Int = 0,
@@ -41,7 +44,8 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
         speakerColorHex: String?,
         textColorHex: String = "#FFFFFF",
         prefixText: String? = nil,
-        prefixStyle: ResolvedSubtitlePrefixStyle? = nil
+        prefixStyle: ResolvedSubtitlePrefixStyle? = nil,
+        emphasis: [SubtitleEmphasisSpan] = []
     ) {
         self.lineIndex = max(0, lineIndex)
         self.text = text
@@ -55,6 +59,7 @@ struct SubtitleVideoExportRenderedLine: Equatable, Sendable {
         self.textColorHex = textColorHex
         self.prefixText = prefixText
         self.prefixStyle = prefixStyle
+        self.emphasis = emphasis
     }
 }
 
@@ -125,7 +130,9 @@ struct SubtitleVideoExportRenderedCue: Equatable, Sendable {
                     $0.speakerColorHex ?? "",
                     $0.textColorHex,
                     $0.prefixText ?? "",
-                    $0.prefixStyle.map { String(reflecting: $0) } ?? ""
+                    $0.prefixStyle.map { String(reflecting: $0) } ?? "",
+                    $0.emphasis.map { "\($0.line):\($0.phrase):\($0.occurrence):\($0.style.rawValue):\($0.colorHex ?? "")" }
+                        .joined(separator: ",")
                 ].joined(separator: "~")
             }.joined(separator: "^")
         ].joined(separator: "|")
@@ -414,6 +421,8 @@ nonisolated struct SubtitleVideoExportRenderResources: @unchecked Sendable {
     /// TXTDCR1205: the job's encoded decoration, drawn under the subtitles by
     /// `DecorExportOverlay`. nil when the project has none.
     var decorData: Data?
+    /// EMPHDS1213: the job's emphasis, read by `renderedCue` for each caption.
+    var subtitleEmphasis: SubtitleEmphasis = .empty
 
     nonisolated init(
         snapshot: BackgroundBurnedExportRenderResourcesSnapshot,
@@ -678,7 +687,8 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
         reportActivity: @escaping @Sendable (SubtitleVideoExportActivity) async -> Void = { _ in },
-        forceActualRenderInTests: Bool = false
+        forceActualRenderInTests: Bool = false,
+        emphasis: SubtitleEmphasis = .empty
     ) async throws -> (URL, SubtitleVideoExportDiagnostics) {
         logger.debug("renderSync entry")
         let isRunningTests = NSClassFromString("XCTestCase") != nil
@@ -755,7 +765,8 @@ enum SubtitleVideoExportRenderer {
                 fileType: SubtitleExportFileNaming.fileType(for: plan.outputFormat),
                 encoder: encoder,
                 reportProgress: reportProgress,
-                reportActivity: reportActivity
+                reportActivity: reportActivity,
+                emphasis: emphasis
             )
         } catch is CancellationError {
             throw SubtitleVideoExportRenderError.cancelled
@@ -935,6 +946,9 @@ enum SubtitleVideoExportRenderer {
         let avatarGap: CGFloat
         let prefixSpan: PrefixSpanPlan?
         nonisolated(unsafe) let prefixBoxAttributes: [NSAttributedString.Key: Any]?
+        /// EMPHDS1213: drawn over the stroke pass to thicken bold emphasis in
+        /// a font that has no heavier face. nil when nothing needs it.
+        nonisolated(unsafe) var syntheticBoldString: NSAttributedString? = nil
 
         nonisolated var avatarBlockWidth: CGFloat {
             avatarImage == nil ? 0 : avatarSize + avatarGap
@@ -981,7 +995,8 @@ enum SubtitleVideoExportRenderer {
         fileType: AVFileType,
         encoder: HardwareVideoEncoder,
         reportProgress: @escaping @Sendable (Double) async -> Void,
-        reportActivity: @escaping @Sendable (SubtitleVideoExportActivity) async -> Void
+        reportActivity: @escaping @Sendable (SubtitleVideoExportActivity) async -> Void,
+        emphasis: SubtitleEmphasis
     ) async throws {
         logger.debug("render entry")
         try? FileManager.default.removeItem(at: outputURL)
@@ -1053,7 +1068,8 @@ enum SubtitleVideoExportRenderer {
             layers: cues.enumerated().map { index, cue in
                 let renderedCue = SubtitleVideoExportRenderer.renderedCue(
                     for: cue.segment,
-                    settings: settings
+                    settings: settings,
+                    emphasis: emphasis.spans(for: cue.segment.id)
                 )
                 return SubtitleExportOverlayAdapter.layer(
                     stableID: "subtitle-\(index)",
@@ -1134,7 +1150,8 @@ enum SubtitleVideoExportRenderer {
                     for: cues[activeCueIndex].segment,
                     settings: settings,
                     projectFrame: frame,
-                    fps: plan.fps
+                    fps: plan.fps,
+                    emphasis: emphasis.spans(for: cues[activeCueIndex].segment.id)
                 )
                 let layerSignature = [
                     renderedCue.renderSignature,
@@ -1372,9 +1389,11 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         projectFrame: Int? = nil,
         fps: Double = 30,
-        renderResources: SubtitleVideoExportRenderResources? = nil
+        renderResources: SubtitleVideoExportRenderResources? = nil,
+        emphasis: [SubtitleEmphasisSpan]? = nil
     ) -> SubtitleVideoExportRenderedCue {
         let normalized = renderResources?.normalized(settings) ?? settings.normalized
+        let emphasisSpans = emphasis ?? renderResources?.subtitleEmphasis.spans(for: segment.id) ?? []
         let baseText = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !baseText.isEmpty else {
             return SubtitleVideoExportRenderedCue(
@@ -1387,6 +1406,9 @@ enum SubtitleVideoExportRenderer {
             )
         }
         let isArt = FeaturePhoneArtPolicy.isArt(segment.text)
+        // Art rows are re-wrapped, so their words no longer sit on the line
+        // the span names; text art keeps its own look.
+        let lineEmphasis = isArt ? [] : emphasisSpans
         let renderedLines = SpeakerDecoratedTextLayout.lines(
             for: segment,
             settings: normalized,
@@ -1399,6 +1421,7 @@ enum SubtitleVideoExportRenderer {
                 ? FeaturePhoneArtPolicy.trimmingLineEnd(line.text)
                 : line.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let text = trimmedPrefix.isEmpty ? trimmedText : "\(trimmedPrefix) \(trimmedText)"
+            let spansOnLine = lineEmphasis.filter { $0.line == line.index }
             let trimmedAvatarToken = line.avatarToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return SubtitleVideoExportRenderedLine(
                 lineIndex: line.index,
@@ -1423,7 +1446,8 @@ enum SubtitleVideoExportRenderer {
                         normalizedSettings: normalized,
                         speakerID: line.speakerID,
                         renderResources: renderResources
-                    )
+                    ),
+                emphasis: spansOnLine
             )
         }
         let text = renderedLines.map(\.text).joined(separator: "\n")
@@ -2018,6 +2042,141 @@ enum SubtitleVideoExportRenderer {
         return string
     }
 
+    /// EMPHDS1213: bold, italic, underline and colour on the emphasised words
+    /// of one line, applied to every pass (fill, stroke, shadow) so outline
+    /// and shadow follow the emphasised glyphs. The shadow pass keeps its own
+    /// colour. A font without an italic face is slanted instead; bold takes
+    /// the next heavier face, or is thickened by `syntheticBoldOverlay` when
+    /// the family has none (Apple SD Gothic Neo Bold, the default, on iOS).
+    nonisolated static func emphasized(
+        _ string: NSAttributedString,
+        line: SubtitleVideoExportRenderedLine,
+        appliesTextColor: Bool
+    ) -> NSAttributedString {
+        guard !line.emphasis.isEmpty else { return string }
+        let result = NSMutableAttributedString(attributedString: string)
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+        var stylesByRange: [NSRange: (styles: Set<SubtitleEmphasisStyle>, colorHex: String?)] = [:]
+        for span in line.emphasis {
+            guard let range = span.range(inLine: line.text) else { continue }
+            let nsRange = NSRange(range, in: line.text)
+            guard nsRange.location != NSNotFound,
+                  NSMaxRange(nsRange) <= result.length else { continue }
+            var entry = stylesByRange[nsRange] ?? ([], nil)
+            entry.styles.insert(span.style)
+            if span.style == .color { entry.colorHex = span.colorHex }
+            stylesByRange[nsRange] = entry
+        }
+        for (range, entry) in stylesByRange {
+            if entry.styles.contains(.bold) || entry.styles.contains(.italic) {
+                result.enumerateAttribute(fontKey, in: range) { value, subrange, _ in
+                    guard let value, CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID() else { return }
+                    let font = value as! CTFont
+                    let bold = entry.styles.contains(.bold)
+                    let styled = emphasizedFont(font, bold: bold, italic: entry.styles.contains(.italic))
+                    result.addAttribute(fontKey, value: styled, range: subrange)
+                    if bold, weight(of: styled) <= weight(of: font) + 0.01 {
+                        result.addAttribute(syntheticBoldKey, value: true, range: subrange)
+                    }
+                }
+            }
+            if entry.styles.contains(.underline) {
+                result.addAttribute(
+                    NSAttributedString.Key(kCTUnderlineStyleAttributeName as String),
+                    value: NSNumber(value: CTUnderlineStyle.single.rawValue),
+                    range: range
+                )
+            }
+            if appliesTextColor, let hex = entry.colorHex {
+                result.addAttribute(
+                    NSAttributedString.Key(kCTForegroundColorAttributeName as String),
+                    value: color(from: hex, alpha: 1),
+                    range: range
+                )
+            }
+        }
+        return result
+    }
+
+    nonisolated static let syntheticBoldKey = NSAttributedString.Key("TaptionSyntheticBold")
+
+    /// The same line with every glyph clear except the bold-emphasised words
+    /// that found no heavier face; those are outlined in their own colour,
+    /// which thickens them when drawn over the normal pass. The layout is the
+    /// line's own, so the glyphs land exactly on top.
+    nonisolated static func syntheticBoldOverlay(_ string: NSAttributedString) -> NSAttributedString? {
+        var marked: [NSRange] = []
+        string.enumerateAttribute(syntheticBoldKey, in: NSRange(location: 0, length: string.length)) { value, range, _ in
+            if (value as? Bool) == true { marked.append(range) }
+        }
+        guard !marked.isEmpty else { return nil }
+        let whole = NSRange(location: 0, length: string.length)
+        let foregroundKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
+        let strokeColorKey = NSAttributedString.Key(kCTStrokeColorAttributeName as String)
+        let strokeWidthKey = NSAttributedString.Key(kCTStrokeWidthAttributeName as String)
+        let overlay = NSMutableAttributedString(attributedString: string)
+        overlay.removeAttribute(strokeColorKey, range: whole)
+        overlay.removeAttribute(strokeWidthKey, range: whole)
+        overlay.removeAttribute(NSAttributedString.Key(kCTUnderlineStyleAttributeName as String), range: whole)
+        overlay.addAttribute(foregroundKey, value: CGColor(gray: 0, alpha: 0), range: whole)
+        for range in marked {
+            string.enumerateAttribute(foregroundKey, in: range) { value, subrange, _ in
+                guard let value, CFGetTypeID(value as CFTypeRef) == CGColor.typeID else { return }
+                let color = value as! CGColor
+                overlay.addAttribute(foregroundKey, value: color, range: subrange)
+                overlay.addAttribute(strokeColorKey, value: color, range: subrange)
+                overlay.addAttribute(strokeWidthKey, value: -4.0, range: subrange)
+            }
+        }
+        return overlay
+    }
+
+    nonisolated static func emphasizedFont(_ font: CTFont, bold: Bool, italic: Bool) -> CTFont {
+        let size = CTFontGetSize(font)
+        // The default caption is already bold: bold emphasis then steps to a
+        // heavier face of the same family, or it would not show at all.
+        if bold, CTFontGetSymbolicTraits(font).contains(.traitBold) {
+            let heavier = heavierFont(font) ?? font
+            return italic ? emphasizedFont(heavier, bold: false, italic: true) : heavier
+        }
+        var wanted: CTFontSymbolicTraits = []
+        if bold { wanted.insert(.traitBold) }
+        if italic { wanted.insert(.traitItalic) }
+        if let exact = CTFontCreateCopyWithSymbolicTraits(font, size, nil, wanted, wanted) {
+            return exact
+        }
+        var base = font
+        if bold, let bolded = CTFontCreateCopyWithSymbolicTraits(font, size, nil, .traitBold, .traitBold) {
+            base = bolded
+        }
+        guard italic else { return base }
+        var slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
+        return CTFontCreateCopyWithAttributes(base, size, &slant, nil)
+    }
+
+    private nonisolated static func weight(of font: CTFont) -> CGFloat {
+        let traits = CTFontCopyTraits(font) as NSDictionary
+        return (traits[kCTFontWeightTrait] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
+    }
+
+    /// The next heavier face of `font`'s family, or nil when it has none.
+    nonisolated static func heavierFont(_ font: CTFont) -> CTFont? {
+        let family = CTFontCopyFamilyName(font) as String
+        let current = weight(of: font)
+        let size = CTFontGetSize(font)
+        for target in [0.56, 0.62] where CGFloat(target) > current {
+            let descriptor = CTFontDescriptorCreateWithAttributes([
+                kCTFontFamilyNameAttribute: family,
+                kCTFontTraitsAttribute: [kCTFontWeightTrait: target]
+            ] as CFDictionary)
+            let candidate = CTFontCreateWithFontDescriptor(descriptor, size, nil)
+            if CTFontCopyFamilyName(candidate) as String == family, weight(of: candidate) > current + 0.01 {
+                return candidate
+            }
+        }
+        return nil
+    }
+
     /// The rounded box behind a styled prefix span, in render coordinates.
     private nonisolated static func prefixBoxRect(
         prefixSpan: PrefixSpanPlan,
@@ -2386,10 +2545,14 @@ enum SubtitleVideoExportRenderer {
                     strokeAttributes,
                     replacingTextColorWith: line.textColorHex
                 )
-                let fillString = attributedLineString(
-                    text: line.text,
-                    attributes: lineFillAttributes,
-                    prefixSpan: prefixSpan,
+                let fillString = emphasized(
+                    attributedLineString(
+                        text: line.text,
+                        attributes: lineFillAttributes,
+                        prefixSpan: prefixSpan,
+                        appliesTextColor: true
+                    ),
+                    line: line,
                     appliesTextColor: true
                 )
                 let textSize = attributedSize(fillString, maxWidth: textMeasurementWidth)
@@ -2399,19 +2562,27 @@ enum SubtitleVideoExportRenderer {
                     firstBaselineFromTop: baselineFromTop,
                     avatarSize: avatarImage == nil ? 0 : avatarSize
                 )
-                return RenderedLineLayout(
+                var layout = RenderedLineLayout(
                     line: line,
-                    strokeString: attributedLineString(
-                        text: line.text,
-                        attributes: lineStrokeAttributes,
-                        prefixSpan: prefixSpan,
+                    strokeString: emphasized(
+                        attributedLineString(
+                            text: line.text,
+                            attributes: lineStrokeAttributes,
+                            prefixSpan: prefixSpan,
+                            appliesTextColor: true
+                        ),
+                        line: line,
                         appliesTextColor: true
                     ),
                     shadowString: shadowAttributes.map {
-                        attributedLineString(
-                            text: line.text,
-                            attributes: $0,
-                            prefixSpan: prefixSpan,
+                        emphasized(
+                            attributedLineString(
+                                text: line.text,
+                                attributes: $0,
+                                prefixSpan: prefixSpan,
+                                appliesTextColor: false
+                            ),
+                            line: line,
                             appliesTextColor: false
                         )
                     },
@@ -2425,6 +2596,8 @@ enum SubtitleVideoExportRenderer {
                     prefixSpan: prefixSpan,
                     prefixBoxAttributes: prefixSpan == nil ? nil : lineFillAttributes
                 )
+                layout.syntheticBoldString = syntheticBoldOverlay(layout.strokeString)
+                return layout
             }
         guard !layouts.isEmpty else { return }
 
@@ -2552,6 +2725,9 @@ enum SubtitleVideoExportRenderer {
             }
 
             drawAttributedString(layout.strokeString, in: textRect, context: context)
+            if let syntheticBoldString = layout.syntheticBoldString {
+                drawAttributedString(syntheticBoldString, in: textRect, context: context)
+            }
             currentY += layout.rowHeight + lineSpacing
         }
 

@@ -113,3 +113,24 @@ extension ContentViewModelTests {
         #expect(model.subtitleEmphasisSpans(for: right.id).map(\.phrase) == ["중요한"])
     }
 }
+
+extension ContentViewModelTests {
+    /// EMPHDS1213 stage 4: the video exports draw what the overlay draws,
+    /// minus typing lines and spans whose words are gone.
+    @Test func videoExportEmphasisSkipsTypingLinesAndGoneWords() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 2, text: "정말 중요한 말")
+        let second = SubtitleSegment(index: 2, start: 2.5, end: 4, text: "타자 효과")
+        model.subtitles = [first, second]
+        model.addSubtitleEmphasis([
+            (first.id, SubtitleEmphasisSpan(line: 0, phrase: "중요한", style: .bold)!),
+            (second.id, SubtitleEmphasisSpan(line: 0, phrase: "효과", style: .bold)!)
+        ])
+        model.setSubtitleTypingEffect(true, for: second.id)
+        let rows = [first.updatingText("정말 말"), second]
+        #expect(model.subtitleEmphasisForExport(rows).isEmpty)
+        let export = model.subtitleEmphasisForExport(model.subtitles)
+        #expect(export.spans(for: first.id).map(\.phrase) == ["중요한"])
+        #expect(export.spans(for: second.id).isEmpty)
+    }
+}

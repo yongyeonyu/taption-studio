@@ -402,7 +402,19 @@ Caption text, timing, ids and speakers never change.
   (`srtExportContent(appliesEmphasis: true)`), inside the speaker
   `<font color>` wrapper of `SRTSpeakerColorCodec`. The project's own SRT,
   autosave and backups stay plain. Typing-effect rows carry no emphasis.
-- **Not built yet (stages 3-6):** AI proposals, preview and burned-in video,
-  manual selection and the row-menu remove, SRT import of the tags.
-- **Proof:** `SubtitleEmphasisTests`, `ContentViewModelTests` emphasis tests.
+- **Preview and video (stage 4):** `SubtitleVideoExportRenderer` carries the
+  spans on each rendered line and draws bold (next heavier face, or a
+  same-colour outline pass when the family has none, as for the default bold
+  caption), italic (slanted when the font has no italic face), underline and
+  colour on every pass, so the player
+  overlay raster, subtitle-only export and burned export look the same.
+  ContentView injects the emphasis with the typing effect in one modifier
+  (`SubtitleTextLayersEnvironment`); the background burned job carries it in
+  its snapshot (`subtitleEmphasis`, nil for older jobs). Typing-effect lines
+  and text art carry no emphasis.
+- **Not built yet (stages 3, 5, 6):** AI proposals, manual selection and the
+  row-menu remove, SRT import of the tags.
+- **Proof:** `SubtitleEmphasisTests`, `SubtitleEmphasisRenderTests` (raster
+  pixels), `ContentViewModelTests` emphasis tests; physical preview/export
+  proof is separate.
 

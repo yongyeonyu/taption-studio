@@ -308,6 +308,7 @@ extension ContentViewModel {
         let exportSubtitles = subtitlesApplyingTypingEffectForExport(
             effectiveSubtitlePresentationSubtitles(for: correctedSubtitlesForCurrentFPS())
         )
+        let exportEmphasis = subtitleEmphasisForExport(exportSubtitles)
         let normalizedSettings = styleSettings.normalized
         let normalizedFPS = FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
         let outputFormat = editorInterfaceSettings.videoExportFormat
@@ -393,7 +394,8 @@ extension ContentViewModel {
                     settings: normalizedSettings,
                     reportProgress: { progress in
                         await progressRelay.report(progress)
-                    }
+                    },
+                    emphasis: exportEmphasis
                 )
                 let outputURL = renderResult.0
 

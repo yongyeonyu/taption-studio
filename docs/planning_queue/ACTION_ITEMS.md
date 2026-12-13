@@ -572,7 +572,7 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   the AI tab stays closed in Release (DEBUG
   `-FinalierExternalAIConnectionPreview`). Open: see each screen, `W10`,
   Release stack gate; detection on long real media (time, heat), sound cues as
-  their own rows in empty time; Phase 4 emphasis (`SUBTITLE_EMPHASIS_DESIGN.md`, accepted 2026-12-13: colour, preview and video, AI and manual; stages 1-2 value, save, Undo and SRT export in source `EMPH1213S1`; open stages 3-6 AI, preview/video, manual and row menu, SRT import); Phase 5 storyboard (`FEAT-018`);
+  their own rows in empty time; Phase 4 emphasis (`SUBTITLE_EMPHASIS_DESIGN.md`, accepted 2026-12-13: colour, preview and video, AI and manual; stages 1-2 value, save, Undo and SRT export in source `EMPH1213S1`, stage 4 player preview and video export `EMPH1213S4` (see it on a device); open stages 3, 5, 6 AI, manual and row menu, SRT import); Phase 5 storyboard (`FEAT-018`);
   Phase 6 real time and learning.
 
 ### Not started

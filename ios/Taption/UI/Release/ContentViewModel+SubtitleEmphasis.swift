@@ -58,6 +58,17 @@ extension ContentViewModel {
         }
     }
 
+    /// The emphasis a video export draws: only captions still in `rows`,
+    /// whose words are still there, and never a typing-effect line (its rows
+    /// type the words out, so there is nothing fixed to emphasise).
+    func subtitleEmphasisForExport(_ rows: [SubtitleSegment]) -> SubtitleEmphasis {
+        var result = subtitleEmphasis.pruned(to: rows)
+        for id in subtitleTypingEffect.lineIDs {
+            result = result.removingAll(from: id)
+        }
+        return result
+    }
+
     func refreshSubtitleEmphasisUnsavedChanges(scheduleAutosave: Bool = true) {
         hasUnsavedSubtitleEmphasisChanges =
             subtitleEmphasis.pruned(to: subtitles) != savedSubtitleEmphasis.pruned(to: subtitles)
