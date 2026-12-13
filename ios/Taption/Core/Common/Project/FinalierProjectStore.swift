@@ -98,6 +98,9 @@ nonisolated struct FinalierOpenedProject: Sendable {
     /// JAM1125A01. `.empty` when the generation has no typing-effect blob or
     /// it does not decode.
     var subtitleTypingEffect: SubtitleTypingEffectSettings = .empty
+    /// EMPHDS1213. `.empty` when the generation has no emphasis blob or it
+    /// does not decode.
+    var subtitleEmphasis: SubtitleEmphasis = .empty
     /// TXTDCR1205. Empty when the generation has no decoration blob or the
     /// blob is from a schema this build cannot read.
     var decorDocument = DecorDocument()
@@ -380,6 +383,16 @@ nonisolated enum FinalierProjectStore {
                 )
             )
         }
+        if !snapshot.subtitleEmphasis.isEmpty {
+            blobs.append(
+                FinalierBlobInput(
+                    role: FinalierProjectPaths.subtitleEmphasisRole,
+                    source: .data(
+                        try TaptionJSONFileStore.makeEncoder(.compactSorted).encode(snapshot.subtitleEmphasis)
+                    )
+                )
+            )
+        }
         if !snapshot.decorDocument.isEmpty {
             blobs.append(
                 FinalierBlobInput(
@@ -532,6 +545,14 @@ nonisolated enum FinalierProjectStore {
                     package: package,
                     generation: generation
                 ) : nil
+                let emphasis = generation.blobs.contains {
+                    $0.role == FinalierProjectPaths.subtitleEmphasisRole
+                } ? try? readBlob(
+                    FinalierProjectPaths.subtitleEmphasisRole,
+                    SubtitleEmphasis.self,
+                    package: package,
+                    generation: generation
+                ) : nil
                 let decorDocument = generation.blobs.first {
                     $0.role == FinalierProjectPaths.decorRole
                 }.flatMap { try? DecorDocumentCodec.decode(package.readBlob($0)) }
@@ -565,6 +586,7 @@ nonisolated enum FinalierProjectStore {
                     },
                     recognitionBaseline: baseline.flatMap { $0.isValid ? $0 : nil },
                     subtitleTypingEffect: typingEffect ?? .empty,
+                    subtitleEmphasis: emphasis ?? .empty,
                     decorDocument: decorDocument ?? DecorDocument(),
                     mediaURLByID: urls,
                     unresolvedMediaIDs: unresolved,
@@ -686,6 +708,7 @@ nonisolated enum FinalierProjectStore {
                 FinalierProjectPaths.speechTimelineAnalysisRole,
                 FinalierProjectPaths.recognitionBaselineRole,
                 FinalierProjectPaths.subtitleTypingEffectRole,
+                FinalierProjectPaths.subtitleEmphasisRole,
                 FinalierProjectPaths.decorRole
             ]
             for blob in generation.blobs where !reserved.contains(blob.role) {

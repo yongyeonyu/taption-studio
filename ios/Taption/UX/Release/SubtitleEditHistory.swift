@@ -151,6 +151,7 @@ struct SubtitleEditHistoryRestore: Equatable {
     /// Typing-effect line selection to restore (JAM1125A01). nil leaves it
     /// alone, which is every older entry.
     let typingEffect: SubtitleTypingEffectSettings?
+    let emphasis: SubtitleEmphasis?
     /// Encoded decoration document to restore (TXTDCR1205). nil leaves it
     /// alone, which is every entry that did not edit decoration.
     let decor: Data?
@@ -166,6 +167,7 @@ struct SubtitleEditHistoryRestore: Equatable {
         subtitleStyle: SubtitleStyleSettings? = nil,
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         typingEffect: SubtitleTypingEffectSettings? = nil,
+        emphasis: SubtitleEmphasis? = nil,
         decor: Data? = nil,
         translationTextEdit: SubtitleTranslationTextEdit? = nil,
         subtitleReplacement: SubtitleEditHistoryReplacement? = nil,
@@ -182,6 +184,7 @@ struct SubtitleEditHistoryRestore: Equatable {
         self.subtitleStyle = subtitleStyle
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         self.typingEffect = typingEffect
+        self.emphasis = emphasis
         self.decor = decor
         self.translationTextEdit = translationTextEdit
     }
@@ -300,7 +303,9 @@ private struct SubtitleEditHistoryEntry: Equatable, Codable {
     var afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings?
     // Optional so older persisted histories decode as nil (JAM1125A01).
     var beforeTypingEffect: SubtitleTypingEffectSettings?
+    var beforeEmphasis: SubtitleEmphasis?
     var afterTypingEffect: SubtitleTypingEffectSettings?
+    var afterEmphasis: SubtitleEmphasis?
     // Optional so older persisted histories decode as nil (TXTDCR1205).
     var beforeDecor: Data?
     var afterDecor: Data?
@@ -368,7 +373,9 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         beforeTypingEffect: SubtitleTypingEffectSettings? = nil,
+        beforeEmphasis: SubtitleEmphasis? = nil,
         afterTypingEffect: SubtitleTypingEffectSettings? = nil,
+        afterEmphasis: SubtitleEmphasis? = nil,
         beforeDecor: Data? = nil,
         afterDecor: Data? = nil,
         translationTextEdit: SubtitleTranslationTextEdit? = nil,
@@ -381,6 +388,7 @@ struct SubtitleEditHistory: Equatable, Codable {
                 || beforeSubtitleStyle != afterSubtitleStyle
                 || beforeVideoCanvasDisplaySettings != afterVideoCanvasDisplaySettings
                 || beforeTypingEffect != afterTypingEffect
+                || beforeEmphasis != afterEmphasis
                 || beforeDecor != afterDecor
                 || translationTextEdit?.changes.isEmpty == false else { return }
         registerChange(
@@ -396,7 +404,9 @@ struct SubtitleEditHistory: Equatable, Codable {
             beforeVideoCanvasDisplaySettings: beforeVideoCanvasDisplaySettings,
             afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings,
             beforeTypingEffect: beforeTypingEffect,
+            beforeEmphasis: beforeEmphasis,
             afterTypingEffect: afterTypingEffect,
+            afterEmphasis: afterEmphasis,
             beforeDecor: beforeDecor,
             afterDecor: afterDecor,
             translationTextEdit: translationTextEdit,
@@ -519,6 +529,7 @@ struct SubtitleEditHistory: Equatable, Codable {
               newest.beforeVideoCanvasDisplaySettings == nil,
               newest.afterVideoCanvasDisplaySettings == nil,
               newest.beforeTypingEffect == nil, newest.afterTypingEffect == nil,
+              newest.beforeEmphasis == nil, newest.afterEmphasis == nil,
               newest.translationTextEdit == nil else {
             return false
         }
@@ -573,6 +584,7 @@ struct SubtitleEditHistory: Equatable, Codable {
             subtitleStyle: entry.beforeSubtitleStyle,
             videoCanvasDisplaySettings: entry.beforeVideoCanvasDisplaySettings,
             typingEffect: entry.beforeTypingEffect,
+            emphasis: entry.beforeEmphasis,
             decor: entry.beforeDecor,
             translationTextEdit: entry.translationTextEdit?.reversed,
             subtitleReplacement: entry.delta.revertReplacement,
@@ -605,6 +617,7 @@ struct SubtitleEditHistory: Equatable, Codable {
             subtitleStyle: entry.afterSubtitleStyle,
             videoCanvasDisplaySettings: entry.afterVideoCanvasDisplaySettings,
             typingEffect: entry.afterTypingEffect,
+            emphasis: entry.afterEmphasis,
             decor: entry.afterDecor,
             translationTextEdit: entry.translationTextEdit,
             subtitleReplacement: entry.delta.applyReplacement,
@@ -635,7 +648,9 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         afterVideoCanvasDisplaySettings: VideoCanvasDisplaySettings? = nil,
         beforeTypingEffect: SubtitleTypingEffectSettings? = nil,
+        beforeEmphasis: SubtitleEmphasis? = nil,
         afterTypingEffect: SubtitleTypingEffectSettings? = nil,
+        afterEmphasis: SubtitleEmphasis? = nil,
         beforeDecor: Data? = nil,
         afterDecor: Data? = nil,
         translationTextEdit: SubtitleTranslationTextEdit? = nil,
@@ -661,7 +676,9 @@ struct SubtitleEditHistory: Equatable, Codable {
                 beforeVideoCanvasDisplaySettings: beforeVideoCanvasDisplaySettings,
                 afterVideoCanvasDisplaySettings: afterVideoCanvasDisplaySettings,
                 beforeTypingEffect: beforeTypingEffect,
+                beforeEmphasis: beforeEmphasis,
                 afterTypingEffect: afterTypingEffect,
+                afterEmphasis: afterEmphasis,
                 beforeDecor: beforeDecor,
                 afterDecor: afterDecor,
                 translationTextEdit: translationTextEdit,

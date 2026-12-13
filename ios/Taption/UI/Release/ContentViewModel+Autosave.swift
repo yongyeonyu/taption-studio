@@ -58,6 +58,7 @@ extension ContentViewModel {
             || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
             || hasUnsavedSubtitleTypingEffectChanges
+            || hasUnsavedSubtitleEmphasisChanges
             || decor.hasUnsavedChanges
             || hasUnsavedProjectUserSettingsChanges
             || hasUnpublishedAudioEnhancementAsset
@@ -281,7 +282,8 @@ extension ContentViewModel {
             markers: currentProjectMarkersForPersistence(),
             videoCanvasDisplaySettings: videoCanvasDisplaySettings,
             subtitles: subtitles,
-            subtitleTypingEffect: subtitleTypingEffect
+            subtitleTypingEffect: subtitleTypingEffect,
+            subtitleEmphasis: subtitleEmphasis
         )
 
         let srtContent = srtExportContent(for: effectiveSRTSaveFormat, usesStoredTimeline: true)

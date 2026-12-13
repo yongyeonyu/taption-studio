@@ -204,6 +204,10 @@ extension ContentViewModel {
             subtitleTypingEffect = typingEffect
             refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
         }
+        if let emphasis = restore.emphasis {
+            subtitleEmphasis = emphasis
+            refreshSubtitleEmphasisUnsavedChanges(scheduleAutosave: false)
+        }
         if let decorData = restore.decor {
             restoreDecorFromHistory(decorData)
         }
@@ -289,6 +293,10 @@ extension ContentViewModel {
         if let typingEffect = restore.typingEffect {
             subtitleTypingEffect = typingEffect
             refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
+        }
+        if let emphasis = restore.emphasis {
+            subtitleEmphasis = emphasis
+            refreshSubtitleEmphasisUnsavedChanges(scheduleAutosave: false)
         }
         if let decorData = restore.decor {
             restoreDecorFromHistory(decorData)
@@ -478,6 +486,7 @@ extension ContentViewModel {
             subtitleEditHistoryFocusTarget = nil
         }
         inheritSubtitleTypingEffect(from: before, into: subtitles)
+        inheritSubtitleEmphasis(from: before, into: subtitles)
         refreshSubtitleUnsavedChanges()
     }
 
@@ -528,6 +537,7 @@ extension ContentViewModel {
         }
         if beforeRange.upperBound <= before.count, afterRange.upperBound <= subtitles.count {
             inheritSubtitleTypingEffect(from: before[beforeRange], into: subtitles[afterRange])
+            inheritSubtitleEmphasis(from: before[beforeRange], into: subtitles[afterRange])
         }
         refreshSubtitleUnsavedChanges(
             before: before,
@@ -581,6 +591,7 @@ extension ContentViewModel {
             subtitleEditHistoryFocusTarget = nil
         }
         inheritSubtitleTypingEffect(from: before[beforeRange], into: inserted)
+        inheritSubtitleEmphasis(from: before[beforeRange], into: inserted)
         let nextChanges = savedSubtitleBaseline.changes(
             from: before,
             updating: unsavedSubtitleChanges,
@@ -699,6 +710,7 @@ extension ContentViewModel {
         savedMarkers = currentProjectMarkersForPersistence()
         savedVideoCanvasDisplaySettings = videoCanvasDisplaySettings
         savedSubtitleTypingEffect = subtitleTypingEffect
+        savedSubtitleEmphasis = subtitleEmphasis
         decor.markSaved(decor.document)
         savedProjectUserSettings = currentProjectUserSettingsAsset
         hasUnpublishedAudioEnhancementAsset = false
@@ -753,7 +765,8 @@ extension ContentViewModel {
               restore.sourceOverlays == nil,
               restore.subtitleStyle == nil,
               restore.videoCanvasDisplaySettings == nil,
-              restore.typingEffect == nil else {
+              restore.typingEffect == nil,
+              restore.emphasis == nil else {
             refreshSubtitleUnsavedChanges()
             return
         }
@@ -773,6 +786,7 @@ extension ContentViewModel {
         refreshMarkerUnsavedChanges(scheduleAutosave: false)
         refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
         refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
+        refreshSubtitleEmphasisUnsavedChanges(scheduleAutosave: false)
         refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
         refreshProjectUserSettingsUnsavedChanges(scheduleAutosave: false)
         scheduleAutosaveBackupIfNeeded()

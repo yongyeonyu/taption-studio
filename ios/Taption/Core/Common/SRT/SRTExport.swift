@@ -73,12 +73,14 @@ enum SRTExport {
     nonisolated static func contents(
         for segments: [SubtitleSegment],
         speakerColorMode: SRTSpeakerColorMode = .plain,
-        styleSettings: SubtitleStyleSettings? = nil
+        styleSettings: SubtitleStyleSettings? = nil,
+        emphasis: SubtitleEmphasis = .empty
     ) -> String {
         SRTFormatter.format(
             segments,
             speakerColorMode: speakerColorMode,
-            styleSettings: styleSettings
+            styleSettings: styleSettings,
+            emphasis: emphasis
         )
     }
 

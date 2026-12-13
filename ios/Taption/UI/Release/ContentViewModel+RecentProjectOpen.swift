@@ -473,8 +473,15 @@ extension ContentViewModel {
                 current: subtitleTypingEffect,
                 openedOverPackageHead: openedFinalierHead != nil
             )
+            // EMPHDS1213: same gate; emphasis is keyed by row id too.
+            let restoredEmphasis = SubtitleAutosaveRestorePolicy.emphasisToRestore(
+                copy: env.subtitleEmphasis,
+                current: subtitleEmphasis,
+                openedOverPackageHead: openedFinalierHead != nil
+            )
             guard shouldRestoreTimeline || shouldRestoreCanvas || shouldRestoreCutBoundaries
-                    || restoredSubtitles != nil || restoredTypingEffect != nil else {
+                    || restoredSubtitles != nil || restoredTypingEffect != nil
+                    || restoredEmphasis != nil else {
                 return
             }
             if shouldRestoreTimeline {
@@ -523,6 +530,10 @@ extension ContentViewModel {
                 subtitleTypingEffect = restoredTypingEffect
                 refreshSubtitleTypingEffectUnsavedChanges(scheduleAutosave: false)
             }
+            if let restoredEmphasis {
+                subtitleEmphasis = restoredEmphasis
+                refreshSubtitleEmphasisUnsavedChanges(scheduleAutosave: false)
+            }
             prewarmLoadedProjectEditingRuntime(source: "recent_project_autosave_restore")
             logAutomation(
                 "nle_multiclip_autosave_restored",
@@ -535,6 +546,7 @@ extension ContentViewModel {
                     "cut_boundary_count": .int(env.cutBoundaries.count),
                     "subtitles_restored": .bool(restoredSubtitles != nil),
                     "typing_effect_restored": .bool(restoredTypingEffect != nil),
+                    "emphasis_restored": .bool(restoredEmphasis != nil),
                     "nle_multiclip_autosave_restore_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "status": .string("ok")
                 ]
@@ -570,6 +582,17 @@ nonisolated enum SubtitleAutosaveRestorePolicy {
         current: SubtitleTypingEffectSettings,
         openedOverPackageHead: Bool
     ) -> SubtitleTypingEffectSettings? {
+        guard openedOverPackageHead, let copy, copy != current else { return nil }
+        return copy
+    }
+
+    /// EMPHDS1213: the copy's emphasis, under the same rule as the typing
+    /// effect.
+    static func emphasisToRestore(
+        copy: SubtitleEmphasis?,
+        current: SubtitleEmphasis,
+        openedOverPackageHead: Bool
+    ) -> SubtitleEmphasis? {
         guard openedOverPackageHead, let copy, copy != current else { return nil }
         return copy
     }

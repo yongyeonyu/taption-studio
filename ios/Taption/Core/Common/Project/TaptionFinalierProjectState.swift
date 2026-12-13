@@ -192,6 +192,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
     let clipTransitions: [NLEClipTransition]
     let clipTransitionDetails: [NLEClipTransitionDetails]
     let subtitleTypingEffect: SubtitleTypingEffectSettings
+    let subtitleEmphasis: SubtitleEmphasis
     /// TXTDCR1205: text stickers and decoration of the opened project.
     let decorDocument: DecorDocument
 
@@ -212,6 +213,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
         clipTransitions: [NLEClipTransition] = [],
         clipTransitionDetails: [NLEClipTransitionDetails] = [],
         subtitleTypingEffect: SubtitleTypingEffectSettings = .empty,
+        subtitleEmphasis: SubtitleEmphasis = .empty,
         decorDocument: DecorDocument = DecorDocument()
     ) {
         self.editEnvironment = editEnvironment
@@ -232,6 +234,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
         self.clipTransitions = clipTransitions
         self.clipTransitionDetails = clipTransitionDetails
         self.subtitleTypingEffect = subtitleTypingEffect
+        self.subtitleEmphasis = subtitleEmphasis
         self.decorDocument = decorDocument
     }
 }
