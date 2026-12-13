@@ -4222,6 +4222,25 @@
 "Marked {value1} spans. Undo removes the markers in one step." = "Marked {value1} spans. Undo removes the markers in one step.";
 "settingsAIShortsCancelledMessage" = "Shorts search cancelled.";
 "Shorts search cancelled." = "Shorts search cancelled.";
+"settingsAIQuestionTitle" = "Ask About This Video";
+"Ask About This Video" = "Ask About This Video";
+"settingsAIQuestionDetail" = "Sends your question and this project's subtitle text with line times to Claude, which points to the lines that answer it. Tap a result to move the playhead there; nothing in the project changes.";
+"Sends your question and this project's subtitle text with line times to Claude, which points to the lines that answer it. Tap a result to move the playhead there; nothing in the project changes." = "Sends your question and this project's subtitle text with line times to Claude, which points to the lines that answer it. Tap a result to move the playhead there; nothing in the project changes.";
+"settingsAIQuestionPlaceholder" = "Question about the video";
+"Question about the video" = "Question about the video";
+"settingsAIQuestionAskTitle" = "Ask";
+"Ask" = "Ask";
+"settingsAIQuestionRunningMessage" = "Looking for the answer…";
+"Looking for the answer…" = "Looking for the answer…";
+"settingsAIQuestionNoMatchesMessage" = "No line answers this question.";
+"No line answers this question." = "No line answers this question.";
+"settingsAIQuestionMissingMessage" = "That line is no longer in the project.";
+"That line is no longer in the project." = "That line is no longer in the project.";
+"settingsAIQuestionCancelledMessage" = "Question cancelled.";
+"Question cancelled." = "Question cancelled.";
+"settingsAIQuestionCloseTitle" = "Close";
+"settingsAIQuestionJumpHint" = "Moves the playhead to this line.";
+"Moves the playhead to this line." = "Moves the playhead to this line.";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "Fillers and Silences";

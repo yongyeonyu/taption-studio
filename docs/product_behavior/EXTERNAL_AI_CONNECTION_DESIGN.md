@@ -390,6 +390,12 @@ per task. **B** keeps each task small and the rules in one place.
    8–60 s, no overlap; times come from the rows. Accepted spans become
    start/end memo markers (`applyProposedMemoMarkers`, one Undo); the video
    is not cut. A transcript over 40,000 characters sends its beginning.
+9. [x] Phase 4 transcript Q&A (`BYOA1213P9`): question plus every row in
+   chunks; up to five matched rows per chunk with a short note. Results are
+   navigation only (select the subtitle, move the playhead, list stays
+   open); the document never changes.
+10. [ ] Emphasis: needs an export-only inline-span model apart from speaker
+    colour (see "Differences" item above) and the owner's decision first.
 
 ## Plan
 
