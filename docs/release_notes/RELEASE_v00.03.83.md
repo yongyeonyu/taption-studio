@@ -1,16 +1,28 @@
-# Taption 00.03.82 (390)
+# Taption 00.03.83 (391)
 
-- Release app version: `00.03.82`
-- Document version: `00.03.82-ios`
-- App build number: `390`
-- Candidate source: `main` at `6afee40a3` plus this version cut. iPad-only,
-  paid upfront. TestFlight candidate after 389, requested by the owner on
-  2026-12-11 (`TFB3901211`). 389 stays attached to App Store version 00.03.80.
-  Later source changes need the next cut.
+- Release app version: `00.03.83`
+- Document version: `00.03.83-ios`
+- App build number: `391`
+- Candidate source: `main` at `ba90f96b2` plus this version cut. iPad-only,
+  paid upfront. Physical iPad candidate for the subtitle emphasis check,
+  requested by the owner on 2026-12-13 (`EMPHDV1213`). Not uploaded to
+  TestFlight. Later source changes need the next cut.
 
 ## Changes
 
-389 이후 추가된 변경 (코드 리뷰 수정 8건, `REV3891211`):
+390 이후 추가된 변경:
+
+- **새 기능**: 자막 강조. 자막 안 단어를 굵게·기울임·밑줄·색(4가지)으로 강조합니다. 글자, 시간, 화자는 바뀌지 않고 실행 취소 한 번으로 되돌립니다. 프로젝트에 저장되고 복구·닫기 후 다시 열기에서도 남습니다. (`EMPH1213S1`)
+  - 미리보기와 자막 입힌 영상·자막 영상에 같은 모양으로 그립니다. 타자 효과 줄과 문자 그림에는 넣지 않습니다. (`EMPH1213S4`)
+  - 편집 중 단어를 선택하면 편집 메뉴 맨 앞에 "강조"가 나오고, 줄 메뉴에 "강조 지우기"가 있습니다. (`EMPH1213S5`)
+  - SRT 내보내기에 `<b>`·`<i>`·`<u>`·색 태그로 들어가고, 가져올 때 다시 강조로 읽습니다. 줄 전체를 감싼 색은 지금처럼 화자 색입니다. (`EMPH1213S1`, `EMPH1213S6`)
+- **새 기능(숨김)**: 본인 Claude 키로 받는 AI 제안 — 화자 점검, 용어집, 소리 설명, 다듬기·번역 검토, 챕터·제목·설명, 쇼츠 구간, 자막 질문, 강조 제안. Release에서는 AI 탭이 닫혀 있습니다. (`BYOA1213P3`–`P9`, `EMPH1213S3`)
+- **새 기능(선택)**: 음성 인식 엔진을 고릅니다(자동/Whisper/Deepgram). ElevenLabs Scribe를 두 번째 클라우드 인식으로 쓸 수 있고, 클라우드 키 칸은 설정 > 시스템에 있습니다. (`STTENG1130`, `ELB1209A01`, `ELB1212A01`)
+- **수정**: 저장 안 한 타자 효과가 복구와 닫기 후 다시 열기에서 남습니다. (`TYPFX1212`)
+- **수정**: 선택 쓸기 방향을 손가락이 있던 프레임으로 정합니다. (`BUG-015`)
+- **변경**: 닿을 수 없던 클립 편집 모드를 없앴습니다. (`LAYDRG1205`)
+
+390의 변경(389 이후, 코드 리뷰 수정 8건, `REV3891211`):
 
 - **수정**: 프로젝트에 저장된 꾸미기 데이터를 이 버전이 읽지 못해도 저장할 때 지우지 않고 그대로 둡니다.
 - **수정**: 텍스트 스티커를 고치다가 다른 항목을 고르거나 꾸미기 탭을 닫아도 입력한 글자가 저장됩니다.
@@ -197,6 +209,10 @@
 
 ## Candidate-specific unproved gates
 
+- 391에서 새로 열린 실기 항목 (`EMPHDV1213`, iPad):
+  - 강조가 든 SRT 가져오기, 미리보기의 굵게·기울임·밑줄·색, 단어 선택 메뉴 "강조", 줄 메뉴 "강조 지우기", 실행 취소.
+  - 자막 입힌 영상에 강조가 미리보기와 같은 모양으로 들어가는지.
+  - 실제 Claude 키로 AI 강조 제안(대표님, DEBUG 빌드).
 - 390에서 새로 열린 실기 항목:
   - 텍스트 스티커 고치다 다른 항목 고르기·탭 닫기 뒤 글자 유지, 꾸미기만 있는 프로젝트 내보내기 (iPad).
   - TestFlight로 받은 이 빌드의 설치, 실행, 영상 열기(iPad).
