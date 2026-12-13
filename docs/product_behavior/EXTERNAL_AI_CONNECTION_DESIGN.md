@@ -380,6 +380,12 @@ per task. **B** keeps each task small and the rules in one place.
 5. [x] Move polish and translation review onto the engine (`BYOA1213P6`;
    their coordinators are thin wrappers that keep the Phase 2 state shape).
 6. [ ] `W10` real-key check before any of this is shown outside DEBUG.
+7. [x] Phase 4 publishing text (`BYOA1213P7`): one request for chapters,
+   title, description and thumbnail copy. Chapters may start only at a
+   subtitle row (first at 0:00, at least 10 s apart) and become chapter
+   markers through `applyProposedChapterMarkers` (one Undo; a frame that
+   already has a chapter title is kept). Text goes to the clipboard. Long
+   transcripts are sampled into one request under 40,000 characters.
 
 ## Plan
 

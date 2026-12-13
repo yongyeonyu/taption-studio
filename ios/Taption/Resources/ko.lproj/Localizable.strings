@@ -4191,6 +4191,25 @@
 "Added sound descriptions to {value1} subtitles. One Undo restores them." = "자막 {value1}개에 소리 설명을 붙였습니다. 실행 취소 한 번으로 되돌릴 수 있습니다.";
 "settingsAISoundCancelledMessage" = "소리 설명을 취소했습니다.";
 "Sound descriptions cancelled." = "소리 설명을 취소했습니다.";
+"settingsAIPublishingTitle" = "게시용 글";
+"Publishing Text" = "게시용 글";
+"settingsAIPublishingDetail" = "이 프로젝트의 자막 텍스트와 각 줄의 시작 시간을 Claude에 보내 YouTube 챕터, 제목, 설명, 썸네일 문구를 제안받습니다. 적용한 챕터는 챕터 마커가 되고, 적용한 글은 클립보드에 복사됩니다.";
+"Sends this project's subtitle text with each line's start time to Claude, which suggests YouTube chapters, a title, a description and thumbnail copy. Chapters you apply become chapter markers; applied text is copied to the clipboard." = "이 프로젝트의 자막 텍스트와 각 줄의 시작 시간을 Claude에 보내 YouTube 챕터, 제목, 설명, 썸네일 문구를 제안받습니다. 적용한 챕터는 챕터 마커가 되고, 적용한 글은 클립보드에 복사됩니다.";
+"settingsAIPublishingRunningMessage" = "게시용 글을 쓰는 중…";
+"Writing publishing text…" = "게시용 글을 쓰는 중…";
+"settingsAIPublishingNoChangesMessage" = "제안된 게시용 글이 없습니다.";
+"No publishing text suggested." = "제안된 게시용 글이 없습니다.";
+"settingsAIPublishingAppliedTemplate" = "항목 {value1}개를 적용했습니다. 챕터 마커는 실행 취소 한 번으로 되돌릴 수 있습니다.";
+"Applied {value1} items. Chapter markers undo with one Undo." = "항목 {value1}개를 적용했습니다. 챕터 마커는 실행 취소 한 번으로 되돌릴 수 있습니다.";
+"settingsAIPublishingCancelledMessage" = "게시용 글 만들기를 취소했습니다.";
+"Publishing text cancelled." = "게시용 글 만들기를 취소했습니다.";
+"settingsAIPublishingTitleLabel" = "제목";
+"Title" = "제목";
+"settingsAIPublishingDescriptionLabel" = "설명";
+"Description" = "설명";
+"settingsAIPublishingThumbnailLabel" = "썸네일 문구";
+"Thumbnail copy" = "썸네일 문구";
+"settingsAIPublishingChapterLabel" = "챕터";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "군말·무음 정리";

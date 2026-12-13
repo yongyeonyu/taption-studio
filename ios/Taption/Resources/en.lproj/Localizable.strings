@@ -4191,6 +4191,25 @@
 "Added sound descriptions to {value1} subtitles. One Undo restores them." = "Added sound descriptions to {value1} subtitles. One Undo restores them.";
 "settingsAISoundCancelledMessage" = "Sound descriptions cancelled.";
 "Sound descriptions cancelled." = "Sound descriptions cancelled.";
+"settingsAIPublishingTitle" = "Publishing Text";
+"Publishing Text" = "Publishing Text";
+"settingsAIPublishingDetail" = "Sends this project's subtitle text with each line's start time to Claude, which suggests YouTube chapters, a title, a description and thumbnail copy. Chapters you apply become chapter markers; applied text is copied to the clipboard.";
+"Sends this project's subtitle text with each line's start time to Claude, which suggests YouTube chapters, a title, a description and thumbnail copy. Chapters you apply become chapter markers; applied text is copied to the clipboard." = "Sends this project's subtitle text with each line's start time to Claude, which suggests YouTube chapters, a title, a description and thumbnail copy. Chapters you apply become chapter markers; applied text is copied to the clipboard.";
+"settingsAIPublishingRunningMessage" = "Writing publishing text…";
+"Writing publishing text…" = "Writing publishing text…";
+"settingsAIPublishingNoChangesMessage" = "No publishing text suggested.";
+"No publishing text suggested." = "No publishing text suggested.";
+"settingsAIPublishingAppliedTemplate" = "Applied {value1} items. Chapter markers undo with one Undo.";
+"Applied {value1} items. Chapter markers undo with one Undo." = "Applied {value1} items. Chapter markers undo with one Undo.";
+"settingsAIPublishingCancelledMessage" = "Publishing text cancelled.";
+"Publishing text cancelled." = "Publishing text cancelled.";
+"settingsAIPublishingTitleLabel" = "Title";
+"Title" = "Title";
+"settingsAIPublishingDescriptionLabel" = "Description";
+"Description" = "Description";
+"settingsAIPublishingThumbnailLabel" = "Thumbnail copy";
+"Thumbnail copy" = "Thumbnail copy";
+"settingsAIPublishingChapterLabel" = "Chapter";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "Fillers and Silences";
