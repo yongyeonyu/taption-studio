@@ -396,8 +396,8 @@ per task. **B** keeps each task small and the rules in one place.
    open); the document never changes.
 10. [ ] Emphasis: design record
     [`SUBTITLE_EMPHASIS_DESIGN.md`](SUBTITLE_EMPHASIS_DESIGN.md) (`EMPHDS1213`)
-    proposes a separate text-anchored layer apart from speaker colour; it
-    waits for three owner decisions.
+    (accepted 2026-12-13): a separate text-anchored layer apart from speaker
+    colour, shown in SRT, preview and video, made by AI and by hand.
 
 ## Plan
 

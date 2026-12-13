@@ -1,6 +1,6 @@
 # Subtitle emphasis design (ADR `EMPHDS1213`)
 
-**Status:** Proposed. No code. Waits for the owner's decisions at the end.
+**Status:** Accepted 2026-12-13 (owner decisions recorded at the end). No code yet.
 **Date:** 2026-12-13
 **Deciders:** 대표님
 **Part of:** `FEAT-028` Phase 4 "Auto emphasis" in
@@ -53,7 +53,9 @@ and said (product invariant).
 6. **SRT export:** the user's SRT export writes `<b>`, `<i>`, `<u>` and inner
    `<font color>` around the phrase. The project's own SRT, autosave and
    backups stay plain, so the round trip and speaker import do not change.
-   The speaker-colour collision is the owner's choice (question 1).
+   With speaker colour tags on, colour emphasis is still sent as colour: an
+   inner `<font color>` inside the line's speaker `<font>` (owner decision 1).
+   Speaker import keeps reading the outer wrapper only.
 7. **AI task:** `ExternalAIEmphasisTask` on the shared proposal engine. It
    sends row text only and returns `{n, phrase, style}`. The validator keeps
    a proposal only when the phrase occurs in that line, at most two spans per
@@ -83,8 +85,9 @@ and said (product invariant).
   never sees or edits tags; old projects and the sibling app are unaffected.
 - Harder: every export that should show emphasis must ask the emphasis owner
   (as exports ask the typing-effect owner today).
-- To revisit: SRT import that keeps `<b>/<i>/<u>` as spans (stage 4), and the
-  preview/burned video if the owner wants it (question 2).
+- Harder too: the player preview and the burned-in video must draw styled
+  runs (owner decision 2), so the renderer draws attributed runs per line.
+- To revisit: SRT import that keeps `<b>/<i>/<u>` as spans (stage 4).
 
 ## Stages
 
@@ -96,21 +99,16 @@ Data model and save/reopen first, export second, AI third (repository rule).
    output for each style and for the collision rule.
 3. `ExternalAIEmphasisTask`, request, validator, session and AI tab section
    (DEBUG preview, like the other Phase 4 tasks).
-4. Optional: SRT import keeps `<b>/<i>/<u>` as spans.
-5. Optional, only on the owner's word: preview and burned-in video.
+4. Player preview and burned-in video draw the spans (owner decision 2).
+5. Manual editing: select words in the editor, choose a style; remove from
+   the row menu (owner decision 3).
+6. Optional: SRT import keeps `<b>/<i>/<u>` as spans.
 
-## Owner decisions needed
+## Owner decisions (2026-12-13)
 
-1. When speaker colour tags are on in SRT export, what happens to colour
-   emphasis?
-   - **a. Keep the speaker colour; colour emphasis becomes bold (recommended).**
-     Every player shows it, and speaker import stays correct.
-   - b. Nest an inner `<font color>` inside the speaker colour. Some players
-     show only one colour.
-   - c. No colour emphasis at all; bold, italic and underline only.
-2. Where is emphasis visible?
-   - **a. SRT export only for now (recommended),** as specified.
-   - b. Also the player preview and burned-in video export.
-3. How is emphasis made?
-   - **a. AI proposals, and removing a span from the row menu (recommended).**
-   - b. Also manual: select words in the editor and choose a style.
+1. Colour emphasis with speaker colour tags on: **send it as colour**, an
+   inner `<font color>` inside the speaker colour. Some players show only one
+   colour; that is accepted.
+2. Visible in **SRT export, the player preview and the burned-in video.**
+3. Made by **AI proposals, removing from the row menu, and manual selection**
+   in the editor.
