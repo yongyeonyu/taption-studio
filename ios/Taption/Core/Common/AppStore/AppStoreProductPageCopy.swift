@@ -66,12 +66,27 @@ FINALiER keeps user-selected subtitle and video files on device unless the user 
         "The app does not upload user media, subtitle text, waveform data, or Auto Caption drafts. Diagnostics stay on the device unless the user chooses to send a problem report: a sanitized text report with app and device diagnostics only (no media or subtitle text), sent under a random report ID that is not linked to the user, or a file the user shares with the share sheet."
     ]
 
+    /// One caption per store screenshot, in file order
+    /// (`AppStoreScreenshotCaptureUITests`, `app-store-01` ... `06`). The
+    /// first three show what the user gets (captions, style, export); the
+    /// editing tools follow (owner, 2026-12-13, ASOCAP1213).
     static let screenshotCaptions = [
-        "Edit SRT subtitles on a frame-based timeline.",
-        "Trim segments with arrows, diamonds, snap points, and trackpad zoom.",
-        "Pull the playhead down to align the nearest subtitle timing edge.",
-        "Keep video preview, waveform, editor, and playhead in sync.",
-        "Style subtitle overlays with touch-friendly controls.",
-        "Open matching subtitle and video files together."
+        "Turn speech into captions on your iPad.",
+        "Style captions with fonts, colors, and outlines.",
+        "Export a video with captions burned in, or save SRT.",
+        "Fix timing frame by frame with touch.",
+        "Put a background behind captions for easy reading.",
+        "Work faster with keyboard shortcuts."
+    ]
+
+    /// Authored Korean for the Korean store page, same order as
+    /// `screenshotCaptions`.
+    static let screenshotCaptionsKorean = [
+        "말소리를 아이패드에서 바로 자막으로",
+        "글꼴, 색, 테두리로 자막 꾸미기",
+        "자막 입힌 영상이나 SRT로 내보내기",
+        "터치로 프레임 단위 싱크 조정",
+        "배경을 깔아 더 잘 읽히는 자막",
+        "키보드 단축키로 더 빠르게"
     ]
 }
