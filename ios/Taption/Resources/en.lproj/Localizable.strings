@@ -4169,6 +4169,28 @@
 "Glossary suggestion cancelled." = "Glossary suggestion cancelled.";
 "settingsAIGlossaryOccurrencesTemplate" = "{value1} times";
 "{value1} times" = "{value1} times";
+"settingsAISoundTitle" = "Sound Descriptions";
+"Sound Descriptions" = "Sound Descriptions";
+"settingsAISoundDetail" = "Listens to the project audio on this iPad for laughter, applause, cheering and music. Then sends only the kind of sound and the subtitle text at that moment to Claude, which words a short [cue] for the start of that subtitle. Audio never leaves the device; timing stays the same.";
+"Listens to the project audio on this iPad for laughter, applause, cheering and music. Then sends only the kind of sound and the subtitle text at that moment to Claude, which words a short [cue] for the start of that subtitle. Audio never leaves the device; timing stays the same." = "Listens to the project audio on this iPad for laughter, applause, cheering and music. Then sends only the kind of sound and the subtitle text at that moment to Claude, which words a short [cue] for the start of that subtitle. Audio never leaves the device; timing stays the same.";
+"settingsAISoundFindTitle" = "Find Sounds";
+"Find Sounds" = "Find Sounds";
+"settingsAISoundFindingMessage" = "Listening for sounds on this device…";
+"Listening for sounds on this device…" = "Listening for sounds on this device…";
+"settingsAISoundFoundTemplate" = "Found {value1} sounds next to {value2} subtitles.";
+"Found {value1} sounds next to {value2} subtitles." = "Found {value1} sounds next to {value2} subtitles.";
+"settingsAISoundNoneFoundMessage" = "No sounds found next to subtitles.";
+"No sounds found next to subtitles." = "No sounds found next to subtitles.";
+"settingsAISoundFailedMessage" = "Couldn't read the project audio.";
+"Couldn't read the project audio." = "Couldn't read the project audio.";
+"settingsAISoundRunningTemplate" = "Wording sounds: {value1} of {value2}";
+"Wording sounds: {value1} of {value2}" = "Wording sounds: {value1} of {value2}";
+"settingsAISoundNoChangesMessage" = "No sound descriptions suggested.";
+"No sound descriptions suggested." = "No sound descriptions suggested.";
+"settingsAISoundAppliedTemplate" = "Added sound descriptions to {value1} subtitles. One Undo restores them.";
+"Added sound descriptions to {value1} subtitles. One Undo restores them." = "Added sound descriptions to {value1} subtitles. One Undo restores them.";
+"settingsAISoundCancelledMessage" = "Sound descriptions cancelled.";
+"Sound descriptions cancelled." = "Sound descriptions cancelled.";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "Fillers and Silences";

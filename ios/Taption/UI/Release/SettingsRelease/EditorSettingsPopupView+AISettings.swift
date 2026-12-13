@@ -63,6 +63,7 @@ private struct AISettingsCategoryView: View {
     @State private var externalAIPolish = ExternalAIPolishSession()
     @State private var externalAISpeakerReview = ExternalAISpeakerReviewSession()
     @State private var externalAIGlossary = ExternalAIGlossarySession()
+    @State private var externalAISound = ExternalAISoundDescriptionSession()
     @State private var selectedTab: AISettingsTab = .correctionNotes
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -194,6 +195,15 @@ private struct AISettingsCategoryView: View {
                     addGlossary: { [correctionNoteModel] data in
                         correctionNoteModel.addReviewedGlossary(data: data)
                     }
+                ),
+                hasStoredKey: externalAIConnection.hasStoredKey
+            )
+
+            ExternalAISoundDescriptionSectionView(
+                session: externalAISound,
+                document: .init(
+                    captions: captions, revision: sourceRevision,
+                    language: currentLanguageTag, projectID: externalAIConnection.projectID
                 ),
                 hasStoredKey: externalAIConnection.hasStoredKey
             )
