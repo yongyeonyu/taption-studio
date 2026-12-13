@@ -523,9 +523,10 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 ### In progress — more devices (`MACCAT1205`)
 
 - **FEAT-035 Mac, iPhone, iPhone Duo** (`MULTIPLATFORM_SUPPORT_PLAN.md`; one
-  purchase, price unchanged). In `main`: Catalyst slices for AOM, WebM and the
-  waveform runtime. Open: dav1d (needs meson/ninja), WebRTC APM and
-  cut-analysis slices; then Catalyst on the app target on a branch only. No
+  purchase, price unchanged). Catalyst slices for all six binary
+  XCFrameworks (2026-12-13). The app builds and launches for Mac Catalyst on
+  branch `claude/maccat-m2` only; open: Mac menus, windows, shortcuts, files,
+  microphone and the hands-on Mac checklist (stage 1). No
   TestFlight or review build enables another family before the owner
   schedules it.
 - **FEAT-002 iPhone editor** (`boundaries/editor-ui.md`): hands-on physical

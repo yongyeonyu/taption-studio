@@ -57,6 +57,11 @@ Notes for the last three slices (finished 2026-12-13):
   (`Versions/A`) framework layout, because a Catalyst app embeds and signs
   them as macOS bundles.
 - The scripts take the build lock only around `xcodebuild -create-xcframework`.
+- The AOM, WebM and dav1d Catalyst slices also use the versioned layout
+  (2026-12-13): Xcode refuses to embed a shallow framework in a Mac Catalyst
+  app. Their iOS slices keep the shallow layout and stay byte-identical.
+- WebRTC APM is configured with `-Dneon=enabled`: upstream's `auto` value
+  leaves NEON off, while the shipped iOS library has the NEON paths.
 
 ## Stages
 
@@ -66,6 +71,22 @@ Notes for the last three slices (finished 2026-12-13):
 | 1 | Finish the three slices; enable Catalyst on the app target on a branch; fix compile errors; Mac menus, window sizes, shortcuts, file import/export, microphone | The app builds for Mac Catalyst and passes a hands-on Mac checklist |
 | 2 | iPhone: `ACTION_ITEMS.md` Phase 6 and checklist 2B on the shared iPhone 11 Pro (announce to the owner before any device action) | One candidate passes 2A and 2B |
 | 3 | iPhone Duo: replace the 71 `userInterfaceIdiom` branches with size-based layout so the unfolded inner display gets the wide layout; keep edit state across fold and unfold; check closed, half-open and open postures in the simulator | Fold and unfold never lose playhead, selection or undo |
+
+### Stage 1 progress (2026-12-13, branch `claude/maccat-m2`)
+
+- The app builds for Mac Catalyst (Debug, arm64) and opens its first-run
+  screen on this Mac. Settings on the app target only: `SUPPORTS_MACCATALYST`,
+  device family `2,6`, the iPad bundle ID kept, Mac minimum macOS 26
+  (`TranslationSession` needs it), and dead-code stripping for the Mac SDK.
+- The iOS link also loads two copies of seven WebRTC signal-processing
+  functions (`CTaptionVADRuntime` and the APM library); it links because iOS
+  strips dead code. The Mac build now does the same. Removing the duplicate
+  copy is separate work.
+- Source changes are Mac-only conditions: `import CoreAudio` in five audio
+  files, and the iPad continued-processing background task is skipped on Mac
+  (the plain background task stays) in the export and analysis coordinators.
+- Not done: Mac menus, window sizes, shortcuts, file import and export,
+  microphone, and the hands-on Mac checklist.
 
 Relation to other work: the layer timeline spends the most iPhone height, so
 its design sets the iPhone and Duo height budget; timeline core stays under
