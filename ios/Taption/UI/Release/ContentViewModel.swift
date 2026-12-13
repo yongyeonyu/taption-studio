@@ -1485,6 +1485,11 @@ final class ContentViewModel: ObservableObject {
     /// CTR1208A03: optional on-device Cohere engine. Choice, readiness and
     /// the armed run live in `CohereTranscribeRunGate`.
     let cohereTranscribeRunGate = CohereTranscribeRunGate()
+    /// STTUNI1213: the run token of a tab-only Auto Caption start whose STT1
+    /// pick is a Cohere or cloud model. The engine gates bind an armed run to
+    /// it the way they bind to the combined run's generation; it is cleared
+    /// as that start reads it.
+    var tabOnlySTTEngineRunGenerationID: UUID?
     @Published var cartesiaInkSendPrompt: CartesiaInkSendPrompt?
 
     init(

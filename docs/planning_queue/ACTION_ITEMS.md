@@ -464,6 +464,25 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 - **CANVENC1201 canvas export and HEVC settings**
   (`CANVAS_EXPORT_ENCODER_DESIGN.md`): physical export proof (2A); Final Cut
   transform mapping not verified.
+- **STTUNI1213 Auto Caption model list in two groups**
+  (`ios/Reports/STTUNI1213/result.md`): in source, uncommitted on
+  `claude/sttuni1213` for review. Cohere checkpoints are rows of the list and
+  cloud engines have their own group; the STT1 pick decides the engine. Unit
+  tests and two simulator screenshots of the popup (English). Open: the popup
+  has not been looked at in Korean or on a device (2A); the connection check has only been measured
+  with a made-up key (401), so one check with a real Cartesia and a real
+  ElevenLabs key is the owner's; a Cohere or cloud model in STT2 reports the
+  lane blocked (no post-pass adapter); the removed section's line about the
+  engine's limit (no word-level timing) and its Beta mark are not shown in a
+  row; Help copy not updated.
+- **AITAB1213 AI tab in five sub-tabs** (`ios/Reports/AITAB1213/result.md`):
+  in source, uncommitted on `claude/sttuni1213` for review. API Keys, AI
+  Agent Connection, AI API Connection, Subtitle Learning, Correction Notes.
+  Owner 2026-12-14 ("API 키 탭에만"): the cloud key cards are in one place,
+  API Keys while the AI tab is open and System while it is closed (today's
+  Release). Unit tests only. Open: the sub-tabs have not been looked at on a simulator or a
+  device; five titles in one segmented row on a narrow width; the Claude key
+  card is in both API Keys and AI Agent Connection.
 - **CTR1208A03 Cohere Transcribe, optional on-device engine, beta, and
   FluidAudio 0.18.6** (`ios/Reports/CTR1208A03/result.md`, `measurement.md`):
   in source and shown in Release in the Auto Caption tab under the model

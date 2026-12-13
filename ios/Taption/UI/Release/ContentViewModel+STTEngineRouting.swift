@@ -32,11 +32,31 @@ nonisolated struct STTEngineConsentRequest: Identifiable, Equatable, Sendable {
 extension ContentViewModel {
     // MARK: Plan
 
+    /// STTUNI1213: the Auto Caption tab's own start. The engine gates in
+    /// `Features/CloudRecognition/CartesiaInkRunGate.swift` arm a Cohere or
+    /// cloud STT1 pick first; every other pick starts exactly as before.
+    func startTabOnlyAutoCaptionRecognition(
+        powerAuthorization: AutoCaptionPowerRunAuthorization?
+    ) {
+        startTabOnlyAutoCaptionRecognition(begin: { [weak self] in
+            _ = self?.startSelectedSTTEngineRecognition(
+                powerAuthorization: powerAuthorization,
+                origin: .manualStart
+            )
+        })
+    }
+
     /// The plan a start would use right now. Reads the persisted engine choice
     /// and whether this build carries a relay URL.
+    ///
+    /// STTUNI1213 (owner 2026-12-13): Settings stays the choice while STT1 is
+    /// Apple Speech or a Whisper model. A Cohere or cloud model in STT1
+    /// decides the engine for that run.
     func currentSTTEngineRunPlan() -> STTEngineRunPlan {
         STTEngineRoutingPolicy.plan(
-            preference: editorInterfaceSettings.speechRecognitionEngine,
+            preference: SpeechRecognitionSTT1EngineRoute
+                .route(forSTT1: whisperRecognitionMenuState.stt1ModelID)
+                .effectivePreference(settings: editorInterfaceSettings.speechRecognitionEngine),
             deepgramAvailable: STTEngineRelayConfiguration.isDeepgramAvailable
         )
     }

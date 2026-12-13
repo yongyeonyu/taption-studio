@@ -292,7 +292,11 @@ struct SpeechRecognitionModelSlotOrderPolicyTests {
         let unified = WhisperRecognitionModelCatalog.unifiedDescriptors.map(\.id)
         #expect(unified == WhisperRecognitionModelCatalog.descriptors.map(\.id))
         #expect(unified.contains(.largeV3TurboSTT2))
-        #expect(unified.count == WhisperRecognitionModelID.allCases.count)
+        // STTUNI1213: the Cohere checkpoints and the cloud engines are rows of
+        // the same list without being WhisperKit catalog descriptors. The
+        // whole list, not the catalog, covers every model ID.
+        #expect(Set(SpeechRecognitionModelList.allModelIDs) == Set(WhisperRecognitionModelID.allCases))
+        #expect(SpeechRecognitionModelList.allModelIDs.count == WhisperRecognitionModelID.allCases.count)
     }
 
     /// Menu state derives both lanes and the full-comparison clamp from order.

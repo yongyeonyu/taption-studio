@@ -224,7 +224,8 @@ import Testing
             }),
             elevenLabsSelection: try #require(stores[.elevenLabsScribe]),
             elevenLabsCredentials: MemoryCredentials(key: elevenLabsKey),
-            elevenLabsRuntime: elevenLabsRuntime
+            elevenLabsRuntime: elevenLabsRuntime,
+            connections: CloudSTTConnectionStore(defaults: try #require(UserDefaults(suiteName: suite)))
         )
     }
 

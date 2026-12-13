@@ -147,6 +147,13 @@ enum AppUIStrings {
     static let settingsAIAvailabilitySectionDetail = "This read-only list reports capability availability. Provider connections and model downloads are not admitted yet."
     static let settingsAIProvidersSectionTitle = "AI Services"
     static let settingsAICorrectionNotesTabTitle = "Correction Notes"
+    static let settingsAIAPIKeysTabTitle = "API Keys"
+    static let settingsAIAgentConnectionTabTitle = "AI Agent Connection"
+    static let settingsAIAPIConnectionTabTitle = "AI API Connection"
+    static let settingsAIAPIKeysDetail = "Keys are kept in the Keychain on this device only."
+    static let settingsAISpeechAPISectionTitle = "Speech APIs"
+    static let settingsAISpeechAPINotConnectedStatus = "Not connected"
+    static let settingsAISpeechAPIListDetail = "Connected speech APIs appear in the Cloud group of the Auto Caption model list."
     static let settingsAIProviderAppleFoundationModelsTitle = "Apple Foundation Models"
     static let settingsAIProviderAppleFoundationModelsDetail = "The Apple Foundation Models runtime is unavailable in this build."
     static let settingsAIProviderDownloadedLocalLLMTitle = "Downloaded Local LLM"
@@ -1879,6 +1886,17 @@ enum AppUIStrings {
         "Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped."
     static let autoCaptionSTT2SkippedBehindSystemSTT1Notice =
         "STT2 is skipped while Apple SpeechTranscriber holds STT1."
+    // STTUNI1213: the Auto Caption model list in two groups.
+    static let autoCaptionSTT2SkippedBehindOptionalSTT1Notice =
+        "STT2 is skipped while a Cohere or cloud model holds STT1."
+    static let autoCaptionSTT2OptionalEngineUnsupportedNotice =
+        "Cohere and cloud models cannot run the STT2 refinement pass yet, so STT2 will be skipped."
+    static let sttModelGroupOnDeviceTitle = "On this device"
+    static let sttModelGroupCloudTitle = "Cloud"
+    static let sttModelCloudConnectInSettings = "Connect in Settings to use"
+    static let sttModelCloudConnectedStatus = "Connected"
+    static let cloudRecognitionConnectionKeyRejected = "The provider did not accept the key. Check it and save it again."
+    static let cloudRecognitionConnectionUnreachable = "The connection could not be checked. Check the network and try again."
     static let autoCaptionStoppedMessage = "Auto Caption stopped."
     static let autoCaptionEmptyGapRecognitionTemplate = "Checking empty subtitle segments · {completed}/{total}"
     static let autoCaptionEmptyGapVerificationTemplate = "Verifying recovered subtitles with STT2 · {completed}/{total}"

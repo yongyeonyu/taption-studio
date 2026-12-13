@@ -35,6 +35,8 @@ final class ExternalAIConnectionCoordinator: ObservableObject {
 
     @Published var keyDraft = ""
     @Published private(set) var hasStoredKey: Bool
+    /// AITAB1213: mask and last four characters of the saved key; never the key.
+    @Published private(set) var storedKeyHint: String?
     @Published private(set) var checkState: ExternalAIConnectionCheckState = .idle
     @Published private(set) var keyMessage: ExternalAIKeyMessage?
     @Published private(set) var projectID: UUID?
@@ -65,7 +67,9 @@ final class ExternalAIConnectionCoordinator: ObservableObject {
         self.transport = resolvedTransport
         self.projectID = projectID
         do {
-            self.hasStoredKey = try credentials.readKey(for: resolvedTransport.provider) != nil
+            let storedKey = try credentials.readKey(for: resolvedTransport.provider)
+            self.hasStoredKey = storedKey != nil
+            self.storedKeyHint = AISettingsKeyMask.hint(for: storedKey)
         } catch {
             // A read error is not "no key": say so instead of inviting a re-entry.
             self.hasStoredKey = false
@@ -98,6 +102,7 @@ final class ExternalAIConnectionCoordinator: ObservableObject {
         keyDraft = ""
         keyMessage = nil
         hasStoredKey = true
+        storedKeyHint = AISettingsKeyMask.hint(for: key)
         resetCheck()
     }
 
@@ -112,6 +117,7 @@ final class ExternalAIConnectionCoordinator: ObservableObject {
         keyDraft = ""
         keyMessage = nil
         hasStoredKey = false
+        storedKeyHint = nil
         resetCheck()
     }
 
@@ -159,6 +165,7 @@ final class ExternalAIConnectionCoordinator: ObservableObject {
             checkState = .connected(modelID: modelID)
         case .failed(.missingCredential):
             hasStoredKey = false
+            storedKeyHint = nil
             checkState = .failed(.missingCredential)
         case .failed(let failure):
             checkState = .failed(failure)
