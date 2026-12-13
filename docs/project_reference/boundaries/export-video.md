@@ -426,9 +426,15 @@ Caption text, timing, ids and speakers never change.
   emphasis" when the line has some. Both go through
   `ProposedChapterMarkerBridge` (`applyEmphasis`, `removeEmphasis`), one Undo
   each; typing-effect lines get no menu.
-- **Not built yet (stage 6):** SRT import of the tags.
+- **SRT import (stage 6):** `SubtitleEmphasisSRTImport` reads `<b>`, `<i>`,
+  `<u>` and an inner `<font color>` in an emphasis colour as spans
+  (`SRTParser.parseWithEmphasis`); a `<font>` wrapping the whole line stays
+  the speaker for `SRTSpeakerColorCodec`. Every b/i/u tag leaves the caption
+  text, so `SRTParser.parse` callers get clean text too. `loadSrt` adopts the
+  emphasis as the saved state (`adoptImportedSubtitleEmphasis`). Export then
+  import round-trips; text art keeps none.
 - **Proof:** `SubtitleEmphasisTests`, `ExternalAIEmphasisTests`,
-  `SubtitleEmphasisManualTests`,
+  `SubtitleEmphasisManualTests`, `SubtitleEmphasisSRTImportTests`,
   `SubtitleEmphasisRenderTests` (raster
   pixels), `ContentViewModelTests` emphasis tests; physical preview/export
   proof is separate.

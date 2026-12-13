@@ -15,18 +15,38 @@ enum SRTParser {
         speakerColorMap: [String: String],
         allowsSpeakerColorMapping: Bool
     ) -> [SubtitleSegment] {
+        parseWithEmphasis(
+            text,
+            speakerColorMap: speakerColorMap,
+            allowsSpeakerColorMapping: allowsSpeakerColorMapping
+        ).segments
+    }
+
+    /// EMPHDS1213 stage 6: also returns the `<b>/<i>/<u>` and inner emphasis
+    /// colour tags as emphasis keyed by the parsed captions' IDs.
+    nonisolated static func parseWithEmphasis(
+        _ text: String,
+        speakerColorMap: [String: String],
+        allowsSpeakerColorMapping: Bool
+    ) -> (segments: [SubtitleSegment], emphasis: SubtitleEmphasis) {
         let normalized = text
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
 
-        return blocks(in: normalized).enumerated().compactMap { offset, block in
-            parseBlock(
+        var emphasis = SubtitleEmphasis.empty
+        let segments = blocks(in: normalized).enumerated().compactMap { offset, block -> SubtitleSegment? in
+            guard let parsed = parseBlock(
                 block,
                 fallbackIndex: offset + 1,
                 speakerColorMap: speakerColorMap,
                 allowsSpeakerColorMapping: allowsSpeakerColorMapping
-            )
+            ) else { return nil }
+            for span in parsed.spans {
+                emphasis = emphasis.adding(span, to: parsed.segment.id, text: parsed.segment.text)
+            }
+            return parsed.segment
         }
+        return (segments, emphasis)
     }
 
     nonisolated static func parseTimestamp(_ value: String) -> TimeInterval? {
@@ -59,7 +79,7 @@ enum SRTParser {
         fallbackIndex: Int,
         speakerColorMap: [String: String],
         allowsSpeakerColorMapping: Bool
-    ) -> SubtitleSegment? {
+    ) -> (segment: SubtitleSegment, spans: [SubtitleEmphasisSpan])? {
         let rawLines = block
             .split(separator: "\n")
             .map(String.init)
@@ -77,9 +97,10 @@ enum SRTParser {
             return nil
         }
 
-        let textLines = rawLines.dropFirst(timeLineIndex + 1)
+        let extracted = rawLines.dropFirst(timeLineIndex + 1).map(SubtitleEmphasisSRTImport.extract)
+        let textLines = extracted.map(\.line)
         let decodedLines = SRTSpeakerColorCodec.decodeLines(
-            Array(textLines),
+            textLines,
             speakerColorMap: speakerColorMap,
             allowsSpeakerColorMapping: allowsSpeakerColorMapping
         )
@@ -93,7 +114,23 @@ enum SRTParser {
             .map(\.speakerID)
             .prefix(text.components(separatedBy: "\n").count)
 
-        return SubtitleSegment(
+        // Emphasis follows each source line to its decoded line; a text art
+        // keeps none.
+        var spans: [SubtitleEmphasisSpan] = []
+        if !FeaturePhoneArtPolicy.isArt(text) {
+            var lineIndex = 0
+            for item in extracted {
+                let count = SRTSpeakerColorCodec.decodeLines(
+                    [item.line], speakerColorMap: [:], allowsSpeakerColorMapping: false
+                ).count
+                if count == 1 {
+                    spans += SubtitleEmphasisSRTImport.spans(item.runs, line: lineIndex)
+                }
+                lineIndex += count
+            }
+        }
+
+        let segment = SubtitleSegment(
             index: Int(lines.first ?? "") ?? fallbackIndex,
             start: start,
             end: end,
@@ -101,6 +138,7 @@ enum SRTParser {
             detail: nil,
             speakerLineAssignments: Array(speakerLineAssignments)
         )
+        return (segment, spans)
     }
 }
 
