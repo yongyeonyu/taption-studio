@@ -69,6 +69,37 @@ extension ContentViewModel {
         return result
     }
 
+    /// EMPHDS1213 stage 6: an imported SRT's emphasis becomes the document's,
+    /// as its saved state (the file already holds it). Import may rebuild the
+    /// rows, so a caption is found by its ID, else by the same text in order.
+    func adoptImportedSubtitleEmphasis(_ imported: SubtitleEmphasis, parsed: [SubtitleSegment]) {
+        var next = SubtitleEmphasis.empty
+        let rows = subtitles.filter { !$0.isGap }
+        var searchFrom = 0
+        for source in parsed {
+            let spans = imported.spans(for: source.id)
+            guard !spans.isEmpty else { continue }
+            let found = rows.firstIndex { $0.id == source.id }
+                ?? rows[searchFrom...].firstIndex { $0.text == source.text }
+            guard let found else { continue }
+            searchFrom = max(searchFrom, found + 1)
+            let target = rows[found]
+            for span in spans {
+                next = next.adding(span, to: target.id, text: target.text)
+            }
+        }
+        subtitleEmphasis = next
+        savedSubtitleEmphasis = next
+        refreshSubtitleEmphasisUnsavedChanges(scheduleAutosave: false)
+        logAutomation(
+            "subtitle_emphasis_imported",
+            fields: [
+                "caption_count": .int(next.spansByLineID.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
     func refreshSubtitleEmphasisUnsavedChanges(scheduleAutosave: Bool = true) {
         hasUnsavedSubtitleEmphasisChanges =
             subtitleEmphasis.pruned(to: subtitles) != savedSubtitleEmphasis.pruned(to: subtitles)

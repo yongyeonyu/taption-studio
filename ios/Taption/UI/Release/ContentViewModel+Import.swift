@@ -328,11 +328,13 @@ extension ContentViewModel {
                 guard let content = SRTTextDecoder.decode(data) else {
                     throw SRTDocumentPreview.LoadError.unsupportedEncoding
                 }
-                let parsedSubtitles = SRTParser.parse(
+                let parsedDocument = SRTParser.parseWithEmphasis(
                     content,
                     speakerColorMap: subtitleStyleSettings.normalized.srtColorMapByHex,
                     allowsSpeakerColorMapping: canUseSpeakerColorTaggedSRT
-                ).filter { SRTDocumentPreview.isValidCue(start: $0.start, end: $0.end) }
+                )
+                let parsedSubtitles = parsedDocument.segments
+                    .filter { SRTDocumentPreview.isValidCue(start: $0.start, end: $0.end) }
                 guard !parsedSubtitles.isEmpty else {
                     throw SRTDocumentPreview.LoadError.invalidSubtitles
                 }
@@ -357,6 +359,7 @@ extension ContentViewModel {
                     appliedImport.subtitles,
                     quantizationContext: "srt_load"
                 )
+                adoptImportedSubtitleEmphasis(parsedDocument.emphasis, parsed: parsedSubtitles)
                 analyzeCurrentSpeakerAvatarPerformancesIfNeeded()
                 createPreloadedVoiceInputPlaceholderIfNeeded()
                 statusMessage = missingSpeakerAvatarPackCount > 0
