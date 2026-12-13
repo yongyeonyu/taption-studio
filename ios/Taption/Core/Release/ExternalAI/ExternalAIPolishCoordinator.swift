@@ -1,8 +1,11 @@
 import Combine
 import Foundation
 
-/// Run state machine for subtitle polish (`FEAT-028` Phase 2). It never edits
-/// the document: an accepted proposal goes to `apply` once, as one undo step.
+/// Subtitle polish run (`FEAT-028` Phase 2). Since ADR `BYOA1213P3` decision 6
+/// the rules (consent, per-send confirmation, stale, cancel, accept once) live
+/// only in `ExternalAIProposalCoordinator`; this type keeps the Phase 2 names
+/// and state shape for its views and tests. It never edits the document: an
+/// accepted proposal goes to `apply` once, as one undo step.
 @MainActor
 final class ExternalAIPolishCoordinator: ObservableObject {
     struct Dependencies {
@@ -35,119 +38,63 @@ final class ExternalAIPolishCoordinator: ObservableObject {
         case cancelled
     }
 
-    @Published private(set) var state: State = .idle
-    private let dependencies: Dependencies
-    private var pending: ExternalAIPolishSnapshot?
-    private var runTask: Task<Void, Never>?
+    private let engine: ExternalAIProposalEngineAdapter<ExternalAIPolishTask>
+
+    var state: State { engine.state }
 
     init(dependencies: Dependencies) {
-        self.dependencies = dependencies
+        let polisher = dependencies.polisher
+        engine = ExternalAIProposalEngineAdapter(dependencies: .init(
+            snapshot: dependencies.snapshot,
+            currentRevision: dependencies.currentRevision,
+            isConsentGranted: dependencies.isConsentGranted,
+            request: { await polisher.polish($0) },
+            apply: dependencies.apply
+        ))
+        engine.forwardChanges(to: objectWillChange)
     }
 
     /// Shows what would be sent. Nothing leaves the device here.
-    func prepare() {
-        guard runTask == nil else { return }
-        guard dependencies.isConsentGranted() else {
-            state = .consentRequired
-            return
-        }
-        guard let snapshot = dependencies.snapshot(),
-              !ExternalAIChunkPlanner.chunks(for: snapshot).isEmpty else {
-            state = .idle
-            return
-        }
-        pending = snapshot
-        state = .confirming(cues: snapshot.cues.count, characters: snapshot.characterCount)
+    func prepare() { engine.coordinator.prepare() }
+    func confirmSend() { engine.coordinator.confirmSend() }
+    func cancel() { engine.coordinator.cancel() }
+    func waitForRun() async { await engine.coordinator.waitForRun() }
+    func accept(_ ids: Set<UUID>) { engine.coordinator.accept(ids) }
+}
+
+/// Holds an engine run for a Phase 2 coordinator and maps its state to the
+/// Phase 2 shape (`confirming(cues:characters:)`, a `Proposal` of
+/// `ExternalAIPolishChange`).
+@MainActor
+final class ExternalAIProposalEngineAdapter<Work: ExternalAIProposalTask>
+where Work.Change == ExternalAIPolishChange {
+    let coordinator: ExternalAIProposalCoordinator<Work>
+    private var forwarding: AnyCancellable?
+
+    init(dependencies: ExternalAIProposalCoordinator<Work>.Dependencies) {
+        coordinator = ExternalAIProposalCoordinator(dependencies: dependencies)
     }
 
-    func confirmSend() {
-        guard case .confirming = state, let snapshot = pending else { return }
-        pending = nil
-        guard dependencies.isConsentGranted() else {
-            state = .consentRequired
-            return
-        }
-        guard dependencies.currentRevision() == snapshot.sourceRevision else {
-            state = .stale
-            return
-        }
-        let chunks = ExternalAIChunkPlanner.chunks(for: snapshot)
-        state = .running(completed: 0, total: chunks.count)
-        runTask = Task { [weak self] in
-            await self?.run(chunks, sourceRevision: snapshot.sourceRevision)
-        }
+    func forwardChanges(to publisher: ObservableObjectPublisher) {
+        forwarding = coordinator.objectWillChange.sink { [weak publisher] _ in publisher?.send() }
     }
 
-    func cancel() {
-        pending = nil
-        if let runTask {
-            runTask.cancel()
-        } else {
-            state = .idle
+    var state: ExternalAIPolishCoordinator.State {
+        switch coordinator.state {
+        case .idle: .idle
+        case .consentRequired: .consentRequired
+        case .confirming(let summary): .confirming(cues: summary.items, characters: summary.characters)
+        case .running(let completed, let total): .running(completed: completed, total: total)
+        case .proposalReady(let proposal):
+            .proposalReady(.init(
+                sourceRevision: proposal.sourceRevision, changes: proposal.changes,
+                completedChunks: proposal.completedChunks, totalChunks: proposal.totalChunks,
+                stoppedBy: proposal.stoppedBy
+            ))
+        case .applied(let count): .applied(count: count)
+        case .failed(let failure): .failed(failure)
+        case .stale: .stale
+        case .cancelled: .cancelled
         }
-    }
-
-    func waitForRun() async {
-        await runTask?.value
-    }
-
-    func accept(_ ids: Set<UUID>) {
-        guard case .proposalReady(let proposal) = state else { return }
-        guard dependencies.currentRevision() == proposal.sourceRevision else {
-            state = .stale
-            return
-        }
-        let accepted = proposal.changes.filter { ids.contains($0.id) }
-        guard !accepted.isEmpty else {
-            state = .idle
-            return
-        }
-        let applied = dependencies.apply(accepted)
-        state = applied > 0 ? .applied(count: applied) : .stale
-    }
-
-    private func run(_ chunks: [ExternalAIPolishChunk], sourceRevision: Int) async {
-        var proposal = Proposal(
-            sourceRevision: sourceRevision, changes: [], completedChunks: 0,
-            totalChunks: chunks.count, stoppedBy: nil
-        )
-        for chunk in chunks {
-            if Task.isCancelled { proposal.stoppedBy = .cancelled; break }
-            // Consent withdrawn or text edited mid-run: send nothing further.
-            guard dependencies.isConsentGranted() else { proposal.stoppedBy = .cancelled; break }
-            guard dependencies.currentRevision() == sourceRevision else {
-                finish(.stale)
-                return
-            }
-            switch await dependencies.polisher.polish(chunk) {
-            case .success(let lines):
-                guard let changes = ExternalAIPolishValidator.changes(from: lines, for: chunk) else {
-                    proposal.stoppedBy = .unexpectedResponse
-                    break
-                }
-                proposal.changes += changes
-                proposal.completedChunks += 1
-                state = .running(completed: proposal.completedChunks, total: chunks.count)
-            case .failure(let failure):
-                proposal.stoppedBy = failure
-            }
-            if proposal.stoppedBy != nil { break }
-        }
-        guard dependencies.currentRevision() == sourceRevision else {
-            finish(.stale)
-            return
-        }
-        if proposal.completedChunks > 0 {
-            finish(.proposalReady(proposal))
-        } else if proposal.stoppedBy == .cancelled {
-            finish(.cancelled)
-        } else {
-            finish(.failed(proposal.stoppedBy ?? .unexpectedResponse))
-        }
-    }
-
-    private func finish(_ final: State) {
-        runTask = nil
-        state = final
     }
 }

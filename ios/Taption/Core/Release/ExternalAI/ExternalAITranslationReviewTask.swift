@@ -56,20 +56,12 @@ nonisolated enum ExternalAITranslationReviewChunkPlanner {
         for snapshot: ExternalAITranslationReviewSnapshot
     ) -> [ExternalAITranslationReviewChunk] {
         let cues = snapshot.cues
-        var ranges: [Range<Int>] = []
-        var start = 0
-        var characters = 0
-        for (index, cue) in cues.enumerated() {
-            let size = cue.source.count + cue.translation.count
-            let isFull = index - start >= maximumCues || characters + size > maximumCharacters
-            if index > start, isFull {
-                ranges.append(start..<index)
-                start = index
-                characters = 0
-            }
-            characters += size
-        }
-        if start < cues.count { ranges.append(start..<cues.count) }
+        let ranges = ExternalAIChunkRanges.ranges(
+            count: cues.count,
+            maximumItems: maximumCues,
+            maximumCharacters: maximumCharacters,
+            characters: { cues[$0].source.count + cues[$0].translation.count }
+        )
         return ranges.map { range in
             ExternalAITranslationReviewChunk(
                 sourceLanguage: snapshot.sourceLanguage,
@@ -101,6 +93,27 @@ nonisolated enum ExternalAITranslationReviewValidator {
             }
             return ExternalAIPolishChange(id: cue.id, before: cue.translation, after: text)
         }
+    }
+}
+
+/// Translation review on the shared proposal engine (ADR `BYOA1213P3`
+/// decision 6). "Still current" is the track check, not the document revision.
+nonisolated enum ExternalAITranslationReviewTask: ExternalAIProposalTask {
+    static func revision(of snapshot: ExternalAITranslationReviewSnapshot) -> Int { snapshot.sourceRevision }
+
+    static func sendSummary(of snapshot: ExternalAITranslationReviewSnapshot) -> ExternalAISendSummary {
+        ExternalAISendSummary(items: snapshot.cues.count, characters: snapshot.characterCount)
+    }
+
+    static func chunks(for snapshot: ExternalAITranslationReviewSnapshot) -> [ExternalAITranslationReviewChunk] {
+        ExternalAITranslationReviewChunkPlanner.chunks(for: snapshot)
+    }
+
+    static func changes(
+        from lines: [ExternalAIPolishLine],
+        for chunk: ExternalAITranslationReviewChunk
+    ) -> [ExternalAIPolishChange]? {
+        ExternalAITranslationReviewValidator.changes(from: lines, for: chunk)
     }
 }
 

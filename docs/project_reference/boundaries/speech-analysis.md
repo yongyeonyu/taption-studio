@@ -116,8 +116,10 @@ Owners, rules and the decision record are in
 - Phase 3 engine (ADR `BYOA1213P3`): `ExternalAIProposalEngine.swift` holds the
   `ExternalAIProposalTask` protocol (pure task values) and the one generic
   `ExternalAIProposalCoordinator` (consent, per-send confirmation, stale,
-  cancel, accept once). New tasks use it; polish and translation review keep
-  their own coordinators until moved.
+  cancel, accept once). Every task uses it; since `BYOA1213P6` polish and
+  translation review are `ExternalAIPolishTask`/`ExternalAITranslationReviewTask`
+  behind thin coordinators that keep the Phase 2 state shape (translation
+  review passes `isCurrent` for its track check).
 - Speaker check: `ExternalAISpeakerReviewTask` (opaque `A`/`B` labels, chunks,
   validator), `ExternalAIClaudeTransport+SpeakerReview`, and
   `ExternalAISpeakerReviewSession`/`SectionView`. Accepted changes apply through

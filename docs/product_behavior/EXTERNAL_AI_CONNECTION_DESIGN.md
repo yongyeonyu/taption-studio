@@ -377,7 +377,8 @@ per task. **B** keeps each task small and the rules in one place.
 4. [x] Sound descriptions: on-device detection first (`SoundAnalysis`), then
    the wording task (`BYOA1213P5`). The cue is prefixed to the row the sound
    overlaps; cues as their own rows in empty time stay open.
-5. [ ] Move polish and translation review onto the engine.
+5. [x] Move polish and translation review onto the engine (`BYOA1213P6`;
+   their coordinators are thin wrappers that keep the Phase 2 state shape).
 6. [ ] `W10` real-key check before any of this is shown outside DEBUG.
 
 ## Plan

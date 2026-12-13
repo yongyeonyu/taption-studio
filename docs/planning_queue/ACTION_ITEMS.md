@@ -565,11 +565,11 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   (`BYOA1213P3`, ADR in the design record), all one-Undo proposals; glossary
   proposals that add accepted terms to the correction note (`BYOA1213P4`);
   sound descriptions with on-device detection (`BYOA1213P5`, cue prefixed to
-  the overlapping row); the AI tab stays closed in Release (DEBUG
+  the overlapping row); every task on the one proposal engine
+  (`BYOA1213P6`); the AI tab stays closed in Release (DEBUG
   `-FinalierExternalAIConnectionPreview`). Open: see each screen, `W10`,
   Release stack gate; detection on long real media (time, heat), sound cues as
-  their own rows in empty time; polish and translation review onto
-  the engine; Phase 4 publishing/emphasis; Phase 5 storyboard (`FEAT-018`);
+  their own rows in empty time; Phase 4 publishing/emphasis; Phase 5 storyboard (`FEAT-018`);
   Phase 6 real time and learning.
 
 ### Not started
