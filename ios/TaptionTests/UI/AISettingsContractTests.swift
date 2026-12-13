@@ -101,11 +101,78 @@ struct AISettingsContractTests {
     @Test func aiSettingsKeepsTheFixedInnerTabOrder() {
         #expect(
             AISettingsTab.allCases == [
-                .providers,
+                .apiKeys,
+                .agentConnection,
+                .apiConnection,
                 .subtitleLearning,
                 .correctionNotes
             ]
         )
+    }
+
+    /// AITAB1213 (owner 2026-12-13): five sub-tabs, named as approved.
+    @Test @MainActor func aiSubTabsCarryTheApprovedTitlesInEnglishAndKorean() {
+        let english = AppUILocalization(language: .english)
+        let korean = AppUILocalization(language: .korean)
+        #expect(AISettingsTab.allCases.map { english.text($0.titleSource) } == [
+            "API Keys", "AI Agent Connection", "AI API Connection",
+            "Subtitle Learning", "Correction Notes"
+        ])
+        #expect(Array(AISettingsTab.allCases.map { korean.text($0.titleSource) }.prefix(3)) == [
+            "API 키", "AI 에이전트 연결", "AI API 연결"
+        ])
+        // The former "AI Services" tab keeps its identifier.
+        #expect(AISettingsTab.agentConnection.rawValue == "providers")
+    }
+
+    @Test @MainActor func onlyCorrectionNotesOpensWithoutTheConnectionPreview() {
+        #expect(AISettingsTab.allCases.filter { $0.isEnabled(connectionPreviewEnabled: false) }
+            == [.correctionNotes])
+        #expect(AISettingsTab.allCases.filter { $0.isEnabled(connectionPreviewEnabled: true) }
+            == [.apiKeys, .agentConnection, .apiConnection, .correctionNotes])
+    }
+
+    /// Owner 2026-12-14 ("API 키 탭에만"): exactly one place.
+    @Test @MainActor func cloudKeyCardsAreInAPIKeysWhileTheAITabIsOpenAndInSystemWhileItIsClosed() {
+        // AI tab open: API Keys only, System no longer shows them.
+        #expect(SettingsCloudKeySectionPlacement.shows(.aiAPIKeys, connectionPreviewEnabled: true))
+        #expect(!SettingsCloudKeySectionPlacement.shows(.system, connectionPreviewEnabled: true))
+        #expect(AISettingsTab.apiKeys.isEnabled(connectionPreviewEnabled: true))
+        // AI tab closed: System keeps them; API Keys cannot be reached.
+        #expect(SettingsCloudKeySectionPlacement.shows(.system, connectionPreviewEnabled: false))
+        #expect(!SettingsCloudKeySectionPlacement.shows(.aiAPIKeys, connectionPreviewEnabled: false))
+        #expect(!AISettingsTab.apiKeys.isEnabled(connectionPreviewEnabled: false))
+        // Never both, never neither.
+        for enabled in [false, true] {
+            let shown = [SettingsCloudKeySectionPlacement.Surface.system, .aiAPIKeys].filter {
+                SettingsCloudKeySectionPlacement.shows($0, connectionPreviewEnabled: enabled)
+            }
+            #expect(shown.count == 1)
+        }
+        #expect(AISettingsAPIKeyEntry.allCases == [.claude, .cartesiaInk, .elevenLabsScribe])
+        #expect(AISettingsAPIKeyEntry.allCases.map(\.cloudSTTProvider)
+            == [nil, .cartesiaInk, .elevenLabsScribe])
+    }
+
+    @Test func aSavedKeyIsMaskedToItsLastFourCharacters() {
+        #expect(AISettingsKeyMask.hint(for: nil) == nil)
+        #expect(AISettingsKeyMask.hint(for: "") == nil)
+        #expect(AISettingsKeyMask.hint(for: "sk_abcdefgh1234") == "••••1234")
+        // Too short to hide behind four characters: nothing of it is shown.
+        #expect(AISettingsKeyMask.hint(for: "abc12345") == "••••")
+    }
+
+    @Test func speechAPIRowsReportTheSameConnectionTheAutoCaptionListUses() {
+        let none = AISettingsSpeechAPIRow.rows(status: SpeechRecognitionOptionalEngineStatus())
+        #expect(none.map(\.engine) == [.deepgram, .elevenLabsScribe, .cartesiaInk])
+        #expect(none.allSatisfy { !$0.isConnected })
+        #expect(none.allSatisfy { $0.statusSource == AppUIStrings.settingsAISpeechAPINotConnectedStatus })
+
+        let some = AISettingsSpeechAPIRow.rows(
+            status: SpeechRecognitionOptionalEngineStatus(connectedCloudEngines: [.cartesiaInk])
+        )
+        #expect(some.map(\.isConnected) == [false, false, true])
+        #expect(some[2].statusSource == AppUIStrings.sttModelCloudConnectedStatus)
     }
 
     @Test @MainActor func correctionNoteDraftWaitsForParentApplyOrCancel() {

@@ -48,6 +48,9 @@ struct STTRecognitionPopupView: View {
     @Environment(\.batchCaptionQueueMode) private var isBatchCaptionQueueMode
     @Environment(\.batchCaptionQueueDocumentLocked) private var isDocumentEditingBlocked
     @State private var guidance: STTPopupGuidance?
+    /// STTUNI1213: the Cohere rows read their download state from the shared
+    /// owner, so a download keeps going when the popup closes.
+    @ObservedObject private var cohereDownloads = CohereTranscribeDownloadCenter.shared
 
     private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
         WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
@@ -156,7 +159,10 @@ struct STTRecognitionPopupView: View {
     }
 
     private var modelRows: some View {
-        VStack(spacing: 6) {
+        // STTUNI1213: measured once per body evaluation and shared by every
+        // Cohere and cloud row.
+        let optionalEngines = SpeechRecognitionOptionalEngineStatus.current
+        return VStack(spacing: 6) {
             // UXD015H C21: rows assign STT1/STT2 by tap order; say so once.
             Text(appUILocalization.text(
                 key: "uxd.c1.stt.slot_helper",
@@ -170,6 +176,7 @@ struct STTRecognitionPopupView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("text.stt_popup.slot_helper")
+            modelGroupHeader(.onDevice)
             ForEach(WhisperRecognitionModelCatalog.unifiedDescriptors, id: \.id) { descriptor in
                 let isModelReady = WhisperRecognitionMenuPresentation.isModelReady(
                     descriptor.id,
@@ -201,7 +208,142 @@ struct STTRecognitionPopupView: View {
                     downloadProgress: isRowDownloading ? state.progressFraction : nil
                 )
             }
+            // STTUNI1213: the Cohere checkpoints use the same row as the
+            // Whisper models: download, progress, installed, delete, and a
+            // tap that takes STT1/STT2.
+            optionalModelRows(
+                SpeechRecognitionModelList.optionalOnDeviceModelIDs,
+                optionalEngines: optionalEngines
+            )
+            modelGroupHeader(.cloud)
+            optionalModelRows(
+                SpeechRecognitionModelList.cloudModelIDs,
+                optionalEngines: optionalEngines
+            )
         }
+    }
+
+    private func modelGroupHeader(_ group: SpeechRecognitionModelGroup) -> some View {
+        Text(appUILocalization.text(SpeechRecognitionModelList.groupTitle(group)))
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .semibold
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("header.stt_model_group.\(group.rawValue)")
+    }
+
+    private func optionalModelRows(
+        _ modelIDs: [WhisperRecognitionModelID],
+        optionalEngines: SpeechRecognitionOptionalEngineStatus
+    ) -> some View {
+        ForEach(modelIDs, id: \.self) { modelID in
+            if let row = SpeechRecognitionOptionalModelRow.row(
+                for: modelID,
+                state: state,
+                optionalEngines: optionalEngines,
+                cohereDownloadProgress: cohereDownloadProgress
+            ) {
+                STTManagedModelRow(
+                    title: SpeechRecognitionModelList.displayName(for: modelID),
+                    subtitle: optionalModelRowSubtitle(for: row),
+                    isSelected: row.slot != nil,
+                    slotBadge: row.slot?.rawValue,
+                    trailingText: Self.optionalModelRowTrailingText(for: row),
+                    isInstalled: row.isInstalled,
+                    isDownloading: row.isDownloading,
+                    canDownload: row.canDownload,
+                    canDelete: row.canDelete,
+                    isSelectionEnabled: row.isSelectionEnabled,
+                    accessibilityID: "row.stt_model.\(modelID.rawValue)",
+                    isBusy: state.phase.isBusy || state.isRecognitionRunning,
+                    hasUpdate: false,
+                    onSelect: { onSelectModel(modelID) },
+                    onDownload: { downloadModel(modelID) },
+                    onUpdate: {},
+                    onCancel: { cancelOptionalModelDownload(modelID) },
+                    onDelete: { deleteModel(modelID) },
+                    downloadProgress: row.downloadProgress,
+                    isLocked: row.isLocked
+                )
+            }
+        }
+    }
+
+    /// Progress of the checkpoints downloading now, keyed the way the row
+    /// rule takes it. A checkpoint without an entry is not downloading.
+    private var cohereDownloadProgress: [CohereTranscribeModelID: Double] {
+        var progress: [CohereTranscribeModelID: Double] = [:]
+        for id in CohereTranscribeModelID.allCases where cohereDownloads.isDownloading(id) {
+            progress[id] = cohereDownloads.progress[id] ?? 0
+        }
+        return progress
+    }
+
+    private func optionalModelRowSubtitle(for row: SpeechRecognitionOptionalModelRow) -> String {
+        if let cohereModelID = row.modelID.cohereModelID,
+           !row.isDownloading,
+           let failure = cohereDownloads.failureMessage[cohereModelID] {
+            return appUILocalization.text(failure)
+        }
+        return Self.optionalModelRowSubtitle(for: row, localization: appUILocalization)
+    }
+
+    static func optionalModelRowSubtitle(
+        for row: SpeechRecognitionOptionalModelRow,
+        localization: AppUILocalization
+    ) -> String {
+        switch row.detail {
+        case .none:
+            return ""
+        case .connectInSettings:
+            return localization.text(AppUIStrings.sttModelCloudConnectInSettings)
+        case let .downloadSize(byteCount):
+            return localization.text(
+                AppUIStrings.cohereModelDownloadSize,
+                replacements: ["{size}": optionalModelSizeText(byteCount: byteCount)]
+            )
+        case let .unavailable(availability):
+            switch availability {
+            case let .insufficientMemory(nominalGigabytes):
+                return localization.text(
+                    AppUIStrings.cohereUnavailableMemory,
+                    replacements: ["{memory}": String(nominalGigabytes)]
+                )
+            case let .requiresNewerOS(minimumMajorVersion):
+                return localization.text(
+                    AppUIStrings.cohereUnavailableOS,
+                    replacements: ["{version}": String(minimumMajorVersion)]
+                )
+            case .artifactsNotPinned, .available:
+                return localization.text(AppUIStrings.cohereUnavailableGeneric)
+            }
+        }
+    }
+
+    static func optionalModelRowTrailingText(for row: SpeechRecognitionOptionalModelRow) -> String? {
+        switch row.status {
+        case .none: return nil
+        case .downloaded: return "Downloaded"
+        case .unavailable: return "Unavailable"
+        case .connected: return AppUIStrings.sttModelCloudConnectedStatus
+        }
+    }
+
+    static func optionalModelSizeText(byteCount: Int) -> String {
+        let megabytes = Double(byteCount) / 1_000_000
+        if megabytes >= 1_000 {
+            return String(format: "%.1f GB", megabytes / 1_000)
+        }
+        return String(format: "%.0f MB", megabytes)
+    }
+
+    private func cancelOptionalModelDownload(_ modelID: WhisperRecognitionModelID) {
+        guard let cohereModelID = modelID.cohereModelID else { return }
+        cohereDownloads.cancelDownload(cohereModelID)
     }
 
     /// This tab's individual start (owner: every tab also starts just its own
@@ -219,7 +361,7 @@ struct STTRecognitionPopupView: View {
                     case .startRecognition:
                         requestAuthorizedRecognitionStart()
                     case .promptSTT1Download:
-                        guidance = .missingSTT1(selectedModelName: selectedDescriptor?.displayName ?? "Whisper")
+                        guidance = missingSTT1Guidance
                     case .promptModelSelection:
                         guidance = .noModelSelected
                     case .setSTT2, .promptSTT2Download:
@@ -229,6 +371,21 @@ struct STTRecognitionPopupView: View {
             )
             .accessibilityIdentifier("button.stt_popup.start")
         }
+    }
+
+    /// STTUNI1213: a Cohere STT1 that is not installed downloads through its
+    /// own installer, and a cloud STT1 that is no longer connected points at
+    /// Settings; neither goes through the Whisper download.
+    private var missingSTT1Guidance: STTPopupGuidance {
+        let modelID = state.selectedModelID
+        let name = SpeechRecognitionModelList.displayName(for: modelID)
+        if modelID.cloudEngine != nil {
+            return .cloudNotConnected(modelName: name)
+        }
+        if modelID.cohereModelID != nil {
+            return .missingOptionalSTT1(modelName: name, modelID: modelID)
+        }
+        return .missingSTT1(selectedModelName: selectedDescriptor?.displayName ?? "Whisper")
     }
 
     private func requestAuthorizedRecognitionStart() {
@@ -381,6 +538,10 @@ struct STTRecognitionPopupView: View {
         case .smallMultilingual, .mediumMultilingual, .largeMultilingual:
             // The release gate is an internal catalog fact, not row copy.
             ""
+        case .cohereTranscribe2Nano, .cohereTranscribe2, .deepgram, .elevenLabsScribe, .cartesiaInk:
+            // STTUNI1213: these have no catalog descriptor; their second
+            // line comes from `optionalModelRowSubtitle`.
+            ""
         }
         guard let installedSizeText = installInfo?.installedSizeText else { return subtitle }
         return subtitle.isEmpty ? installedSizeText : "\(subtitle) · \(installedSizeText)"
@@ -392,6 +553,16 @@ struct STTRecognitionPopupView: View {
     }
 
     private func downloadModel(_ modelID: WhisperRecognitionModelID) {
+        // STTUNI1213: a Cohere checkpoint has its own pinned installer; a
+        // cloud engine has nothing to download.
+        if let cohereModelID = modelID.cohereModelID {
+            guard CohereTranscribeDevicePolicy.currentAvailability(for: cohereModelID).isAvailable else {
+                return
+            }
+            cohereDownloads.download(cohereModelID)
+            return
+        }
+        guard !modelID.isOptionalEngine else { return }
         if let onDownloadModelID {
             onDownloadModelID(modelID)
         } else {
@@ -410,6 +581,16 @@ struct STTRecognitionPopupView: View {
     }
 
     private func deleteModel(_ modelID: WhisperRecognitionModelID) {
+        if let cohereModelID = modelID.cohereModelID {
+            // A deleted checkpoint cannot keep a lane: the same tap that
+            // releases a slot releases it first.
+            if state.slot(for: modelID) != nil {
+                onSelectModel(modelID)
+            }
+            cohereDownloads.delete(cohereModelID)
+            return
+        }
+        guard !modelID.isOptionalEngine else { return }
         if let onDeleteModelID {
             onDeleteModelID(modelID)
         } else {
@@ -444,6 +625,31 @@ struct STTRecognitionPopupView: View {
                         state: state
                     ) ?? ""
                 ]
+            }
+            + measuredOptionalModelTexts(state: state, localization: localization)
+    }
+
+    /// STTUNI1213: the Cohere and cloud rows' texts, in every state a row can
+    /// show, so the popup width does not change when one finishes downloading
+    /// or connects.
+    private static func measuredOptionalModelTexts(
+        state: WhisperRecognitionMenuState,
+        localization: AppUILocalization
+    ) -> [String] {
+        SpeechRecognitionModelGroup.allCases.map {
+            localization.text(SpeechRecognitionModelList.groupTitle($0))
+        }
+            + [
+                localization.text(AppUIStrings.sttModelCloudConnectInSettings),
+                localization.text(AppUIStrings.sttModelCloudConnectedStatus)
+            ]
+            + (SpeechRecognitionModelList.optionalOnDeviceModelIDs + SpeechRecognitionModelList.cloudModelIDs)
+            .map { localization.text(SpeechRecognitionModelList.displayName(for: $0)) }
+            + CohereTranscribeEngineCatalog.descriptors.map { descriptor in
+                localization.text(
+                    AppUIStrings.cohereModelDownloadSize,
+                    replacements: ["{size}": optionalModelSizeText(byteCount: descriptor.expectedByteCount)]
+                )
             }
     }
 }
@@ -539,6 +745,30 @@ private struct STTPopupGuidance: Identifiable {
     let message: String
     let action: Action
     var replacements: [String: String] = [:]
+
+    /// STTUNI1213: a Cohere checkpoint holding STT1 whose files are gone.
+    static func missingOptionalSTT1(
+        modelName: String,
+        modelID: WhisperRecognitionModelID
+    ) -> Self {
+        Self(
+            id: "missing_optional_stt1",
+            title: AppUIStrings.sttGuidanceRecognitionModelRequiredTitle,
+            message: AppUIStrings.sttGuidanceDownloadBeforeAutoCaptionTemplate,
+            action: .downloadModel(modelID),
+            replacements: ["{value1}": modelName]
+        )
+    }
+
+    /// STTUNI1213: a cloud engine holding STT1 that is no longer connected.
+    static func cloudNotConnected(modelName: String) -> Self {
+        Self(
+            id: "cloud_not_connected",
+            title: modelName,
+            message: AppUIStrings.sttModelCloudConnectInSettings,
+            action: .acknowledge
+        )
+    }
 
     static func missingSTT1(selectedModelName: String) -> Self {
         Self(
@@ -660,6 +890,9 @@ struct STTManagedModelRow: View {
     /// left-to-right as the progress bar (owner request; replaces the
     /// main-menu download bar).
     var downloadProgress: Double? = nil
+    /// STTUNI1213: a cloud engine that is not connected. The row is greyed
+    /// and carries a lock; its second line says how to connect.
+    var isLocked = false
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -668,6 +901,16 @@ struct STTManagedModelRow: View {
         HStack(spacing: 6) {
             Button(action: onSelect) {
                 HStack(spacing: 8) {
+                    if isLocked {
+                        // Decorative: the row's second line carries the meaning.
+                        Image(systemName: "lock.fill")
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                            .accessibilityHidden(true)
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(appUILocalization.text(title))
                             .font(.system(

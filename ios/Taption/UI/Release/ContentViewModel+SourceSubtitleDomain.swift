@@ -722,7 +722,17 @@ extension ContentViewModel {
     /// `nil` (with the reason logged by the caller) when no installed model or
     /// no file-backed media is available.
     func makeSourceSubtitleRangeRecognizer() -> NLESourceSubtitleWhisperRangeRecognizer? {
-        let modelID = whisperRecognitionMenuState.selectedModelID
+        // STTUNI1213: this recognizer drives a WhisperKit model folder only.
+        // With a Cohere or cloud model in STT1 it uses the on-device model a
+        // fallback run would use, so background source subtitles keep working.
+        let pickedModelID = whisperRecognitionMenuState.selectedModelID
+        let modelID = pickedModelID.isOptionalEngine
+            ? SpeechRecognitionInstalledModelResolution.onDeviceExecutionModelID(
+                order: whisperRecognitionMenuState.modelSelectionOrder,
+                installedModelIDs: whisperRecognitionMenuState.installedModelIDs,
+                appleSpeechEnabled: false
+            ) ?? pickedModelID
+            : pickedModelID
         guard let modelURL = whisperMenuModelURLsByID[modelID]
             ?? installedWhisperMenuModelURL(for: modelID) else {
             return nil

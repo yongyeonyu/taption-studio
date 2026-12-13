@@ -21,6 +21,9 @@ import Foundation
 
 nonisolated enum ElevenLabsScribeAPI {
     static let endpoint = URL(string: "https://api.elevenlabs.io/v1/speech-to-text")!
+    /// STTUNI1213: the list call the Settings connection check sends the key
+    /// to. Measured 2026-12-13 with a made-up key: 401 `invalid_api_key`.
+    static let connectionCheckEndpoint = URL(string: "https://api.elevenlabs.io/v1/models")!
     /// One constant. If the account rejects it, the run fails visibly and
     /// falls back to on-device; it never drops silently to an older model.
     static let model = "scribe_v3"

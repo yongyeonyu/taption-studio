@@ -147,6 +147,14 @@ nonisolated enum SpeechRecognitionEngineLaneCapability {
         case systemManagedEngineHasNoPostPass = "system_managed_engine_has_no_post_pass"
         /// STT1 is system-managed, so the run never reaches the post-pass stage.
         case systemManagedSTT1RunsWithoutPostPass = "system_managed_stt1_runs_without_post_pass"
+        /// STTUNI1213: STT1 is a Cohere or cloud model. Its run rides the
+        /// Apple-path entry (Deepgram: its own entry), which has no post-pass
+        /// stage, so nothing runs STT2 behind it.
+        case optionalEngineSTT1RunsWithoutPostPass = "optional_engine_stt1_runs_without_post_pass"
+        /// STTUNI1213: the model parked in STT2 is a Cohere or cloud model.
+        /// The post-pass can drive a Whisper model folder or Apple Speech
+        /// only; these engines have no post-pass adapter.
+        case optionalEngineHasNoPostPass = "optional_engine_has_no_post_pass"
     }
 
     /// Engines whose recognition is managed by the OS rather than by a model
@@ -174,6 +182,12 @@ nonisolated enum SpeechRecognitionEngineLaneCapability {
         guard stt2ModelID != nil else { return nil }
         if let stt1ModelID, isSystemManagedEngine(stt1ModelID) {
             return .systemManagedSTT1RunsWithoutPostPass
+        }
+        if let stt1ModelID, stt1ModelID.isOptionalEngine {
+            return .optionalEngineSTT1RunsWithoutPostPass
+        }
+        if let stt2ModelID, stt2ModelID.isOptionalEngine {
+            return .optionalEngineHasNoPostPass
         }
         return nil
     }
@@ -221,6 +235,10 @@ nonisolated enum SpeechRecognitionInstalledModelResolution {
     ]
 
     /// Whether `modelID` can actually drive a lane right now.
+    ///
+    /// STTUNI1213: for a Cohere or cloud model "installed" means ready, so the
+    /// caller passes `installedModelIDs` with
+    /// `SpeechRecognitionOptionalEngineStatus.readyModelIDs` added.
     static func isReady(
         _ modelID: WhisperRecognitionModelID,
         installedModelIDs: Set<WhisperRecognitionModelID>,

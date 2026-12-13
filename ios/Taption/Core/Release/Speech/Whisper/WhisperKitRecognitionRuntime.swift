@@ -158,7 +158,8 @@ actor WhisperKitRecognitionRuntime {
         downloadBase: URL,
         allowsUnsupportedRuntimeVariantForProof: Bool
     ) async throws -> WhisperRecognitionModelRecord {
-        guard let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID) else {
+        guard let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID),
+              let runtimeModelID = modelID.speechRuntimeID else {
             throw WhisperKitRecognitionRuntimeError.unsupportedModel
         }
         guard descriptor.isRuntimeDownloadSupported || allowsUnsupportedRuntimeVariantForProof else {
@@ -168,7 +169,7 @@ actor WhisperKitRecognitionRuntime {
         let artifact: SpeechRuntimeModelArtifactReadback
         do {
             artifact = try await modelLifecycle.downloadAndVerify(
-                modelID.speechRuntimeID,
+                runtimeModelID,
                 downloadBase: downloadBase,
                 allowsUnsupportedRuntimeVariantForProof:
                     allowsUnsupportedRuntimeVariantForProof,
@@ -313,8 +314,9 @@ actor WhisperKitRecognitionRuntime {
     }
 
     func deleteSmallModelArtifact(_ record: WhisperRecognitionModelRecord) async throws {
+        guard let runtimeModelID = record.modelID.speechRuntimeID else { return }
         try await modelLifecycle.deleteArtifact(
-            record.modelID.speechRuntimeID,
+            runtimeModelID,
             at: record.localURL
         )
         await clearCachedModel(at: record.localURL)

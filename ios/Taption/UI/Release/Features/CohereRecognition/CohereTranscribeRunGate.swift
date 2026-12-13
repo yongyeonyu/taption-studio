@@ -5,6 +5,9 @@ import Foundation
 struct CohereTranscribeArmedRun {
     let id = UUID()
     let modelID: CohereTranscribeModelID
+    /// STTUNI1213: armed by the tab's own start, which has no combined run to
+    /// wait for; the fallback waits for the failed request to end instead.
+    var isTabOnlyStart = false
     /// Starts the same combined run again; used for the default-engine fallback.
     let restart: @MainActor () -> Void
 }
@@ -78,17 +81,32 @@ final class CohereTranscribeRunGate {
     /// Called as a combined run starts. Arms the run when the user's chosen
     /// checkpoint can start; otherwise leaves the default engine in place.
     func arm(restart: @escaping @MainActor () -> Void) {
+        arm(pickedModelID: selection.selectedModelID, restart: restart)
+    }
+
+    /// STTUNI1213 (owner 2026-12-13): the checkpoint comes from the Auto
+    /// Caption list's STT1 pick. `nil` (STT1 is not a Cohere model) leaves the
+    /// default engine in place, as does a pick that cannot start right now.
+    func arm(
+        pickedModelID: CohereTranscribeModelID?,
+        isTabOnlyStart: Bool = false,
+        restart: @escaping @MainActor () -> Void
+    ) {
         completionNotice = nil
         if skipsNextArm {
             skipsNextArm = false
             disarm()
             return
         }
-        guard let modelID = startableModelID() else {
+        guard let modelID = pickedModelID, readiness(for: modelID).canStart else {
             disarm()
             return
         }
-        armedRun = CohereTranscribeArmedRun(modelID: modelID, restart: restart)
+        armedRun = CohereTranscribeArmedRun(
+            modelID: modelID,
+            isTabOnlyStart: isTabOnlyStart,
+            restart: restart
+        )
         armedGeneration = nil
     }
 
@@ -248,9 +266,16 @@ extension ContentViewModel {
     }
 
     private func startCombinedRunArmingCohereTranscribe(_ start: @escaping @MainActor () -> Void) {
-        cohereTranscribeRunGate.arm(restart: { [weak self] in
-            self?.startCombinedRunArmingCohereTranscribe(start)
-        })
+        // STTUNI1213: the STT1 pick names the checkpoint. The earlier stored
+        // choice (`CohereTranscribeSelectionStore`) had its own switch in the
+        // section this list replaced; with that switch gone it is not read
+        // here, so it can never arm a run the user cannot turn off.
+        cohereTranscribeRunGate.arm(
+            pickedModelID: whisperRecognitionMenuState.stt1ModelID?.cohereModelID,
+            restart: { [weak self] in
+                self?.startCombinedRunArmingCohereTranscribe(start)
+            }
+        )
         start()
         cohereTranscribeRunGate.bindArmedRun(toGeneration: combinedAutoCaptionMenuRunGenerationID)
     }
@@ -261,11 +286,13 @@ extension ContentViewModel {
         Task { @MainActor [weak self] in
             for _ in 0 ..< 100 {
                 guard let self else { return }
-                if self.combinedAutoCaptionMenuRunTask == nil, !self.autoCaptionMenuRunState.isRunning { break }
+                if self.combinedAutoCaptionMenuRunTask == nil, !self.autoCaptionMenuRunState.isRunning,
+                   !run.isTabOnlyStart || self.whisperRecognitionRequestID == nil { break }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
             guard let self, self.combinedAutoCaptionMenuRunTask == nil,
-                  !self.autoCaptionMenuRunState.isRunning else { return }
+                  !self.autoCaptionMenuRunState.isRunning,
+                  !run.isTabOnlyStart || self.whisperRecognitionRequestID == nil else { return }
             self.cohereTranscribeRunGate.skipNextRun()
             run.restart()
             self.statusMessage = notice

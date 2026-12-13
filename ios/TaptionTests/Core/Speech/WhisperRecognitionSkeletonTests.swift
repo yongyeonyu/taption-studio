@@ -304,9 +304,9 @@ struct WhisperRecognitionSkeletonTests {
         #expect(await store.record(for: modelID).checksumSource == WhisperRecognitionModelChecksumSource.cachedInstallInfo)
 
         let plan = await store.downloadPlan(for: modelID)
-        #expect(plan.requiresChecksumVerification)
-        #expect(plan.storesInAppContainer)
-        #expect(!plan.downloadsExecutableCode)
+        #expect(plan?.requiresChecksumVerification == true)
+        #expect(plan?.storesInAppContainer == true)
+        #expect(plan?.downloadsExecutableCode == false)
 
         await store.delete(modelID)
         #expect(await store.record(for: modelID).state == .missing)
