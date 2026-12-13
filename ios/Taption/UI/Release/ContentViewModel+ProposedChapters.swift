@@ -1,0 +1,103 @@
+import Foundation
+import SwiftUI
+
+// MARK: - Proposed chapter markers (FEAT-028 Phase 4 publishing)
+//
+// One transaction installs reviewed chapter titles as timeline chapter
+// markers, the same marker owner the ruler and the YouTube chapter export use.
+// Subtitles, timing and existing chapter titles never change.
+
+nonisolated struct ProposedChapterMarker: Equatable, Sendable {
+    /// Timeline seconds; snapped to the project frame grid here.
+    let start: TimeInterval
+    let title: String
+}
+
+extension ContentViewModel {
+    /// Applies `chapters` as ONE marker edit (one Undo step). A frame that
+    /// already carries a chapter title is left alone; a plain memo marker on
+    /// that frame gets the title; otherwise a new marker is added. Returns how
+    /// many markers gained a chapter title.
+    @discardableResult
+    func applyProposedChapterMarkers(_ chapters: [ProposedChapterMarker]) -> Int {
+        let fps = videoState.normalizedFPS
+        // The timeline reaches at least the last subtitle, even before media
+        // reports its length.
+        let subtitleFrames = FrameClockSync.frame(for: subtitles.map(\.end).max() ?? 0, fps: fps, mode: .nearest) + 1
+        let totalFrames = max(1, videoState.totalFrames, timelineCutBoundaryCandidates.totalFrames, subtitleFrames)
+        let before = timelineMarkers.markers
+        var store = timelineMarkers
+        var applied = 0
+        var seenFrames = Set<Int>()
+        for chapter in chapters {
+            let title = String(chapter.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+            let frame = FrameClockSync.clampedFrame(
+                FrameClockSync.frame(for: max(0, chapter.start), fps: fps, mode: .nearest),
+                totalFrames: totalFrames
+            )
+            guard !title.isEmpty, seenFrames.insert(frame).inserted else { continue }
+            if let existing = store.nearestMarker(to: frame, maximumDistance: 0) {
+                guard !existing.hasChapterTitle else { continue }
+                store = store.updatingMemo(id: existing.id, memo: existing.label, chapterTitle: title)
+            } else {
+                let id = "marker-\(UUID().uuidString.lowercased())"
+                store = store.adding(frame: frame, id: id, totalFrames: totalFrames)
+                    .updatingMemo(id: id, memo: "", chapterTitle: title)
+            }
+            applied += 1
+        }
+        logAutomation(
+            "proposed_chapter_markers_applied",
+            fields: [
+                "requested_count": .int(chapters.count),
+                "applied_count": .int(applied),
+                "status": .string(applied > 0 ? "ok" : "nothing_applied")
+            ]
+        )
+        guard applied > 0 else { return 0 }
+        timelineMarkers = store
+        registerMarkerEdit(before: before)
+        refreshMarkerUnsavedChanges()
+        return applied
+    }
+}
+
+/// The seam the AI settings panel uses to add chapter markers without holding
+/// the view model; injected by the document host.
+struct ProposedChapterMarkerBridge {
+    let isAvailable: Bool
+    private let applyChapters: @MainActor ([ProposedChapterMarker]) -> Int
+
+    static let unavailable = ProposedChapterMarkerBridge(isAvailable: false) { _ in 0 }
+
+    init(isAvailable: Bool = true, apply: @escaping @MainActor ([ProposedChapterMarker]) -> Int) {
+        self.isAvailable = isAvailable
+        self.applyChapters = apply
+    }
+
+    @MainActor
+    init(model: ContentViewModel, isLocked: @escaping @MainActor () -> Bool = { false }) {
+        self.init(isAvailable: true) { [weak model] chapters in
+            guard let model, !isLocked() else { return 0 }
+            return model.applyProposedChapterMarkers(chapters)
+        }
+    }
+
+    @MainActor
+    @discardableResult
+    func apply(_ chapters: [ProposedChapterMarker]) -> Int {
+        guard isAvailable else { return 0 }
+        return applyChapters(chapters)
+    }
+}
+
+private struct ProposedChapterMarkerBridgeKey: EnvironmentKey {
+    static let defaultValue = ProposedChapterMarkerBridge.unavailable
+}
+
+extension EnvironmentValues {
+    var proposedChapterMarkers: ProposedChapterMarkerBridge {
+        get { self[ProposedChapterMarkerBridgeKey.self] }
+        set { self[ProposedChapterMarkerBridgeKey.self] = newValue }
+    }
+}

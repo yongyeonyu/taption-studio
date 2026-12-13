@@ -143,6 +143,15 @@ Owners, rules and the decision record are in
   through `SoundEventAudioSourceBridge` (ContentView environment); accepted
   cues apply through the bulk text edit (`externalAISoundDescription`, one
   Undo, timing unchanged). Proof: `ExternalAISoundDescriptionTests`.
+- Publishing text (Phase 4): `ExternalAIPublishingTask` (whole transcript in
+  one sampled request; chapters only at row starts, first at 0, 10 s apart),
+  `ExternalAIClaudeTransport+Publishing` (sends row text and whole-second
+  starts only), `ExternalAIPublishingSession`/`SectionView`. Chapters apply
+  through `ProposedChapterMarkerBridge` (ContentView environment) to
+  `ContentViewModel.applyProposedChapterMarkers` in
+  `ContentViewModel+ProposedChapters.swift` (timeline marker owner, one Undo,
+  subtitles unchanged); title, description and thumbnail copy go to the
+  clipboard. Proof: `ExternalAIPublishingTests`.
 - Focused proof: `ios/TaptionTests/Core/ExternalAI/ExternalAIConnectionTests.swift`
   and `ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`.
 
