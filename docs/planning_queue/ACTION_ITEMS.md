@@ -538,6 +538,16 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   available (owner 3-1) (`EMOTICON_INTERCHANGE_DESIGN.md`); the transparent
   subtitle video does not draw decoration although the design record says it
   does.
+  `HWDONE1213` (owner 2026-12-13): ✓ on the handwriting screen no longer
+  plays or pauses the video; full-screen handwriting pad with dot grid, one
+  cell per character, sideways scroll and a live preview; writing effect
+  with the typing effect's four speeds (`HWFX1213`); add menu with tabs and
+  171 Fluent Emoji in seven categories (`EMOCAT1213`). Open: a pen badge on
+  handwriting bars of the emoticon segment row.
+- **FEAT-039 Subtitle handwriting effect** (owner 2026-12-13, "A, B 둘 다"):
+  a caption written by a pen, set like the typing effect. Design and owner
+  decisions B1–B3 in `docs/product_behavior/SUBTITLE_HANDWRITING_EFFECT_DESIGN.md`;
+  not started.
 - **FEAT-037 Local Qwen3 subtitle correction** (`QWNOPN1208`, owner
   2026-12-08): local model is the default corrector, dictionary check without
   it, download about 1 GB, no auto-download. In source: polish runtime, second
@@ -826,6 +836,15 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   one Undo each; locked items stay; caption to sticker; My Stickers survives a
   relaunch; reopen and burned export match the preview; VoiceOver reads row,
   bars and buttons.
+- [ ] **HWDONE1213 handwriting screen** (next candidate, playback running and
+  paused): open handwriting from the add menu's pen tab; it fills the screen;
+  ✓, X, undo, clear, tools and colors never start or stop the video behind
+  it; one character per cell, two fingers or the arrows scroll the row; the
+  preview replays at each of the four speeds; ✓ adds a sticker one cell =
+  one sixth of the video wide; on a selected handwriting sticker the writing
+  effect button and speed slider change its replay, and a slow speed
+  lengthens a short sticker. Add menu: the five tabs stay on top while the
+  grid scrolls; each emoji category shows its own emoji.
 - [ ] **FEAT-034 LumaFusion sample for emoticons** (owner 3-1, later): in
   LumaFusion, put one PNG on an overlay track, move, scale, rotate and fade
   it, export the project archive and hand it over; emoticon export to

@@ -16,6 +16,8 @@ struct DecorTabBinding {
     /// False when no caption with text is under the playhead.
     let addFromSubtitle: () -> Bool
     let addDrawing: (DecorDrawing) -> Void
+    /// HWFX1213: the writing effect of a handwriting sticker.
+    let setDrawingEffect: (String, DecorDrawing.Playback, Double) -> Void
 }
 
 /// Small pictures of the built-in stickers, drawn once by the same renderer
@@ -67,6 +69,9 @@ struct DecorTabView: View {
     @State private var draftTextItemID: String?
     @FocusState private var isTextFocused: Bool
     @State private var isHandwritingPresented = false
+    @State private var addTab = DecorAddMenuTab.emoji
+    @State private var emojiCategory = DecorEmojiPack.Category.faces
+    @State private var draftSpeedIndex: Double?
 
     init(binding: DecorTabBinding, panel: DecorCoordinator.EditorPanel) {
         self.binding = binding
@@ -79,6 +84,7 @@ struct DecorTabView: View {
     private func text(_ source: String) -> String { appUILocalization.text(source) }
 
     private static let columns = [GridItem(.adaptive(minimum: 96, maximum: 140), spacing: 8)]
+    private static let squareColumns = [GridItem(.adaptive(minimum: 64, maximum: 88), spacing: 8)]
     static let colorChoices = ["#FFFFFF", "#000000", "#FFD400", "#FF3B30", "#FF4FA3", "#1E6BFF", "#1FD15A"]
 
     var body: some View {
@@ -101,7 +107,8 @@ struct DecorTabView: View {
         .onAppear(perform: syncDraftText)
         // Back to the subtitle list removes this view; keep a pending edit.
         .onDisappear(perform: commitDraftText)
-        .sheet(isPresented: $isHandwritingPresented) {
+        // HWPAD1213: the handwriting pad takes the whole screen.
+        .fullScreenCover(isPresented: $isHandwritingPresented) {
             DecorHandwritingSheet(
                 onDone: { drawing in
                     isHandwritingPresented = false
@@ -112,8 +119,53 @@ struct DecorTabView: View {
         }
     }
 
-    @ViewBuilder
+    /// EMOCAT1213 (owner 2026-12-13): the add menu is split by tabs along its
+    /// top, pinned while the content below scrolls.
     private var addControls: some View {
+        LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
+            Section {
+                addTabContent
+            } header: {
+                addTabBar
+            }
+        }
+    }
+
+    private var addTabBar: some View {
+        let tabs = DecorAddMenuTab.visibleTabs(hasMyStickers: !library.templates.isEmpty)
+        return HStack(spacing: 4) {
+            ForEach(tabs, id: \.self) { tab in
+                let isSelected = DecorAddMenuTab.resolved(addTab, among: tabs) == tab
+                Button {
+                    addTab = tab
+                } label: {
+                    Image(systemName: tab.systemImage)
+                        .font(.system(size: 17, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? palette.menuSelectionAccent : palette.chromeInk(0.7))
+                        .frame(maxWidth: .infinity, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isSelected ? palette.menuSelectionAccent.opacity(0.14) : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(text(tab.title))
+                .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+                .accessibilityIdentifier("tab.decor.add.\(tab.rawValue)")
+            }
+        }
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.chromeInk(0.06)))
+        .padding(.vertical, 6)
+        .background(palette.panelBackground)
+    }
+
+    @ViewBuilder
+    private var addTabContent: some View {
+        let tabs = DecorAddMenuTab.visibleTabs(hasMyStickers: !library.templates.isEmpty)
+        switch DecorAddMenuTab.resolved(addTab, among: tabs) {
+        case .text:
             HStack(spacing: 8) {
                 sectionTitle(AppUIStrings.decorFromSubtitleTitle)
                 Spacer(minLength: 0)
@@ -121,19 +173,66 @@ struct DecorTabView: View {
                     _ = binding.addFromSubtitle()
                 }
             }
-            HStack(spacing: 8) {
-                sectionTitle(AppUIStrings.decorHandwritingTitle)
-                Spacer(minLength: 0)
-                iconButton("pencil.and.scribble", AppUIStrings.decorHandwritingOpenAccessibilityTitle, "handwriting") {
-                    isHandwritingPresented = true
+            grid(AppUIStrings.decorTextStickersTitle, templates: DecorBuiltInPresets.textTemplates)
+        case .emoji:
+            emojiCategoryBar
+            grid(emojiCategory.title, templates: DecorEmojiPack.templates(in: emojiCategory), square: true)
+        case .handwriting:
+            Button {
+                isHandwritingPresented = true
+            } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.black.opacity(0.55))
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(palette.chromeInk(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
+                    Image(systemName: "pencil.and.scribble")
+                        .font(.system(size: 34, weight: .regular))
+                        .foregroundStyle(palette.chromeInk(0.85))
+                }
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(text(AppUIStrings.decorHandwritingOpenAccessibilityTitle))
+            .accessibilityIdentifier("button.decor.handwriting")
+        case .shapes:
+            grid(AppUIStrings.decorShapesTitle, templates: DecorBuiltInPresets.shapeTemplates)
+        case .mine:
+            grid(AppUIStrings.decorMyStickersTitle, templates: library.templates, removable: true)
+        }
+    }
+
+    private var emojiCategoryBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(DecorEmojiPack.Category.allCases, id: \.self) { category in
+                    let isSelected = emojiCategory == category
+                    Button {
+                        emojiCategory = category
+                    } label: {
+                        Group {
+                            if let image = DecorEmojiGlyphCache.image(asset: category.glyphAsset) {
+                                Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+                            }
+                        }
+                        .frame(width: 26, height: 26)
+                        .opacity(isSelected ? 1 : 0.55)
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .background(
+                            Circle().fill(isSelected ? palette.menuSelectionAccent.opacity(0.18) : .clear))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(text(category.title))
+                    .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+                    .accessibilityIdentifier("button.decor.emoji_category.\(category.rawValue)")
                 }
             }
-            if !library.templates.isEmpty {
-                section(AppUIStrings.decorMyStickersTitle, templates: library.templates, removable: true)
-            }
-            section(AppUIStrings.decorTextStickersTitle, templates: DecorBuiltInPresets.textTemplates)
-            section(AppUIStrings.decorEmojiTitle, templates: DecorEmojiPack.templates)
-            section(AppUIStrings.decorShapesTitle, templates: DecorBuiltInPresets.shapeTemplates)
+        }
     }
 
     private func syncDraftText() {
@@ -152,10 +251,13 @@ struct DecorTabView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func section(_ title: String, templates: [DecorTemplate], removable: Bool = false) -> some View {
+    /// The tab names the group, so the grid carries no title of its own;
+    /// `title` still names each sticker for VoiceOver.
+    private func grid(
+        _ title: String, templates: [DecorTemplate], removable: Bool = false, square: Bool = false
+    ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionTitle(title)
-            LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: square ? Self.squareColumns : Self.columns, alignment: .leading, spacing: 8) {
                 ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
                     Button {
                         binding.add(template)
@@ -169,7 +271,7 @@ struct DecorTabView: View {
                                     .aspectRatio(contentMode: .fit)
                             }
                         }
-                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .aspectRatio(square ? 1 : 16 / 9, contentMode: .fit)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(
@@ -239,6 +341,9 @@ struct DecorTabView: View {
                     }
                 }
             }
+            if case .drawing(let drawing) = item.content {
+                drawingEffectRow(item, drawing)
+            }
             slider(
                 AppUIStrings.decorSizeTitle, value: item.transform.scale * 100, range: 10...400, id: "size"
             ) { live, value in
@@ -258,6 +363,46 @@ struct DecorTabView: View {
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.chromeInk(0.06)))
+    }
+
+    /// HWFX1213: the writing effect, set the way the typing effect is: on or
+    /// off, and four speeds on one slider committed once on release.
+    private func drawingEffectRow(_ item: DecorItem, _ drawing: DecorDrawing) -> some View {
+        let isOn = drawing.playback != .none
+        let storedIndex = Double(SubtitleTypingEffectSpeedSliderPolicy.index(forSpeed: drawing.speed))
+        return HStack(spacing: 10) {
+            Text(text(AppUIStrings.decorHandwritingEffectTitle))
+                .font(.system(size: 13))
+                .foregroundStyle(palette.chromeInk(0.86))
+                .frame(width: 72, alignment: .leading)
+            Button {
+                binding.setDrawingEffect(item.id, isOn ? .none : .asWritten, drawing.speed)
+            } label: {
+                Image(systemName: isOn ? "hand.draw.fill" : "hand.draw")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(isOn ? palette.menuSelectionAccent : palette.chromeInk(0.9))
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(text(AppUIStrings.decorHandwritingReplayTitle))
+            .accessibilityAddTraits(isOn ? [.isSelected, .isButton] : .isButton)
+            .accessibilityIdentifier("button.decor.drawing_effect")
+            DecorHandwritingSpeedSlider(
+                index: Binding(
+                    get: { draftSpeedIndex ?? storedIndex },
+                    set: { draftSpeedIndex = $0 }),
+                onRelease: {
+                    guard let index = draftSpeedIndex else { return }
+                    draftSpeedIndex = nil
+                    let preset = SubtitleTypingEffectSpeedSliderPolicy.preset(atSliderValue: index)
+                    binding.setDrawingEffect(item.id, .asWritten, preset.speed)
+                })
+                .disabled(!isOn)
+                .opacity(isOn ? 1 : 0.35)
+        }
     }
 
     /// A slider shows every step on the video and commits once on release.
