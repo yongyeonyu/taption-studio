@@ -679,6 +679,9 @@ extension ContentViewModel {
     }
 
     static func whisperMenuModelDeletionTokens(for modelID: WhisperRecognitionModelID) -> Set<String> {
+        // STTUNI1213: only a WhisperKit model owns folders this path may
+        // delete. Cohere files belong to `CohereTranscribeModelInstaller`.
+        guard modelID.usesWhisperKitModelFolder else { return [] }
         var rawTokens = [modelID.rawValue]
         if let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID) {
             rawTokens.append(descriptor.runtimeVariant)
@@ -700,6 +703,8 @@ extension ContentViewModel {
         case .largeV3TurboSTT2:
             rawTokens.append("turbo")
             rawTokens.append("stt2")
+        case .cohereTranscribe2Nano, .cohereTranscribe2, .deepgram, .elevenLabsScribe, .cartesiaInk:
+            return []
         }
         return Set(rawTokens.map(whisperMenuModelDeletionToken).filter { $0.count >= 5 })
     }

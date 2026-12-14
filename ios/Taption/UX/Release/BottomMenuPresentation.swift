@@ -630,14 +630,22 @@ enum WhisperRecognitionMenuPresentation {
         return appleSpeechStatus.isEnabled
     }
 
+    /// STTUNI1213: a Cohere checkpoint is ready when this device may run it
+    /// and its files are installed; a cloud engine when it is connected. That
+    /// is measured outside the Whisper menu state and passed in, exactly as
+    /// the Apple engine's availability is.
     static func isModelReady(
         _ modelID: WhisperRecognitionModelID,
         state: WhisperRecognitionMenuState,
         appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
-            AppleSpeechTranscriberModelAvailability.currentStatus
+            AppleSpeechTranscriberModelAvailability.currentStatus,
+        optionalEngines: @autoclosure () -> SpeechRecognitionOptionalEngineStatus = .current
     ) -> Bool {
         if isSystemManagedModel(modelID) {
             return appleSpeechStatus.isEnabled
+        }
+        if modelID.isOptionalEngine {
+            return optionalEngines().isReady(modelID)
         }
         return state.installedModelIDs.contains(modelID)
     }
@@ -651,13 +659,19 @@ enum WhisperRecognitionMenuPresentation {
         _ modelID: WhisperRecognitionModelID,
         state: WhisperRecognitionMenuState,
         appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
-            AppleSpeechTranscriberModelAvailability.currentStatus
+            AppleSpeechTranscriberModelAvailability.currentStatus,
+        optionalEngines: @autoclosure () -> SpeechRecognitionOptionalEngineStatus = .current
     ) -> Bool {
         guard isModelSelectable(modelID, appleSpeechStatus: appleSpeechStatus) else {
             return false
         }
         if state.slot(for: modelID) != nil { return true }
-        return isModelReady(modelID, state: state, appleSpeechStatus: appleSpeechStatus)
+        return isModelReady(
+            modelID,
+            state: state,
+            appleSpeechStatus: appleSpeechStatus,
+            optionalEngines: optionalEngines()
+        )
     }
 
     /// Owner 2026-08-04 item 2: the download/cancel/delete labels in a model row
@@ -680,13 +694,15 @@ enum WhisperRecognitionMenuPresentation {
     static func canStartRecognition(
         _ state: WhisperRecognitionMenuState,
         appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
-            AppleSpeechTranscriberModelAvailability.currentStatus
+            AppleSpeechTranscriberModelAvailability.currentStatus,
+        optionalEngines: @autoclosure () -> SpeechRecognitionOptionalEngineStatus = .current
     ) -> Bool {
         guard let stt1ModelID = state.stt1ModelID else { return false }
         return (isModelReady(
             stt1ModelID,
             state: state,
-            appleSpeechStatus: appleSpeechStatus
+            appleSpeechStatus: appleSpeechStatus,
+            optionalEngines: optionalEngines()
         ) || canDownloadModel(stt1ModelID))
             && !state.phase.isBusy
     }
@@ -701,6 +717,10 @@ enum WhisperRecognitionMenuPresentation {
             return AppUIStrings.autoCaptionSTT2SystemEngineUnsupportedNotice
         case .systemManagedSTT1RunsWithoutPostPass:
             return AppUIStrings.autoCaptionSTT2SkippedBehindSystemSTT1Notice
+        case .optionalEngineSTT1RunsWithoutPostPass:
+            return AppUIStrings.autoCaptionSTT2SkippedBehindOptionalSTT1Notice
+        case .optionalEngineHasNoPostPass:
+            return AppUIStrings.autoCaptionSTT2OptionalEngineUnsupportedNotice
         }
     }
 
@@ -711,7 +731,8 @@ enum WhisperRecognitionMenuPresentation {
         guard state.hasSelectedModel else {
             return AppUIStrings.autoCaptionNoModelSelectedStatus
         }
-        let name = descriptor?.displayName ?? state.selectedModelID.rawValue
+        let name = descriptor?.displayName
+            ?? SpeechRecognitionModelList.displayName(for: state.selectedModelID)
         if isSystemManagedModel(state.selectedModelID) {
             switch AppleSpeechTranscriberModelAvailability.currentStatus {
             case .available:
@@ -807,14 +828,16 @@ enum STTRecognitionPopupInteractionPolicy {
     static func startTap(
         state: WhisperRecognitionMenuState,
         appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
-            AppleSpeechTranscriberModelAvailability.currentStatus
+            AppleSpeechTranscriberModelAvailability.currentStatus,
+        optionalEngines: @autoclosure () -> SpeechRecognitionOptionalEngineStatus = .current
     ) -> STTRecognitionPopupTapAction {
         // Nothing selected: never fall back to the launch default model.
         guard let stt1ModelID = state.stt1ModelID else { return .promptModelSelection }
         return WhisperRecognitionMenuPresentation.isModelReady(
             stt1ModelID,
             state: state,
-            appleSpeechStatus: appleSpeechStatus
+            appleSpeechStatus: appleSpeechStatus,
+            optionalEngines: optionalEngines()
         ) ? .startRecognition : .promptSTT1Download
     }
 

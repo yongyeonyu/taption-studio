@@ -284,6 +284,34 @@ struct ExternalAIConsentStoreTests {
 
 @MainActor
 struct ExternalAIConnectionCoordinatorTests {
+    /// AITAB1213: the API Keys list shows a mask and the last four characters.
+    @Test func aSavedKeyIsShownOnlyAsAMaskAndItsLastFourCharacters() throws {
+        let store = InMemoryCredentialStore()
+        let coordinator = ExternalAIConnectionCoordinator(
+            credentials: store,
+            consent: ExternalAIUserDefaultsConsentStore(defaults: isolatedDefaults()),
+            transport: GatedTransport(gate: GatedTransportGate(), outcome: .connected(modelID: "m")),
+            projectID: nil
+        )
+        #expect(coordinator.storedKeyHint == nil)
+
+        coordinator.keyDraft = placeholderKey
+        coordinator.saveKey()
+        #expect(coordinator.storedKeyHint == "••••real")
+        #expect(coordinator.storedKeyHint?.contains("placeholder") == false)
+
+        let reopened = ExternalAIConnectionCoordinator(
+            credentials: store,
+            consent: ExternalAIUserDefaultsConsentStore(defaults: isolatedDefaults()),
+            transport: GatedTransport(gate: GatedTransportGate(), outcome: .connected(modelID: "m")),
+            projectID: nil
+        )
+        #expect(reopened.storedKeyHint == "••••real")
+
+        coordinator.deleteKey()
+        #expect(coordinator.storedKeyHint == nil)
+    }
+
     private func makeCoordinator(
         credentials: InMemoryCredentialStore = InMemoryCredentialStore(),
         reply: FakeExternalAIHTTPClient.Reply = .status(200, modelBody()),

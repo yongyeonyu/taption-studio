@@ -74,7 +74,7 @@ struct SubtitleLearningHostView: View {
         let _ = logKeyboardLifecycleFunction()
         Group {
             switch activeTab {
-            case .providers:
+            case .apiKeys, .agentConnection, .apiConnection:
                 EmptyView()
             case .subtitleLearning:
                 VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {

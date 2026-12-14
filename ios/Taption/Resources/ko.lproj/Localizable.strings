@@ -4261,6 +4261,20 @@
 "settingsAIQuestionCloseTitle" = "닫기";
 "settingsAIQuestionJumpHint" = "플레이헤드를 이 줄로 옮깁니다.";
 "Moves the playhead to this line." = "플레이헤드를 이 줄로 옮깁니다.";
+"settingsAIAPIKeysTabTitle" = "API 키";
+"API Keys" = "API 키";
+"settingsAIAgentConnectionTabTitle" = "AI 에이전트 연결";
+"AI Agent Connection" = "AI 에이전트 연결";
+"settingsAIAPIConnectionTabTitle" = "AI API 연결";
+"AI API Connection" = "AI API 연결";
+"settingsAIAPIKeysDetail" = "키는 이 기기의 키체인에만 보관됩니다.";
+"Keys are kept in the Keychain on this device only." = "키는 이 기기의 키체인에만 보관됩니다.";
+"settingsAISpeechAPISectionTitle" = "음성 인식 API";
+"Speech APIs" = "음성 인식 API";
+"settingsAISpeechAPINotConnectedStatus" = "연결 안 됨";
+"Not connected" = "연결 안 됨";
+"settingsAISpeechAPIListDetail" = "연결된 음성 인식 API는 자동 자막 모델 목록의 클라우드 묶음에 표시됩니다.";
+"Connected speech APIs appear in the Cloud group of the Auto Caption model list." = "연결된 음성 인식 API는 자동 자막 모델 목록의 클라우드 묶음에 표시됩니다.";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "군말·무음 정리";
@@ -4832,6 +4846,30 @@
 "Line Width" = "선 굵기";
 "decorHandwritingReplayTitle" = "쓴 그대로 재생";
 "Replay as Written" = "쓴 그대로 재생";
+"decorHandwritingScrollBackTitle" = "앞 칸 보기";
+"Show Earlier Cells" = "앞 칸 보기";
+"decorHandwritingScrollForwardTitle" = "다음 칸 보기";
+"Show Next Cells" = "다음 칸 보기";
+"decorHandwritingSpeedTitle" = "쓰기 속도";
+"Writing Speed" = "쓰기 속도";
+"decorHandwritingPreviewTitle" = "손글씨 미리보기";
+"Handwriting Preview" = "손글씨 미리보기";
+"decorHandwritingEffectTitle" = "쓰기 효과";
+"Writing Effect" = "쓰기 효과";
+"decorEmojiCategorySmileysTitle" = "표정";
+"Faces" = "표정";
+"decorEmojiCategoryReactionsTitle" = "하트와 반응";
+"Hearts and Reactions" = "하트와 반응";
+"decorEmojiCategoryCelebrationTitle" = "축하";
+"Celebration" = "축하";
+"decorEmojiCategoryNatureTitle" = "자연과 동물";
+"Nature and Animals" = "자연과 동물";
+"decorEmojiCategoryFoodTitle" = "음식과 음료";
+"Food and Drink" = "음식과 음료";
+"decorEmojiCategoryObjectsTitle" = "사물";
+"Objects" = "사물";
+"decorEmojiCategorySymbolsTitle" = "기호와 화살표";
+"Symbols and Arrows" = "기호와 화살표";
 "decorEmoticonCanvasTitle" = "이모티콘 캔버스";
 "Emoticon Canvas" = "이모티콘 캔버스";
 "decorEmoticonCanvasAddAccessibilityTitle" = "이모티콘 캔버스에 추가";
@@ -6492,6 +6530,21 @@
 "The translation or subtitles changed, so nothing was applied. Run it again." = "번역이나 자막이 바뀌어 적용하지 않았습니다. 다시 실행하세요.";
 "autoTranslationAIReviewCancelledMessage" = "번역 검토를 취소했습니다.";
 "Translation review cancelled." = "번역 검토를 취소했습니다.";
+"autoCaptionSTT2SkippedBehindOptionalSTT1Notice" = "Cohere 또는 클라우드 모델이 STT1일 때는 STT2를 건너뜁니다.";
+"STT2 is skipped while a Cohere or cloud model holds STT1." = "Cohere 또는 클라우드 모델이 STT1일 때는 STT2를 건너뜁니다.";
+"autoCaptionSTT2OptionalEngineUnsupportedNotice" = "Cohere와 클라우드 모델은 아직 STT2 보정 패스를 실행할 수 없어 STT2는 건너뜁니다.";
+"Cohere and cloud models cannot run the STT2 refinement pass yet, so STT2 will be skipped." = "Cohere와 클라우드 모델은 아직 STT2 보정 패스를 실행할 수 없어 STT2는 건너뜁니다.";
+"sttModelGroupOnDeviceTitle" = "이 기기에서";
+"On this device" = "이 기기에서";
+"sttModelGroupCloudTitle" = "클라우드";
+"Cloud" = "클라우드";
+"sttModelCloudConnectInSettings" = "설정에서 연결하면 사용할 수 있습니다";
+"Connect in Settings to use" = "설정에서 연결하면 사용할 수 있습니다";
+"sttModelCloudConnectedStatus" = "연결됨";
+"cloudRecognitionConnectionKeyRejected" = "제공자가 키를 받아들이지 않았습니다. 키를 확인하고 다시 저장해 주세요.";
+"The provider did not accept the key. Check it and save it again." = "제공자가 키를 받아들이지 않았습니다. 키를 확인하고 다시 저장해 주세요.";
+"cloudRecognitionConnectionUnreachable" = "연결을 확인하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.";
+"The connection could not be checked. Check the network and try again." = "연결을 확인하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "마이크 파형";

@@ -320,8 +320,11 @@ import Testing
         #expect(!WhisperRecognitionBackendCatalog.v1RuntimeCandidates.contains { $0.id == .cartesiaInk })
         #expect(WhisperRecognitionBackendCatalog.cloudOptInBackends.map(\.id) == [.cartesiaInk, .elevenLabsScribe])
         #expect(!WhisperRecognitionBackendSpikeCatalog.releaseCandidateIDs().contains(.cartesiaInk))
-        // No recognition model the user can pick maps to the cloud backend.
-        #expect(!WhisperRecognitionModelID.allCases.map(\.rawValue).contains { $0.contains("cartesia") })
+        // STTUNI1213 (owner 2026-12-13): the cloud engine is a row of the Auto
+        // Caption list now, in the Cloud group, and never an on-device model.
+        #expect(WhisperRecognitionModelID.cartesiaInk.listGroup == .cloud)
+        #expect(!SpeechRecognitionModelList.modelIDs(in: .onDevice).contains(.cartesiaInk))
+        #expect(WhisperRecognitionModelCatalog.descriptor(for: .cartesiaInk) == nil)
     }
 
     @Test func theKeyIsNormalizedBeforeItIsStored() {
@@ -357,7 +360,8 @@ import Testing
         let selection = CartesiaInkSelectionStore(defaults: defaults)
         selection.isCloudEngineSelected = selected
         return CartesiaInkRunGate(
-            selection: selection, credentials: MemoryCredentials(key: key), runtime: runtime
+            selection: selection, credentials: MemoryCredentials(key: key), runtime: runtime,
+            connections: CloudSTTConnectionStore(defaults: defaults)
         )
     }
 
@@ -462,6 +466,9 @@ import Testing
         #expect(output.chunks.allSatisfy { $0.backend == .cartesiaInk && $0.isFinal })
         #expect(output.resolvedLocaleIdentifier == "ko")
         #expect(AppleSpeechAutoCaptionBackend.cartesiaInk.sourceLabel == "Cartesia Ink")
+        // STTUNI1213: a send the provider accepted marks the connection
+        // verified, and a run without a key clears it.
+        #expect(gate.connections.isVerified(.cartesiaInk))
 
         // Without a key the gate fails before packaging or sending anything.
         let noKeyCalls = Calls()
@@ -474,6 +481,7 @@ import Testing
             )
         }
         #expect(noKeyCalls.count == 0)
+        #expect(!noKey.connections.isVerified(.cartesiaInk))
     }
 
     @Test func thePromptRoundsTheLengthToWholeMinutes() {

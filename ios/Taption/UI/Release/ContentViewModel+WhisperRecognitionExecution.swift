@@ -209,10 +209,15 @@ extension ContentViewModel {
         // CTR1208A03: a run armed for the Cohere engine needs no default
         // model. With none installed the selection above resolves to empty,
         // and the Cohere branch below must still be reached.
+        // STTUNI1213: an armed run belongs to the combined run or to the
+        // tab-only start that armed it. The tab-only token is good for this
+        // start alone.
+        let engineGateGenerationID = sttEngineGateGenerationID
+        tabOnlySTTEngineRunGenerationID = nil
         let usesCohere = cohereTranscribeRunGate.hasArmedRun(
-            forGeneration: combinedAutoCaptionMenuRunGenerationID
+            forGeneration: engineGateGenerationID
         )
-        guard let modelID = whisperRecognitionMenuState.stt1ModelID
+        guard let stt1ModelID = whisperRecognitionMenuState.stt1ModelID
             ?? (usesCohere ? WhisperRecognitionModelID.smallMultilingual : nil) else {
             rejectWhisperMenuAction(
                 "start_recognition",
@@ -224,7 +229,7 @@ extension ContentViewModel {
         // FNR1207A01: only a run the user just confirmed in the send prompt is
         // armed. Queue runs and every other caller never are.
         if let cloudRun = cartesiaInkRunGate.consumeArmedRun(
-            currentGeneration: combinedAutoCaptionMenuRunGenerationID
+            currentGeneration: engineGateGenerationID
         ) {
             cohereTranscribeRunGate.disarm()
             startAppleSpeechTranscriberRecognition(
@@ -236,13 +241,44 @@ extension ContentViewModel {
         // CTR1208A03: the user's optional on-device engine, armed only for a
         // run started from the Auto Caption menu while its model is ready.
         if let cohereRun = cohereTranscribeRunGate.consumeArmedRun(
-            currentGeneration: combinedAutoCaptionMenuRunGenerationID
+            currentGeneration: engineGateGenerationID
         ) {
             startAppleSpeechTranscriberRecognition(
                 powerAuthorization: authorization,
                 cohereRun: cohereRun
             )
             return
+        }
+        // STTUNI1213: STT1 holds a Cohere or cloud model but no run is armed
+        // for it: the send was declined, the engine failed and this is its
+        // fallback start, or the caller is one that never uses those engines.
+        // The run executes on the device with the user's on-device pick, or
+        // the launch default, and the log says which.
+        let modelID: WhisperRecognitionModelID
+        if stt1ModelID.isOptionalEngine {
+            guard let onDeviceModelID = SpeechRecognitionInstalledModelResolution.onDeviceExecutionModelID(
+                order: whisperRecognitionMenuState.modelSelectionOrder,
+                installedModelIDs: whisperRecognitionMenuState.installedModelIDs,
+                appleSpeechEnabled: AppleSpeechTranscriberModelAvailability.isEnabledOnCurrentDevice
+            ) else {
+                rejectWhisperMenuAction(
+                    "start_recognition",
+                    modelID: stt1ModelID,
+                    reason: "no_on_device_model"
+                )
+                return
+            }
+            logAutomation(
+                "stt1_optional_engine_runs_on_device",
+                fields: [
+                    "requested_model_id": .string(stt1ModelID.rawValue),
+                    "effective_model_id": .string(onDeviceModelID.rawValue),
+                    "status": .string("fallback")
+                ]
+            )
+            modelID = onDeviceModelID
+        } else {
+            modelID = stt1ModelID
         }
         if modelID == .appleSpeechTranscriber {
             startAppleSpeechTranscriberRecognition(powerAuthorization: authorization)
