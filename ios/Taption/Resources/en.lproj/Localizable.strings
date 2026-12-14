@@ -4267,8 +4267,8 @@
 "AI Agent Connection" = "AI Agent Connection";
 "settingsAIAPIConnectionTabTitle" = "AI API Connection";
 "AI API Connection" = "AI API Connection";
-"settingsAIAPIKeysDetail" = "Keys are kept in the Keychain on this device only.";
-"Keys are kept in the Keychain on this device only." = "Keys are kept in the Keychain on this device only.";
+"settingsAIAPIKeysDetail" = "Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device.";
+"Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device." = "Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device.";
 "settingsAISpeechAPISectionTitle" = "Speech APIs";
 "Speech APIs" = "Speech APIs";
 "settingsAISpeechAPINotConnectedStatus" = "Not connected";
