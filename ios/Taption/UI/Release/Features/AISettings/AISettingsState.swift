@@ -36,7 +36,8 @@ enum AISettingsTab: String, CaseIterable, Identifiable {
 }
 
 /// The keys the API Keys sub-tab lists, in order. All of them are the user's
-/// own keys, kept in the Keychain on this device only.
+/// own keys in the Keychain: the Claude key syncs through iCloud Keychain
+/// (`ExternalAICredentialStore`), the speech keys stay on this device.
 nonisolated enum AISettingsAPIKeyEntry: String, CaseIterable, Equatable, Sendable {
     case claude
     case cartesiaInk = "cartesia_ink"

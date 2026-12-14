@@ -154,6 +154,22 @@ struct AISettingsContractTests {
             == [nil, .cartesiaInk, .elevenLabsScribe])
     }
 
+    /// AIKEYC1214: the API Keys header must not tell the user every key
+    /// stays on this device: the Claude key is stored synchronizable and syncs
+    /// through iCloud Keychain; only the speech keys are this-device-only.
+    @Test func apiKeysHeaderSaysTheClaudeKeySyncsAndSpeechKeysStayOnDevice() throws {
+        let english = AppUIStrings.settingsAIAPIKeysDetail
+        #expect(!english.contains("on this device only"))
+        #expect(english.contains("iCloud Keychain"))
+        #expect(english.contains("speech recognition keys stay on this device"))
+        let koPath = try #require(Bundle.main.path(forResource: "ko", ofType: "lproj"))
+        let korean = try #require(Bundle(path: koPath))
+            .localizedString(forKey: "settingsAIAPIKeysDetail", value: nil, table: nil)
+        #expect(!korean.contains("이 기기의 키체인에만"))
+        #expect(korean.contains("iCloud 키체인"))
+        #expect(korean.contains("음성 인식 키는 이 기기에만"))
+    }
+
     @Test func aSavedKeyIsMaskedToItsLastFourCharacters() {
         #expect(AISettingsKeyMask.hint(for: nil) == nil)
         #expect(AISettingsKeyMask.hint(for: "") == nil)

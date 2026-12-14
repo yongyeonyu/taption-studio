@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "070d252d65b96fa1b436701f",
+  "signature": "95204c9060de7b05bdff6b67",
   "languageFields": [
     "eng",
     "kor",
@@ -36245,9 +36245,9 @@
     },
     {
       "variable": "settingsAIAPIKeysDetail",
-      "source": "Keys are kept in the Keychain on this device only.",
-      "eng": "Keys are kept in the Keychain on this device only.",
-      "kor": "키는 이 기기의 키체인에만 보관됩니다.",
+      "source": "Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device.",
+      "eng": "Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device.",
+      "kor": "키는 키체인에 보관됩니다. Claude 키는 iCloud 키체인으로 동기화되고, 음성 인식 키는 이 기기에만 남습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

@@ -150,7 +150,7 @@ enum AppUIStrings {
     static let settingsAIAPIKeysTabTitle = "API Keys"
     static let settingsAIAgentConnectionTabTitle = "AI Agent Connection"
     static let settingsAIAPIConnectionTabTitle = "AI API Connection"
-    static let settingsAIAPIKeysDetail = "Keys are kept in the Keychain on this device only."
+    static let settingsAIAPIKeysDetail = "Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device."
     static let settingsAISpeechAPISectionTitle = "Speech APIs"
     static let settingsAISpeechAPINotConnectedStatus = "Not connected"
     static let settingsAISpeechAPIListDetail = "Connected speech APIs appear in the Cloud group of the Auto Caption model list."
