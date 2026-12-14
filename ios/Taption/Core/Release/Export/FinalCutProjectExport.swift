@@ -227,7 +227,8 @@ nonisolated enum FinalCutProjectExport {
         clipTransitions: [NLEClipTransition] = [],
         clipTransitionDetails: [NLEClipTransitionDetails] = [],
         allowsEmptySubtitles: Bool = false,
-        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation = .title
+        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation = .title,
+        decorations: [FinalCutDecorExportItem] = []
     ) throws -> String {
         // Phase 1 multiclip: when `clips` is non-empty the exporter lays the video
         // clips as the lane-0 primary storyline (offset/start/duration + gaps) and
@@ -285,6 +286,12 @@ nonisolated enum FinalCutProjectExport {
             fps: video.fps
         )
         let maxSubtitleFrame = captionPlacements.map(\.endFrame).max() ?? 0
+        // FCPEMO1214: emoticon lanes sit above the highest subtitle lane. With no
+        // decoration nothing below emits a line, so the output is unchanged.
+        let decorLayout = DecorClipLayout(
+            items: decorations,
+            laneBase: captionPlacements.map(\.lane).max() ?? 0
+        )
         let videoDurationFrames = FrameClockSync.frame(for: video.duration, fps: video.fps, mode: .ceil)
         let assetDurationFrames = max(1, videoDurationFrames)
         let multiclipEndFrame = resolvedTimeline.totalFrames
@@ -328,11 +335,17 @@ nonisolated enum FinalCutProjectExport {
         lines.append(contentsOf: [
             #"  <resources>"#,
             #"    <format id="r1" name="\#(fcpxmlFormatName(for: video))" frameDuration="\#(frameDuration)" width="\#(video.width)" height="\#(video.height)"/>"#,
-            #"    <effect id="r3" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"/>"#,
-            #"    <text-style-def id="ts1">"#,
-            #"      <text-style font="\#(fontName)" fontSize="\#(fontSize)" fontColor="\#(fontColor)"\#(strokeAttributes) alignment="\#(alignment)" bold="\#(boldVal)"/>"#,
-            #"    </text-style-def>"#
+            #"    <effect id="r3" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"/>"#
         ])
+        // FCPSTY1214: FCPXML 1.10 allows `text-style-def` only inside a
+        // `title` or `caption` (after its `text`), never in `resources`; Final
+        // Cut rejects a document that breaks the DTD. It is defined once, in the
+        // first subtitle element, and every subtitle refers to it by id.
+        let textStyleDefinition = [
+            #"<text-style-def id="ts1">"#,
+            #"  <text-style font="\#(fontName)" fontSize="\#(fontSize)" fontColor="\#(fontColor)"\#(strokeAttributes) alignment="\#(alignment)" bold="\#(boldVal)"/>"#,
+            #"</text-style-def>"#
+        ]
 
         if isMulticlip {
             lines.append(contentsOf: multiclipAssetResourceLines(clips: resolvedClips, timebase: timebase))
@@ -358,6 +371,8 @@ nonisolated enum FinalCutProjectExport {
             ])
         }
 
+        lines.append(contentsOf: decorResourceLines(decorLayout, timebase: timebase))
+
         lines.append(contentsOf: [
             #"  </resources>"#,
             #"  <!-- SRT sidecar: \#(xmlCommentSafe(srtSidecarURL.absoluteString)) -->"#,
@@ -381,7 +396,8 @@ nonisolated enum FinalCutProjectExport {
                     placements: captionPlacements,
                     timebase: timebase,
                     calibratedYStr: calibratedYStr,
-                    subtitleRepresentation: subtitleRepresentation
+                    subtitleRepresentation: subtitleRepresentation,
+                    decorLayout: decorLayout
                 ))
             } else {
                 lines.append(contentsOf: transitionAwareMulticlipSpineLines(
@@ -392,7 +408,8 @@ nonisolated enum FinalCutProjectExport {
                     calibratedYStr: calibratedYStr,
                     subtitleRepresentation: subtitleRepresentation,
                     videoEffectResourceIDByKind: transitionVideoResourceIDByKind,
-                    audioEffectResourceID: transitionAudioResourceID
+                    audioEffectResourceID: transitionAudioResourceID,
+                    decorLayout: decorLayout
                 ))
             }
         } else {
@@ -417,6 +434,13 @@ nonisolated enum FinalCutProjectExport {
                     indent: "            "
                 ))
             }
+            lines.append(contentsOf: decorSpineLines(
+                decorLayout,
+                parentStartFrame: 0,
+                parentEndFrame: videoMode.includesVideoReference ? assetDurationFrames : sequenceDurationFrames,
+                timebase: timebase,
+                indent: "            "
+            ))
 
             lines.append(videoMode.includesVideoReference ? #"            </asset-clip>"# : #"            </gap>"#)
         }
@@ -429,7 +453,30 @@ nonisolated enum FinalCutProjectExport {
             #"  </library>"#,
             #"</fcpxml>"#
         ])
-        return lines.joined(separator: "\n") + "\n"
+        return insertingTextStyleDefinition(textStyleDefinition, into: lines)
+            .joined(separator: "\n") + "\n"
+    }
+
+    /// Puts the shared text style into the first `title` or `caption`, right
+    /// after its `text`. Without any subtitle nothing refers to it, so nothing
+    /// is inserted.
+    nonisolated static func insertingTextStyleDefinition(
+        _ definition: [String],
+        into lines: [String]
+    ) -> [String] {
+        guard let element = lines.firstIndex(where: {
+            let trimmed = $0.drop { $0 == " " }
+            return trimmed.hasPrefix("<title ") || trimmed.hasPrefix("<caption ")
+        }),
+        let textEnd = lines[element...].firstIndex(where: {
+            $0.drop { $0 == " " } == "</text>"
+        }) else {
+            return lines
+        }
+        let indent = String(lines[textEnd].prefix { $0 == " " })
+        var result = lines
+        result.insert(contentsOf: definition.map { indent + $0 }, at: textEnd + 1)
+        return result
     }
 
     /// Machine-readable marker written directly after `<fcpxml>` when any
@@ -990,7 +1037,8 @@ nonisolated enum FinalCutProjectExport {
         placements: [CaptionPlacement],
         timebase: FinalCutProjectTimebase,
         calibratedYStr: String,
-        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation
+        subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation,
+        decorLayout: DecorClipLayout
     ) -> [String] {
         var lines: [String] = []
         for element in elements {
@@ -1038,6 +1086,13 @@ nonisolated enum FinalCutProjectExport {
                     indent: "              "
                 ))
             }
+            lines.append(contentsOf: decorSpineLines(
+                decorLayout,
+                parentStartFrame: element.seqStartFrame,
+                parentEndFrame: element.seqEndFrame,
+                timebase: timebase,
+                indent: "              "
+            ))
             lines.append(closeTag)
         }
         return lines
@@ -1055,7 +1110,8 @@ nonisolated enum FinalCutProjectExport {
         calibratedYStr: String,
         subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation,
         videoEffectResourceIDByKind: [NLEClipTransition.Kind: String],
-        audioEffectResourceID: String?
+        audioEffectResourceID: String?,
+        decorLayout: DecorClipLayout
     ) -> [String] {
         let incomingByClipID = Dictionary(
             uniqueKeysWithValues: overlaps.map { ($0.transition.rightClipID, $0) }
@@ -1090,6 +1146,15 @@ nonisolated enum FinalCutProjectExport {
                     indent: "              "
                 ))
             }
+            // Same responsibility window as the captions, offsets local to this clip.
+            lines.append(contentsOf: decorSpineLines(
+                decorLayout,
+                parentStartFrame: clip.startFrame,
+                windowStartFrame: responsibleStart,
+                windowEndFrame: responsibleEnd,
+                timebase: timebase,
+                indent: "              "
+            ))
             lines.append(#"            </asset-clip>"#)
 
             if let overlap = outgoingByClipID[clip.stableClipID] {
@@ -1124,6 +1189,138 @@ nonisolated enum FinalCutProjectExport {
         return lines
     }
 
+    // MARK: - Decoration (FCPEMO1214)
+
+    /// Formats and assets of the emoticon clips; empty without decoration.
+    private nonisolated static func decorResourceLines(
+        _ layout: DecorClipLayout,
+        timebase: FinalCutProjectTimebase
+    ) -> [String] {
+        var lines: [String] = []
+        for format in layout.formats {
+            if format.isMovie {
+                lines.append(
+                    #"    <format id="\#(format.id)" frameDuration="\#(timebase.frameDurationString)" width="\#(format.width)" height="\#(format.height)"/>"#
+                )
+            } else {
+                lines.append(
+                    #"    <format id="\#(format.id)" name="FFVideoFormatRateUndefined" width="\#(format.width)" height="\#(format.height)"/>"#
+                )
+            }
+        }
+        for (index, item) in layout.items.enumerated() {
+            // No `uid`: Final Cut matches assets across imports by uid, and the
+            // same file name in two projects is not the same sticker.
+            let reference = "Media/" + relativeMediaPathComponent(item.mediaFilename)
+            let duration = item.form == .movie ? timebase.timeString(frame: item.durationFrames) : "0s"
+            lines.append(contentsOf: [
+                #"    <asset id="\#(layout.assetIDs[index])" name="\#(xmlAttribute(item.name))" start="0s" duration="\#(duration)" hasVideo="1" format="\#(layout.formatIDs[index])" videoSources="1">"#,
+                #"      <media-rep kind="original-media" src="\#(xmlAttribute(reference))"/>"#,
+                #"    </asset>"#
+            ])
+        }
+        return lines
+    }
+
+    /// Anchored emoticon clips inside one spine element. Each item is clipped to
+    /// the window the element is responsible for, like the subtitles; `offset`
+    /// is local to the element and `start` is the item's own time, so a split
+    /// item keeps its keyframes in place.
+    private nonisolated static func decorSpineLines(
+        _ layout: DecorClipLayout,
+        parentStartFrame: Int,
+        parentEndFrame: Int? = nil,
+        windowStartFrame: Int? = nil,
+        windowEndFrame: Int? = nil,
+        timebase: FinalCutProjectTimebase,
+        indent: String
+    ) -> [String] {
+        guard !layout.items.isEmpty else { return [] }
+        let windowStart = windowStartFrame ?? parentStartFrame
+        let windowEnd = windowEndFrame ?? parentEndFrame ?? Int.max
+        var lines: [String] = []
+        for (index, item) in layout.items.enumerated() {
+            let start = max(item.startFrame, windowStart)
+            let end = min(item.endFrameExclusive, windowEnd)
+            guard end > start else { continue }
+            let offset = timebase.timeString(frame: max(0, start - parentStartFrame))
+            let localStart = timebase.timeString(frame: start - item.startFrame)
+            let duration = timebase.timeString(frame: end - start)
+            let lane = layout.laneBase + item.lane
+            let keyframes = item.keyframes
+            let position = "\(fcpxmlNumber(item.positionX)) \(fcpxmlNumber(item.positionY))"
+            lines.append(
+                #"\#(indent)<video ref="\#(layout.assetIDs[index])" lane="\#(lane)" offset="\#(offset)" start="\#(localStart)" duration="\#(duration)" name="\#(xmlAttribute(item.name))" role="\#(FinalCutProjectExport.emoticonRole)">"#
+            )
+            lines.append(#"\#(indent)  <adjust-conform type="none"/>"#)
+            let transformParams = [
+                decorParamLines("position", keyframes.position, timebase: timebase, indent: indent + "    "),
+                decorParamLines("scale", keyframes.scale.map {
+                    FinalCutDecorKeyframe(frame: $0.frame, values: [$0.values[0], $0.values[0]])
+                }, timebase: timebase, indent: indent + "    "),
+                decorParamLines("rotation", keyframes.rotation, timebase: timebase, indent: indent + "    ")
+            ].flatMap { $0 }
+            let transformOpen = #"\#(indent)  <adjust-transform position="\#(position)" scale="1 1" rotation="\#(fcpxmlNumber(item.rotation))""#
+            if transformParams.isEmpty {
+                lines.append(transformOpen + "/>")
+            } else {
+                lines.append(transformOpen + ">")
+                lines.append(contentsOf: transformParams)
+                lines.append(#"\#(indent)  </adjust-transform>"#)
+            }
+            let blendParams = decorParamLines("amount", keyframes.opacity, timebase: timebase, indent: indent + "    ")
+            let blendOpen = #"\#(indent)  <adjust-blend amount="\#(fcpxmlNumber(item.opacity))""#
+            if blendParams.isEmpty {
+                lines.append(blendOpen + "/>")
+            } else {
+                lines.append(blendOpen + ">")
+                lines.append(contentsOf: blendParams)
+                lines.append(#"\#(indent)  </adjust-blend>"#)
+            }
+            lines.append(#"\#(indent)</video>"#)
+        }
+        return lines
+    }
+
+    private nonisolated static func decorParamLines(
+        _ name: String,
+        _ keyframes: [FinalCutDecorKeyframe],
+        timebase: FinalCutProjectTimebase,
+        indent: String
+    ) -> [String] {
+        guard !keyframes.isEmpty else { return [] }
+        var lines = [
+            #"\#(indent)<param name="\#(name)">"#,
+            #"\#(indent)  <keyframeAnimation>"#
+        ]
+        for keyframe in keyframes {
+            let value = keyframe.values.map(fcpxmlNumber).joined(separator: " ")
+            lines.append(
+                #"\#(indent)    <keyframe time="\#(timebase.timeString(frame: keyframe.frame))" value="\#(value)" interp="linear" curve="linear"/>"#
+            )
+        }
+        lines.append(contentsOf: [
+            #"\#(indent)  </keyframeAnimation>"#,
+            #"\#(indent)</param>"#
+        ])
+        return lines
+    }
+
+    /// Role of every emoticon clip, so Final Cut shows, hides and exports them
+    /// apart from the subtitles.
+    nonisolated static let emoticonRole = "Emoticons"
+
+    /// Up to four decimals, no trailing zeros, never "-0".
+    nonisolated static func fcpxmlNumber(_ value: Double) -> String {
+        guard value.isFinite else { return "0" }
+        let rounded = (value * 10_000).rounded() / 10_000
+        if rounded == 0 { return "0" }
+        var text = String(format: "%.4f", rounded)
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text
+    }
+
     private nonisolated static func scalarSafeForXML(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy { scalar in
             scalar.value == 0x09
@@ -1139,6 +1336,46 @@ private nonisolated struct CaptionPlacement {
     let lane: Int
     let startFrame: Int
     let endFrame: Int
+}
+
+/// Resource IDs and lane base of the emoticon clips of one FCPXML.
+private nonisolated struct DecorClipLayout {
+    struct Format: Equatable {
+        let id: String
+        let isMovie: Bool
+        let width: Int
+        let height: Int
+    }
+
+    let items: [FinalCutDecorExportItem]
+    let laneBase: Int
+    let assetIDs: [String]
+    let formatIDs: [String]
+    let formats: [Format]
+
+    init(items: [FinalCutDecorExportItem], laneBase: Int) {
+        self.items = items
+        self.laneBase = laneBase
+        var formats: [Format] = []
+        var formatIDs: [String] = []
+        for item in items {
+            let isMovie = item.form == .movie
+            if let existing = formats.first(where: {
+                $0.isMovie == isMovie && $0.width == item.mediaWidth && $0.height == item.mediaHeight
+            }) {
+                formatIDs.append(existing.id)
+            } else {
+                let format = Format(
+                    id: "emf\(formats.count + 1)", isMovie: isMovie,
+                    width: item.mediaWidth, height: item.mediaHeight)
+                formats.append(format)
+                formatIDs.append(format.id)
+            }
+        }
+        self.formats = formats
+        self.formatIDs = formatIDs
+        assetIDs = items.indices.map { "em\($0 + 1)" }
+    }
 }
 
 private nonisolated struct ResolvedMulticlipClip {

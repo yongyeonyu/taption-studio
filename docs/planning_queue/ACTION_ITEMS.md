@@ -531,9 +531,7 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   rectangle of a bar covers the whole row (fix before release); Release stack
   gate; playhead line does not cross the emoticon row; photo cutout, animated
   stickers, pack export/import, stickers following caption edits and cuts;
-  BOKKI Editor adoption of the shared kit; emoticons into the Final Cut
-  export as one PNG clip per sticker with an "Emoticons" role, keyframes or a
-  short alpha movie for motion (owner 2026-12-13, 1-1 and 2-1); emoticons into
+  BOKKI Editor adoption of the shared kit; emoticons into
   the LumaFusion archive later, once a sample archive made in LumaFusion is
   available (owner 3-1) (`EMOTICON_INTERCHANGE_DESIGN.md`); the transparent
   subtitle video does not draw decoration although the design record says it
@@ -544,6 +542,16 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   with the typing effect's four speeds (`HWFX1213`); add menu with tabs and
   171 Fluent Emoji in seven categories (`EMOCAT1213`). Open: a pen badge on
   handwriting bars of the emoticon segment row.
+- **FEAT-034 emoticons in the Final Cut bundle** (`FCPEMO1214`, owner
+  2026-12-13 choices 1-1 and 2-1; `EMOTICON_INTERCHANGE_DESIGN.md`): one PNG
+  clip per sticker with the "Emoticons" role above the subtitle lanes,
+  keyframes for entrance/exit, an alpha movie for other motion; in source with
+  behavior tests (`ios/Reports/FCPEMO1214/result.md`). `FCPSTY1214` moved the
+  subtitle `text-style-def` out of `<resources>` (DTD violation that makes
+  Final Cut reject the file); a bundle with emoticons and captions now
+  validates against Apple's FCPXML 1.10 DTD. Open (checklist 2A): the animated
+  emoticon's transparent movie on the iPad; import into Final Cut Pro on a Mac
+  that has it (this Mac does not).
 - **FEAT-039 Subtitle handwriting effect** (owner 2026-12-13, "A, B 둘 다"):
   a caption written by a pen, set like the typing effect. Design and owner
   decisions B1–B3 in `docs/product_behavior/SUBTITLE_HANDWRITING_EFFECT_DESIGN.md`;
@@ -836,6 +844,19 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   one Undo each; locked items stay; caption to sticker; My Stickers survives a
   relaunch; reopen and burned export match the preview; VoiceOver reads row,
   bars and buttons.
+- [ ] **FCPEMO1214 animated emoticon movie** (iPad): export the Final Cut
+  bundle of a project with a looping sticker; `Media/` holds a short `.mov`
+  that plays with a transparent background (the simulator has no
+  HEVC-with-alpha encoder, so only a device proves it); run
+  `FinalCutDecorExportPlannerTests/movieItemIsAShortTransparentHEVCMovie()`
+  on the device if possible.
+- [ ] **FCPEMO1214 emoticons in Final Cut** (a Mac with Final Cut Pro).
+  Export the Final Cut bundle of a project with a still sticker, a
+  faded/sliding one, a looping one and overlapping stickers; open the `.fcpxml` in Final Cut Pro: each
+  sticker is its own clip with the Emoticons role above the captions, at the
+  same place, size, turn and opacity as in the app; fades and slides play
+  from keyframes; the looping one plays as a transparent movie; front
+  stickers cover back ones; Timeline Index can hide the Emoticons role.
 - [ ] **HWDONE1213 handwriting screen** (next candidate, playback running and
   paused): open handwriting from the add menu's pen tab; it fills the screen;
   ✓, X, undo, clear, tools and colors never start or stop the video behind

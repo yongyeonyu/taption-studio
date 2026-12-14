@@ -799,34 +799,44 @@ enum SubtitleVideoExportRenderer {
     private nonisolated static func makeHardwareAlphaEncoder(
         plan: SubtitleVideoExportPlan
     ) throws -> HardwareVideoEncoder {
+        try makeHardwareAlphaEncoder(width: plan.renderWidth, height: plan.renderHeight, fps: plan.fps)
+    }
+
+    /// The transparent HEVC-with-alpha encoder of this renderer, for any size.
+    /// FCPEMO1214: the Final Cut emoticon movies use the same encoder.
+    nonisolated static func makeHardwareAlphaEncoder(
+        width: Int,
+        height: Int,
+        fps: Double
+    ) throws -> HardwareVideoEncoder {
         var attributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
-            width: plan.renderWidth,
-            height: plan.renderHeight
+            width: width,
+            height: height
         )
         attributes[kCVPixelBufferMetalCompatibilityKey as String] = true
         let parameters = HEVCExportBitratePolicy.parameters(
-            width: plan.renderWidth,
-            height: plan.renderHeight,
-            fps: plan.fps,
+            width: width,
+            height: height,
+            fps: fps,
             tier: .high,
             isHDR: false
         )
         let encoder = try HardwareVideoEncoder(
             codec: kCMVideoCodecType_HEVCWithAlpha,
-            width: plan.renderWidth,
-            height: plan.renderHeight,
+            width: width,
+            height: height,
             averageBitRate: parameters.averageBitRateBitsPerSecond,
-            frameRate: plan.fps,
+            frameRate: fps,
             profileLevel: kVTProfileLevel_HEVC_Main_AutoLevel as String,
             colorSpace: .bt709,
             sourceImageBufferAttributes: attributes as CFDictionary,
             pixelFormat: kCVPixelFormatType_32BGRA,
             preservesAlpha: true,
-            maximumQueuedFrameCount: VideoOutputSamplePipeline.frameLimit(width: plan.renderWidth, height: plan.renderHeight)
+            maximumQueuedFrameCount: VideoOutputSamplePipeline.frameLimit(width: width, height: height)
         )
         try encoder.prepareFormatHint(
-            width: plan.renderWidth,
-            height: plan.renderHeight,
+            width: width,
+            height: height,
             sourceImageBufferAttributes: attributes as CFDictionary
         )
         return encoder

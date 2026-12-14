@@ -1,4 +1,5 @@
 import AVFoundation
+import FinalierDecorKit
 import Foundation
 import Photos
 import TaptionCoreEngine
@@ -56,6 +57,9 @@ extension ContentViewModel {
         }
         let outputFormat = editorInterfaceSettings.videoExportFormat
         let canvasSettings = videoCanvasDisplaySettings
+        // FCPEMO1214: emoticons become their own clips (owner 1-1, 2-1).
+        let decorDocument = decor.document
+        let decorFPS = self.decorFPS
 
         isSubtitleVideoExportInProgress = true
         subtitleVideoExportOperation = .fcpxmlIncludeVideo
@@ -75,7 +79,9 @@ extension ContentViewModel {
                     canvasSettings: canvasSettings,
                     subtitles: exportSubtitles,
                     styleSettings: styleSettings,
-                    captionLanguageCode: languageCode
+                    captionLanguageCode: languageCode,
+                    decorDocument: decorDocument,
+                    decorFPS: decorFPS
                 )
                 await MainActor.run {
                     guard let self else { return }
@@ -131,7 +137,9 @@ extension ContentViewModel {
         canvasSettings: VideoCanvasDisplaySettings,
         subtitles: [SubtitleSegment],
         styleSettings: SubtitleStyleSettings,
-        captionLanguageCode: String
+        captionLanguageCode: String,
+        decorDocument: DecorDocument,
+        decorFPS: Double
     ) async throws -> URL {
         try Task.checkCancellation()
         let workingDirectory = try FinalCutProjectExport.makeTemporaryExportDirectory()
@@ -184,6 +192,27 @@ extension ContentViewModel {
         // Assign unique Media/<filename> names + the matching copy list.
         let plan = FinalCutProjectBundlePlanner.plan(video: resolvedVideo, clips: resolvedClips)
 
+        // One PNG or alpha movie per visible emoticon; none without decoration.
+        let decorations = FinalCutDecorExportPlanner.plan(
+            document: decorDocument,
+            decorFPS: decorFPS,
+            exportFPS: plan.video.fps,
+            canvasWidth: plan.video.width,
+            canvasHeight: plan.video.height
+        )
+        var decorMedia: [FinalCutProjectBundleExport.MediaFile] = []
+        if !decorations.isEmpty {
+            let decorDirectory = workingDirectory.appendingPathComponent("emoticons", isDirectory: true)
+            try FileManager.default.createDirectory(at: decorDirectory, withIntermediateDirectories: true)
+            decorMedia = try await FinalCutDecorExportMedia.write(
+                decorations,
+                canvasWidth: plan.video.width,
+                canvasHeight: plan.video.height,
+                exportFPS: plan.video.fps,
+                into: decorDirectory
+            )
+        }
+
         let sidecarURL = workingDirectory.appendingPathComponent("captions.srt")
         let xml = try FinalCutProjectExport.makeXML(
             video: plan.video,
@@ -194,7 +223,8 @@ extension ContentViewModel {
             clips: plan.clips,
             clipTransitions: exportedTransitions,
             clipTransitionDetails: exportedTransitionDetails,
-            subtitleRepresentation: .caption(format: .itt, languageCode: captionLanguageCode)
+            subtitleRepresentation: .caption(format: .itt, languageCode: captionLanguageCode),
+            decorations: decorations
         )
         let srt = SRTExport.contents(
             for: subtitles,
@@ -210,7 +240,7 @@ extension ContentViewModel {
             name: stem,
             fcpxml: xml,
             srt: srt,
-            media: plan.media,
+            media: plan.media + decorMedia,
             into: workingDirectory
         )
         return result.zipURL

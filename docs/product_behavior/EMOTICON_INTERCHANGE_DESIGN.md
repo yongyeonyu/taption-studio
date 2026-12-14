@@ -1,13 +1,15 @@
-# Emoticons in Final Cut Pro and LumaFusion exports (design record, not shipped)
+# Emoticons in Final Cut Pro and LumaFusion exports (design record)
 
-Status 2026-12-13: owner decided Final Cut form and animation (see "Owner
-decisions"); LumaFusion is deferred until a sample archive exists.
+Status 2026-12-14: the Final Cut part is in source (`FCPEMO1214`, see "Final
+Cut implementation"); not yet imported into Final Cut on a Mac. LumaFusion is
+deferred until a sample archive exists.
 
 Owner request 2026-12-13 (`EMOSEG1213`): emoticons are separate from
 subtitles, and they must reach Final Cut Pro and LumaFusion. "Study the FCPXML
 format and find out how to apply it." This record is the research and the
-proposal. Nothing here is implemented. It changes one product rule of
-`TEXT_STICKER_DECOR_DESIGN.md` ("decoration never changes FCPXML output").
+proposal. It changed one product rule of `TEXT_STICKER_DECOR_DESIGN.md`
+("decoration never changes FCPXML output"); the rule now names the Final Cut
+emoticon clips.
 
 ## What the app writes today (source read 2026-12-13, `origin/main` a4f85d17d)
 
@@ -106,3 +108,46 @@ The transparent subtitle video does not draw decoration, contrary to
 `TEXT_STICKER_DECOR_DESIGN.md`. Either the renderer gains the decoration
 overlay or the document is corrected; owner's choice, tracked in
 `ACTION_ITEMS.md`.
+
+## Final Cut implementation (`FCPEMO1214`, 2026-12-14)
+
+- Owners: `Core/Release/Export/FinalCutDecorExportPlanner.swift` (pure plan:
+  form, lanes, transform, keyframes, media size),
+  `FinalCutDecorExportMedia.swift` (PNG through ImageIO, movie through the
+  transparent subtitle video's HEVC-with-alpha encoder
+  `SubtitleVideoExportRenderer.makeHardwareAlphaEncoder(width:height:fps:)`),
+  the `decorations:` input of `FinalCutProjectExport.makeXML`, and the bundle
+  bridge `ContentViewModel+FinalCutBundleExport.swift`. Only the Final Cut
+  bundle passes decoration; every other FCPXML writer is unchanged.
+- Visible items (not hidden, at least one frame, opacity above 0) in
+  stacking order (`layer`, then document order). Each item's media is
+  `Media/FINALiER-Emoticon-NNN.png` (or `.mov`), drawn by `DecorRenderer` with
+  the item centred, its scale and flip kept, its position, rotation and
+  opacity removed. The media is the item's natural box at its scale on the
+  sequence frame plus room for outline, shadow and glow (0.2 × the longer
+  natural side + 80 reference pixels a side), even sides, at most 8192.
+- One anchored `<video>` per item (`role="Emoticons"`), lane = highest
+  subtitle lane + the item's emoticon lane. Emoticon lanes: an item goes one
+  lane above every earlier (further back) item it overlaps in time, so lanes
+  keep the stacking and two overlapping items never share a lane.
+- Each clip carries `<adjust-conform type="none"/>`, `<adjust-transform
+  position="x y" scale="1 1" rotation="r"/>` with x = (cx − 0.5) × W / H × 100,
+  y = (0.5 − cy) × 100, r = −rotationDegrees, and `<adjust-blend amount>` =
+  opacity. Offsets follow the subtitles' rule: local to the spine element, an
+  item crossing a cut is split, and each piece keeps the item's own time in
+  `start` so keyframes stay in place.
+- Form: still (no motion) → PNG. Fade, pop, zoom, bounce, stamp, spin and the
+  four slides of the whole item → PNG plus keyframes sampled from the app's
+  own `DecorAnimationEvaluator` at every frame of the entrance and the exit
+  (linear interpolation), for position, scale, rotation and opacity; only
+  parameters that move get a track. Loops, typewriter, write-on, blur, text
+  moving by line/word/letter, animated images and handwriting replay → one
+  HEVC-with-alpha `.mov` per item with the motion inside; its box is widened
+  to the motion's reach.
+- A project without decoration writes byte-identical FCPXML (test
+  `projectWithoutDecorationWritesTheSameXML()`; existing FCPXML tests pass
+  unchanged).
+- Still unverified until imported into Final Cut on a Mac: the still asset
+  form (`duration="0s"`, `FFVideoFormatRateUndefined`), `start` on a still,
+  keyframe times in the clip's own time, `adjust-conform` on a still, the
+  `Media/` relative `src`, and the HEVC-with-alpha movie's transparency.
