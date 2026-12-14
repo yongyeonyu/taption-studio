@@ -555,6 +555,54 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   validates against Apple's FCPXML 1.10 DTD. Open (checklist 2A): the animated
   emoticon's transparent movie on the iPad; import into Final Cut Pro on a Mac
   that has it (this Mac does not).
+- **FEAT-034 emoticon follow-ups** (handover 2026-12-14, after `EMOSEG1213`,
+  `FCPEMO1214`, `DECVID1214`; all three merged to main 067a6e2bf). Owner's
+  order when resuming: ask which first, recommendation = item 1. None of these
+  needs the iPad; device checks are in the checklist below.
+  1. **Main has one failing architecture test (fix first).**
+     `TaptionArchitectureBoundaryTests` "app reaches TaptionCoreEngine
+     through Core/Engine adapters" fails on main:
+     `ios/Taption/Core/Release/Export/FinalCutDecorExportMedia.swift` (PR #94)
+     has `import TaptionCoreEngine` (line 7) but is in neither
+     `approvedDirectEngineSeams` (test line 24) nor
+     `legacyDirectEngineConsumers` (line 85). Fix: route what it uses through
+     an existing `Core/Engine` adapter; only if that is not possible, add it to
+     `approvedDirectEngineSeams` with a one-line reason. Done = that test and
+     `FinalCutDecorExportPlannerTests` pass.
+  2. **Emoticon-only project cannot export the transparent subtitle video.**
+     `SubtitleVideoExportRenderer.makePlan` throws `noSubtitles` (line 567)
+     when there is no caption text, even if the project has stickers; the
+     renderer itself already draws decoration (`DECVID1214`). Fix: pass
+     `hasDecor` into `makePlan` (as `videoWithSubtitlesExportHasContent`
+     does for the burned export) and keep the track spanning the video
+     length. Done = a behavior test: no captions + one sticker → a plan with
+     the full frame count; no captions + no stickers → still refused.
+  3. **Playhead line does not cross the emoticon segment row.**
+     `DecorEmoticonSegmentRowView` passes `showsPlayheadMarker: false,
+     showsPlayheadLine: false` to `TimelineViewportCanvas`. Turn the line on
+     (not the marker) so the line runs from the subtitle lane through the
+     row; check it stays on the same x as the subtitle lane's line during
+     scrub, playback and pinch (timeline core: one writer, skill
+     `taption-edit-timeline`). Done = simulator screenshot + the existing
+     `TimelineWaveformLaneSharedProjectionTests` still pass.
+  4. **VoiceOver focus rectangle of a bar covers the whole row** (fix before
+     release). In `DecorEmoticonCanvasView.bar(...)` the accessibility
+     element is built before `.offset(x:y:)`; the likely cause is that the
+     focus frame does not follow the offset. Fix by placing bars with
+     `.position`/a frame inside the row, or by applying the accessibility
+     modifiers after the offset; verify with the Accessibility Inspector on
+     the simulator (each bar's frame = its drawn rect).
+  5. **Pen badge on handwriting bars** of the emoticon segment row
+     (`HWDONE1213` open item): a small pen symbol on bars whose content is a
+     drawing, icon-only (meaning in the accessibility label).
+  6. **Batch caption queue** (`CollectionQueueOutputCoordinator`,
+     `renderSync`) writes transparent subtitle videos without decoration;
+     only relevant if queued projects ever carry stickers — decide when it
+     comes up.
+  7. **Later / owner input:** LumaFusion emoticons need the owner's sample
+     archive (checklist "FEAT-034 LumaFusion sample"); Release stack gate for
+     the new row (`project-debug-main-stack-budget`: check the Release build
+     on the device before an upload).
 - **FEAT-039 Subtitle handwriting effect** (owner 2026-12-13, "A, B 둘 다"):
   a caption written by a pen, set like the typing effect. Design and owner
   decisions B1–B3 in `docs/product_behavior/SUBTITLE_HANDWRITING_EFFECT_DESIGN.md`;
