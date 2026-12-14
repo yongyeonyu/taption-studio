@@ -509,6 +509,17 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   covers the whole row (fix before release); Release stack gate; photo
   cutout, animated stickers, pack export/import, stickers following caption
   edits and cuts; BOKKI Editor adoption of the shared kit.
+  `HWDONE1213` (owner 2026-12-13, in source on `upstream/main` + worktree,
+  not committed): ✓ on the handwriting screen no longer plays or pauses the
+  video; full-screen handwriting pad with dot grid, one cell per character,
+  sideways scroll and a live preview; writing effect with the typing
+  effect's four speeds (`HWFX1213`); add menu with tabs and emoji categories
+  (`EMOCAT1213`, 171 Fluent Emoji in seven categories). Open: the pen badge and speed popup on the emoticon segment bar wait for
+  `EMOSEG1213` to land.
+- **FEAT-039 Subtitle handwriting effect** (owner 2026-12-13, "A, B 둘 다"):
+  a caption written by a pen, set like the typing effect. Design and owner
+  decisions B1–B3 in `docs/product_behavior/SUBTITLE_HANDWRITING_EFFECT_DESIGN.md`;
+  not started.
 - **FEAT-037 Local Qwen3 subtitle correction** (`QWNOPN1208`, owner
   2026-12-08): local model is the default corrector, dictionary check without
   it, download about 1 GB, no auto-download. In source: polish runtime, second
@@ -794,6 +805,15 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   one Undo each; locked items stay; caption to sticker; My Stickers survives a
   relaunch; reopen and burned export match the preview; VoiceOver reads row,
   bars and buttons.
+- [ ] **HWDONE1213 handwriting screen** (next candidate, playback running and
+  paused): open handwriting from the add menu's pen tab; it fills the screen;
+  ✓, X, undo, clear, tools and colors never start or stop the video behind
+  it; one character per cell, two fingers or the arrows scroll the row; the
+  preview replays at each of the four speeds; ✓ adds a sticker one cell =
+  one sixth of the video wide; on a selected handwriting sticker the writing
+  effect button and speed slider change its replay, and a slow speed
+  lengthens a short sticker. Add menu: the five tabs stay on top while the
+  grid scrolls; each emoji category shows its own emoji.
 - [ ] **FEAT-037 local correction** (next candidate, model downloaded): the
   seven-step checklist in `ios/Reports/QWNOPN1208/result.md`.
 - [ ] **CTR1208A03 Cohere Transcribe (Beta)** (tell the owner before the

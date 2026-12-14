@@ -30,7 +30,10 @@ extension ContentViewModel {
             restack: { [weak self] id, move in self?.restackDecorItem(id, move) },
             library: DecorLibraryStore.shared,
             addFromSubtitle: { [weak self] in self?.addDecorStickerFromSubtitleAtPlayhead() != nil },
-            addDrawing: { [weak self] drawing in self?.addDecorDrawingAtPlayhead(drawing) }
+            addDrawing: { [weak self] drawing in self?.addDecorDrawingAtPlayhead(drawing) },
+            setDrawingEffect: { [weak self] id, playback, speed in
+                self?.setDecorDrawingEffect(id, playback: playback, speed: speed)
+            }
         )
     }
 
@@ -90,6 +93,27 @@ extension ContentViewModel {
             startFrame: videoState.currentFrame,
             frameCount: max(Int((fps * 3).rounded()), replay + Int((fps * 2).rounded()))
         )
+    }
+
+    /// HWFX1213: the writing effect of a handwriting sticker, like the typing
+    /// effect of a caption: on or off, at one of the four speeds. A slower
+    /// replay that would outlast the sticker lengthens it so the writing ends
+    /// on screen, with one second to read it; it never shortens it.
+    func setDecorDrawingEffect(_ id: String, playback: DecorDrawing.Playback, speed: Double) {
+        let fps = decorFPS
+        let total = videoState.totalFrames > 0 ? videoState.totalFrames : Int.max
+        updateDecorItem(id) { item in
+            guard case .drawing(var drawing) = item.content else { return }
+            drawing.playback = playback
+            drawing.speed = speed
+            item.content = .drawing(drawing)
+            guard playback != .none else { return }
+            let needed = DecorDrawingPlayback.replayFrames(drawing.normalized(), framesPerSecond: fps)
+                + Int(fps.rounded())
+            if item.frameCount < needed {
+                item.endFrameExclusive = min(total, item.startFrame + needed)
+            }
+        }
     }
 
     /// Commits a new decoration document as one undoable edit.
