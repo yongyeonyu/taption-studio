@@ -1,6 +1,8 @@
 # Subtitle emphasis design (ADR `EMPHDS1213`)
 
-**Status:** Accepted 2026-12-13 (owner decisions recorded at the end). No code yet.
+**Status:** Accepted 2026-12-13 (owner decisions recorded at the end). All
+stages are in source (`EMPH1213S1`–`S6`, first in 00.03.83 (391)); the device
+check is open (`ios/Reports/EMPHDV1213/result.md`).
 **Date:** 2026-12-13
 **Deciders:** 대표님
 **Part of:** `FEAT-028` Phase 4 "Auto emphasis" in

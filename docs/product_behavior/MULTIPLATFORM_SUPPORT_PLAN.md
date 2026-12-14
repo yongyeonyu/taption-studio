@@ -1,6 +1,8 @@
 # Multiplatform support plan (iPad, Mac, iPhone, iPhone Duo)
 
-Record `MACCAT1205`. Unshipped design; nothing here is in a public build.
+Record `MACCAT1205`. Nothing here is in a public build. Stage 1 progress:
+the app builds and launches for Mac Catalyst from `main` (2026-12-13); the
+shipped iPad app keeps `UIDeviceFamily` `[2]`.
 Owner-facing plan: https://claude.ai/artifact/Uu8eRnHrMVMaBm9CXZ8kJj
 
 ## Owner decisions (2026-12-05)
