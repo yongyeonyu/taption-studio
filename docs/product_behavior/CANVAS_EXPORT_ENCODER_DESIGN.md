@@ -173,14 +173,14 @@ wants BOKKI Encoder's specific quality/speed settings in FINALiER.
 ## Action Items
 
 1. [x] Owner chose B (B1), legacy positions to centre, Smart Cut notice.
-2. [ ] Coordinate with the 1:1 preview layout session before editing
-       `VideoPresentationState.swift` / `VideoPlayerPanelView.swift`.
-3. [ ] Failing behavior test: render one marked frame through
+2. [x] Coordinate with the 1:1 preview layout session before editing
+       `VideoPresentationState.swift` / `VideoPlayerPanelView.swift` (landed in 387, `CANVENC1201`).
+3. [x] Failing behavior test: render one marked frame through
        `transformedSourceFrame` with position/scale/fill and compare its pixel
        rectangle with `VideoCanvasDisplayLayout.adjustedSourceRect` scaled to
        the render size (X, Y sign, iPad and iPhone container sizes).
-4. [ ] Implement the shared geometry, manifest key and legacy decode.
-5. [ ] Frame-count/FPS/subtitle-timing checks on the burned export (existing
+4. [x] Implement the shared geometry, manifest key and legacy decode.
+5. [x] Frame-count/FPS/subtitle-timing checks on the burned export (existing
        oracle) plus simulator before/after screenshots and exported frames under
        `ios/Reports/CANVENC1201/`.
 6. [ ] Physical iPad/iPhone export proof listed in `planning_queue/ACTION_ITEMS.md` (§2A).

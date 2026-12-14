@@ -1,6 +1,6 @@
 # Editor UI boundaries
 
-Help, keyboard, project browser, popups, proofreading, find/replace, theme and the iPhone portrait state. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
+Help, keyboard, project browser, popups, proofreading, find/replace, style presets/Brand Kit, theme and the iPhone portrait state/tool dock. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
 ## Help guide navigation
 

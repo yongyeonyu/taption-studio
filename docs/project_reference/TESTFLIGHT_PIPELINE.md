@@ -1,6 +1,6 @@
 # TestFlight pipeline
 
-Owner: `ios/Scripts/build_testflight.sh` (and the four scripts below it).
+Owner: `ios/Scripts/build_testflight.sh` (and the six scripts below it).
 Related: [`VERSIONING.md`](VERSIONING.md) for the version/build cut,
 [`../quality_validation/VALIDATION.md`](../quality_validation/VALIDATION.md) for
 what delivery proof does and does not mean.

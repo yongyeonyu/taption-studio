@@ -1,10 +1,12 @@
 # Personalization AI Pipeline Design (`PERS1201A01`)
 
-Unshipped design record, written in Korean for the owner. Nothing here is
-implemented or approved to start.
+Unshipped design record, written in Korean for the owner. Local-only Stages 0–2
+(model-table gate, dataset v2/noise filter, key vault/encryption/delegation seal)
+are in `main` (`PERS1201A01`, PRs #45–#49) with collection off; Stages 3+
+(relay, account, remote workers) are unstarted and unapproved.
 
 
-- 상태: **설계. 대표님이 "PERS1201A01 착수"라고 하시기 전에는 구현하지 않습니다.**
+- 상태: **부분 구현(0–2단계 로컬 기반만 `main`에 반영, 수집 꺼짐). 3단계 이후(릴레이·계정·원격 학습)는 대표님 승인 전까지 착수하지 않습니다.**
 - 명세 원본: `pickle-bridge/inbox/2026-12-01-pers1201a01-personalization-pipeline.md`
   (비야, 설계 v2). 수치와 필드 정의는 그 문서가 원본이고, 아래는 절 번호로만
   가리킵니다.
@@ -142,7 +144,7 @@ implemented or approved to start.
    한계와 작업 만료 불변식에 바로 걸립니다.
    권고: 맥 워커로 품질이 확인된 뒤에 따로 판단합니다.
 3. **개인정보 표시가 바뀝니다.** 쌍을 서버로 보내는 순간 App Store 개인정보
-   라벨은 "사용자 콘텐츠 수집, 계정과 연결"이 됩니다. 지금 무료 출시 버전의
+   라벨은 "사용자 콘텐츠 수집, 계정과 연결"이 됩니다. 지금 유료 출시 버전의
    라벨·심사 메모·도움말 7번째 장과 다릅니다.
    권고: 3단계 배치에 라벨, 심사 메모, 도움말, 개인정보처리방침을 같이 넣습니다.
 4. **로그인 요건.** 구글 로그인을 넣으면 Apple 로그인도 함께 제공해야 합니다

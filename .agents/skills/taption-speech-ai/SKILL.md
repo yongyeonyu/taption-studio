@@ -24,11 +24,15 @@ executes.
 
 - User-facing menu: `Auto Caption` (`kor` = `자동 자막`).
 - Public release: paid upfront, no ads, on-device recognition included.
-- Default route: one progressive WhisperKit model through
-  `WhisperKitRecognitionRuntime`.
-- STT2 is candidate-only. Selecting a second model enables it; the STT popup
-  and timeline `Use STT2` controls are separate state sources and diagnostics
-  must name the effective source.
+- Unified model list (`STTUNI1213`): Auto Caption presents one list with an
+  on-device group (Apple Speech, Whisper via `WhisperKitRecognitionRuntime`,
+  Cohere Transcribe 2.0 Nano/2.0) and an opt-in cloud group (Deepgram,
+  ElevenLabs Scribe, Cartesia Ink). Tap order assigns STT1 then STT2; Cohere
+  and cloud engines are STT1-only.
+- STT2 is enabled by picking a second model in that list (there is no separate
+  timeline `Use STT2` switch); the cross-validation switch stays
+  (`toggle.stt_popup.full_stt2_comparison`). Diagnostics must name the
+  effective source.
 - VAD is visible for automatic recognition, but runtime fields stay `not_run`
   until a real VAD or secondary recognition route executes.
 - Existing audit tokens include `stt_menu_actions`, `whisper_model_action`,
@@ -53,6 +57,13 @@ executes.
   `references/chatterbox.md`
 - TTS provider candidates, exclusions and VoiceProfile gate:
   `references/tts-engine-candidates.md`
+- Speaker-diarization backend candidates:
+  `references/speaker-diarization-backend-alternatives.json`
+- Subtitle-learning base-model admission matrix (audited by
+  `audit_subtitle_learning_model_table.py`):
+  `references/subtitle-learning-model-matrix.json`
+- VAD word-boundary candidate matrix:
+  `references/vad-word-boundary-candidate-matrix.md`
 
 These files contain current policy or legal provenance, not run history.
 Current generated proof stays under `ios/Reports/`.
@@ -81,9 +92,10 @@ Taption is a paid closed-source App Store product.
 - Keep required notices and Help/App Store disclosure in the same release
   change.
 
-The current speaker-diarization route is first-party unless current source and
-an explicit owner decision say otherwise. Do not silently restore a previously
-rejected third-party route.
+Speaker diarization ships the first-party route alongside the owner-approved
+FluidAudio `0.18.6` (`Diarizer` trait only) route. Do not silently enable
+unapproved traits (`TTS`/`NemoTextProcessing`) or restore a previously rejected
+third-party route.
 
 Run the matching deterministic guard when one of these boundaries changes:
 

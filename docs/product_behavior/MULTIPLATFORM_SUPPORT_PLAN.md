@@ -24,14 +24,16 @@ Owner-facing plan: https://claude.ai/artifact/Uu8eRnHrMVMaBm9CXZ8kJj
    the Catalyst app keeps the iPad bundle ID). This supersedes the earlier
    "US$19.99 when iPhone ships" note in `ACTION_ITEMS.md` `RB-002`/2B.
 
-## What blocks a Catalyst build
+## What blocked a Catalyst build (resolved 2026-12-13)
 
-- The app target is iPad-only and has no `SUPPORTS_MACCATALYST`.
-- Six binary XCFrameworks need an arm64 Catalyst slice
-  (`ios-arm64-maccatalyst`). The slice is arm64 only: Apple-silicon Macs.
-- App source has no Catalyst conditionals yet; 151 of 1,061 app Swift files
-  import UIKit, and iOS-only surfaces (Photos picker, audio session, background
-  tasks, haptics) need a Mac answer each.
+All three items below are now in `main` (`MACCAT1205`):
+
+- The app target now sets `SUPPORTS_MACCATALYST = YES` and
+  `TARGETED_DEVICE_FAMILY = "2,6"` (the shipped iPad App Store build stays
+  iPad-only until macOS is added in App Store Connect).
+- All six binary XCFrameworks now carry an arm64 Catalyst slice
+  (`ios-arm64-maccatalyst`, Apple-silicon Macs; see table below).
+- App source now carries Catalyst conditionals for iOS-only surfaces.
 
 ## Catalyst slices
 

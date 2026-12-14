@@ -60,7 +60,7 @@ The current targets are:
 - synchronous per-input work: `4.167 ms` at the 240 Hz work budget;
 - visible presentation: `8.333 ms` on a 120 Hz display;
 - release decoder settle: the current gate recorded in
-  `docs/planning_queue/ACTION_ITEMS.md`.
+  `docs/quality_validation/VALIDATION.md`.
 
 Report p50, p95, maximum, invocation count, timeouts and raw display-link stalls.
 One p95 number never proves full-surface synchronization or zero dropped frames.

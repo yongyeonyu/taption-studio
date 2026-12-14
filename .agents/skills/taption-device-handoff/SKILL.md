@@ -110,7 +110,7 @@ Physical devices are shared with other sessions and hold the owner's data.
   `device install app` over the existing app, `device process launch
   --terminate-existing` with the internal-channel seams in
   `--environment-variables`, `device capture screenshot` for what is on screen,
-  `Scripts/collect_device_automation_log.sh` for logs, and named XCUITests run
+  `ios/Scripts/collect_device_automation_log.sh` for logs, and named XCUITests run
   with `xcodebuild test -destination platform=iOS,id=<udid>` (the device needs
   Settings > Developer > Enable UI Automation). Confirm the target device and
   exercise the requested controls with representative media. Observe progress
