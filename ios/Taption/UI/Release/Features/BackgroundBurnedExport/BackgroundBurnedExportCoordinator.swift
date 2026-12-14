@@ -262,7 +262,8 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     }
 
     func registerBackgroundTaskAtLaunch() {
-        #if os(iOS)
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        // Mac Catalyst has no continued processing task; a Mac app keeps running in the background.
         guard #available(iOS 26.0, *), !didAttemptContinuedTaskRegistration else { return }
         didAttemptContinuedTaskRegistration = true
         didRegisterContinuedTask = BGTaskScheduler.shared.register(
@@ -667,10 +668,12 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     ) async {
         guard owns(expectedJobID, generation: generation), !isStopping else { return }
         job = updated
+        #if !targetEnvironment(macCatalyst)
         if #available(iOS 26.0, *),
            let continuedTask = continuedTask as? BGContinuedProcessingTask {
             continuedTask.progress.completedUnitCount = Int64((updated.progress * 1_000).rounded())
         }
+        #endif
     }
 
     private func owns(_ jobID: UUID, generation: UUID) -> Bool {
@@ -912,6 +915,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
 
     private func acquireBackgroundExecution(for job: BackgroundBurnedExportJob) async {
         #if os(iOS)
+        #if !targetEnvironment(macCatalyst)
         if #available(iOS 26.0, *), Self.supportsBackgroundGPU, didRegisterContinuedTask {
             let identifier = Self.taskIdentifier
             let request = BGContinuedProcessingTaskRequest(
@@ -938,11 +942,13 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                 )
             }
         }
+        #endif
         beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
 #endif
 }
 
     #if os(iOS)
+    #if !targetEnvironment(macCatalyst)
     @available(iOS 26.0, *)
     private func attachContinuedTask(_ task: BGTask, identifier: String) {
         guard let task = task as? BGContinuedProcessingTask,
@@ -968,6 +974,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             }
         }
     }
+    #endif
 
     private func beginFiniteBackgroundTask(jobID: UUID) {
         guard finiteBackgroundTask == .invalid else { return }
@@ -995,10 +1002,12 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     }
 
     private func releaseBackgroundExecution(success: Bool) {
+        #if !targetEnvironment(macCatalyst)
         if #available(iOS 26.0, *), let continuedTask {
             continuedTask.setTaskCompleted(success: success)
             self.continuedTask = nil
         }
+        #endif
         continuedTaskIdentifier = nil
         requestedBackgroundGPU = false
         if finiteBackgroundTask != .invalid {
@@ -1007,10 +1016,12 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         }
     }
 
+    #if !targetEnvironment(macCatalyst)
     @available(iOS 26.0, *)
     private static var supportsBackgroundGPU: Bool {
         BGTaskScheduler.supportedResources.contains(.gpu)
     }
+    #endif
     #else
     private func releaseBackgroundExecution(success: Bool) {}
     #endif

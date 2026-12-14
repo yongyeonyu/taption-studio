@@ -170,6 +170,7 @@ final class ContinuedAnalysisTaskCoordinator {
         #if os(iOS)
         fields["application_state"] = .string(String(describing: UIApplication.shared.applicationState))
         fields["fallback_active"] = .bool(fallbackTaskIdentifier != .invalid)
+        #if !targetEnvironment(macCatalyst)
         if #available(iOS 26.0, *) {
             let resources = BGTaskScheduler.supportedResources
             let task = continuedTask as? BGContinuedProcessingTask
@@ -181,6 +182,7 @@ final class ContinuedAnalysisTaskCoordinator {
             fields["handler_attached"] = .bool(task != nil)
             fields["handler_identifier"] = .string(task?.identifier ?? "")
         }
+        #endif
         #endif
         fields.merge(additionalFields, uniquingKeysWith: { current, _ in current })
         AutomationLogger.shared.log("continued_analysis_gpu_state", fields: fields)
@@ -222,6 +224,9 @@ final class ContinuedAnalysisTaskCoordinator {
         )
 
         #if os(iOS)
+        // Mac Catalyst has no continued processing task: it uses the plain
+        // background task below, and a Mac app keeps running in the background.
+        #if !targetEnvironment(macCatalyst)
         if #available(iOS 26.0, *) {
             // The plist permits the wildcard prefix, while BackgroundTasks
             // requires the handler and request to share this job's unique
@@ -281,6 +286,7 @@ final class ContinuedAnalysisTaskCoordinator {
                 )
             }
         }
+        #endif
         beginFallbackBackgroundTask(identifier: identifier)
         #endif
         return lease
@@ -338,6 +344,7 @@ final class ContinuedAnalysisTaskCoordinator {
     }
 
     #if os(iOS)
+    #if !targetEnvironment(macCatalyst)
     @available(iOS 26.0, *)
     private func attach(_ task: BGTask) {
         guard let task = task as? BGContinuedProcessingTask else {
@@ -427,6 +434,7 @@ final class ContinuedAnalysisTaskCoordinator {
         )
         logBackgroundGPUState(context: "handler_attached")
     }
+    #endif
 
     private func beginFallbackBackgroundTask(identifier: String) {
         guard fallbackTaskIdentifier == .invalid else { return }
@@ -487,7 +495,7 @@ final class ContinuedAnalysisTaskCoordinator {
         let fraction = componentProgress.isEmpty
             ? 1
             : componentProgress.reduce(0, +) / Double(componentProgress.count)
-        #if os(iOS)
+        #if os(iOS) && !targetEnvironment(macCatalyst)
         if #available(iOS 26.0, *),
            let continuedTask = continuedTask as? BGContinuedProcessingTask {
             continuedTask.progress.completedUnitCount = Int64((fraction * 1_000).rounded())
@@ -523,6 +531,7 @@ final class ContinuedAnalysisTaskCoordinator {
             )
         )
         #if os(iOS)
+        #if !targetEnvironment(macCatalyst)
         if #available(iOS 26.0, *),
            let continuedTask = continuedTask as? BGContinuedProcessingTask {
             if outcome.shouldPublishCompletedProgress {
@@ -533,6 +542,7 @@ final class ContinuedAnalysisTaskCoordinator {
             continuedTask.setTaskCompleted(success: outcome.reportsSuccess)
             self.continuedTask = nil
         }
+        #endif
         if fallbackTaskIdentifier != .invalid {
             UIApplication.shared.endBackgroundTask(fallbackTaskIdentifier)
             fallbackTaskIdentifier = .invalid

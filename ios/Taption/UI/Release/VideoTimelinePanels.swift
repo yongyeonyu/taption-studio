@@ -336,13 +336,13 @@ struct SubtitleSegmentsPanelView: View {
                         }
 
                         subtitleFrameTrack(metrics: metrics)
+                        if metrics.emoticonCanvasHeight > 0 {
+                            emoticonSegmentRow(metrics: metrics)
+                        }
                         Color.clear
                             .frame(height: metrics.trackToGlobalCanvasSpacing)
                             .accessibilityHidden(true)
-                        globalCanvas(metrics: metrics)
-                        if metrics.emoticonCanvasHeight > 0 {
-                            emoticonCanvas(metrics: metrics)
-                        }
+                        globalCanvasBox(metrics: metrics)
 
                         if showsPhoneZoomStrip {
                             phoneZoomStrip(
@@ -455,6 +455,7 @@ struct SubtitleSegmentsPanelView: View {
                     isTimelineTextEditingOrPreservingKeyboard:
                         context.isTimelineTextEditingOrPreservingKeyboard
             ),
+            emoticonLaneHeight: metrics.emoticonOverviewLaneHeight,
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
             onScrubFrame: { frame, finished in
                 callbacks.onTrackpadPlayheadScrubToFrame(
@@ -465,7 +466,7 @@ struct SubtitleSegmentsPanelView: View {
             }
         )
         .equatable()
-        .frame(height: metrics.globalCanvasHeight)
+        .frame(height: metrics.globalCanvasBoxHeight)
         .overlay {
             if isSliceDraftPresented {
                 EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraft)
@@ -480,19 +481,42 @@ struct SubtitleSegmentsPanelView: View {
         }
     }
 
-    /// EMOCNV1209: stickers, speech bubbles and handwriting as bars on the
-    /// global canvas's time axis. State and rules belong to `Features/Decor`.
+    /// EMOSEG1213: when the emoticon row is shown, the global canvas box grows
+    /// by the emoticon lane, which the canvas draws inside its own box.
+    private func globalCanvasBox(metrics: SubtitleSegmentsPanelLayoutMetrics) -> some View {
+        globalCanvas(metrics: metrics)
+            .overlay(alignment: .bottomLeading) {
+                if metrics.emoticonOverviewLaneHeight > 0 {
+                    AccessibilitySentinel(
+                        label: "Global canvas emoticon lane",
+                        value: "\(DecorEmoticonOverviewLaneView.itemCount(decorEmoticonCanvas))",
+                        identifier: "panel.global_canvas.emoticon_lane"
+                    )
+                }
+            }
+    }
+
+    /// EMOSEG1213: one emoticon segment row directly under the subtitle
+    /// segments, on the zoomed timeline. State and rules belong to
+    /// `Features/Decor`.
     @ViewBuilder
-    private func emoticonCanvas(metrics: SubtitleSegmentsPanelLayoutMetrics) -> some View {
+    private func emoticonSegmentRow(metrics: SubtitleSegmentsPanelLayoutMetrics) -> some View {
         if let decorEmoticonCanvas {
-            DecorEmoticonCanvasView(
+            DecorEmoticonSegmentRowView(
                 environment: decorEmoticonCanvas,
+                videoState: context.videoState,
                 totalFrames: context.timelineTotalFrames,
-                framesPerSecond: context.videoState.normalizedFPS
+                zoomState: context.zoomState,
+                viewportState: context.viewportState,
+                followsPlaybackCentered: context.followsPlaybackCentered,
+                isPlaying: context.isPlaying,
+                playTimePublisher: context.playTimePublisher,
+                canonicalLaneViewportWidth: canonicalLaneViewportWidth,
+                onUserNavigationStarted: callbacks.onUserNavigationStarted
             )
             .frame(height: metrics.emoticonCanvasHeight)
         } else {
-            editorInterfaceSettings.palette.globalCanvasBackground
+            Color.clear
                 .frame(height: metrics.emoticonCanvasHeight)
                 .accessibilityHidden(true)
         }

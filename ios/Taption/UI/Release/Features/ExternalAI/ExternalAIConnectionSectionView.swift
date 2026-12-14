@@ -5,11 +5,32 @@ import SwiftUI
 /// is typed into a secure field and is never shown back.
 struct ExternalAIConnectionSectionView: View {
     @ObservedObject var coordinator: ExternalAIConnectionCoordinator
+    /// AITAB1213: the API Keys sub-tab shows the provider's name and its key
+    /// card only; the project opt-in stays with the connection section.
+    var showsKeyOnly = false
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
+    @ViewBuilder
     var body: some View {
+        if showsKeyOnly {
+            SettingsPopupCard {
+                VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+                    ForEach(coordinator.providerRows.filter(\.isEnabled)) { row in
+                        providerRow(row)
+                    }
+                    keyContent
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("group.settings.ai.api_keys.\(coordinator.provider.rawValue)")
+        } else {
+            connectionSection
+        }
+    }
+
+    private var connectionSection: some View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
             SettingsPopupSectionLabel(
                 title: text(AppUIStrings.settingsAIConnectionSectionTitle)
@@ -81,6 +102,14 @@ struct ExternalAIConnectionSectionView: View {
             .onSubmit { coordinator.saveKey() }
 
             detailText(AppUIStrings.settingsAIConnectionKeyStorageDetail)
+
+            if let storedKeyHint = coordinator.storedKeyHint {
+                Text(verbatim: storedKeyHint)
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .privacySensitive()
+                    .accessibilityIdentifier("label.settings.ai.connection.key_hint")
+            }
 
             HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                 actionButton(

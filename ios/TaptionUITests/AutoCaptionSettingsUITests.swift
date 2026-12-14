@@ -58,6 +58,32 @@ final class AutoCaptionSettingsUITests: XCTestCase {
         #endif
     }
 
+    /// STTUNI1213: the model list shows its two groups. Attaches screenshots
+    /// of the list's top and of the Cloud group.
+    @MainActor
+    func testModelListShowsOnDeviceAndCloudGroups() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Owned settings simulator only")
+        #else
+        let app = launchFixture()
+        openMenu(app)
+        tap(app.buttons["button.video_analysis.tab.auto_caption"], in: app)
+        let onDevice = app.descendants(matching: .any)["header.stt_model_group.on_device"].firstMatch
+        XCTAssertTrue(onDevice.waitForExistence(timeout: 5))
+        attach(app, "model-list-on-device")
+        let cloud = app.descendants(matching: .any)["header.stt_model_group.cloud"].firstMatch
+        let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        var swipes = 0
+        while !(cloud.exists && cloud.isHittable), swipes < 6 {
+            popup.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(cloud.exists, "The Cloud group must be in the model list")
+        attach(app, "model-list-cloud")
+        dismissMenu(app)
+        #endif
+    }
+
     @MainActor
     func testSystemLoudnessUsesCommonControls() throws {
         #if !targetEnvironment(simulator)

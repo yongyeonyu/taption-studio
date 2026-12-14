@@ -70,13 +70,24 @@ struct AppStoreProductPageCopyTests {
         #expect(notes.contains("random report ID that is not linked to the user"))
     }
 
-    @Test func screenshotCaptionsCoverEditorAndFilePairing() async throws {
-        let captions = AppStoreProductPageCopy.screenshotCaptions.joined(separator: " ")
+    @Test func screenshotCaptionsLeadWithOutcomesInCaptureOrder() async throws {
+        let captions = AppStoreProductPageCopy.screenshotCaptions
+        let korean = AppStoreProductPageCopy.screenshotCaptionsKorean
 
-        #expect(captions.contains("frame-based timeline"))
-        #expect(captions.contains("arrows"))
-        #expect(captions.contains("diamonds"))
-        #expect(captions.contains("Pull the playhead down"))
-        #expect(captions.contains("matching subtitle and video files"))
+        // One caption per captured screen (app-store-01 ... 06).
+        #expect(captions.count == 6)
+        #expect(korean.count == captions.count)
+        // The first three frames show results: captions, style, export.
+        #expect(captions[0].contains("captions"))
+        #expect(captions[1].contains("Style captions"))
+        #expect(captions[2].contains("burned in"))
+        #expect(captions[2].contains("SRT"))
+        #expect(korean[0].contains("자막"))
+        #expect(korean[2].contains("SRT"))
+        // Editing tools follow the outcomes.
+        #expect(captions[3].contains("frame by frame"))
+        // Short enough to read on a screenshot.
+        for caption in captions { #expect(caption.count <= 56) }
+        for caption in korean { #expect(caption.count <= 24) }
     }
 }

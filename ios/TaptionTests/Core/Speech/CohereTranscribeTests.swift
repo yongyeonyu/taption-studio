@@ -145,22 +145,23 @@ import Testing
         #expect(!fullURL.absoluteString.contains("/main/"))
     }
 
-    @Test func theLargeCheckpointIsRefusedOnAnEightGigabyteDeviceWithItsReason() throws {
+    @Test func theLargeCheckpointIsOfferedOnEightGigabyteM1DevicesAndRefusedOnSixGigabyteOnes() throws {
         let nano = try #require(CohereTranscribeEngineCatalog.descriptor(for: .transcribe2Nano))
         let full = try #require(CohereTranscribeEngineCatalog.descriptor(for: .transcribe2))
-        // An 8 GB device reports at most 8 GiB; a 12 GB one reports a little under 12.
-        let eight = 8 * Self.gibibyte
-        let twelveAsReported = 11 * Self.gibibyte + 300 * 1024 * 1024
+        // Devices report a little under their nominal size: an 8 GB M1 iPad
+        // about 7.5 GiB, a 6 GB device about 5.6 GiB.
+        let sixAsReported = 5 * Self.gibibyte + 600 * 1024 * 1024
+        let eightAsReported = 7 * Self.gibibyte + 500 * 1024 * 1024
         let sixteen = 16 * Self.gibibyte
 
         #expect(CohereTranscribeDevicePolicy.availability(
-            for: nano, osMajorVersion: 18, physicalMemoryBytes: eight
+            for: nano, osMajorVersion: 18, physicalMemoryBytes: sixAsReported
         ) == .available)
         #expect(CohereTranscribeDevicePolicy.availability(
-            for: full, osMajorVersion: 26, physicalMemoryBytes: eight
-        ) == .insufficientMemory(nominalGigabytes: 12))
+            for: full, osMajorVersion: 26, physicalMemoryBytes: sixAsReported
+        ) == .insufficientMemory(nominalGigabytes: 8))
         #expect(CohereTranscribeDevicePolicy.availability(
-            for: full, osMajorVersion: 26, physicalMemoryBytes: twelveAsReported
+            for: full, osMajorVersion: 26, physicalMemoryBytes: eightAsReported
         ) == .available)
         #expect(CohereTranscribeDevicePolicy.availability(
             for: full, osMajorVersion: 26, physicalMemoryBytes: sixteen
@@ -172,9 +173,9 @@ import Testing
         // A refused device cannot start even with the files installed.
         #expect(CohereTranscribeStartPolicy.readiness(
             for: full,
-            availability: .insufficientMemory(nominalGigabytes: 12),
+            availability: .insufficientMemory(nominalGigabytes: 8),
             installState: .installed
-        ) == .unavailable(.insufficientMemory(nominalGigabytes: 12)))
+        ) == .unavailable(.insufficientMemory(nominalGigabytes: 8)))
         #expect(CohereTranscribeStartPolicy.readiness(
             for: full, availability: .available, installState: .installed
         ).canStart)

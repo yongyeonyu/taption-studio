@@ -125,16 +125,21 @@ private struct AISettingsCategoryView: View {
                     "button.settings.ai.tab.\(tab.rawValue)"
                 },
                 isEnabled: { tab in
-                    tab == .correctionNotes
-                        || (tab == .providers && EditorSettingsPopupView.showsExternalAIConnectionPreview)
+                    tab.isEnabled(
+                        connectionPreviewEnabled: EditorSettingsPopupView.showsExternalAIConnectionPreview
+                    )
                 },
                 onSelect: { selectedTab = $0 }
             )
 
             Group {
                 switch selectedTab {
-                case .providers:
+                case .apiKeys:
+                    apiKeysContent
+                case .agentConnection:
                     providerContent
+                case .apiConnection:
+                    AISettingsSpeechAPIStatusSectionView()
                 case .subtitleLearning, .correctionNotes:
                     SubtitleLearningHostView(
                         activeTab: selectedTab,
@@ -164,6 +169,42 @@ private struct AISettingsCategoryView: View {
         .onChange(of: externalAIProjectURL) { _, url in
             externalAIConnection.updateProject(url.map(FinalierProjectPaths.projectID(for:)))
         }
+    }
+
+    /// AITAB1213: one list of the user's own keys. The cloud recognition
+    /// cards are the ones Settings > System shows while the AI tab is closed.
+    private var apiKeysContent: some View {
+        VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
+            SettingsPopupSectionLabel(
+                title: appUILocalization.text(AppUIStrings.settingsAIAPIKeysTabTitle)
+            )
+            Text(appUILocalization.text(AppUIStrings.settingsAIAPIKeysDetail))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ForEach(AISettingsAPIKeyEntry.allCases, id: \.self) { entry in
+                if let provider = entry.cloudSTTProvider {
+                    if SettingsCloudKeySectionPlacement.shows(
+                        .aiAPIKeys,
+                        connectionPreviewEnabled: EditorSettingsPopupView.showsExternalAIConnectionPreview
+                    ) {
+                        CartesiaInkSettingsSectionView(
+                            provider: provider,
+                            showsSectionLabel: false,
+                            credentials: CartesiaInkKeychainCredentialStore(provider: provider)
+                        )
+                    }
+                } else {
+                    ExternalAIConnectionSectionView(
+                        coordinator: externalAIConnection,
+                        showsKeyOnly: true
+                    )
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("section.settings.ai.api_keys")
     }
 
     private var providerContent: some View {
@@ -289,14 +330,7 @@ private struct AISettingsCategoryView: View {
     }
 
     private func tabTitle(_ tab: AISettingsTab) -> String {
-        switch tab {
-        case .providers:
-            return appUILocalization.text(AppUIStrings.settingsAIProvidersSectionTitle)
-        case .subtitleLearning:
-            return appUILocalization.text("Subtitle Learning")
-        case .correctionNotes:
-            return appUILocalization.text(AppUIStrings.settingsAICorrectionNotesTabTitle)
-        }
+        appUILocalization.text(tab.titleSource)
     }
 }
 

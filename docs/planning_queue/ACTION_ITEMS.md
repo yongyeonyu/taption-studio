@@ -464,6 +464,25 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 - **CANVENC1201 canvas export and HEVC settings**
   (`CANVAS_EXPORT_ENCODER_DESIGN.md`): physical export proof (2A); Final Cut
   transform mapping not verified.
+- **STTUNI1213 Auto Caption model list in two groups**
+  (`ios/Reports/STTUNI1213/result.md`): in source, uncommitted on
+  `claude/sttuni1213` for review. Cohere checkpoints are rows of the list and
+  cloud engines have their own group; the STT1 pick decides the engine. Unit
+  tests and two simulator screenshots of the popup (English). Open: the popup
+  has not been looked at in Korean or on a device (2A); the connection check has only been measured
+  with a made-up key (401), so one check with a real Cartesia and a real
+  ElevenLabs key is the owner's; a Cohere or cloud model in STT2 reports the
+  lane blocked (no post-pass adapter); the removed section's line about the
+  engine's limit (no word-level timing) and its Beta mark are not shown in a
+  row; Help copy not updated.
+- **AITAB1213 AI tab in five sub-tabs** (`ios/Reports/AITAB1213/result.md`):
+  in source, uncommitted on `claude/sttuni1213` for review. API Keys, AI
+  Agent Connection, AI API Connection, Subtitle Learning, Correction Notes.
+  Owner 2026-12-14 ("API 키 탭에만"): the cloud key cards are in one place,
+  API Keys while the AI tab is open and System while it is closed (today's
+  Release). Unit tests only. Open: the sub-tabs have not been looked at on a simulator or a
+  device; five titles in one segmented row on a narrow width; the Claude key
+  card is in both API Keys and AI Agent Connection.
 - **CTR1208A03 Cohere Transcribe, optional on-device engine, beta, and
   FluidAudio 0.18.6** (`ios/Reports/CTR1208A03/result.md`, `measurement.md`):
   in source and shown in Release in the Auto Caption tab under the model
@@ -504,18 +523,27 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   auto-caption SRT.
 - **FEAT-034 Stickers and Emoticon Canvas** (`TXTDCR1205`, `EMOCNV1209`;
   `TEXT_STICKER_DECOR_DESIGN.md`): stickers, emoji, My Stickers, caption to
-  sticker, handwriting, burned export and the canvas row under the global
-  canvas are in source (PR #55). Open: VoiceOver focus rectangle of a bar
-  covers the whole row (fix before release); Release stack gate; photo
-  cutout, animated stickers, pack export/import, stickers following caption
-  edits and cuts; BOKKI Editor adoption of the shared kit.
-  `HWDONE1213` (owner 2026-12-13, in source on `upstream/main` + worktree,
-  not committed): ✓ on the handwriting screen no longer plays or pauses the
-  video; full-screen handwriting pad with dot grid, one cell per character,
-  sideways scroll and a live preview; writing effect with the typing
-  effect's four speeds (`HWFX1213`); add menu with tabs and emoji categories
-  (`EMOCAT1213`, 171 Fluent Emoji in seven categories). Open: the pen badge and speed popup on the emoticon segment bar wait for
-  `EMOSEG1213` to land.
+  sticker, handwriting and burned export are in source (PR #55). EMOSEG1213
+  (owner 2026-12-13): one emoticon segment row directly under the subtitle
+  segments on the zoomed timeline (overlapping stickers overlap in the row,
+  front one on top) and a read-only emoticon lane inside the global canvas
+  box replace the row under the global canvas. Open: VoiceOver focus
+  rectangle of a bar covers the whole row (fix before release); Release stack
+  gate; playhead line does not cross the emoticon row; photo cutout, animated
+  stickers, pack export/import, stickers following caption edits and cuts;
+  BOKKI Editor adoption of the shared kit; emoticons into the Final Cut
+  export as one PNG clip per sticker with an "Emoticons" role, keyframes or a
+  short alpha movie for motion (owner 2026-12-13, 1-1 and 2-1); emoticons into
+  the LumaFusion archive later, once a sample archive made in LumaFusion is
+  available (owner 3-1) (`EMOTICON_INTERCHANGE_DESIGN.md`); the transparent
+  subtitle video does not draw decoration although the design record says it
+  does.
+  `HWDONE1213` (owner 2026-12-13): ✓ on the handwriting screen no longer
+  plays or pauses the video; full-screen handwriting pad with dot grid, one
+  cell per character, sideways scroll and a live preview; writing effect
+  with the typing effect's four speeds (`HWFX1213`); add menu with tabs and
+  171 Fluent Emoji in seven categories (`EMOCAT1213`). Open: a pen badge on
+  handwriting bars of the emoticon segment row.
 - **FEAT-039 Subtitle handwriting effect** (owner 2026-12-13, "A, B 둘 다"):
   a caption written by a pen, set like the typing effect. Design and owner
   decisions B1–B3 in `docs/product_behavior/SUBTITLE_HANDWRITING_EFFECT_DESIGN.md`;
@@ -534,11 +562,12 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 ### In progress — more devices (`MACCAT1205`)
 
 - **FEAT-035 Mac, iPhone, iPhone Duo** (`MULTIPLATFORM_SUPPORT_PLAN.md`; one
-  purchase, price unchanged). In `main`: Catalyst slices for AOM, WebM and the
-  waveform runtime. Open: dav1d (needs meson/ninja), WebRTC APM and
-  cut-analysis slices; then Catalyst on the app target on a branch only. No
-  TestFlight or review build enables another family before the owner
-  schedules it.
+  purchase, price unchanged). Catalyst slices for all six binary
+  XCFrameworks (2026-12-13). The app builds and launches for Mac Catalyst,
+  in `main` since 2026-12-13 (owner); the iPad app stays `UIDeviceFamily`
+  `[2]`. Open: Mac menus, windows, shortcuts, files, microphone, Release Mac
+  build and the hands-on Mac checklist (stage 1); adding the macOS platform
+  and uploading a Mac build in App Store Connect is the owner's step.
 - **FEAT-002 iPhone editor** (`boundaries/editor-ui.md`): hands-on physical
   iPhone pass (2B); fix the relaunch flake in
   `PhoneSurfaceScreenshotUITests`/`PhonePopupInventoryUITests` ("start-ch2
@@ -797,8 +826,10 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   subtitle timing equal the source; HEVC with a keyframe every second
   (`ffprobe`); Speed Cut shows the not-applied notice.
 - [ ] **FEAT-034 stickers on the Emoticon Canvas** (next candidate). From the
-  row under the global canvas, portrait and landscape: bars line up with the
-  subtitle bars; overlapping stickers in separate lanes; add text, bubble,
+  emoticon row under the subtitle segments, portrait and landscape: bars line
+  up with the subtitle blocks and move with them in playback, scrub and pinch;
+  the global canvas box shows the emoticon lane inside its border;
+  overlapping stickers overlap in the one row, front one on top; add text, bubble,
   emoji, handwriting (쓴 그대로 재생 replays), shape; new sticker at the
   playhead, selected; tap a bar or sticker opens its menu, back returns to the
   subtitle list at the same scroll; body drag moves and end drag trims with
@@ -814,14 +845,20 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   effect button and speed slider change its replay, and a slow speed
   lengthens a short sticker. Add menu: the five tabs stay on top while the
   grid scrolls; each emoji category shows its own emoji.
+- [ ] **FEAT-034 LumaFusion sample for emoticons** (owner 3-1, later): in
+  LumaFusion, put one PNG on an overlay track, move, scale, rotate and fade
+  it, export the project archive and hand it over; emoticon export to
+  LumaFusion starts from it (`EMOTICON_INTERCHANGE_DESIGN.md`).
 - [ ] **FEAT-037 local correction** (next candidate, model downloaded): the
   seven-step checklist in `ios/Reports/QWNOPN1208/result.md`.
 - [ ] **CTR1208A03 Cohere Transcribe (Beta)** (tell the owner before the
   first download): Auto Caption tab, under the model list. Nano download on
   device storage and a real network, cancel once, turn it on, one Auto
   Caption run on real footage; speed, peak memory and heat; the fallback line
-  when the model is missing; the 2.0 row on an 8 GB and on a 12 GB or larger
-  iPad; delete frees the space; Release build and main-stack gate.
+  when the model is missing; the 2.0 row offered on an 8 GB M1-or-later iPad
+  and refused on a 6 GB one (gate lowered from 12 GB, owner 2026-12-13,
+  `COH8GB1213`), and one 2.0 run on an 8 GB iPad that the system does not end
+  for memory; delete frees the space; Release build and main-stack gate.
 - [ ] **CTR1208A03 Neural Speaker Model on FluidAudio 0.18.6**: upgrade an
   install that holds the 0.15.5 model, download again, speaker labels on the
   owner's two-voice media match the previous build.

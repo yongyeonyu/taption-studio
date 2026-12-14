@@ -4261,6 +4261,20 @@
 "settingsAIQuestionCloseTitle" = "Close";
 "settingsAIQuestionJumpHint" = "Moves the playhead to this line.";
 "Moves the playhead to this line." = "Moves the playhead to this line.";
+"settingsAIAPIKeysTabTitle" = "API Keys";
+"API Keys" = "API Keys";
+"settingsAIAgentConnectionTabTitle" = "AI Agent Connection";
+"AI Agent Connection" = "AI Agent Connection";
+"settingsAIAPIConnectionTabTitle" = "AI API Connection";
+"AI API Connection" = "AI API Connection";
+"settingsAIAPIKeysDetail" = "Keys are kept in the Keychain on this device only.";
+"Keys are kept in the Keychain on this device only." = "Keys are kept in the Keychain on this device only.";
+"settingsAISpeechAPISectionTitle" = "Speech APIs";
+"Speech APIs" = "Speech APIs";
+"settingsAISpeechAPINotConnectedStatus" = "Not connected";
+"Not connected" = "Not connected";
+"settingsAISpeechAPIListDetail" = "Connected speech APIs appear in the Cloud group of the Auto Caption model list.";
+"Connected speech APIs appear in the Cloud group of the Auto Caption model list." = "Connected speech APIs appear in the Cloud group of the Auto Caption model list.";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "Fillers and Silences";
@@ -6516,6 +6530,21 @@
 "The translation or subtitles changed, so nothing was applied. Run it again." = "The translation or subtitles changed, so nothing was applied. Run it again.";
 "autoTranslationAIReviewCancelledMessage" = "Translation review cancelled.";
 "Translation review cancelled." = "Translation review cancelled.";
+"autoCaptionSTT2SkippedBehindOptionalSTT1Notice" = "STT2 is skipped while a Cohere or cloud model holds STT1.";
+"STT2 is skipped while a Cohere or cloud model holds STT1." = "STT2 is skipped while a Cohere or cloud model holds STT1.";
+"autoCaptionSTT2OptionalEngineUnsupportedNotice" = "Cohere and cloud models cannot run the STT2 refinement pass yet, so STT2 will be skipped.";
+"Cohere and cloud models cannot run the STT2 refinement pass yet, so STT2 will be skipped." = "Cohere and cloud models cannot run the STT2 refinement pass yet, so STT2 will be skipped.";
+"sttModelGroupOnDeviceTitle" = "On this device";
+"On this device" = "On this device";
+"sttModelGroupCloudTitle" = "Cloud";
+"Cloud" = "Cloud";
+"sttModelCloudConnectInSettings" = "Connect in Settings to use";
+"Connect in Settings to use" = "Connect in Settings to use";
+"sttModelCloudConnectedStatus" = "Connected";
+"cloudRecognitionConnectionKeyRejected" = "The provider did not accept the key. Check it and save it again.";
+"The provider did not accept the key. Check it and save it again." = "The provider did not accept the key. Check it and save it again.";
+"cloudRecognitionConnectionUnreachable" = "The connection could not be checked. Check the network and try again.";
+"The connection could not be checked. Check the network and try again." = "The connection could not be checked. Check the network and try again.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "Microphone waveform";

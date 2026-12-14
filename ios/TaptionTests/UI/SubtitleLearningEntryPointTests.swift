@@ -197,7 +197,9 @@ struct SubtitleLearningEntryPointTests {
         #expect(settingsSource.contains("ScrollView {"))
         #expect(aiSource.contains("CompactPopupSegmentedControl("))
         #expect(aiSource.contains("SettingsPopupCard"))
-        #expect(aiSource.contains("settingsAICorrectionNotesTabTitle"))
+        // AITAB1213: sub-tab titles moved to `AISettingsTab.titleSource`.
+        #expect(AISettingsTab.correctionNotes.titleSource == AppUIStrings.settingsAICorrectionNotesTabTitle)
+        #expect(aiSource.contains("tab.titleSource"))
         #expect(!learningSource.contains("NavigationStack"))
         #expect(!learningSource.contains("navigationDestination"))
         #expect(!learningSource.contains("PrimaryEditorPopupScrim"))

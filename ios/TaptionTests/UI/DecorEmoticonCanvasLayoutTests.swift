@@ -1,12 +1,14 @@
 import CoreGraphics
 import FinalierDecorKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Taption
 
-/// EMOCNV1209: the Emoticon Canvas row stacks overlapping items in lanes,
-/// draws them on the global canvas's time axis, and turns a touch into a
-/// selection, a move or a trim.
+/// EMOCNV1209 / EMOSEG1213: the emoticon row keeps every item in ONE row
+/// (overlapping items overlap, the front one drawn last), draws them on the
+/// zoomed timeline's and the global canvas's time axes, and turns a touch
+/// into a selection, a move or a trim.
 @MainActor
 struct DecorEmoticonCanvasLayoutTests {
     private typealias Layout = DecorEmoticonCanvasLayout
@@ -24,20 +26,84 @@ struct DecorEmoticonCanvasLayoutTests {
 
     private let size = CGSize(width: 1000, height: 44)
 
-    @Test func itemsThatOverlapInTimeGetDifferentLanes() {
-        let lanes = Layout.lanes(for: [
-            item("a", 0..<100), item("b", 50..<150), item("c", 60..<70), item("d", 100..<200),
-        ])
-        #expect(lanes["a"] == 0)
-        #expect(lanes["b"] == 1)
-        #expect(lanes["c"] == 2)
-        // "d" starts exactly where "a" ends, so it reuses the first lane.
-        #expect(lanes["d"] == 0)
+    @Test func overlappingItemsShareTheOneRowAtFullHeight() {
+        let bars = Layout.bars(
+            for: DecorDocument(items: [
+                item("a", 0..<100), item("b", 50..<150), item("c", 60..<70), item("d", 100..<200),
+            ]),
+            size: size, totalFrames: 1_000)
+        #expect(bars.count == 4)
+        // Every bar fills the same row: no second lane for an overlap.
+        #expect(Set(bars.map(\.rect.minY)) == [1])
+        #expect(Set(bars.map(\.rect.height)) == [size.height - 2])
+        let a = bars.first { $0.id == "a" }!.rect
+        let b = bars.first { $0.id == "b" }!.rect
+        #expect(a.intersects(b))
     }
 
-    @Test func itemsThatDoNotOverlapShareOneLane() {
-        let lanes = Layout.lanes(for: [item("b", 300..<400), item("a", 0..<100), item("c", 100..<300)])
-        #expect(Set(lanes.values) == [0])
+    @Test func theFrontItemIsDrawnLast() {
+        let items = [item("a", 0..<100, layer: 2), item("b", 0..<100), item("c", 0..<100), item("d", 0..<100, layer: -1)]
+        // Smaller layer behind; same layer: later in the document in front.
+        #expect(Layout.drawOrder(of: items).map { items[$0].id } == ["d", "b", "c", "a"])
+        // The selected item comes to the front while it is selected.
+        #expect(Layout.drawOrder(of: items, selectedID: "b").map { items[$0].id } == ["d", "c", "a", "b"])
+        let bars = Layout.bars(for: DecorDocument(items: items), size: size, totalFrames: 1_000)
+        #expect(bars.map(\.id) == ["d", "b", "c", "a"])
+    }
+
+    @Test func aTouchOnOverlappingBarsPicksTheFrontOne() throws {
+        let document = DecorDocument(items: [item("a", 0..<500), item("b", 100..<600)])
+        let bars = Layout.bars(for: document, size: size, totalFrames: 1_000)
+        // Inside the overlap the front item (later in the document) wins.
+        #expect(Layout.hit(at: CGPoint(x: 300, y: 22), bars: bars)?.id == "b")
+        // Where only "a" is, "a" is reached.
+        #expect(Layout.hit(at: CGPoint(x: 50, y: 22), bars: bars)?.id == "a")
+        // A selected "a" comes to the front and takes the overlap.
+        let selected = Layout.bars(for: document, size: size, totalFrames: 1_000, selectedID: "a")
+        #expect(Layout.hit(at: CGPoint(x: 300, y: 22), bars: selected)?.id == "a")
+    }
+
+    @Test func zoomedRowBarsFollowTheZoomedTimelineMapping() throws {
+        let total = 3_000
+        // A zoomed timeline: 30 000 pt of content for 3 000 frames.
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_000, contentWidth: 30_000, contentOffsetX: -12_000,
+            playheadContentX: 12_500, playheadScreenX: 500, isPlayheadVisible: true)
+        let document = DecorDocument(items: [item("a", 1_200..<1_260), item("b", 1_230..<1_300)])
+        let bars = Layout.bars(
+            for: document, rowHeight: 44, rowWidth: layout.contentWidth,
+            xForFrame: { layout.contentX(frame: $0, totalFrames: total) })
+        let a = try #require(bars.first { $0.id == "a" })
+        let b = try #require(bars.first { $0.id == "b" })
+        // A subtitle block with the same frames starts and ends at the same x.
+        #expect(abs(a.rect.minX - layout.contentX(frame: 1_200, totalFrames: total)) < 0.001)
+        #expect(abs(a.rect.maxX - layout.contentX(frame: 1_260, totalFrames: total)) < 0.001)
+        #expect(abs(a.rect.width - 600) < 0.5)
+        #expect(a.rect.minY == b.rect.minY)
+        #expect(a.rect.intersects(b.rect))
+
+        // A drag of 100 pt on that row is 10 frames.
+        let pointsPerFrame = DecorEmoticonSegmentRowGeometry.pointsPerFrame(
+            contentWidth: layout.contentWidth, totalFrames: total)
+        let moved = Layout.dragged(
+            item("a", 1_200..<1_260), zone: .body, translationX: 100,
+            pointsPerFrame: pointsPerFrame, totalFrames: total)
+        #expect(moved.startFrame == 1_210)
+        #expect(moved.endFrameExclusive == 1_270)
+    }
+
+    @Test func onlyTheBarsTakeTouchesInTheRow() throws {
+        let bars = Layout.bars(
+            for: DecorDocument(items: [item("a", 100..<400), item("thin", 800..<801)]),
+            size: size, totalFrames: 1_000)
+        let shape = DecorEmoticonBarHitShape(rects: bars.map(DecorEmoticonCanvasView.hitRect(for:)))
+            .path(in: CGRect(origin: .zero, size: size))
+        let a = try #require(bars.first { $0.id == "a" })
+        let thin = try #require(bars.first { $0.id == "thin" })
+        #expect(shape.contains(CGPoint(x: a.rect.midX, y: 2)))
+        #expect(shape.contains(CGPoint(x: thin.rect.midX + 20, y: 40)))
+        // Empty row: the touch belongs to the timeline underneath.
+        #expect(shape.contains(CGPoint(x: 600, y: 22)) == false)
     }
 
     @Test func barsUseTheGlobalCanvasTimeAxis() throws {
@@ -53,8 +119,9 @@ struct DecorEmoticonCanvasLayoutTests {
         #expect(expectedEnd > expectedStart)
         // One frame later is drawn further right: the mapping is not constant.
         #expect(b.rect.minX > a.rect.minX)
-        #expect(a.lane != b.lane)
-        #expect(a.rect.intersects(b.rect) == false)
+        // EMOSEG1213: the two overlapping items overlap in the one row.
+        #expect(a.rect.minY == b.rect.minY)
+        #expect(a.rect.intersects(b.rect))
     }
 
     @Test func aVeryShortItemStaysVisibleAndInsideTheRow() throws {
@@ -88,15 +155,6 @@ struct DecorEmoticonCanvasLayoutTests {
         #expect(bar.rect.width < Layout.minimumHitWidth)
         #expect(Layout.hit(at: CGPoint(x: bar.rect.midX + 20, y: 40), bars: bars) == Layout.Hit(id: "a", zone: .body))
         #expect(Layout.hit(at: CGPoint(x: bar.rect.midX + 30, y: 40), bars: bars) == nil)
-    }
-
-    @Test func aTouchPicksTheLaneUnderTheFinger() throws {
-        let bars = Layout.bars(
-            for: DecorDocument(items: [item("a", 0..<500), item("b", 100..<600)]), size: size, totalFrames: 1_000)
-        let a = try #require(bars.first { $0.id == "a" })
-        let b = try #require(bars.first { $0.id == "b" })
-        #expect(Layout.hit(at: CGPoint(x: 300, y: a.rect.midY), bars: bars)?.id == "a")
-        #expect(Layout.hit(at: CGPoint(x: 300, y: b.rect.midY), bars: bars)?.id == "b")
     }
 
     @Test func draggingTheBodyMovesTheItemAndKeepsItsLength() {
@@ -176,15 +234,46 @@ struct DecorEmoticonCanvasLayoutTests {
         #expect(decor.editorPanel == nil)
     }
 
+    @Test func theWhiteVisibleWindowBoxCoversTheEmoticonLane() {
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: 520)
+        let boxHeight = metrics.globalCanvasBoxHeight
+        let lane = SubtitleGlobalCanvasView.resolvedEmoticonLaneHeight(
+            metrics.emoticonOverviewLaneHeight, boxHeight: boxHeight)
+        #expect(lane == metrics.emoticonOverviewLaneHeight)
+        #expect(lane > 0)
+        // The global canvas view is the whole box; its visible-window box is
+        // drawn over its full bounds, so it reaches down through the lane.
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: boxHeight)
+        let box = SubtitleGlobalCanvasFrameGeometry.viewportBox(
+            startFrame: 100, endFrame: 300, canvasBounds: bounds, totalFrames: 1_000)
+        let laneRect = CGRect(x: 0, y: boxHeight - lane, width: 1000, height: lane)
+        #expect(box.pathRect.minY <= laneRect.minY)
+        // The box's bottom edge (inset 3 pt from the canvas edge) lies below
+        // the middle of the lane, so the lane's bars are inside the box.
+        #expect(box.pathRect.maxY > laneRect.midY)
+        // The lane never crowds out the subtitle lanes above it.
+        #expect(SubtitleGlobalCanvasView.resolvedEmoticonLaneHeight(40, boxHeight: 30) == 10)
+        #expect(SubtitleGlobalCanvasView.resolvedEmoticonLaneHeight(0, boxHeight: 30) == 0)
+    }
+
     @Test func theRowTakesItsHeightFromTheTouchWidgetOnlyWhenThereIsRoom() {
         let roomy = SubtitleSegmentsPanelLayoutMetrics.resolve(for: 520)
         #expect(roomy.emoticonCanvasHeight == SubtitleSegmentsPanelLayoutMetrics.emoticonCanvasRowHeight)
+        // EMOSEG1213: the emoticon lane is inside the global canvas box.
+        #expect(roomy.emoticonOverviewLaneHeight == SubtitleSegmentsPanelLayoutMetrics.emoticonOverviewLaneRowHeight)
+        #expect(roomy.globalCanvasBoxHeight == roomy.globalCanvasHeight + roomy.emoticonOverviewLaneHeight)
         #expect(
-            roomy.trackHeight + roomy.trackToGlobalCanvasSpacing + roomy.globalCanvasHeight
-                + roomy.emoticonCanvasHeight + roomy.trackpadHeight == 520)
+            roomy.trackHeight + roomy.emoticonCanvasHeight + roomy.trackToGlobalCanvasSpacing
+                + roomy.globalCanvasBoxHeight + roomy.trackpadHeight == 520)
+        // Keyboard lift keeps the row and the whole box visible.
+        #expect(
+            roomy.keyboardLiftVisibleHeight
+                == roomy.trackHeight + roomy.emoticonCanvasHeight + roomy.trackToGlobalCanvasSpacing
+                + roomy.globalCanvasBoxHeight)
         #expect(roomy.trackpadHeight >= SubtitleSegmentsPanelLayoutMetrics.minimumTrackpadHeightBelowEmoticonCanvas)
         let tight = SubtitleSegmentsPanelLayoutMetrics.resolve(for: 240)
         #expect(tight.emoticonCanvasHeight == 0)
+        #expect(tight.emoticonOverviewLaneHeight == 0)
         let editing = SubtitleSegmentsPanelLayoutMetrics.timelineStackOnly(for: 520, trackHeightOverride: 90)
         #expect(editing.emoticonCanvasHeight == 0)
     }

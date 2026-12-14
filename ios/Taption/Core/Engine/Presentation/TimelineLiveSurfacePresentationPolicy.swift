@@ -107,7 +107,11 @@ nonisolated enum TimelineLiveSurfacePresentationPolicy {
     static let gpuResidentBaseSurfaceRoles: Set<String> = [
         "waveform_panel",
         clipLaneRole,
-        "subtitle_frame_track"
+        "subtitle_frame_track",
+        // EMOSEG1213: the emoticon segment row under the subtitle segments
+        // moves inside the same render-clock tick as the subtitle lane. It has
+        // no vector replacement, so a pinch scales its page like the waveform.
+        "emoticon_segment_row"
     ]
 
     /// Launch-frozen A/B for the clip lane rejoining the retained path.

@@ -50,10 +50,13 @@ package, never app code.
   reached through one thin `ContentViewModel+Decor.swift` bridge; timeline bars
   belong to the multi-layer timeline owner, which consumes `DecorLayerBar`.
   Until that owner exists the Emoticon Canvas row (`EMOCNV1209`) is its first
-  consumer: `DecorEmoticonCanvasLayout` (lanes, frame-to-x on the global
-  canvas's mapping, touch and drag rules) and `DecorEmoticonCanvasView` (the
-  row and the menus shown in the subtitle editor's place) stay in
-  `Features/Decor/`. `SubtitleSegmentsPanelView` only places the row, and
+  consumer: `DecorEmoticonCanvasLayout` (one-row stacking order, frame-to-x
+  on any mapping, touch and drag rules), `DecorEmoticonCanvasView` (the bars
+  and the menus shown in the subtitle editor's place) and
+  `DecorEmoticonSegmentRowView` (the row on the zoomed timeline, drawn through
+  the shared `TimelineViewportCanvas`, `EMOSEG1213`) stay in
+  `Features/Decor/`. `SubtitleSegmentsPanelView` only places the row and the
+  emoticon lane inside the global canvas box, and
   `SubtitleSegmentsPanelLayoutMetrics` only gives it height; which menu is
   open is `DecorCoordinator` state, never `ContentViewModel`'s.
 - A format change needs both readers. `readableSchemas` is a set, and an older
@@ -82,10 +85,11 @@ Use only the layers the feature actually needs. A feature folder is an ownership
 boundary, not permission to create duplicate policy or storage.
 
 Worked example, the optional Cohere Transcribe engine (`CTR1208A03`): the
-choice is app-preference state in `CohereTranscribeSelectionStore`; the run,
+choice is the Auto Caption list's STT1 pick (`STTUNI1213`; the list's rules
+live in `Core/Release/Speech/SpeechRecognitionModelList.swift`); the run,
 its text rules and the device gate are UI-free owners in
 `Core/Release/Speech/Cohere/`; the model files have one persistence owner,
-`CohereTranscribeModelInstaller`; the run gate and the settings section live in
+`CohereTranscribeModelInstaller`; the run gate and the download center live in
 `UI/Release/Features/CohereRecognition/`. `ContentViewModel` holds the gate and
 routes one armed run into the existing chunk-to-subtitle path; it owns no
 download, retry or timing rule of the engine. Nothing is written to the

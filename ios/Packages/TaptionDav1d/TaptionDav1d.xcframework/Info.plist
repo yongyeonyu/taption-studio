@@ -20,6 +20,22 @@
 		</dict>
 		<dict>
 			<key>BinaryPath</key>
+			<string>TaptionDav1d.framework/Versions/A/TaptionDav1d</string>
+			<key>LibraryIdentifier</key>
+			<string>ios-arm64-maccatalyst</string>
+			<key>LibraryPath</key>
+			<string>TaptionDav1d.framework</string>
+			<key>SupportedArchitectures</key>
+			<array>
+				<string>arm64</string>
+			</array>
+			<key>SupportedPlatform</key>
+			<string>ios</string>
+			<key>SupportedPlatformVariant</key>
+			<string>maccatalyst</string>
+		</dict>
+		<dict>
+			<key>BinaryPath</key>
 			<string>TaptionDav1d.framework/TaptionDav1d</string>
 			<key>LibraryIdentifier</key>
 			<string>ios-arm64-simulator</string>
