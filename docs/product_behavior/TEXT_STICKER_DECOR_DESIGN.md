@@ -26,9 +26,15 @@ Subtitles stay as they are. Decoration is a separate feature and separate data.
 
 ## Product rules
 
-- Decoration never changes subtitle text, timing, translation, SRT/WebVTT or
-  FCPXML output, or the lossless smart-cut path. It appears only in rendered
-  video: burned export and the transparent subtitle video.
+- Decoration never changes subtitle text, timing, translation, SRT/WebVTT,
+  the subtitles' FCPXML elements, or the lossless smart-cut path. It appears in
+  rendered video (burned export and the transparent subtitle video) and, since
+  `FCPEMO1214` (owner 2026-12-13, choices 1-1 and 2-1), in the Final Cut Pro
+  bundle as its own clips: one PNG per item with the "Emoticons" role on lanes
+  above the subtitles, keyframes for entrance and exit motion, a short alpha
+  movie per item for motion FCPXML cannot express
+  (`EMOTICON_INTERCHANGE_DESIGN.md`). A project without decoration writes the
+  same FCPXML as before.
 - One immutable plan drives the editor preview, reopen and export, so the three
   cannot disagree. All motion is a pure function of the frame number; there is
   no clock, no random source and no per-device state.

@@ -509,6 +509,15 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   covers the whole row (fix before release); Release stack gate; photo
   cutout, animated stickers, pack export/import, stickers following caption
   edits and cuts; BOKKI Editor adoption of the shared kit.
+- **FEAT-034 emoticons in the Final Cut bundle** (`FCPEMO1214`, owner
+  2026-12-13 choices 1-1 and 2-1; `EMOTICON_INTERCHANGE_DESIGN.md`): one PNG
+  clip per sticker with the "Emoticons" role above the subtitle lanes,
+  keyframes for entrance/exit, an alpha movie for other motion; in source with
+  behavior tests (`ios/Reports/FCPEMO1214/result.md`). `FCPSTY1214` moved the
+  subtitle `text-style-def` out of `<resources>` (DTD violation that makes
+  Final Cut reject the file); a bundle with emoticons and captions now
+  validates against Apple's FCPXML 1.10 DTD. Open: import into Final Cut Pro
+  on a Mac (owner checklist).
 - **FEAT-037 Local Qwen3 subtitle correction** (`QWNOPN1208`, owner
   2026-12-08): local model is the default corrector, dictionary check without
   it, download about 1 GB, no auto-download. In source: polish runtime, second
@@ -795,6 +804,13 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   one Undo each; locked items stay; caption to sticker; My Stickers survives a
   relaunch; reopen and burned export match the preview; VoiceOver reads row,
   bars and buttons.
+- [ ] **FCPEMO1214 emoticons in Final Cut.** Export the Final Cut bundle of a
+  project with a still sticker, a faded/sliding one, a looping one and
+  overlapping stickers; on a Mac, open the `.fcpxml` in Final Cut Pro: each
+  sticker is its own clip with the Emoticons role above the captions, at the
+  same place, size, turn and opacity as in the app; fades and slides play
+  from keyframes; the looping one plays as a transparent movie; front
+  stickers cover back ones; Timeline Index can hide the Emoticons role.
 - [ ] **FEAT-037 local correction** (next candidate, model downloaded): the
   seven-step checklist in `ios/Reports/QWNOPN1208/result.md`.
 - [ ] **CTR1208A03 Cohere Transcribe (Beta)** (tell the owner before the
