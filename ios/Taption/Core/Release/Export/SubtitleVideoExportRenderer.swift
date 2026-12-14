@@ -560,10 +560,11 @@ enum SubtitleVideoExportRenderer {
         sourceDisplayName: String?,
         fallbackBaseName: String,
         fps: Double,
-        isPremiumActive: Bool = true
+        isPremiumActive: Bool = true,
+        hasDecor: Bool = false
     ) throws -> SubtitleVideoExportPlan {
         let normalizedSubtitles = subtitles.filter { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        guard !normalizedSubtitles.isEmpty else {
+        guard !normalizedSubtitles.isEmpty || hasDecor else {
             throw SubtitleVideoExportValidationError.noSubtitles
         }
 
