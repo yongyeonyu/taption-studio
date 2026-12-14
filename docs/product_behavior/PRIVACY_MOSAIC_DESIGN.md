@@ -22,7 +22,7 @@
 | 굽기 내보내기 | `AVAssetReader`/`AVAssetWriter` 프레임 단위 합성, 오디오 인터리브, 취소·실패 시 부분 산출물 금지 | `SUBTITLE_VIDEO_EXPORT_CONTRACT.md` |
 | 스마트컷 | **무손실(원본 복사) 경로** — 효과를 렌더할 수 없다 | `FEATURE_BOUNDARIES.md`, `export-video.md` |
 | 공유 포맷 경계 | `.finalier`는 BOKKI Editor와 공유(`finalier-kit` 심링크). 포맷 변경 = kit 커밋·태그 + 양쪽 리더 + **바이트 왕복** + 각 앱에서 한 프로젝트 열기 | `FEATURE_BOUNDARIES.md` |
-| 수익화 정책 | 출시 무료·광고·IAP 없음. 기능별 과금 금지 | `MONETIZATION_AND_HELP_POLICY.md` |
+| 수익화 정책 | 유료 출시·광고·IAP 없음. 기능별 과금 금지 | `MONETIZATION_AND_HELP_POLICY.md` |
 | 개인정보 원칙 | 로컬 우선. 네트워크 기능은 선택·명시·프로젝트 정본과 분리 | `PRODUCT_DEFINITION.md` |
 
 ## 2. 기능 사양(제안)
@@ -61,7 +61,7 @@
 ## 3. 비용·정책
 
 - **비용 0원**: 온디바이스 연산뿐이다. 서버·API·크레딧·모델 다운로드가 없다(얼굴·문자·사각형 검출은 OS 내장). GPU/ANE 시간은 기기 전력이지 돈이 아니다.
-- **무료 기능**: `MONETIZATION_AND_HELP_POLICY.md`(출시 무료·광고·IAP 없음)와 충돌하지 않는다. 별도 과금을 만들지 않는다.
+- **추가 과금 없음**: `MONETIZATION_AND_HELP_POLICY.md`(유료 출시·광고·IAP 없음)와 충돌하지 않는다. 별도 과금을 만들지 않는다.
 - **개인정보**: 얼굴·번호판 데이터가 기기를 떠나지 않는다. 그래서 App Store 개인정보 라벨 변경이 필요 없다(수집 항목 추가 없음). 단 진단 로그에 영역 좌표·프레임만 남기고 **얼굴 이미지·특징값은 남기지 않는다**(`DiagnosticsUserContentMask.swift` 경로 준수).
 - **도움말 문구**: "가린 결과는 100% 보장이 아니다 — 내보내기 전에 미리보기로 확인하세요"를 넣는다.
 

@@ -1,6 +1,6 @@
 # Export and video-output boundaries
 
-Loudness, WebVTT, AV1, subtitle rendering/overlay, burned and smart-cut export. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
+Loudness, WebVTT, AV1, subtitle rendering/overlay, jamo typing effect, subtitle emphasis, decor/emoticon export, burned and smart-cut export. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
 ## Burned-video loudness normalization
 
@@ -418,7 +418,7 @@ Caption text, timing, ids and speakers never change.
   at most two places per line; colour proposals take the first emphasis
   colour. Accepting goes through `ProposedChapterMarkerBridge.applyEmphasis`
   (no new ContentView environment) into the emphasis owner, one Undo;
-  typing-effect lines are skipped. Section in the AI settings Providers tab.
+  typing-effect lines are skipped. Section in the AI settings AI Agent Connection tab.
 - **Manual (stage 5):** selecting words in the editing field puts
   "Emphasize" (bold, italic, underline, four colours) first in the edit menu
   (`SubtitleEmphasisEditMenu`, `SubtitleEmphasisSpan.selection` keeps the
@@ -438,4 +438,17 @@ Caption text, timing, ids and speakers never change.
   `SubtitleEmphasisRenderTests` (raster
   pixels), `ContentViewModelTests` emphasis tests; physical preview/export
   proof is separate.
+
+## Decoration and emoticon export boundary (`FCPEMO1214`, `DECVID1214`)
+
+- **Final Cut bundle (`FCPEMO1214`, `FCPSTY1214`):**
+  `Core/Release/Export/FinalCutDecorExportPlanner.swift` and
+  `FinalCutDecorExportMedia.swift` place decoration/emoticon clips on
+  `Emoticons` role lanes above subtitles as PNGs or short HEVC-with-alpha
+  movies, keeping DTD-valid `text-style-def` placement.
+- **Transparent subtitle video (`DECVID1214`):**
+  `UI/Release/Features/Decor/DecorExportOverlay.swift` is consumed by
+  `SubtitleVideoExportRenderer.swift` so transparent HEVC-with-alpha subtitle
+  exports render decoration under subtitles with sparse-loop stops at decor
+  boundaries and motion.
 

@@ -37,7 +37,7 @@ appear as if written by a pen, the way the typing effect (`JAM1125A01`,
 
 | # | Question | Recommendation |
 |---|---|---|
-| B1 | Show the effect in the editor preview, or only in the export like the typing effect (owner 375)? | Preview too: a trace is hard to judge without seeing it |
+| B1 | Show the effect in the editor preview as well as export (as the typing effect does since 378), or only in export? | Preview too: a trace is hard to judge without seeing it |
 | B2 | Outline trace (any font, no data) or real stroke order (needs a licensed Hangul stroke data set)? | Outline trace now; stroke order only if the trace does not look written |
 | B3 | Free or Pro? | Same tier as the typing effect |
 

@@ -1,6 +1,6 @@
 # Editor and timeline boundaries
 
-Clip edit, touch widget, transitions, undo/redo, signed time editing and silence segments. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
+In-place clip reorder, touch widget, transitions, hidden clips, undo/redo, signed time editing, silence segments and playback rate. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
 ## Clean-room edit command boundary (`PIRE827B02`)
 
@@ -32,18 +32,14 @@ Clip edit, touch widget, transitions, undo/redo, signed time editing and silence
   exact receipt identity. App integration is not admitted until one Undo/save
   transaction and preview/apply parity are independently proven.
 
-## Clip Edit touch-widget mode boundary
+## In-place clip reorder boundary (`LAYDRG1205`)
 
-`LAYDRG1205` (owner decision 2026-12-05): the mode has no entry point any more.
-A held clip body reorders in place: `NLEClipStripView+InPlaceReorder.swift`
-owns the gesture, `Core/Engine/Policy/NLEClipInPlaceReorderPolicy.swift` the
-slot and edge-scroll decisions, and `ContentView` opens the reorder session
-below without setting `isClipReorderModeActive`, so no mode presentation
-mounts. Lift, live preview, one commit on release, no-op on return and cancel
-on interruption follow `docs/product_behavior/TIMELINE_LAYERS_DESIGN.md`. The
-session, preview and confirm/cancel ownership described below is unchanged and
-still in use; the thumbnail panel and the mode's layout branches are
-unreachable and await removal (`ACTION_ITEMS.md` Housekeeping).
+`LAYDRG1205` (owner decision 2026-12-05; unreachable Clip Edit mode removed in
+391): a held clip body reorders in place. `NLEClipStripView+InPlaceReorder.swift`
+owns the gesture, `Core/Engine/Policy/NLEClipInPlaceReorderPolicy.swift` owns
+the slot and edge-scroll decisions, and `ContentView` opens the reorder session
+below directly. Lift, live preview, one commit on release, no-op on return and
+cancel on interruption follow `docs/product_behavior/TIMELINE_LAYERS_DESIGN.md`.
 
 Stable clip IDs and source-owned subtitle words/VAD are the prepared ownership
 data; only affected ranges are reprojected. Navigation never implicitly
@@ -81,10 +77,10 @@ keeps interaction selection stable. Its single explicit navigation
 targets reach the mounted filmstrip scroll driver synchronously; SwiftUI scroll
 position is reconciliation, with its existing fallback used before native mount.
 
-- `UI/Release/Features/ClipReorderMode/` owns the SwiftUI presentation for one
-  transient Clip Edit session: thumbnails, one tap-or-qualified-lift gesture
-  lifecycle, scrolling subtitle rows, lower horizontal touchpad lane, footer,
-  interruption handling and the `begin -> preview -> confirm/cancel` lifecycle.
+- `UI/Release/Features/ClipReorderMode/` (`ClipReorderModeCoordinator.swift`,
+  `ClipReorderSessionSupport.swift`) owns the transient reorder session
+  coordinator, interruption handling and the `begin -> preview -> confirm/cancel`
+  lifecycle (the old thumbnail panel, touchpad lane and footer were removed).
 - `Packages/TaptionCoreEngine/NLE/NLEClipEditSessionPolicy.swift` owns UI-free
   stable-ID selection, permutation, staged deletion, neighboring focus,
   exact-boundary subtitle slicing, transition-removal requests, reset/cancel
@@ -118,20 +114,8 @@ position is reconciliation, with its existing fallback used before native mount.
   coordinator's expected revision is preserved while the transient permutation
   is projected back to the source clip order, then the mode is cancelled. A
   replaced document likewise never receives the old snapshot.
-- `NLEClipStripView.swift` limits ordinary clip-body input to selection and seek. Only
-  the lower-left control in the last `TrackpadSpecialTouchAreaView.swift` row
-  may enter reorder mode. Thumbnail drag/drop is owned entirely by the touch-widget
-  overlay in `VideoTimelinePanels.swift`; all other touch-widget input is
-  suppressed while the mode is active. The absolute landscape-editing frame
-  uses the same overlay and suppression contract through
-  `TimelineLandscapeEditingFrameControls.swift`.
-- Clip thumbnails are asynchronous, bounded runtime presentation keyed by clip
-  and media identity. They preserve each clip's source aspect ratio, bypass the
-  shared path cache for local files, and refresh from the runtime-media revision
-  if a source resolves or relinks while the mode is active. They are not project
-  data. A bounded decoded-image cache feeds a stable-ID lifted overlay from
-  gesture begin through release; the source slot remains reserved while nearby
-  thumbnails retarget, so pointer movement never creates a blank dragged item.
+- `NLEClipStripView.swift` and `NLEClipStripView+InPlaceReorder.swift` handle
+  clip-body selection/seek and the 0.4-second hold-to-reorder gesture in place.
 - Canonical clip order, source ranges, source identity, subtitle projection and
   save/reopen continue through the existing NLE engine, subtitle projection and
   `FinalierProjectStore`. `NLEClipEditProjectionCache` is the UI-free,
@@ -150,23 +134,19 @@ position is reconciliation, with its existing fallback used before native mount.
   matching canonical save, and project open hydrates it after canonical arrays
   have been validated. AV media, proxies, thumbnails and UI state never enter
   this asset.
-- The 240 Hz pointer owner mutates only the stable-ID permutation and publishes
-  the selected/dragged thumbnail state synchronously. The scene display tick
-  consumes only the newest order through the prebuilt clip layout; subtitle and
-  VAD plans remain untouched until lift. It must not call the durable package
+- During a drag, pointer updates mutate only the stable-ID permutation and
+  publish the live slot order synchronously. The scene display tick consumes
+  only the newest order through the prebuilt clip layout; subtitle and VAD
+  plans remain untouched until release. It must not call the durable package
   `confirm`, scan every subtitle by every clip, refresh the canonical timeline
   cache, rebuild AVComposition, write Undo or save. Subtitle/VAD materialization
-  and at most one player rebuild happen when the lift settles; Confirm remains
-  the single document/Undo/save transaction. Bounded runtime diagnostics record
-  real touch and display p50/p95/max/count without publishing per-sample state.
-- Focused proof starts with package session/permutation/slicing and adversarial
-  cache-projection tests, project-cache round-trip/corruption/interruption tests,
-  a production coordinator-to-model `300` clip / `1,000` subtitle performance
-  lane requiring pointer p50/p95/max within `4.167 ms` and zero canonical cache,
-  composition, Undo or save work in that callback, then one-transaction
-  ContentViewModel tests, touch-widget suppression/layout and Simulator plus
-  physical portrait/landscape selection, seek, scroll, drag, delete, reset,
-  cancel, confirm and save/reopen verification.
+  and at most one player rebuild happen on release; Confirm remains the single
+  document/Undo/save transaction.
+- Focused proof starts with `NLEClipInPlaceReorderPolicyTests`, package
+  session/permutation/slicing and adversarial cache-projection tests,
+  project-cache round-trip/corruption/interruption tests, `ClipReorderModeCoordinatorTests`,
+  one-transaction `ContentViewModel` tests and physical iPad hold-drag,
+  edge-scroll, cancel, confirm and save/reopen verification.
 
 ## Subtitle move-mode boundary
 

@@ -31,9 +31,11 @@ stage of a complete production workflow:
 - Dismiss All closes the current suggestions and keeps observation history, so
   a later human edit can suggest the pair again. Settings drafts preserve rules
   registered while the settings window was open.
-- Correction Notes is the active entry; AI Services and Subtitle Learning are
-  disabled. Queue runs freeze correction settings together with the Auto
-  Caption configuration.
+- Correction Notes is the active entry; in Release, the AI tab's connection
+  sub-tabs (API Keys, AI Agent Connection, AI API Connection) stay hidden and
+  Subtitle Learning is disabled, while opt-in cloud STT key entry lives in
+  Settings > System. Queue runs freeze correction settings together with the
+  Auto Caption configuration.
 - Re-apply Corrections uses the rule draft visible at the time of the action
   without saving it; parent Save/Cancel owns note persistence, and the caption
   change reverts with one text Undo.

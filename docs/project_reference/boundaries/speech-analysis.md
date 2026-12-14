@@ -51,8 +51,14 @@ install/delete actions while unsupported remote execution stays fail-closed:
   mapping; it does not execute a provider, download a model, hold credentials
   or send network requests.
 - `ios/Taption/UI/Release/Features/AISettings/AISettingsState.swift` and
-  `AISettingsCoordinator.swift` own immutable provider rows and ephemeral
-  presentation state. `AISettingsModelPresentation.swift` and
+  `AISettingsCoordinator.swift` own immutable provider rows, the five
+  `AISettingsTab` sub-tabs (`apiKeys`, `agentConnection`, `apiConnection`,
+  `subtitleLearning`, `correctionNotes`; `AITAB1213`) and ephemeral
+  presentation state. `SettingsCloudKeySectionPlacement` (`AIKEYC1214`) places
+  cloud STT key cards on one surface (in `API Keys` when the AI tab is open,
+  and in `Settings > System` while the AI tab is closed in Release), rendered
+  by `AISettingsSpeechAPIStatusSectionView.swift`.
+  `AISettingsModelPresentation.swift` and
   `AISettingsProviderModelActionsView.swift` adapt the existing model installer
   without creating a second model store.
 - `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+AISettings.swift`
@@ -76,7 +82,7 @@ media transfer remain prohibited inside this boundary. A user-owned provider
 key and its requests belong to the External AI owners below, never to AI
 Settings; AI Settings only hosts their section.
 
-## External AI connection boundary (`FEAT-028`, Phases 1 and 2)
+## External AI connection boundary (`FEAT-028`, Phases 1–4)
 
 Owner decision 2026-11-29: the app-owned relay (`FEAT-031`, "AI assist policy
 boundary") is the default path; the user-key owners below are its later second
@@ -102,10 +108,11 @@ Owners, rules and the decision record are in
 - `UI/Release/Features/ExternalAI/`: `ExternalAIConnectionCoordinator` (key
   draft, save/replace/delete, user-started check, project opt-in; the key is
   kept only as the draft) and `ExternalAIConnectionSectionView`, shown in the
-  AI settings Providers tab. The AI tab stays closed in Release; a DEBUG-only
+  AI settings AI Agent Connection tab (and key-only in API Keys, `AITAB1213`).
+  The AI tab stays closed in Release; a DEBUG-only
   `-FinalierExternalAIConnectionPreview` argument reopens it for simulator
-  checks. `EditorCanvasView.externalAIProjectURL` carries the saved project package;
-  the composition root (`ContentView`) does not pass it yet.
+  checks. `ContentView` passes `model.loadedAISSProjectURL` to
+  `EditorCanvasView.externalAIProjectURL`.
 - Phase 2 core: `ExternalAIPolishTask` (snapshot, chunk planner, validator),
   `ExternalAIPolishCoordinator` (consent, stale and run states; never edits) and
   `ExternalAIClaudeTransport+Polish` (request and answer).
@@ -188,7 +195,7 @@ Design: `ios/Reports/AIASST1128/result.md`. Only the UI-free policy slice exists
   (`SpeechCleanupCandidateDetector`), the client credit guard
   (`AIAssistCallGate`, `AIAssistResponseCache`, `AIAssistFailurePolicy`) and
   the context-correction contract, prefilter, validator and candidate merge
-  (`ContextCorrectionProposal`). It imports no UI, network, media or project
+  (`ContextCorrectionProposal.swift`). It imports no UI, network, media or project
   owner and never edits subtitles or the timeline.
 - Filler/silence cleanup (on-device, in source): state machine, selection
   (row toggle, select-all, 30% strip scrub; review-only sparse marks never
@@ -921,17 +928,27 @@ resolution -> exact-cut finalizer once -> publish`.
   analysis evidence; they do not mutate source audio or outrank a final cut.
 - Speaker recognition remains attribution-only and cannot change subtitle text,
   timing, order or the final boundary decision.
-- Opt-in cloud recognition (`FNR1207A01`, owner 2026-12-08, beta):
-  `Core/Release/Speech/CartesiaInkRecognitionRuntime.swift` owns the request
-  to Cartesia, response parsing, word-to-chunk mapping, the WAV repackaging of
-  the extracted audio, failure causes and the fallback decision;
-  `CartesiaInkRoutePolicy.swift` owns the user's key (Keychain, this device
-  only), the engine choice, per-project consent and the route decision.
-  `UI/Release/Features/CloudRecognition/CartesiaInkRunGate.swift` owns run-time
-  state: the single confirmed (armed) run, bound to one combined-run
-  generation, and the view-model entry `startCombinedAutoCaptionRunThroughCloudGate`.
-  A cloud run rides the chunk path of
-  `ContentViewModel+AppleSpeechTranscriberRecognition.swift` (one request, one
-  task); on failure that run ends as failed and the same combined run is
-  started again on the device. Queue runs and every other caller are never
-  armed. `ContentViewModel` holds only the gate and the prompt value.
+- Unified Auto Caption model list and Cohere gate (`STTUNI1213`, `COH8GB1213`):
+  `Core/Release/Speech/SpeechRecognitionModelList.swift` owns the single
+  on-device (Apple Speech, Whisper, Cohere Transcribe 2.0 Nano/2.0) and cloud
+  (Deepgram, ElevenLabs Scribe, Cartesia Ink) selection list where tap order
+  assigns STT1 then STT2 (Cohere and cloud engines are STT1-only).
+  `UI/Release/Features/CohereRecognition/CohereTranscribeDownloadCenter.swift`
+  owns Cohere model downloads, and
+  `Core/Release/Speech/Cohere/CohereTranscribeEngineCatalog.swift` enforces the
+  8 GB nominal (7 GiB physical) RAM gate for Cohere 2.0 (Nano has no RAM gate).
+- Opt-in cloud recognition (`FNR1207A01`, `ELB1209A01`, beta):
+  `Core/Release/Speech/CloudSTTProvider.swift` selects between Cartesia Ink
+  (`CartesiaInkRecognitionRuntime.swift`) and ElevenLabs Scribe `scribe_v3`
+  (`ElevenLabsScribeRecognitionRuntime.swift`). Each runtime owns its request,
+  response parsing, word-to-chunk mapping, WAV repackaging of extracted audio,
+  failure causes and fallback decision; `CartesiaInkRoutePolicy.swift` owns the
+  user's device-local Keychain keys, engine choice, per-project consent and
+  route decision. `UI/Release/Features/CloudRecognition/CartesiaInkRunGate.swift`
+  owns run-time state: the single confirmed (armed) run, bound to one
+  combined-run generation, and the view-model entry
+  `startCombinedAutoCaptionRunThroughCloudGate`. A cloud run rides the chunk
+  path of `ContentViewModel+AppleSpeechTranscriberRecognition.swift` (one
+  request, one task); on failure that run ends as failed and the same combined
+  run is started again on the device. Queue runs and every other caller are
+  never armed. `ContentViewModel` holds only the gate and the prompt value.

@@ -31,7 +31,9 @@ provider_sdk_in_release=false
   it on 2026-11-30) and its name appears nowhere in the app or the comparison.
   The Deepgram route still sends only consented extracted audio, and a pinned
   engine that this build cannot run (no relay) announces that and runs the
-  on-device engine instead of failing.
+  on-device engine instead of failing. (Update 2026-12-13, `STTUNI1213`: Auto
+  Caption now uses one unified model list grouping on-device engines and
+  opt-in cloud engines.)
 - Owner decision 2026-11-29 (`AIASST1128`): the default external AI path is an
   app-owned relay (`finalier-ai-relay`, a Cloudflare Worker) that holds the
   provider keys and the app's provider credits (AWS Bedrock, Deepgram,
@@ -39,9 +41,10 @@ provider_sdk_in_release=false
   the 2026-11-25 Bring Your Own AI decision as the default.
 - Bring Your Own AI (a key the user enters and owns) is kept as a second
   implementation of the same transport protocol, after the relay path.
-- No external AI feature is in the release app yet. One ships only in a batch
-  that meets "Release requirements" below, and App Review approval of that
-  batch is still required.
+- No external AI text-review or relay feature is in the release app yet (only
+  the opt-in BYOK cloud STT engines below ship in Release). Any further batch
+  ships only when it meets "Release requirements" below, and App Review approval
+  of that batch is still required.
 - FINALiER never sends video, images or project files to an external AI
   provider. Owner decision 2026-11-29: extracted audio (16 kHz mono, no video
   track) may go to Deepgram through the relay, only after per-project consent

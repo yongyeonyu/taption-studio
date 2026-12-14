@@ -1,6 +1,6 @@
 # Project, storage and file boundaries
 
-FINALiER package, project settings, Files-visible storage, temp/cache routing, queue traces and problem reports. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
+FINALiER package (`finalier-kit`), project settings, Files-visible storage, storage breakdown, temp/cache routing, offline review package, queue traces and problem reports. Part of the [feature ownership contract](../FEATURE_BOUNDARIES.md).
 
 ## Files-visible storage and external SRT preview
 
@@ -159,7 +159,7 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
 ## Project format package boundary (`PL8R4M2Q7V`)
 
 - The package is **not owned by this repository**. It lives at
-  `~/Documents/finalier-kit` (product `FinalierProjectFormatKit`, tag `01.03.00`)
+  `~/Documents/finalier-kit` (product `FinalierProjectFormatKit`, tag `01.04.00`)
   because BOKKI Editor consumes the same code. `ios/Packages/FinalierProjectFormatKit`
   is a git-tracked **symlink** to `../../../finalier-kit`, so Xcode keeps one
   local package reference, the dependency catalog keeps one source of truth, and
@@ -181,8 +181,8 @@ FINALiER package, project settings, Files-visible storage, temp/cache routing, q
   is admitted only for deterministic project-asset SHA-256 validation. It owns no
   app models, project stores or security-scoped URL owners. It does not create a
   second project model or change `.finalier` package authority.
-- Focused proof is the kit's own `FinalierProjectFormatKitTests` (72 tests,
-  including the `FinalierFormatContractTests` drift canaries, the
+- Focused proof is the kit's own `FinalierProjectFormatKitTests`
+  (including the `FinalierFormatContractTests` drift canaries, the
   `FinalierTimelineMappingTests` mapping/geometry cases and the
   `FinalierSettingsContractTests` key contract) plus the existing
   `FinalierProjectStoreTests` and `LocalAISSProjectStoreRenameDuplicateTests`.

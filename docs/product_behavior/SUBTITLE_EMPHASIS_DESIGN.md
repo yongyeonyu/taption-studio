@@ -92,7 +92,8 @@ and said (product invariant).
   (as exports ask the typing-effect owner today).
 - Harder too: the player preview and the burned-in video must draw styled
   runs (owner decision 2), so the renderer draws attributed runs per line.
-- To revisit: SRT import that keeps `<b>/<i>/<u>` as spans (stage 4).
+- Done in stage 6 (`EMPH1213S6`): SRT import keeps `<b>/<i>/<u>` and emphasis
+  colour tags as spans.
 
 ## Stages
 

@@ -1,9 +1,10 @@
 # External AI Connection Design (BYOA)
 
-Design for `FEAT-028`. Phase 1 (connection only) is in `main` since
-`c00406c87` and in the 00.03.77 candidates (`BYOA1130P1`, see "Phase 1
-implementation" below); no subtitle text is sent and the AI tab stays closed
-in Release. Later phases are not started. The gate is
+Design for `FEAT-028`. Phases 1–4 (connection, batch polish, translation
+review, speaker/glossary/sound/publishing/shorts/Q&A and emphasis proposals:
+`BYOA1130P1`, `BYOA1204P2`–`P3`, `BYOA1213P3`–`P9`, `EMPH1213S3`) are in `main`
+behind the closed AI tab in Release; the `W10` real-key check and Phases 5–6
+remain open. The gate is
 [`EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`](EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md):
 the owner approved the user-owned-key direction on 2026-11-25, and each
 implementation batch still has to meet that policy's release requirements.
@@ -394,10 +395,11 @@ per task. **B** keeps each task small and the rules in one place.
    chunks; up to five matched rows per chunk with a short note. Results are
    navigation only (select the subtitle, move the playhead, list stays
    open); the document never changes.
-10. [ ] Emphasis: design record
+10. [x] Emphasis: design record
     [`SUBTITLE_EMPHASIS_DESIGN.md`](SUBTITLE_EMPHASIS_DESIGN.md) (`EMPHDS1213`)
-    (accepted 2026-12-13): a separate text-anchored layer apart from speaker
-    colour, shown in SRT, preview and video, made by AI and by hand.
+    (accepted 2026-12-13; in source since 391, `EMPH1213S1`–`S6`): a separate
+    text-anchored layer apart from speaker colour, shown in SRT, preview and
+    video, made by AI and by hand.
 
 ## Plan
 

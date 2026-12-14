@@ -12,11 +12,11 @@ Feature sections live by area; open only the one that matches the work.
 | File | Covers |
 |---|---|
 | [`boundaries/architecture.md`](boundaries/architecture.md) | Component registry, dependency graph and the thermal workload ladder. |
-| [`boundaries/editor-timeline.md`](boundaries/editor-timeline.md) | Clip edit, touch widget, transitions, hidden clips (stored/drawn timeline), undo/redo, signed time editing, silence segments and playback rate. |
-| [`boundaries/editor-ui.md`](boundaries/editor-ui.md) | Help, keyboard, project browser, popups, proofreading, find/replace, theme and the iPhone portrait state. |
-| [`boundaries/speech-analysis.md`](boundaries/speech-analysis.md) | VAD, STT, learning, translation tracks, AI assist (filler/silence cleanup, `AIASST1128`), the external AI connection (`FEAT-028` Phase 1), audio enhancement, cut analysis, shared speech runtimes and Auto Caption ownership. |
-| [`boundaries/export-video.md`](boundaries/export-video.md) | Loudness, WebVTT, AV1, subtitle rendering/overlay, jamo typing effect, subtitle emphasis, burned and smart-cut export. |
-| [`boundaries/project-storage.md`](boundaries/project-storage.md) | FINALiER package, project settings, Files-visible storage, temp/cache routing, queue traces and problem reports. |
+| [`boundaries/editor-timeline.md`](boundaries/editor-timeline.md) | In-place clip reorder, touch widget, transitions, hidden clips (stored/drawn timeline), undo/redo, signed time editing, silence segments and playback rate. |
+| [`boundaries/editor-ui.md`](boundaries/editor-ui.md) | Help, keyboard, project browser, popups, proofreading, find/replace, style presets/Brand Kit, theme and the iPhone portrait state/tool dock. |
+| [`boundaries/speech-analysis.md`](boundaries/speech-analysis.md) | VAD, STT (unified model list, Cohere 8 GB gate, opt-in cloud STT), learning, translation tracks, AI settings sub-tabs, AI assist (filler/silence cleanup, `AIASST1128`), external AI connection (`FEAT-028` Phases 1–4), audio enhancement, cut analysis, shared speech runtimes and Auto Caption ownership. |
+| [`boundaries/export-video.md`](boundaries/export-video.md) | Loudness, WebVTT, AV1, subtitle rendering/overlay, jamo typing effect, subtitle emphasis, decor/emoticon export (`FCPEMO1214`, `DECVID1214`), burned and smart-cut export. |
+| [`boundaries/project-storage.md`](boundaries/project-storage.md) | FINALiER package (`finalier-kit`), project settings, Files-visible storage, storage breakdown, temp/cache routing, offline review package, queue traces and problem reports. |
 | [`boundaries/batch-queue.md`](boundaries/batch-queue.md) | `QUE930F258` queue ownership. |
 
 ## Sibling app boundary (BOKKI Editor)
@@ -54,9 +54,12 @@ package, never app code.
   on any mapping, touch and drag rules), `DecorEmoticonCanvasView` (the bars
   and the menus shown in the subtitle editor's place) and
   `DecorEmoticonSegmentRowView` (the row on the zoomed timeline, drawn through
-  the shared `TimelineViewportCanvas`, `EMOSEG1213`) stay in
-  `Features/Decor/`. `SubtitleSegmentsPanelView` only places the row and the
-  emoticon lane inside the global canvas box, and
+  the shared `TimelineViewportCanvas`, `EMOSEG1213`), `DecorHandwriting.swift`
+  (full-screen handwriting pad opting out of stage gestures via
+  `VideoSurfaceControlExclusion` plus writing-effect replay speeds, `HWDONE1213`),
+  `DecorAddMenuTab.swift` and `DecorEmojiPack.swift` (171 Fluent Emoji across
+  7 categories) stay in `UI/Release/Features/Decor/`. `SubtitleSegmentsPanelView`
+  only places the row and the emoticon lane inside the global canvas box, and
   `SubtitleSegmentsPanelLayoutMetrics` only gives it height; which menu is
   open is `DecorCoordinator` state, never `ContentViewModel`'s.
 - A format change needs both readers. `readableSchemas` is a set, and an older

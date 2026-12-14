@@ -52,7 +52,8 @@ item is unfinished; completed items should already be absent.
   handoff folders. A successful device build plus an interrupted install does
   not establish install, launch or readback; report the first unproved device
   gate and use the newest build/install logs only as separate evidence.
-- For current device logs, use the collection rule in `VALIDATION.md`.
+- For current device logs, use the collection rule in `$taption-validate-change`
+  ("Validate on a connected device").
 - Treat filenames, remembered counts and older reports as routing hints only.
 - Keep source/build, install, readback, named-test execution and visible
   physical behavior as separate facts.

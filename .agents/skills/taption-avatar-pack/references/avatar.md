@@ -313,8 +313,9 @@ Apply the app's current filename safety rule before delivery:
 - Limit to 80 characters.
 - Use `Imported Avatar` only if nothing remains.
 
-Do not append `_talking` or `_expression` to these user-folder filenames; their
-parent folders identify the sheet kind.
+Do not append `_talking` or `_expression` to these filenames; their parent
+folders identify the sheet kind. Deliver the PNGs for in-app import: the app
+stores its `Avatars/` root under Application Support, not Files.
 
 ## 9. Acceptance checklist
 
