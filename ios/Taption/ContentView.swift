@@ -2988,9 +2988,10 @@ struct ContentView: View {
                 guard !batchCaptionQueue.isPanelPresentedInEditor && !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 // STTENG1130 (owner 2026-11-30 20:02): the Settings engine
                 // choice decides which recognition engine this start runs.
-                model.startSelectedSTTEngineRecognition(
-                    powerAuthorization: authorization,
-                    origin: .manualStart
+                // STTUNI1213: a Cohere or cloud model in STT1 decides the
+                // engine for this start too.
+                model.startTabOnlyAutoCaptionRecognition(
+                    powerAuthorization: authorization
                 )
             },
             // The menu's 정지 stops every lane the run started, so the

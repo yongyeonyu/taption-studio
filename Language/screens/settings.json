@@ -7904,6 +7904,97 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIAPIKeysTabTitle",
+      "source": "API Keys",
+      "eng": "API Keys",
+      "kor": "API 키",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIAgentConnectionTabTitle",
+      "source": "AI Agent Connection",
+      "eng": "AI Agent Connection",
+      "kor": "AI 에이전트 연결",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIAPIConnectionTabTitle",
+      "source": "AI API Connection",
+      "eng": "AI API Connection",
+      "kor": "AI API 연결",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIAPIKeysDetail",
+      "source": "Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device.",
+      "eng": "Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device.",
+      "kor": "키는 키체인에 보관됩니다. Claude 키는 iCloud 키체인으로 동기화되고, 음성 인식 키는 이 기기에만 남습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAISpeechAPISectionTitle",
+      "source": "Speech APIs",
+      "eng": "Speech APIs",
+      "kor": "음성 인식 API",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAISpeechAPINotConnectedStatus",
+      "source": "Not connected",
+      "eng": "Not connected",
+      "kor": "연결 안 됨",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAISpeechAPIListDetail",
+      "source": "Connected speech APIs appear in the Cloud group of the Auto Caption model list.",
+      "eng": "Connected speech APIs appear in the Cloud group of the Auto Caption model list.",
+      "kor": "연결된 음성 인식 API는 자동 자막 모델 목록의 클라우드 묶음에 표시됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

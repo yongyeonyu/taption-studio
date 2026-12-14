@@ -688,7 +688,8 @@ enum SubtitleVideoExportRenderer {
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
         reportActivity: @escaping @Sendable (SubtitleVideoExportActivity) async -> Void = { _ in },
         forceActualRenderInTests: Bool = false,
-        emphasis: SubtitleEmphasis = .empty
+        emphasis: SubtitleEmphasis = .empty,
+        decorData: Data? = nil
     ) async throws -> (URL, SubtitleVideoExportDiagnostics) {
         logger.debug("renderSync entry")
         let isRunningTests = NSClassFromString("XCTestCase") != nil
@@ -766,7 +767,12 @@ enum SubtitleVideoExportRenderer {
                 encoder: encoder,
                 reportProgress: reportProgress,
                 reportActivity: reportActivity,
-                emphasis: emphasis
+                emphasis: emphasis,
+                decorOverlay: DecorExportOverlay.make(
+                    data: decorData,
+                    fps: plan.fps,
+                    renderSize: CGSize(width: plan.renderWidth, height: plan.renderHeight)
+                )
             )
         } catch is CancellationError {
             throw SubtitleVideoExportRenderError.cancelled
@@ -799,34 +805,44 @@ enum SubtitleVideoExportRenderer {
     private nonisolated static func makeHardwareAlphaEncoder(
         plan: SubtitleVideoExportPlan
     ) throws -> HardwareVideoEncoder {
+        try makeHardwareAlphaEncoder(width: plan.renderWidth, height: plan.renderHeight, fps: plan.fps)
+    }
+
+    /// The transparent HEVC-with-alpha encoder of this renderer, for any size.
+    /// FCPEMO1214: the Final Cut emoticon movies use the same encoder.
+    nonisolated static func makeHardwareAlphaEncoder(
+        width: Int,
+        height: Int,
+        fps: Double
+    ) throws -> HardwareVideoEncoder {
         var attributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
-            width: plan.renderWidth,
-            height: plan.renderHeight
+            width: width,
+            height: height
         )
         attributes[kCVPixelBufferMetalCompatibilityKey as String] = true
         let parameters = HEVCExportBitratePolicy.parameters(
-            width: plan.renderWidth,
-            height: plan.renderHeight,
-            fps: plan.fps,
+            width: width,
+            height: height,
+            fps: fps,
             tier: .high,
             isHDR: false
         )
         let encoder = try HardwareVideoEncoder(
             codec: kCMVideoCodecType_HEVCWithAlpha,
-            width: plan.renderWidth,
-            height: plan.renderHeight,
+            width: width,
+            height: height,
             averageBitRate: parameters.averageBitRateBitsPerSecond,
-            frameRate: plan.fps,
+            frameRate: fps,
             profileLevel: kVTProfileLevel_HEVC_Main_AutoLevel as String,
             colorSpace: .bt709,
             sourceImageBufferAttributes: attributes as CFDictionary,
             pixelFormat: kCVPixelFormatType_32BGRA,
             preservesAlpha: true,
-            maximumQueuedFrameCount: VideoOutputSamplePipeline.frameLimit(width: plan.renderWidth, height: plan.renderHeight)
+            maximumQueuedFrameCount: VideoOutputSamplePipeline.frameLimit(width: width, height: height)
         )
         try encoder.prepareFormatHint(
-            width: plan.renderWidth,
-            height: plan.renderHeight,
+            width: width,
+            height: height,
             sourceImageBufferAttributes: attributes as CFDictionary
         )
         return encoder
@@ -996,7 +1012,8 @@ enum SubtitleVideoExportRenderer {
         encoder: HardwareVideoEncoder,
         reportProgress: @escaping @Sendable (Double) async -> Void,
         reportActivity: @escaping @Sendable (SubtitleVideoExportActivity) async -> Void,
-        emphasis: SubtitleEmphasis
+        emphasis: SubtitleEmphasis,
+        decorOverlay: DecorExportOverlay? = nil
     ) async throws {
         logger.debug("render entry")
         try? FileManager.default.removeItem(at: outputURL)
@@ -1166,14 +1183,19 @@ enum SubtitleVideoExportRenderer {
                 activeCueSignature = ""
                 activeRenderedCue = nil
             }
+            // DECVID1214: the decoration on screen is part of what this frame
+            // shows, so a change in it alone also appends a new frame.
+            let decorKey = decorOverlay?.appearanceKey(atFrame: frame) ?? ""
+            let contentSignature = SubtitleVideoExportDecorSchedule.contentSignature(
+                cueSignature: activeCueSignature, decorKey: decorKey)
 
-            if !appendedAnyFrame || lastAppendedSignature != activeCueSignature {
+            if !appendedAnyFrame || lastAppendedSignature != contentSignature {
                 if reportsActivity {
                     await reportActivity(.init(stage: .encoding, completedFrames: frame, totalFrames: plan.totalFrames))
                 }
                 try await pipeline.waitForCapacity()
 
-                if cachedBuffer == nil || cachedBufferSignature != activeCueSignature {
+                if cachedBuffer == nil || cachedBufferSignature != contentSignature {
                     // Drop our previous hold before allocation; the pipeline retains
                     // any still-pending immutable frame independently.
                     cachedBuffer = nil
@@ -1185,7 +1207,8 @@ enum SubtitleVideoExportRenderer {
                     }
                     guard try autoreleasepool(invoking: {
                         try drawOverlay(into: pixelBuffer, cue: activeRenderedCue, style: renderStyle,
-                            avatarCache: avatarImageCache)
+                            avatarCache: avatarImageCache,
+                            decorImage: decorKey.isEmpty ? nil : decorOverlay?.cgImage(atFrame: frame))
                     }) else {
                         writerInput.markAsFinished()
                         writer.cancelWriting()
@@ -1193,7 +1216,7 @@ enum SubtitleVideoExportRenderer {
                     }
                     rasterSeconds += ProcessInfo.processInfo.systemUptime - rasterStarted
                     cachedBuffer = pixelBuffer
-                    cachedBufferSignature = activeCueSignature
+                    cachedBufferSignature = contentSignature
                 }
 
                 guard let pixelBuffer = cachedBuffer else {
@@ -1217,7 +1240,7 @@ enum SubtitleVideoExportRenderer {
                     completedTimelineFrames: evaluationSchedule.nextFrame(after: frame, hasVisibleCue: activeLayer != nil))
                 try pipeline.drainAvailable()
                 encodedFrames += 1
-                lastAppendedSignature = activeCueSignature
+                lastAppendedSignature = contentSignature
                 appendedAnyFrame = true
                 lastAppendedFrame = frame
 
@@ -1274,7 +1297,10 @@ enum SubtitleVideoExportRenderer {
                 }
             }
 
-            let nextFrame = evaluationSchedule.nextFrame(after: frame, hasVisibleCue: activeLayer != nil)
+            let nextFrame = SubtitleVideoExportDecorSchedule.nextFrame(
+                after: frame,
+                subtitleNextFrame: evaluationSchedule.nextFrame(after: frame, hasVisibleCue: activeLayer != nil),
+                decorOverlay: decorOverlay)
             try pipeline.drainAvailable()
             let completedFrame = pipeline.metrics.submittedFrames == pipeline.metrics.writtenFrames
                 ? nextFrame : min(nextFrame, pipeline.metrics.completedTimelineFrames)
@@ -1619,14 +1645,28 @@ enum SubtitleVideoExportRenderer {
 
     private nonisolated static func drawOverlay(into pixelBuffer: CVPixelBuffer,
         cue: SubtitleVideoExportRenderedCue?, style: RenderStyle,
-        avatarCache: ExportAvatarImageCache? = nil) throws -> Bool {
+        avatarCache: ExportAvatarImageCache? = nil,
+        decorImage: CGImage? = nil) throws -> Bool {
         try SubtitleVideoExportRenderBuffers.drawPixelBuffer(pixelBuffer) { context in
+            if let decorImage {
+                // DECVID1214: decoration under the subtitles, as in the burned
+                // export; the bitmap is full-canvas and upright.
+                drawDecor(decorImage, into: context,
+                    width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer))
+            }
             if let cue {
                 try drawFrame(cue: cue, context: context,
                     width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer),
                     style: style, avatarCache: avatarCache)
             }
         }
+    }
+
+    /// Draws the full-canvas decoration bitmap into an unflipped context.
+    nonisolated static func drawDecor(_ image: CGImage, into context: CGContext, width: Int, height: Int) {
+        context.saveGState()
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        context.restoreGState()
     }
 
     /// Still-image exports resolve the requested project frame through the
@@ -3220,5 +3260,22 @@ enum SubtitleVideoExportRenderer {
 
     private nonisolated static func clampedWidth(_ width: Int) -> Int {
         min(max(width, 320), 7680)
+    }
+}
+
+
+/// DECVID1214: how the transparent subtitle video's sparse frame loop takes
+/// the decoration into account.
+nonisolated enum SubtitleVideoExportDecorSchedule {
+    /// What a frame shows: the subtitle signature and the decoration key.
+    static func contentSignature(cueSignature: String, decorKey: String) -> String {
+        decorKey.isEmpty ? cueSignature : cueSignature + "\u{1F}decor:" + decorKey
+    }
+
+    /// The next frame to evaluate: the subtitle schedule's, or earlier when
+    /// the decoration changes first.
+    static func nextFrame(after frame: Int, subtitleNextFrame: Int, decorOverlay: DecorExportOverlay?) -> Int {
+        guard let decorOverlay else { return subtitleNextFrame }
+        return max(frame + 1, min(subtitleNextFrame, decorOverlay.nextChangeFrame(after: frame)))
     }
 }

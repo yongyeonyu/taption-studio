@@ -4261,6 +4261,20 @@
 "settingsAIQuestionCloseTitle" = "Close";
 "settingsAIQuestionJumpHint" = "Moves the playhead to this line.";
 "Moves the playhead to this line." = "Moves the playhead to this line.";
+"settingsAIAPIKeysTabTitle" = "API Keys";
+"API Keys" = "API Keys";
+"settingsAIAgentConnectionTabTitle" = "AI Agent Connection";
+"AI Agent Connection" = "AI Agent Connection";
+"settingsAIAPIConnectionTabTitle" = "AI API Connection";
+"AI API Connection" = "AI API Connection";
+"settingsAIAPIKeysDetail" = "Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device.";
+"Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device." = "Keys are kept in the Keychain. The Claude key syncs through iCloud Keychain; speech recognition keys stay on this device.";
+"settingsAISpeechAPISectionTitle" = "Speech APIs";
+"Speech APIs" = "Speech APIs";
+"settingsAISpeechAPINotConnectedStatus" = "Not connected";
+"Not connected" = "Not connected";
+"settingsAISpeechAPIListDetail" = "Connected speech APIs appear in the Cloud group of the Auto Caption model list.";
+"Connected speech APIs appear in the Cloud group of the Auto Caption model list." = "Connected speech APIs appear in the Cloud group of the Auto Caption model list.";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "Fillers and Silences";
@@ -4832,6 +4846,30 @@
 "Line Width" = "Line Width";
 "decorHandwritingReplayTitle" = "Replay as Written";
 "Replay as Written" = "Replay as Written";
+"decorHandwritingScrollBackTitle" = "Show Earlier Cells";
+"Show Earlier Cells" = "Show Earlier Cells";
+"decorHandwritingScrollForwardTitle" = "Show Next Cells";
+"Show Next Cells" = "Show Next Cells";
+"decorHandwritingSpeedTitle" = "Writing Speed";
+"Writing Speed" = "Writing Speed";
+"decorHandwritingPreviewTitle" = "Handwriting Preview";
+"Handwriting Preview" = "Handwriting Preview";
+"decorHandwritingEffectTitle" = "Writing Effect";
+"Writing Effect" = "Writing Effect";
+"decorEmojiCategorySmileysTitle" = "Faces";
+"Faces" = "Faces";
+"decorEmojiCategoryReactionsTitle" = "Hearts and Reactions";
+"Hearts and Reactions" = "Hearts and Reactions";
+"decorEmojiCategoryCelebrationTitle" = "Celebration";
+"Celebration" = "Celebration";
+"decorEmojiCategoryNatureTitle" = "Nature and Animals";
+"Nature and Animals" = "Nature and Animals";
+"decorEmojiCategoryFoodTitle" = "Food and Drink";
+"Food and Drink" = "Food and Drink";
+"decorEmojiCategoryObjectsTitle" = "Objects";
+"Objects" = "Objects";
+"decorEmojiCategorySymbolsTitle" = "Symbols and Arrows";
+"Symbols and Arrows" = "Symbols and Arrows";
 "decorEmoticonCanvasTitle" = "Emoticon Canvas";
 "Emoticon Canvas" = "Emoticon Canvas";
 "decorEmoticonCanvasAddAccessibilityTitle" = "Add to Emoticon Canvas";
@@ -6492,6 +6530,21 @@
 "The translation or subtitles changed, so nothing was applied. Run it again." = "The translation or subtitles changed, so nothing was applied. Run it again.";
 "autoTranslationAIReviewCancelledMessage" = "Translation review cancelled.";
 "Translation review cancelled." = "Translation review cancelled.";
+"autoCaptionSTT2SkippedBehindOptionalSTT1Notice" = "STT2 is skipped while a Cohere or cloud model holds STT1.";
+"STT2 is skipped while a Cohere or cloud model holds STT1." = "STT2 is skipped while a Cohere or cloud model holds STT1.";
+"autoCaptionSTT2OptionalEngineUnsupportedNotice" = "Cohere and cloud models cannot run the STT2 refinement pass yet, so STT2 will be skipped.";
+"Cohere and cloud models cannot run the STT2 refinement pass yet, so STT2 will be skipped." = "Cohere and cloud models cannot run the STT2 refinement pass yet, so STT2 will be skipped.";
+"sttModelGroupOnDeviceTitle" = "On this device";
+"On this device" = "On this device";
+"sttModelGroupCloudTitle" = "Cloud";
+"Cloud" = "Cloud";
+"sttModelCloudConnectInSettings" = "Connect in Settings to use";
+"Connect in Settings to use" = "Connect in Settings to use";
+"sttModelCloudConnectedStatus" = "Connected";
+"cloudRecognitionConnectionKeyRejected" = "The provider did not accept the key. Check it and save it again.";
+"The provider did not accept the key. Check it and save it again." = "The provider did not accept the key. Check it and save it again.";
+"cloudRecognitionConnectionUnreachable" = "The connection could not be checked. Check the network and try again.";
+"The connection could not be checked. Check the network and try again." = "The connection could not be checked. Check the network and try again.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "Microphone waveform";

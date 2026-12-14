@@ -20,9 +20,24 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
 
         let row = app.descendants(matching: .any)["panel.emoticon_canvas"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "Emoticon Canvas row missing")
-        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        // Several hidden 1 pt sentinels share the identifier; the canvas is the tallest.
+        let globalCanvas = app.descendants(matching: .any).matching(identifier: "panel.global_canvas")
+            .allElementsBoundByIndex.max { $0.frame.height < $1.frame.height }
+            ?? app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         XCTAssertTrue(globalCanvas.exists, "Global canvas missing")
-        XCTAssertGreaterThanOrEqual(row.frame.minY, globalCanvas.frame.minY, "The row must sit below the global canvas")
+        // EMOSEG1213: the row sits directly under the subtitle segments, above
+        // the global canvas box, and the box carries the emoticon lane.
+        let subtitleTrack = app.descendants(matching: .any)["timeline.surface.subtitle_frame_track"].firstMatch
+        XCTAssertTrue(subtitleTrack.exists, "Subtitle segment lane missing")
+        XCTAssertGreaterThanOrEqual(row.frame.minY, subtitleTrack.frame.maxY - 1, "The row must sit under the subtitle segments")
+        XCTAssertLessThanOrEqual(row.frame.maxY, globalCanvas.frame.minY + 1, "The row must sit above the global canvas")
+        let lane = app.descendants(matching: .any)["panel.global_canvas.emoticon_lane"].firstMatch
+        XCTAssertTrue(lane.exists, "The global canvas box has no emoticon lane")
+        // The lane is inside the global canvas (and its white visible-window
+        // box), not a separate strip under it.
+        XCTAssertGreaterThanOrEqual(lane.frame.minY, globalCanvas.frame.minY, "Lane above the global canvas box")
+        XCTAssertLessThanOrEqual(lane.frame.maxY, globalCanvas.frame.maxY + 0.5, "Lane below the global canvas box")
+        XCTAssertGreaterThan(lane.frame.minY, globalCanvas.frame.midY, "The lane is the bottom of the box")
 
         let editor = app.descendants(matching: .any)["panel.emoticon_canvas.editor"].firstMatch
         XCTAssertFalse(editor.exists, "No menu before anything is selected")
@@ -54,11 +69,9 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
         save(screenshot: "emoticon-canvas-row")
         // Leave the shared start state as it was found.
         let frames = "bar=\(bar.frame) row=\(row.frame) hittable=\(bar.isHittable)"
-        // The sample is about 71 s long and the sticker lasts 3 s from the
-        // start, so its bar covers the first points of the row.
-        row.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: 14, dy: row.frame.height / 2))
-            .tap()
+        // EMOSEG1213: the row is on the zoomed timeline; the new sticker
+        // starts at the playhead, so tap its bar where it is drawn.
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(delete.waitForExistence(timeout: 10), "A tap on the bar must open the sticker's menu; \(frames)")
         delete.tap()
         let barGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: bar)

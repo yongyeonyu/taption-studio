@@ -22,6 +22,9 @@ struct CartesiaInkArmedRun {
     let id = UUID()
     /// ELB1209A01: the provider the user confirmed for this run.
     var provider: CloudSTTProvider = .cartesiaInk
+    /// STTUNI1213: confirmed for the tab's own start, which has no combined
+    /// run to wait for; the fallback waits for the failed request to end.
+    var isTabOnlyStart = false
     /// Starts the same combined run again; used for the on-device fallback.
     let restart: @MainActor () -> Void
 }
@@ -44,6 +47,10 @@ final class CartesiaInkRunGate {
     private var armedGeneration: UUID?
     private(set) var pendingStart: (@MainActor () -> Void)?
     private(set) var pendingProjectID: UUID?
+    /// STTUNI1213: the held start is the tab's own start, not a combined run.
+    private(set) var pendingStartIsTabOnly = false
+    /// STTUNI1213: whether the provider accepted the key.
+    let connections: CloudSTTConnectionStore
 
     init(
         selection: CartesiaInkSelectionStore = CartesiaInkSelectionStore(),
@@ -52,8 +59,10 @@ final class CartesiaInkRunGate {
         elevenLabsSelection: CartesiaInkSelectionStore = CartesiaInkSelectionStore(provider: .elevenLabsScribe),
         elevenLabsCredentials: any CartesiaInkCredentialStoring =
             CartesiaInkKeychainCredentialStore(provider: .elevenLabsScribe),
-        elevenLabsRuntime: ElevenLabsScribeRecognitionRuntime = ElevenLabsScribeRecognitionRuntime()
+        elevenLabsRuntime: ElevenLabsScribeRecognitionRuntime = ElevenLabsScribeRecognitionRuntime(),
+        connections: CloudSTTConnectionStore = CloudSTTConnectionStore()
     ) {
+        self.connections = connections
         self.selection = selection
         self.credentials = credentials
         self.runtime = runtime
@@ -68,9 +77,20 @@ final class CartesiaInkRunGate {
     }
 
     func route(projectID: UUID?, sendConfirmed: Bool) -> CartesiaInkRoutePolicy.Route {
+        route(projectID: projectID, sendConfirmed: sendConfirmed, provider: selectedProvider)
+    }
+
+    /// STTUNI1213: the route for one named provider. The Auto Caption list's
+    /// STT1 pick names it when STT1 is a cloud model; otherwise it is the
+    /// provider chosen in Settings. `nil` runs on the device.
+    func route(
+        projectID: UUID?,
+        sendConfirmed: Bool,
+        provider: CloudSTTProvider?
+    ) -> CartesiaInkRoutePolicy.Route {
         // The key is read only once a provider is selected, so an install that
         // never chose one does not touch the Keychain.
-        guard let provider = selectedProvider,
+        guard let provider,
               let store = selections[provider],
               let keys = credentialStores[provider] else {
             return .onDevice(.notSelected)
@@ -84,13 +104,18 @@ final class CartesiaInkRunGate {
         )
     }
 
-    func holdStart(_ start: @escaping @MainActor () -> Void, projectID: UUID) {
+    func holdStart(
+        _ start: @escaping @MainActor () -> Void,
+        projectID: UUID,
+        isTabOnlyStart: Bool = false
+    ) {
         pendingStart = start
         pendingProjectID = projectID
+        pendingStartIsTabOnly = isTabOnlyStart
     }
 
     func takePendingStart() -> (start: (@MainActor () -> Void)?, projectID: UUID?) {
-        defer { pendingStart = nil; pendingProjectID = nil }
+        defer { pendingStart = nil; pendingProjectID = nil; pendingStartIsTabOnly = false }
         return (pendingStart, pendingProjectID)
     }
 
@@ -129,21 +154,34 @@ final class CartesiaInkRunGate {
     ) async throws -> AppleSpeechTranscriberRecognitionOutput {
         let started = ProcessInfo.processInfo.systemUptime
         let key = credentialStores[provider]?.readKey()
-        guard key != nil else { throw CartesiaInkRecognitionError.missingKey }
+        guard key != nil else {
+            // STTUNI1213: without a key the engine is not connected.
+            connections.setVerified(false, provider: provider)
+            throw CartesiaInkRecognitionError.missingKey
+        }
         try await Task.detached(priority: .userInitiated) {
             try CartesiaInkAudioPackager.writeWAV(from: extractedAudioURL, to: wavURL)
         }.value
         let output: CartesiaInkRecognitionOutput
-        switch provider {
-        case .cartesiaInk:
-            output = try await runtime.transcribe(
-                audioURL: wavURL, localeIdentifier: localeIdentifier, apiKey: key
-            )
-        case .elevenLabsScribe:
-            output = try await elevenLabsRuntime.transcribe(
-                audioURL: wavURL, localeIdentifier: localeIdentifier, apiKey: key
-            )
+        do {
+            switch provider {
+            case .cartesiaInk:
+                output = try await runtime.transcribe(
+                    audioURL: wavURL, localeIdentifier: localeIdentifier, apiKey: key
+                )
+            case .elevenLabsScribe:
+                output = try await elevenLabsRuntime.transcribe(
+                    audioURL: wavURL, localeIdentifier: localeIdentifier, apiKey: key
+                )
+            }
+        } catch CartesiaInkRecognitionError.unauthorized {
+            // The provider refused the key: the Auto Caption list shows the
+            // engine locked again until the connection is checked in Settings.
+            connections.setVerified(false, provider: provider)
+            throw CartesiaInkRecognitionError.unauthorized
         }
+        // A send the provider accepted is the strongest connection check.
+        connections.setVerified(true, provider: provider)
         return Self.recognitionOutput(
             from: output,
             requestedLocaleIdentifier: localeIdentifier,
@@ -201,10 +239,15 @@ extension ContentViewModel {
         // so the user's optional on-device engine is armed for it.
         let start = cohereTranscribeArmingStart(start, plansAutoCaption: plansAutoCaption)
         let projectID = loadedAISSProjectURL.map(FinalierProjectPaths.projectID(for:))
+        // STTUNI1213: a cloud model in STT1 names the provider for this run;
+        // with Apple Speech or a Whisper model in STT1 the Settings choice
+        // does, as before. The send prompt and project consent are unchanged.
+        let provider = autoCaptionCloudProviderForRun
         guard plansAutoCaption,
               let projectID,
+              let provider,
               case let .askBeforeSending(needsConsent) = cartesiaInkRunGate.route(
-                  projectID: projectID, sendConfirmed: false
+                  projectID: projectID, sendConfirmed: false, provider: provider
               ) else {
             cartesiaInkRunGate.disarm()
             start()
@@ -214,8 +257,81 @@ extension ContentViewModel {
         cartesiaInkSendPrompt = CartesiaInkSendPrompt(
             audioDurationSeconds: max(0, videoState.duration),
             needsProjectConsent: needsConsent,
-            provider: cartesiaInkRunGate.selectedProvider ?? .cartesiaInk
+            provider: provider
         )
+    }
+
+    /// The user-key cloud provider a run started now would use, if any.
+    var autoCaptionCloudProviderForRun: CloudSTTProvider? {
+        switch SpeechRecognitionSTT1EngineRoute.route(
+            forSTT1: whisperRecognitionMenuState.stt1ModelID
+        ) {
+        case let .userKeyCloud(provider):
+            return provider
+        case .settingsDecide:
+            return cartesiaInkRunGate.selectedProvider
+        case .cohere, .deepgramRelay:
+            return nil
+        }
+    }
+
+    /// STTUNI1213: the Auto Caption tab's own start (this function only).
+    /// With Apple Speech, a Whisper model or Deepgram in STT1 it starts
+    /// exactly as before. With a Cohere checkpoint or a user-key cloud engine
+    /// in STT1 the pick decides the engine, so the run is armed for it the way
+    /// the combined start arms one: same readiness check, same send prompt and
+    /// project consent, same fallback.
+    ///
+    /// - Parameter begin: starts the selected engine's recognition; the
+    ///   caller in `ContentViewModel+STTEngineRouting.swift` supplies it.
+    func startTabOnlyAutoCaptionRecognition(
+        begin: @escaping @MainActor () -> Void
+    ) {
+        tabOnlySTTEngineRunGenerationID = nil
+        switch SpeechRecognitionSTT1EngineRoute.route(
+            forSTT1: whisperRecognitionMenuState.stt1ModelID
+        ) {
+        case .settingsDecide, .deepgramRelay:
+            begin()
+        case let .cohere(modelID):
+            cartesiaInkRunGate.disarm()
+            // The fallback after a failed Cohere run comes back through this
+            // function, so the gate's skip-once is consumed by `arm` and the
+            // restarted run uses the on-device model.
+            cohereTranscribeRunGate.arm(
+                pickedModelID: modelID,
+                isTabOnlyStart: true,
+                restart: { [weak self] in
+                    self?.startTabOnlyAutoCaptionRecognition(begin: begin)
+                }
+            )
+            let generation = UUID()
+            tabOnlySTTEngineRunGenerationID = generation
+            cohereTranscribeRunGate.bindArmedRun(toGeneration: generation)
+            begin()
+        case let .userKeyCloud(provider):
+            cohereTranscribeRunGate.disarm()
+            guard let projectID = loadedAISSProjectURL.map(FinalierProjectPaths.projectID(for:)),
+                  case let .askBeforeSending(needsConsent) = cartesiaInkRunGate.route(
+                      projectID: projectID, sendConfirmed: false, provider: provider
+                  ) else {
+                cartesiaInkRunGate.disarm()
+                begin()
+                return
+            }
+            cartesiaInkRunGate.holdStart(begin, projectID: projectID, isTabOnlyStart: true)
+            cartesiaInkSendPrompt = CartesiaInkSendPrompt(
+                audioDurationSeconds: max(0, videoState.duration),
+                needsProjectConsent: needsConsent,
+                provider: provider
+            )
+        }
+    }
+
+    /// The run the engine gates bind to: the combined run's generation, or
+    /// the token of a tab-only start.
+    var sttEngineGateGenerationID: UUID? {
+        combinedAutoCaptionMenuRunGenerationID ?? tabOnlySTTEngineRunGenerationID
     }
 
     /// "Send": records the project's consent and starts the run with the
@@ -223,22 +339,36 @@ extension ContentViewModel {
     func confirmCartesiaInkSend() {
         let promptedProvider = cartesiaInkSendPrompt?.provider
         cartesiaInkSendPrompt = nil
+        let isTabOnlyStart = cartesiaInkRunGate.pendingStartIsTabOnly
         let pending = cartesiaInkRunGate.takePendingStart()
         guard let start = pending.start, let projectID = pending.projectID else { return }
         // The consent and the armed run belong to the provider the prompt
         // named; if the choice changed meanwhile, nothing is sent.
-        guard let provider = cartesiaInkRunGate.selectedProvider, provider == promptedProvider else {
+        guard let provider = autoCaptionCloudProviderForRun, provider == promptedProvider else {
             start()
             return
         }
         cartesiaInkRunGate.selections[provider]?.setConsent(true, projectID: projectID)
-        guard cartesiaInkRunGate.route(projectID: projectID, sendConfirmed: true) == .cloud else {
+        guard cartesiaInkRunGate.route(
+            projectID: projectID, sendConfirmed: true, provider: provider
+        ) == .cloud else {
             start()
             return
         }
-        cartesiaInkRunGate.arm(CartesiaInkArmedRun(provider: provider, restart: start))
-        start()
-        cartesiaInkRunGate.bindArmedRun(toGeneration: combinedAutoCaptionMenuRunGenerationID)
+        cartesiaInkRunGate.arm(CartesiaInkArmedRun(
+            provider: provider, isTabOnlyStart: isTabOnlyStart, restart: start
+        ))
+        if isTabOnlyStart {
+            // STTUNI1213: the tab's own start reads its armed run as it
+            // starts, so the run is bound to a token before the start.
+            let generation = UUID()
+            tabOnlySTTEngineRunGenerationID = generation
+            cartesiaInkRunGate.bindArmedRun(toGeneration: generation)
+            start()
+        } else {
+            start()
+            cartesiaInkRunGate.bindArmedRun(toGeneration: combinedAutoCaptionMenuRunGenerationID)
+        }
         logAutomation("cartesia_ink_send_confirmed", fields: [
             "status": .string("armed"),
             "provider": .string(provider.rawValue)
@@ -264,11 +394,13 @@ extension ContentViewModel {
         Task { @MainActor [weak self] in
             for _ in 0 ..< 100 {
                 guard let self else { return }
-                if self.combinedAutoCaptionMenuRunTask == nil, !self.autoCaptionMenuRunState.isRunning { break }
+                if self.combinedAutoCaptionMenuRunTask == nil, !self.autoCaptionMenuRunState.isRunning,
+                   !run.isTabOnlyStart || self.whisperRecognitionRequestID == nil { break }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
             guard let self, self.combinedAutoCaptionMenuRunTask == nil,
-                  !self.autoCaptionMenuRunState.isRunning else { return }
+                  !self.autoCaptionMenuRunState.isRunning,
+                  !run.isTabOnlyStart || self.whisperRecognitionRequestID == nil else { return }
             self.cartesiaInkRunGate.disarm()
             run.restart()
             self.statusMessage = notice

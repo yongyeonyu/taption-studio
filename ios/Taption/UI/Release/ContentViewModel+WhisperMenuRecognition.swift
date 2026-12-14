@@ -91,6 +91,24 @@ extension ContentViewModel {
             )
             return
         }
+        // STTUNI1213: only an installed Cohere checkpoint or a connected cloud
+        // engine can take a lane. One that already holds a lane can always be
+        // released, so a pick whose files or key are gone is never stuck.
+        if modelID.isOptionalEngine,
+           whisperRecognitionMenuState.slot(for: modelID) == nil,
+           !SpeechRecognitionOptionalEngineStatus.current.isReady(modelID) {
+            logAutomation(
+                "whisper_menu_model_selection_rejected",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "reason": .string(
+                        modelID.listGroup == .cloud ? "cloud_not_connected" : "model_not_installed"
+                    ),
+                    "status": .string("rejected")
+                ]
+            )
+            return
+        }
         // Owner 2026-07-29: one unified model list. The tap order decides the
         // lane — first pick is STT1, second pick is STT2 — so a row tap toggles
         // slot membership instead of moving a single radio selection.
@@ -130,7 +148,8 @@ extension ContentViewModel {
             phase: whisperRecognitionMenuState.phase.isBusy ? whisperRecognitionMenuState.phase : .idle,
             progressFraction: whisperRecognitionMenuState.progressFraction,
             detailText: Self.whisperMenuSlotSelectionDetailText(
-                modelName: descriptor?.displayName ?? modelID.rawValue,
+                modelName: descriptor?.displayName
+                    ?? SpeechRecognitionModelList.displayName(for: modelID),
                 slot: slot
             ),
             // A selection change re-states both recognition lanes from the new
@@ -237,9 +256,16 @@ extension ContentViewModel {
             return false
         }
         let previousOrder = whisperRecognitionMenuState.modelSelectionOrder
+        // STTUNI1213: an installed Cohere checkpoint and a connected cloud
+        // engine are as ready as a downloaded Whisper model, so they keep
+        // their lane; one that is no longer ready is replaced like any other.
         let resolution = SpeechRecognitionInstalledModelResolution.resolving(
             order: previousOrder,
-            installedModelIDs: whisperRecognitionMenuState.installedModelIDs,
+            installedModelIDs: whisperRecognitionMenuState.installedModelIDs.union(
+                previousOrder.contains(where: \.isOptionalEngine)
+                    ? SpeechRecognitionOptionalEngineStatus.current.readyModelIDs
+                    : []
+            ),
             appleSpeechEnabled: AppleSpeechTranscriberModelAvailability.isEnabledOnCurrentDevice
         )
         guard resolution.didChange, resolution.orderedModelIDs != previousOrder else {
@@ -628,6 +654,13 @@ extension ContentViewModel {
         _ modelID: WhisperRecognitionModelID,
         fileManager: FileManager = .default
     ) {
+        // STTUNI1213: Cohere checkpoints download through their own pinned
+        // installer and cloud engines download nothing; neither may enter the
+        // WhisperKit download.
+        guard !modelID.isOptionalEngine else {
+            rejectWhisperMenuAction("download_model", modelID: modelID, reason: "not_a_whisperkit_model")
+            return
+        }
         guard canRunWhisperMenuModelOperation else { return }
         // A complete local directory is reused only when it also matches the
         // pinned manifest (restore applies the same rule); a drifted pinned
@@ -891,6 +924,15 @@ extension ContentViewModel {
         fileManager: FileManager = .default
     ) {
         var predecessorTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
+        // STTUNI1213: a Cohere or cloud model has no WhisperKit runtime to warm.
+        guard !modelID.isOptionalEngine else {
+            logWhisperMenuModelPrewarmSkipped(
+                modelID: modelID,
+                reason: "not_a_whisperkit_model",
+                trigger: reason
+            )
+            return
+        }
         guard modelID != .appleSpeechTranscriber else {
             logWhisperMenuModelPrewarmSkipped(
                 modelID: modelID,
@@ -1359,6 +1401,9 @@ extension ContentViewModel {
         for modelID: WhisperRecognitionModelID,
         fileManager: FileManager = .default
     ) -> URL? {
+        // STTUNI1213: a Cohere or cloud model owns no WhisperKit folder, and
+        // no legacy folder may be migrated in its name.
+        guard !modelID.isOptionalEngine else { return nil }
         let candidates = [
             whisperMenuModelURLsByID[modelID],
             Self.migrateLegacyWhisperMenuModelIfNeeded(for: modelID, fileManager: fileManager).modelURL,
@@ -2304,6 +2349,9 @@ extension ContentViewModel {
         if modelID == .appleSpeechTranscriber {
             return AppleSpeechTranscriberModelAvailability.isEnabledOnCurrentDevice
         }
+        if modelID.isOptionalEngine {
+            return SpeechRecognitionOptionalEngineStatus.current.isReady(modelID)
+        }
         guard whisperRecognitionMenuState.installedModelIDs.contains(modelID) else {
             return false
         }
@@ -2350,7 +2398,7 @@ extension ContentViewModel {
     }
 
     func whisperMenuModelDisplayName(_ modelID: WhisperRecognitionModelID) -> String {
-        WhisperRecognitionModelCatalog.descriptor(for: modelID)?.displayName ?? modelID.rawValue
+        SpeechRecognitionModelList.displayName(for: modelID)
     }
 
     /// KPD-241: free-space preflight for the current device. Returns `nil` when

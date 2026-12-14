@@ -1,8 +1,9 @@
 # Text stickers and decoration (`FEAT-034`, `TXTDCR1205`)
 
-Status 2026-12-10: in the app (`TXTDCR1205`, 2026-12-08) and reached from the
-Emoticon Canvas row under the global canvas (`EMOCNV1209`, PR #55), which
-replaced the 꾸미기 tab described below. Not yet proved on a device. This file is
+Status 2026-12-13: in the app (`TXTDCR1205`, 2026-12-08) and reached from the
+Emoticon Canvas (`EMOCNV1209`, PR #55), which replaced the 꾸미기 tab described
+below; since `EMOSEG1213` the canvas is one emoticon row under the subtitle
+segments plus an emoticon lane inside the global canvas box. Not yet proved on a device. This file is
 the contract the implementation follows; `ACTION_ITEMS.md` (`FEAT-034`) carries
 the open work and gates.
 
@@ -15,6 +16,14 @@ the open work and gates.
    the global canvas (owner, 2026-12-09, `EMOCNV1209`; it replaces the tab in
    the subtitle style panel). Each item is a bar on the global canvas's time
    axis, overlapping items stack in lanes, and the kind is told apart by
+   [Superseded 2026-12-13, `EMOSEG1213`: the bars are in ONE emoticon segment
+   row directly under the subtitle segments, on the zoomed timeline's time
+   axis; items that overlap in time overlap in that row, the front item
+   (larger layer, then later in the document, the selected item on top) drawn
+   last and taking the touch. A thin read-only emoticon lane inside the global
+   canvas box shows the same bars on the whole-video axis. Emoticons stay
+   separate from subtitles. Final Cut Pro and LumaFusion export of emoticons:
+   `EMOTICON_INTERCHANGE_DESIGN.md`.]
    brightness and a small picture as well as hue. The add button on the row
    and a tap on a bar open the add menu or that item's menu where the subtitle
    editor is; the back button returns to the subtitle list. An item is treated
@@ -26,9 +35,15 @@ Subtitles stay as they are. Decoration is a separate feature and separate data.
 
 ## Product rules
 
-- Decoration never changes subtitle text, timing, translation, SRT/WebVTT or
-  FCPXML output, or the lossless smart-cut path. It appears only in rendered
-  video: burned export and the transparent subtitle video.
+- Decoration never changes subtitle text, timing, translation, SRT/WebVTT,
+  the subtitles' FCPXML elements, or the lossless smart-cut path. It appears in
+  rendered video (burned export and the transparent subtitle video) and, since
+  `FCPEMO1214` (owner 2026-12-13, choices 1-1 and 2-1), in the Final Cut Pro
+  bundle as its own clips: one PNG per item with the "Emoticons" role on lanes
+  above the subtitles, keyframes for entrance and exit motion, a short alpha
+  movie per item for motion FCPXML cannot express
+  (`EMOTICON_INTERCHANGE_DESIGN.md`). A project without decoration writes the
+  same FCPXML as before.
 - One immutable plan drives the editor preview, reopen and export, so the three
   cannot disagree. All motion is a pure function of the frame number; there is
   no clock, no random source and no per-device state.

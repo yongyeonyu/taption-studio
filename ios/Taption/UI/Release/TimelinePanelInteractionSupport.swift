@@ -6,18 +6,24 @@ import UIKit
 
 struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     static let trackpadToolTopInset: CGFloat = 5
-    /// EMOCNV1209: the Emoticon Canvas row under the global canvas is one
-    /// touch target tall.
+    /// EMOCNV1209 / EMOSEG1213: the emoticon segment row directly under the
+    /// subtitle segments is one touch target tall.
     static let emoticonCanvasRowHeight: CGFloat = 44
-    /// The row takes its height from the touch widget, and only while the
-    /// touch widget keeps at least this much.
+    /// EMOSEG1213: the read-only emoticon lane inside the global canvas box.
+    static let emoticonOverviewLaneRowHeight: CGFloat = 10
+    /// The row and the lane take their height from the touch widget, and only
+    /// while the touch widget keeps at least this much.
     static let minimumTrackpadHeightBelowEmoticonCanvas: CGFloat = 120
 
     let trackHeight: CGFloat
     let trackToGlobalCanvasSpacing: CGFloat
     let globalCanvasHeight: CGFloat
-    /// 0 when the row is not shown.
+    /// The emoticon segment row under the subtitle segments; 0 when the row
+    /// is not shown.
     var emoticonCanvasHeight: CGFloat = 0
+    /// The emoticon lane at the bottom of the global canvas box; 0 exactly
+    /// when the row is not shown.
+    var emoticonOverviewLaneHeight: CGFloat = 0
     let trackpadHeight: CGFloat
     let playbackTransportLaneHeight: CGFloat
 
@@ -25,12 +31,17 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
         max(0, trackpadHeight - playbackTransportLaneHeight)
     }
 
+    /// Height of the global canvas box, its emoticon lane included.
+    var globalCanvasBoxHeight: CGFloat {
+        globalCanvasHeight + emoticonOverviewLaneHeight
+    }
+
     var keyboardLiftVisibleHeight: CGFloat {
-        trackHeight + trackToGlobalCanvasSpacing + globalCanvasHeight
+        trackHeight + emoticonCanvasHeight + trackToGlobalCanvasSpacing + globalCanvasBoxHeight
     }
 
     var landscapeEditingControlColumnHeight: CGFloat {
-        trackHeight + trackToGlobalCanvasSpacing + globalCanvasHeight + emoticonCanvasHeight + trackpadHeight
+        keyboardLiftVisibleHeight + trackpadHeight
     }
 
     var landscapeKeyboardLiftVisibleHeight: CGFloat {
@@ -68,11 +79,12 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
             0,
             panelHeight - trackHeight - trackToGlobalCanvasSpacing - globalCanvasHeight
         )
-        let emoticonCanvasHeight = heightBelowGlobalCanvas
-            >= emoticonCanvasRowHeight + minimumTrackpadHeightBelowEmoticonCanvas
-            ? emoticonCanvasRowHeight
-            : 0
-        let trackpadHeight = heightBelowGlobalCanvas - emoticonCanvasHeight
+        let showsEmoticonRow = heightBelowGlobalCanvas
+            >= emoticonCanvasRowHeight + emoticonOverviewLaneRowHeight
+            + minimumTrackpadHeightBelowEmoticonCanvas
+        let emoticonCanvasHeight = showsEmoticonRow ? emoticonCanvasRowHeight : 0
+        let emoticonOverviewLaneHeight = showsEmoticonRow ? emoticonOverviewLaneRowHeight : 0
+        let trackpadHeight = heightBelowGlobalCanvas - emoticonCanvasHeight - emoticonOverviewLaneHeight
         let playbackTransportLaneHeight = reservesPlaybackTransportLane && isPlaybackWidgetAtTop
             ? min(TimelineTrackpadSurfaceLayout.phoneTopPlaybackTransportLaneHeight, trackpadHeight)
             : 0
@@ -82,6 +94,7 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
             trackToGlobalCanvasSpacing: trackToGlobalCanvasSpacing,
             globalCanvasHeight: globalCanvasHeight,
             emoticonCanvasHeight: emoticonCanvasHeight,
+            emoticonOverviewLaneHeight: emoticonOverviewLaneHeight,
             trackpadHeight: trackpadHeight,
             playbackTransportLaneHeight: playbackTransportLaneHeight
         )

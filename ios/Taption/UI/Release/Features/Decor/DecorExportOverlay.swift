@@ -62,6 +62,37 @@ nonisolated final class DecorExportOverlay: @unchecked Sendable {
         }.joined(separator: "|")
     }
 
+    /// DECVID1214: the next frame at which this decoration may look different.
+    /// The transparent subtitle video appends a frame only when what it shows
+    /// changes, so it must stop at every item start and end, at the frame an
+    /// exit animation begins, and on every frame while something moves.
+    func nextChangeFrame(after frame: Int) -> Int {
+        if !appearanceKey(atFrame: frame).isEmpty,
+           DecorTimeline.activeItems(in: document, atFrame: frame)
+            .contains(where: { !Self.isStill($0, atFrame: frame, fps: fps) }) {
+            return frame + 1
+        }
+        var next = Int.max
+        for item in document.items {
+            var candidates = [item.startFrame, item.endFrameExclusive]
+            let animation = item.animation.normalized()
+            if animation.exit != .none {
+                // `isStill` turns false once `end - frame <= exitFrames + 1`.
+                candidates.append(item.endFrameExclusive - animation.exitFrames - 1)
+            }
+            for candidate in candidates where candidate > frame && candidate < next {
+                next = candidate
+            }
+        }
+        return next
+    }
+
+    /// The decoration of one frame as a bitmap sized to the render canvas, or
+    /// nil when there is none. Same pixels and cache as `overlay(atFrame:)`.
+    func cgImage(atFrame frame: Int) -> CGImage? {
+        overlay(atFrame: frame)?.cgImage
+    }
+
     /// True when the item is certain to look the same on the next frame.
     /// Anything that might move answers false, which only costs a redraw.
     static func isStill(_ item: DecorItem, atFrame frame: Int, fps: Double) -> Bool {

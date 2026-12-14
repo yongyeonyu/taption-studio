@@ -14,6 +14,9 @@ import Foundation
 
 nonisolated enum CartesiaInkAPI {
     static let endpoint = URL(string: "https://api.cartesia.ai/stt")!
+    /// STTUNI1213: the list call the Settings connection check sends the key
+    /// to. Measured 2026-12-13 with a made-up key: 401.
+    static let connectionCheckEndpoint = URL(string: "https://api.cartesia.ai/voices?limit=1")!
     static let model = "ink-whisper"
     static let versionHeader = "Cartesia-Version"
     static let version = "2026-08-14"

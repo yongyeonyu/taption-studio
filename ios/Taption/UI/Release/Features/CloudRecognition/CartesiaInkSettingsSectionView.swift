@@ -13,6 +13,14 @@ struct CartesiaInkSettingsSectionView: View {
         uniqueKeysWithValues: CloudSTTProvider.allCases.map { ($0, CartesiaInkSelectionStore(provider: $0)) }
     )
     var credentials: any CartesiaInkCredentialStoring = CartesiaInkKeychainCredentialStore()
+    /// STTUNI1213 (owner 2026-12-13): the Auto Caption list offers a cloud
+    /// engine only when its key is saved and the connection was checked. The
+    /// check runs when a key is saved and from the button below; it sends the
+    /// key to its own provider and nothing else.
+    var connections = CloudSTTConnectionStore()
+    var checkConnection: @Sendable (CloudSTTProvider, String) async -> CloudSTTConnectionCheckOutcome = {
+        await CloudSTTConnectionCheck.run(provider: $0, apiKey: $1)
+    }
 
     private var selection: CartesiaInkSelectionStore {
         selections[provider] ?? CartesiaInkSelectionStore(provider: provider)
@@ -29,9 +37,15 @@ struct CartesiaInkSettingsSectionView: View {
 
     @State private var keyDraft = ""
     @State private var hasKey = false
+    /// AITAB1213: mask and last four characters of the saved key; never the key.
+    @State private var keyHint: String?
     @State private var isSelected = false
     @State private var isConfirmingTransfer = false
     @State private var keyRejected = false
+    @State private var isConnected = false
+    @State private var isCheckingConnection = false
+    @State private var connectionFailure: String?
+    @State private var connectionCheckGeneration = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
@@ -51,7 +65,9 @@ struct CartesiaInkSettingsSectionView: View {
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         Spacer(minLength: TaptionPopupMetrics.rowSpacing)
                         Text(text(hasKey
-                            ? AppUIStrings.cartesiaSettingsReadyTitle
+                            ? (isConnected
+                                ? AppUIStrings.sttModelCloudConnectedStatus
+                                : AppUIStrings.cartesiaSettingsReadyTitle)
                             : AppUIStrings.cartesiaSettingsKeyRequiredTitle))
                             .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
                             .foregroundStyle(hasKey
@@ -77,6 +93,14 @@ struct CartesiaInkSettingsSectionView: View {
 
                     detailText(copy.settingsKeyStorageDetail)
 
+                    if let keyHint {
+                        Text(verbatim: keyHint)
+                            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                            .privacySensitive()
+                            .accessibilityIdentifier("label.settings.cloud_recognition.key_hint\(identifierSuffix)")
+                    }
+
                     HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                         actionButton(
                             title: hasKey
@@ -101,6 +125,29 @@ struct CartesiaInkSettingsSectionView: View {
 
                     if keyRejected {
                         detailText(AppUIStrings.cartesiaSettingsKeyRejected)
+                    }
+
+                    if hasKey, !isConnected {
+                        HStack(spacing: TaptionPopupMetrics.rowSpacing) {
+                            if isCheckingConnection {
+                                detailText(AppUIStrings.settingsAIConnectionCheckingMessage)
+                            } else {
+                                actionButton(
+                                    title: AppUIStrings.settingsAIConnectionCheckTitle,
+                                    identifier: "button.settings.cloud_recognition.check_connection\(identifierSuffix)",
+                                    isProminent: false,
+                                    isEnabled: true,
+                                    action: startConnectionCheck
+                                )
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        if let connectionFailure, !isCheckingConnection {
+                            detailText(connectionFailure)
+                                .accessibilityIdentifier(
+                                    "label.settings.cloud_recognition.connection_failure\(identifierSuffix)"
+                                )
+                        }
                     }
                 }
             }
@@ -149,6 +196,8 @@ struct CartesiaInkSettingsSectionView: View {
 
     private func refresh() {
         hasKey = credentials.hasKey
+        keyHint = hasKey ? AISettingsKeyMask.hint(for: credentials.readKey()) : nil
+        isConnected = hasKey && connections.isVerified(provider)
         // A choice without a key cannot run: show it as off.
         isSelected = selection.isCloudEngineSelected && hasKey
     }
@@ -158,14 +207,53 @@ struct CartesiaInkSettingsSectionView: View {
             try credentials.saveKey(keyDraft)
             keyDraft = ""
             keyRejected = false
+            // A new key has not been accepted by the provider yet.
+            connections.setVerified(false, provider: provider)
+            refresh()
+            startConnectionCheck()
+            return
         } catch {
             keyRejected = true
         }
         refresh()
     }
 
+    private func startConnectionCheck() {
+        guard let key = credentials.readKey() else { return }
+        connectionCheckGeneration += 1
+        let generation = connectionCheckGeneration
+        let provider = provider
+        let check = checkConnection
+        isCheckingConnection = true
+        connectionFailure = nil
+        Task { @MainActor in
+            let outcome = await check(provider, key)
+            // A key replaced or deleted meanwhile owns its own check.
+            guard generation == connectionCheckGeneration else { return }
+            isCheckingConnection = false
+            switch outcome {
+            case .connected:
+                connections.setVerified(true, provider: provider)
+            case .keyRejected:
+                connections.setVerified(false, provider: provider)
+                connectionFailure = AppUIStrings.cloudRecognitionConnectionKeyRejected
+            case .unreachable:
+                connectionFailure = AppUIStrings.cloudRecognitionConnectionUnreachable
+            }
+            AutomationLogger.shared.log("cloud_stt_connection_check", fields: [
+                "provider": .string(provider.rawValue),
+                "status": .string(outcome.logToken)
+            ])
+            refresh()
+        }
+    }
+
     private func deleteKey() {
         try? credentials.deleteKey()
+        connectionCheckGeneration += 1
+        isCheckingConnection = false
+        connectionFailure = nil
+        connections.setVerified(false, provider: provider)
         // Without a key the engine falls back to on-device; turn the choice off too.
         selection.isCloudEngineSelected = false
         keyRejected = false

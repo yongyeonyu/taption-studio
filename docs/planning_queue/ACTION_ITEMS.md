@@ -464,6 +464,25 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 - **CANVENC1201 canvas export and HEVC settings**
   (`CANVAS_EXPORT_ENCODER_DESIGN.md`): physical export proof (2A); Final Cut
   transform mapping not verified.
+- **STTUNI1213 Auto Caption model list in two groups**
+  (`ios/Reports/STTUNI1213/result.md`): in source, uncommitted on
+  `claude/sttuni1213` for review. Cohere checkpoints are rows of the list and
+  cloud engines have their own group; the STT1 pick decides the engine. Unit
+  tests and two simulator screenshots of the popup (English). Open: the popup
+  has not been looked at in Korean or on a device (2A); the connection check has only been measured
+  with a made-up key (401), so one check with a real Cartesia and a real
+  ElevenLabs key is the owner's; a Cohere or cloud model in STT2 reports the
+  lane blocked (no post-pass adapter); the removed section's line about the
+  engine's limit (no word-level timing) and its Beta mark are not shown in a
+  row; Help copy not updated.
+- **AITAB1213 AI tab in five sub-tabs** (`ios/Reports/AITAB1213/result.md`):
+  in source, uncommitted on `claude/sttuni1213` for review. API Keys, AI
+  Agent Connection, AI API Connection, Subtitle Learning, Correction Notes.
+  Owner 2026-12-14 ("API 키 탭에만"): the cloud key cards are in one place,
+  API Keys while the AI tab is open and System while it is closed (today's
+  Release). Unit tests only. Open: the sub-tabs have not been looked at on a simulator or a
+  device; five titles in one segmented row on a narrow width; the Claude key
+  card is in both API Keys and AI Agent Connection.
 - **CTR1208A03 Cohere Transcribe, optional on-device engine, beta, and
   FluidAudio 0.18.6** (`ios/Reports/CTR1208A03/result.md`, `measurement.md`):
   in source and shown in Release in the Auto Caption tab under the model
@@ -504,11 +523,90 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   auto-caption SRT.
 - **FEAT-034 Stickers and Emoticon Canvas** (`TXTDCR1205`, `EMOCNV1209`;
   `TEXT_STICKER_DECOR_DESIGN.md`): stickers, emoji, My Stickers, caption to
-  sticker, handwriting, burned export and the canvas row under the global
-  canvas are in source (PR #55). Open: VoiceOver focus rectangle of a bar
-  covers the whole row (fix before release); Release stack gate; photo
-  cutout, animated stickers, pack export/import, stickers following caption
-  edits and cuts; BOKKI Editor adoption of the shared kit.
+  sticker, handwriting and burned export are in source (PR #55). EMOSEG1213
+  (owner 2026-12-13): one emoticon segment row directly under the subtitle
+  segments on the zoomed timeline (overlapping stickers overlap in the row,
+  front one on top) and a read-only emoticon lane inside the global canvas
+  box replace the row under the global canvas. Open: VoiceOver focus
+  rectangle of a bar covers the whole row (fix before release); Release stack
+  gate; playhead line does not cross the emoticon row; photo cutout, animated
+  stickers, pack export/import, stickers following caption edits and cuts;
+  BOKKI Editor adoption of the shared kit; emoticons into
+  the LumaFusion archive later, once a sample archive made in LumaFusion is
+  available (owner 3-1) (`EMOTICON_INTERCHANGE_DESIGN.md`). `DECVID1214` (owner
+  2026-12-14): the transparent subtitle video now draws the emoticons under
+  the subtitles; in source with behavior tests
+  (`ios/Reports/DECVID1214/result.md`). Open: the device export (checklist);
+  a project with emoticons but no captions still cannot export the
+  transparent video ("no subtitles").
+  `HWDONE1213` (owner 2026-12-13): ✓ on the handwriting screen no longer
+  plays or pauses the video; full-screen handwriting pad with dot grid, one
+  cell per character, sideways scroll and a live preview; writing effect
+  with the typing effect's four speeds (`HWFX1213`); add menu with tabs and
+  171 Fluent Emoji in seven categories (`EMOCAT1213`). Open: a pen badge on
+  handwriting bars of the emoticon segment row.
+- **FEAT-034 emoticons in the Final Cut bundle** (`FCPEMO1214`, owner
+  2026-12-13 choices 1-1 and 2-1; `EMOTICON_INTERCHANGE_DESIGN.md`): one PNG
+  clip per sticker with the "Emoticons" role above the subtitle lanes,
+  keyframes for entrance/exit, an alpha movie for other motion; in source with
+  behavior tests (`ios/Reports/FCPEMO1214/result.md`). `FCPSTY1214` moved the
+  subtitle `text-style-def` out of `<resources>` (DTD violation that makes
+  Final Cut reject the file); a bundle with emoticons and captions now
+  validates against Apple's FCPXML 1.10 DTD. Open (checklist 2A): the animated
+  emoticon's transparent movie on the iPad; import into Final Cut Pro on a Mac
+  that has it (this Mac does not).
+- **FEAT-034 emoticon follow-ups** (handover 2026-12-14, after `EMOSEG1213`,
+  `FCPEMO1214`, `DECVID1214`; all three merged to main 067a6e2bf). Owner's
+  order when resuming: ask which first, recommendation = item 1. None of these
+  needs the iPad; device checks are in the checklist below.
+  1. **Main has one failing architecture test (fix first).**
+     `TaptionArchitectureBoundaryTests` "app reaches TaptionCoreEngine
+     through Core/Engine adapters" fails on main:
+     `ios/Taption/Core/Release/Export/FinalCutDecorExportMedia.swift` (PR #94)
+     has `import TaptionCoreEngine` (line 7) but is in neither
+     `approvedDirectEngineSeams` (test line 24) nor
+     `legacyDirectEngineConsumers` (line 85). Fix: route what it uses through
+     an existing `Core/Engine` adapter; only if that is not possible, add it to
+     `approvedDirectEngineSeams` with a one-line reason. Done = that test and
+     `FinalCutDecorExportPlannerTests` pass.
+  2. **Emoticon-only project cannot export the transparent subtitle video.**
+     `SubtitleVideoExportRenderer.makePlan` throws `noSubtitles` (line 567)
+     when there is no caption text, even if the project has stickers; the
+     renderer itself already draws decoration (`DECVID1214`). Fix: pass
+     `hasDecor` into `makePlan` (as `videoWithSubtitlesExportHasContent`
+     does for the burned export) and keep the track spanning the video
+     length. Done = a behavior test: no captions + one sticker → a plan with
+     the full frame count; no captions + no stickers → still refused.
+  3. **Playhead line does not cross the emoticon segment row.**
+     `DecorEmoticonSegmentRowView` passes `showsPlayheadMarker: false,
+     showsPlayheadLine: false` to `TimelineViewportCanvas`. Turn the line on
+     (not the marker) so the line runs from the subtitle lane through the
+     row; check it stays on the same x as the subtitle lane's line during
+     scrub, playback and pinch (timeline core: one writer, skill
+     `taption-edit-timeline`). Done = simulator screenshot + the existing
+     `TimelineWaveformLaneSharedProjectionTests` still pass.
+  4. **VoiceOver focus rectangle of a bar covers the whole row** (fix before
+     release). In `DecorEmoticonCanvasView.bar(...)` the accessibility
+     element is built before `.offset(x:y:)`; the likely cause is that the
+     focus frame does not follow the offset. Fix by placing bars with
+     `.position`/a frame inside the row, or by applying the accessibility
+     modifiers after the offset; verify with the Accessibility Inspector on
+     the simulator (each bar's frame = its drawn rect).
+  5. **Pen badge on handwriting bars** of the emoticon segment row
+     (`HWDONE1213` open item): a small pen symbol on bars whose content is a
+     drawing, icon-only (meaning in the accessibility label).
+  6. **Batch caption queue** (`CollectionQueueOutputCoordinator`,
+     `renderSync`) writes transparent subtitle videos without decoration;
+     only relevant if queued projects ever carry stickers — decide when it
+     comes up.
+  7. **Later / owner input:** LumaFusion emoticons need the owner's sample
+     archive (checklist "FEAT-034 LumaFusion sample"); Release stack gate for
+     the new row (`project-debug-main-stack-budget`: check the Release build
+     on the device before an upload).
+- **FEAT-039 Subtitle handwriting effect** (owner 2026-12-13, "A, B 둘 다"):
+  a caption written by a pen, set like the typing effect. Design and owner
+  decisions B1–B3 in `docs/product_behavior/SUBTITLE_HANDWRITING_EFFECT_DESIGN.md`;
+  not started.
 - **FEAT-037 Local Qwen3 subtitle correction** (`QWNOPN1208`, owner
   2026-12-08): local model is the default corrector, dictionary check without
   it, download about 1 GB, no auto-download. In source: polish runtime, second
@@ -787,14 +885,49 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   subtitle timing equal the source; HEVC with a keyframe every second
   (`ffprobe`); Speed Cut shows the not-applied notice.
 - [ ] **FEAT-034 stickers on the Emoticon Canvas** (next candidate). From the
-  row under the global canvas, portrait and landscape: bars line up with the
-  subtitle bars; overlapping stickers in separate lanes; add text, bubble,
+  emoticon row under the subtitle segments, portrait and landscape: bars line
+  up with the subtitle blocks and move with them in playback, scrub and pinch;
+  the global canvas box shows the emoticon lane inside its border;
+  overlapping stickers overlap in the one row, front one on top; add text, bubble,
   emoji, handwriting (쓴 그대로 재생 replays), shape; new sticker at the
   playhead, selected; tap a bar or sticker opens its menu, back returns to the
   subtitle list at the same scroll; body drag moves and end drag trims with
   one Undo each; locked items stay; caption to sticker; My Stickers survives a
   relaunch; reopen and burned export match the preview; VoiceOver reads row,
   bars and buttons.
+- [ ] **FCPEMO1214 animated emoticon movie** (iPad): export the Final Cut
+  bundle of a project with a looping sticker; `Media/` holds a short `.mov`
+  that plays with a transparent background (the simulator has no
+  HEVC-with-alpha encoder, so only a device proves it); run
+  `FinalCutDecorExportPlannerTests/movieItemIsAShortTransparentHEVCMovie()`
+  on the device if possible.
+- [ ] **DECVID1214 emoticons in the transparent subtitle video** (iPad):
+  export the transparent subtitle video of a project with captions, a still
+  sticker, a sticker that appears with no caption on screen and a looping
+  one; play the `.mov` over its source in Photos or an editor: each sticker
+  is at the same place and size as in the app, under the captions, shows
+  only during its frames, the looping one moves, and the background stays
+  transparent.
+- [ ] **FCPEMO1214 emoticons in Final Cut** (a Mac with Final Cut Pro).
+  Export the Final Cut bundle of a project with a still sticker, a
+  faded/sliding one, a looping one and overlapping stickers; open the `.fcpxml` in Final Cut Pro: each
+  sticker is its own clip with the Emoticons role above the captions, at the
+  same place, size, turn and opacity as in the app; fades and slides play
+  from keyframes; the looping one plays as a transparent movie; front
+  stickers cover back ones; Timeline Index can hide the Emoticons role.
+- [ ] **HWDONE1213 handwriting screen** (next candidate, playback running and
+  paused): open handwriting from the add menu's pen tab; it fills the screen;
+  ✓, X, undo, clear, tools and colors never start or stop the video behind
+  it; one character per cell, two fingers or the arrows scroll the row; the
+  preview replays at each of the four speeds; ✓ adds a sticker one cell =
+  one sixth of the video wide; on a selected handwriting sticker the writing
+  effect button and speed slider change its replay, and a slow speed
+  lengthens a short sticker. Add menu: the five tabs stay on top while the
+  grid scrolls; each emoji category shows its own emoji.
+- [ ] **FEAT-034 LumaFusion sample for emoticons** (owner 3-1, later): in
+  LumaFusion, put one PNG on an overlay track, move, scale, rotate and fade
+  it, export the project archive and hand it over; emoticon export to
+  LumaFusion starts from it (`EMOTICON_INTERCHANGE_DESIGN.md`).
 - [ ] **FEAT-037 local correction** (next candidate, model downloaded): the
   seven-step checklist in `ios/Reports/QWNOPN1208/result.md`.
 - [ ] **CTR1208A03 Cohere Transcribe (Beta)** (tell the owner before the

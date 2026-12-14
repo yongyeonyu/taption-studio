@@ -807,7 +807,7 @@ extension ContentViewModel {
             // default engine's model. Without this, a user who downloaded
             // only Cohere could not start Auto Caption at all.
             let usesCohere = cohereTranscribeRunGate.hasArmedRun(
-                forGeneration: combinedAutoCaptionMenuRunGenerationID
+                forGeneration: sttEngineGateGenerationID
             )
             // STTENG1130 (owner 2026-11-30 20:02): the Settings engine choice
             // decides the route. Deepgram needs no local model, so the model

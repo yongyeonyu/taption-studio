@@ -7,6 +7,17 @@ nonisolated enum WhisperRecognitionModelID: String, CaseIterable, Codable, Hasha
     case mediumMultilingual = "medium_multilingual"
     case largeMultilingual = "large_multilingual"
     case largeV3TurboSTT2 = "large_v3_turbo_stt2"
+    // STTUNI1213 (owner 2026-12-13): the Auto Caption list also carries the
+    // optional on-device Cohere checkpoints and the cloud engines, so one pick
+    // order names STT1/STT2 for every engine. These have no WhisperKit model
+    // folder and no `WhisperRecognitionModelCatalog` descriptor; their list
+    // entry, readiness and lane rules live in `SpeechRecognitionModelList.swift`.
+    // The Cohere raw values equal `CohereTranscribeModelID`'s.
+    case cohereTranscribe2Nano = "cohere_transcribe_2_nano_q8"
+    case cohereTranscribe2 = "cohere_transcribe_2_f16"
+    case deepgram = "deepgram"
+    case elevenLabsScribe = "elevenlabs_scribe"
+    case cartesiaInk = "cartesia_ink"
 }
 
 nonisolated enum WhisperRecognitionMenuPhase: String, Equatable, Sendable {
@@ -639,6 +650,16 @@ nonisolated enum WhisperRecognitionModelExpansionGate {
             return mediumDecision(modelID: modelID, manifest: manifest, downloadProof: downloadProof)
         case .largeMultilingual, .largeV3TurboSTT2:
             return largeDecision(modelID: modelID, smallProof: smallProof)
+        case .cohereTranscribe2Nano, .cohereTranscribe2, .deepgram, .elevenLabsScribe, .cartesiaInk:
+            // STTUNI1213: not a WhisperKit model. Nothing is downloaded
+            // through this gate; Cohere has its own pinned installer.
+            return WhisperRecognitionModelExpansionDecision(
+                modelID: modelID,
+                isExpansionEligible: false,
+                isDownloadEnabled: false,
+                reason: "not_a_whisperkit_model",
+                requiredProofFields: []
+            )
         }
     }
 
@@ -875,6 +896,10 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
             return tier == .low ? 10 : 8
         case .largeMultilingual, .largeV3TurboSTT2:
             return tier == .low ? 12 : 8
+        case .cohereTranscribe2Nano, .cohereTranscribe2, .deepgram, .elevenLabsScribe, .cartesiaInk:
+            // STTUNI1213: these engines never run the WhisperKit live window;
+            // the value only keeps the profile total.
+            return tier == .low ? 8 : 5
         }
     }
 
@@ -1224,7 +1249,18 @@ actor WhisperRecognitionModelStore {
     }
 
     func record(for modelID: WhisperRecognitionModelID) async -> WhisperRecognitionModelRecord {
-        let record = await runtimeStore.record(for: modelID.speechRuntimeID)
+        // STTUNI1213: a Cohere or cloud model has no record in this store.
+        guard let runtimeID = modelID.speechRuntimeID else {
+            return WhisperRecognitionModelRecord(
+                modelID: modelID,
+                state: .missing,
+                localURL: nil,
+                checksum: nil,
+                checksumSource: nil,
+                updatedAt: Date()
+            )
+        }
+        let record = await runtimeStore.record(for: runtimeID)
         return WhisperRecognitionModelRecord(
             modelID: modelID,
             state: WhisperRecognitionModelInstallState(runtimeState: record.state),
@@ -1235,8 +1271,9 @@ actor WhisperRecognitionModelStore {
         )
     }
 
-    func downloadPlan(for modelID: WhisperRecognitionModelID) async -> WhisperRecognitionModelDownloadPlan {
-        let plan = await runtimeStore.downloadPlan(for: modelID.speechRuntimeID)
+    func downloadPlan(for modelID: WhisperRecognitionModelID) async -> WhisperRecognitionModelDownloadPlan? {
+        guard let runtimeID = modelID.speechRuntimeID else { return nil }
+        let plan = await runtimeStore.downloadPlan(for: runtimeID)
         return WhisperRecognitionModelDownloadPlan(
             modelID: modelID,
             runtimeVariant: plan.runtimeVariant,
@@ -1248,7 +1285,8 @@ actor WhisperRecognitionModelStore {
     }
 
     func markDownloading(_ modelID: WhisperRecognitionModelID) async {
-        await runtimeStore.markDownloading(modelID.speechRuntimeID)
+        guard let runtimeID = modelID.speechRuntimeID else { return }
+        await runtimeStore.markDownloading(runtimeID)
     }
 
     func markInstalled(
@@ -1257,8 +1295,9 @@ actor WhisperRecognitionModelStore {
         checksum: String,
         checksumSource: String = WhisperRecognitionModelChecksumSource.artifactDigest
     ) async {
+        guard let runtimeID = modelID.speechRuntimeID else { return }
         await runtimeStore.markInstalled(
-            modelID.speechRuntimeID,
+            runtimeID,
             localURL: localURL,
             checksum: checksum,
             checksumSource: checksumSource
@@ -1266,18 +1305,23 @@ actor WhisperRecognitionModelStore {
     }
 
     func delete(_ modelID: WhisperRecognitionModelID) async {
-        await runtimeStore.delete(modelID.speechRuntimeID)
+        guard let runtimeID = modelID.speechRuntimeID else { return }
+        await runtimeStore.delete(runtimeID)
     }
 }
 
 extension WhisperRecognitionModelID {
-    nonisolated var speechRuntimeID: SpeechRuntimeModelID {
+    /// `nil` for the Cohere and cloud list entries (STTUNI1213): they are not
+    /// models of the WhisperKit/Apple runtime store.
+    nonisolated var speechRuntimeID: SpeechRuntimeModelID? {
         switch self {
         case .appleSpeechTranscriber: return .appleSpeechTranscriber
         case .smallMultilingual: return .smallMultilingual
         case .mediumMultilingual: return .mediumMultilingual
         case .largeMultilingual: return .largeMultilingual
         case .largeV3TurboSTT2: return .largeV3TurboSTT2
+        case .cohereTranscribe2Nano, .cohereTranscribe2, .deepgram, .elevenLabsScribe, .cartesiaInk:
+            return nil
         }
     }
 }

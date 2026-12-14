@@ -558,12 +558,10 @@ struct WaveformVADRunPopupView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             switch selectedTab {
                             case .autoCaption:
+                                // STTUNI1213 (owner 2026-12-13): the Cohere
+                                // checkpoints are rows of the tab's own model
+                                // list now, so no separate section follows it.
                                 autoCaptionTab
-                                // CTR1208A03 (owner 2026-12-09): the optional
-                                // Cohere engine is chosen where the speech
-                                // recognition models are, not in the closed
-                                // AI settings category.
-                                CohereTranscribeSettingsSectionView()
                             case .vad:
                                 vadTab
                             case .cut:

@@ -126,3 +126,124 @@ nonisolated enum CloudSTTProviderSelection {
         CloudSTTProvider.allCases.first { stores[$0]?.isCloudEngineSelected == true }
     }
 }
+
+// MARK: - Connection (STTUNI1213)
+
+/// Whether the provider accepted the user's key. Owner 2026-12-13: a cloud
+/// engine can be picked in the Auto Caption list only when its key is saved
+/// AND the connection was checked. This is that second fact.
+///
+/// It is a flag in app preferences on this device, next to the engine choice;
+/// the key itself stays in the Keychain. Settings sets it after a connection
+/// check the provider answered, and clears it when the key is replaced or
+/// deleted. A run the provider refuses as unauthorized clears it too, and a
+/// run it accepts sets it.
+nonisolated final class CloudSTTConnectionStore: @unchecked Sendable {
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    static func verifiedDefaultsKey(for provider: CloudSTTProvider) -> String {
+        "finalier.cloudSTT.\(provider.rawValue).connectionVerified.v1"
+    }
+
+    func isVerified(_ provider: CloudSTTProvider) -> Bool {
+        defaults.bool(forKey: Self.verifiedDefaultsKey(for: provider))
+    }
+
+    func setVerified(_ verified: Bool, provider: CloudSTTProvider) {
+        let key = Self.verifiedDefaultsKey(for: provider)
+        if verified {
+            defaults.set(true, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
+    }
+}
+
+/// What a connection check found.
+nonisolated enum CloudSTTConnectionCheckOutcome: Equatable, Sendable {
+    /// The provider answered and accepted the key.
+    case connected
+    /// The provider answered and refused the key.
+    case keyRejected
+    /// No answer that says either way (offline, timeout, server error).
+    case unreachable
+
+    /// Stable, non-localized token for `logAutomation`.
+    var logToken: String {
+        switch self {
+        case .connected: return "connected"
+        case .keyRejected: return "key_rejected"
+        case .unreachable: return "unreachable"
+        }
+    }
+}
+
+/// One small authenticated GET to the provider the key belongs to. It carries
+/// the key and nothing else: no audio, no subtitle text, no project data.
+///
+/// The endpoints are each provider's documented list call, named by the
+/// provider's own transport owner. Measured on 2026-12-13 with a made-up key:
+/// both answer 401. The 200 for a real key is the documented response and
+/// still has to be seen once with a real key.
+nonisolated enum CloudSTTConnectionCheck {
+    typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+
+    static let requestTimeout: TimeInterval = 20
+
+    static func request(provider: CloudSTTProvider, apiKey: String) -> URLRequest {
+        let request: URLRequest
+        switch provider {
+        case .cartesiaInk:
+            var cartesia = URLRequest(url: CartesiaInkAPI.connectionCheckEndpoint)
+            cartesia.setValue(apiKey, forHTTPHeaderField: CartesiaInkAPI.keyHeader)
+            cartesia.setValue(CartesiaInkAPI.version, forHTTPHeaderField: CartesiaInkAPI.versionHeader)
+            request = cartesia
+        case .elevenLabsScribe:
+            var elevenLabs = URLRequest(url: ElevenLabsScribeAPI.connectionCheckEndpoint)
+            elevenLabs.setValue(apiKey, forHTTPHeaderField: ElevenLabsScribeAPI.keyHeader)
+            request = elevenLabs
+        }
+        var configured = request
+        configured.httpMethod = "GET"
+        configured.timeoutInterval = requestTimeout
+        configured.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        return configured
+    }
+
+    /// A key the provider knows but that may not list this resource is still
+    /// a key it accepted; whether it may transcribe is decided by the run.
+    static func outcome(status: Int, body: Data) -> CloudSTTConnectionCheckOutcome {
+        switch status {
+        case 200 ..< 300:
+            return .connected
+        case 401, 403:
+            let text = String(data: body.prefix(2_048), encoding: .utf8) ?? ""
+            return text.contains("missing_permissions") ? .connected : .keyRejected
+        default:
+            return .unreachable
+        }
+    }
+
+    static let urlSessionTransport: Transport = { request in
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (data, http)
+    }
+
+    static func run(
+        provider: CloudSTTProvider,
+        apiKey: String,
+        transport: Transport = urlSessionTransport
+    ) async -> CloudSTTConnectionCheckOutcome {
+        do {
+            let (data, response) = try await transport(request(provider: provider, apiKey: apiKey))
+            return outcome(status: response.statusCode, body: data)
+        } catch {
+            return .unreachable
+        }
+    }
+}
