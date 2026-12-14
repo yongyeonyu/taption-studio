@@ -54,7 +54,7 @@ FINALiER(Taption) 개발을 이어서 해줘. 이어가기 프로토콜 실행.
 1. AGENTS.md를 읽고 `taption-resume-work` 스킬대로 git 상태, HEAD, AppVersion.current를 확인해.
 2. docs/planning_queue/ACTION_ITEMS.md의 "Current state", "Open owner decisions",
    "Development plan by phase"를 읽고, 지금 단계에서 AGENT가 혼자 끝낼 수 있는 첫 항목을 골라.
-   대표님 지시가 없으면 "FEAT-034 emoticon follow-ups" 1번(main 구조 테스트 실패)부터.
+   대표님 지시가 없으면 "FEAT-034 emoticon follow-ups" 1번(이모티콘 세그먼트 줄 플레이헤드 세로선)부터.
 3. 항목마다 ios/Reports/<ID>/result.md를 만들고, 행동 테스트 + 수정 끈 상태 실패 증명까지 해.
 4. 실기기·업로드·App Store Connect·커밋/푸시/머지는 대표님 말씀이 있을 때만.
    공용 iPad/iPhone은 쓰기 전에 대표님께 먼저 알려.
@@ -562,9 +562,7 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   available (owner 3-1) (`EMOTICON_INTERCHANGE_DESIGN.md`). `DECVID1214` (owner
   2026-12-14): the transparent subtitle video now draws the emoticons under
   the subtitles; in source with behavior tests
-  (`ios/Reports/DECVID1214/result.md`). Open: the device export (checklist);
-  a project with emoticons but no captions still cannot export the
-  transparent video ("no subtitles").
+  (`ios/Reports/DECVID1214/result.md`, `ios/Reports/DECPLN1214/result.md`). Open: the device export (checklist).
   `HWDONE1213` (owner 2026-12-13): ✓ on the handwriting screen no longer
   plays or pauses the video; full-screen handwriting pad with dot grid, one
   cell per character, sideways scroll and a live preview; writing effect
@@ -585,25 +583,7 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   `FCPEMO1214`, `DECVID1214`; all three merged to main 067a6e2bf). Owner's
   order when resuming: ask which first, recommendation = item 1. None of these
   needs the iPad; device checks are in the checklist below.
-  1. **Main has one failing architecture test (fix first).**
-     `TaptionArchitectureBoundaryTests` "app reaches TaptionCoreEngine
-     through Core/Engine adapters" fails on main:
-     `ios/Taption/Core/Release/Export/FinalCutDecorExportMedia.swift` (PR #94)
-     has `import TaptionCoreEngine` (line 7) but is in neither
-     `approvedDirectEngineSeams` (test line 24) nor
-     `legacyDirectEngineConsumers` (line 85). Fix: route what it uses through
-     an existing `Core/Engine` adapter; only if that is not possible, add it to
-     `approvedDirectEngineSeams` with a one-line reason. Done = that test and
-     `FinalCutDecorExportPlannerTests` pass.
-  2. **Emoticon-only project cannot export the transparent subtitle video.**
-     `SubtitleVideoExportRenderer.makePlan` throws `noSubtitles` (line 567)
-     when there is no caption text, even if the project has stickers; the
-     renderer itself already draws decoration (`DECVID1214`). Fix: pass
-     `hasDecor` into `makePlan` (as `videoWithSubtitlesExportHasContent`
-     does for the burned export) and keep the track spanning the video
-     length. Done = a behavior test: no captions + one sticker → a plan with
-     the full frame count; no captions + no stickers → still refused.
-  3. **Playhead line does not cross the emoticon segment row.**
+  1. **Playhead line does not cross the emoticon segment row.**
      `DecorEmoticonSegmentRowView` passes `showsPlayheadMarker: false,
      showsPlayheadLine: false` to `TimelineViewportCanvas`. Turn the line on
      (not the marker) so the line runs from the subtitle lane through the
@@ -611,21 +591,21 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
      scrub, playback and pinch (timeline core: one writer, skill
      `taption-edit-timeline`). Done = simulator screenshot + the existing
      `TimelineWaveformLaneSharedProjectionTests` still pass.
-  4. **VoiceOver focus rectangle of a bar covers the whole row** (fix before
+  2. **VoiceOver focus rectangle of a bar covers the whole row** (fix before
      release). In `DecorEmoticonCanvasView.bar(...)` the accessibility
      element is built before `.offset(x:y:)`; the likely cause is that the
      focus frame does not follow the offset. Fix by placing bars with
      `.position`/a frame inside the row, or by applying the accessibility
      modifiers after the offset; verify with the Accessibility Inspector on
      the simulator (each bar's frame = its drawn rect).
-  5. **Pen badge on handwriting bars** of the emoticon segment row
+  3. **Pen badge on handwriting bars** of the emoticon segment row
      (`HWDONE1213` open item): a small pen symbol on bars whose content is a
      drawing, icon-only (meaning in the accessibility label).
-  6. **Batch caption queue** (`CollectionQueueOutputCoordinator`,
+  4. **Batch caption queue** (`CollectionQueueOutputCoordinator`,
      `renderSync`) writes transparent subtitle videos without decoration;
      only relevant if queued projects ever carry stickers — decide when it
      comes up.
-  7. **Later / owner input:** LumaFusion emoticons need the owner's sample
+  5. **Later / owner input:** LumaFusion emoticons need the owner's sample
      archive (checklist "FEAT-034 LumaFusion sample"); Release stack gate for
      the new row (`project-debug-main-stack-budget`: check the Release build
      on the device before an upload).

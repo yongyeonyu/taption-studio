@@ -1,17 +1,21 @@
-# Taption 00.03.84 (392)
+# Taption 00.03.85 (393)
 
-- Release app version: `00.03.84`
-- Document version: `00.03.84-ios`
-- App build number: `392`
-- Candidate source: `main` at `590cfaf44` (merged into the cut branch on
-  2026-12-14) plus this version cut. iPad-only,
-  paid upfront. Physical iPad candidate for the owner's all-tests-on-device
-  run, requested on 2026-12-13 (`DEVALL1213`). Not uploaded to TestFlight.
-  Later source changes need the next cut.
+- Release app version: `00.03.85`
+- Document version: `00.03.85-ios`
+- App build number: `393`
+- Candidate source: `bfed6feba` (`main` `9050a0f48` + `EMOARC1214` + `DECPLN1214`)
+  plus this version cut. iPad-only, paid upfront. TestFlight candidate
+  requested by the owner on 2026-12-14. Later source changes need the next cut.
 
 ## Changes
 
-391 이후 추가된 변경:
+392 이후 추가된 변경:
+
+- **수정**: 자막 없이 이모티콘·스티커만 있는 프로젝트도 투명 자막 영상으로 내보낼 수 있습니다. 불러온 영상 길이 전체 프레임으로 계획합니다. (`DECPLN1214`)
+- 내부: `FinalCutDecorExportMedia.swift`의 불필요한 `TaptionCoreEngine` 직접 import를 제거해 아키텍처 경계 테스트를 복구했습니다. (`EMOARC1214`)
+- 문서: 개발문서·경계 문서·스킬을 392 소스 기준으로 대조 정리했습니다. (`DOCS1214`, `DOCS1214B1`)
+
+392의 변경(391 이후):
 
 - **변경**: Cohere Transcribe 2.0을 메모리 8 GB 이상 iPad(M1 이후 전부)에서 내려받을 수 있습니다. 전에는 12 GB 이상이었습니다. 6 GB 기기에는 "8 GB 이상 필요"라고 안내합니다. (`COH8GB1213`)
 - 내부: Mac Catalyst로도 빌드됩니다(Mac 전용 조건문, 바이너리 조각). iPad 앱의 지원 기기는 그대로 iPad입니다. (`MACCAT1205`)
@@ -200,6 +204,7 @@
 
 ## Evidence status
 
+- 393: 392 이후 앱 소스 변경은 `EMOARC1214`와 `DECPLN1214` 두 건입니다. 시뮬레이터 집중 검증에서 `TaptionArchitectureBoundaryTests` 5/5·`FinalCutDecorExportPlannerTests` 15/16 통과(1건 시뮬레이터 HEVC-alpha 미지원 건너뜀, `ios/Reports/EMOARC1214/result.md`), `DecorTransparentVideoTests` 7/7·`DecorExportOverlayTests` 5/5·`SubtitleVideoExportRendererTests` 74/74 통과 및 수정 전 실패 증명 완료(`ios/Reports/DECPLN1214/result.md`). 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.85-393.json`에 남습니다.
 - 392: 391 이후 앱 소스 변경은 위 항목입니다. 각 변경의 시뮬레이터 근거와 반대 증명은 `ios/Reports/<ID>/result.md`에 있습니다(STTUNI1213 1,721개, AITAB1213 395개, AIKEYC1214 22개 통과). 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. `CohereTranscribeTests` 32개 통과, 옛 기준이면 1개 실패 (`ios/Reports/COH8GB1213/result.md`). Mac 빌드 근거는 `ios/Reports/MACCAT1205/result.md`. 실기기 결과는 `ios/Reports/DEVALL1213/result.md`에 적습니다.
 - 390: 389 이후 앱 소스 변경은 `cc711662e` 한 건입니다. 그 커밋의 시뮬레이터 23개 묶음 268개 테스트 통과, 수정을 끄면 새 테스트 7개 실패 (`ios/Reports/REV3891211/result.md`). Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.82-390.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다.
 - 389: 388 이후 앱 소스 변경은 위 항목입니다. Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.81-389.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. 각 변경의 근거는 `ios/Reports/<ID>/result.md`에 있습니다.
@@ -223,6 +228,9 @@
 
 ## Candidate-specific unproved gates
 
+- 393에서 새로 열린 실기 항목:
+  - 자막 없이 이모티콘만 있는 프로젝트의 투명 자막 영상 내보내기 (`DECPLN1214`, iPad).
+  - TestFlight로 받은 이 빌드의 설치, 실행, 영상 열기(iPad).
 - 392에서 새로 열린 실기 항목 (`DEVALL1213`, iPad):
   - 8 GB iPad에서 Cohere 2.0 줄이 열리고, 내려받기와 한 번 실행이 메모리 부족으로 끝나지 않는지.
 - 391에서 새로 열린 실기 항목 (`EMPHDV1213`, iPad):

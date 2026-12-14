@@ -113,4 +113,42 @@ struct DecorTransparentVideoTests {
         #expect(base[3] == 255)
         #expect(base[(size - 1) * stride + 3] == 0)
     }
+
+    @Test func decorOnlyProjectProducesFullVideoFramePlan() throws {
+        let plan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: [],
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: 1920,
+            loadedVideoHeight: 1080,
+            loadedVideoDuration: 10.0,
+            sourceDisplayName: "clip.mov",
+            fallbackBaseName: "clip",
+            fps: 30,
+            hasDecor: true
+        )
+        #expect(plan.duration == 10.0)
+        #expect(plan.totalFrames == 300)
+    }
+
+    @Test func emptyProjectWithoutSubtitlesOrDecorIsStillRefused() {
+        #expect(throws: SubtitleVideoExportValidationError.noSubtitles) {
+            _ = try SubtitleVideoExportRenderer.makePlan(
+                subtitles: [],
+                settings: .desktopDefault,
+                outputFormat: .mov,
+                widthMode: .matchLoadedVideo,
+                customWidth: nil,
+                loadedVideoWidth: 1920,
+                loadedVideoHeight: 1080,
+                loadedVideoDuration: 10.0,
+                sourceDisplayName: "clip.mov",
+                fallbackBaseName: "clip",
+                fps: 30,
+                hasDecor: false
+            )
+        }
+    }
 }

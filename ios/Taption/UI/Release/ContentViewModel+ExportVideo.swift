@@ -330,7 +330,8 @@ extension ContentViewModel {
                     subtitleExportPresentationReferenceWidth,
                 sourceDisplayName: subtitleVideoExportSourceDisplayName,
                 fallbackBaseName: subtitleVideoExportBaseName,
-                fps: normalizedFPS
+                fps: normalizedFPS,
+                hasDecor: exportDecorData != nil
             )
         } catch {
             statusMessage = error.localizedDescription.isEmpty
