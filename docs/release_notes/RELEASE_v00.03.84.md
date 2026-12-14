@@ -3,7 +3,8 @@
 - Release app version: `00.03.84`
 - Document version: `00.03.84-ios`
 - App build number: `392`
-- Candidate source: `main` at `a4f85d17d` plus this version cut. iPad-only,
+- Candidate source: `main` at `590cfaf44` (merged into the cut branch on
+  2026-12-14) plus this version cut. iPad-only,
   paid upfront. Physical iPad candidate for the owner's all-tests-on-device
   run, requested on 2026-12-13 (`DEVALL1213`). Not uploaded to TestFlight.
   Later source changes need the next cut.
@@ -14,6 +15,13 @@
 
 - **변경**: Cohere Transcribe 2.0을 메모리 8 GB 이상 iPad(M1 이후 전부)에서 내려받을 수 있습니다. 전에는 12 GB 이상이었습니다. 6 GB 기기에는 "8 GB 이상 필요"라고 안내합니다. (`COH8GB1213`)
 - 내부: Mac Catalyst로도 빌드됩니다(Mac 전용 조건문, 바이너리 조각). iPad 앱의 지원 기기는 그대로 iPad입니다. (`MACCAT1205`)
+- **변경**: 자동 자막 모델 목록을 하나로 합쳤습니다. '이 기기' 묶음(Apple 음성 인식, Whisper, Cohere Transcribe 2.0 Nano·2.0)과 '클라우드' 묶음(Deepgram, ElevenLabs Scribe, Cartesia Ink)에서 누르는 순서대로 STT1·STT2가 됩니다. 클라우드는 설정에서 키를 넣고 연결이 확인되면 고를 수 있습니다. Cohere와 클라우드는 STT1로만 씁니다. (`STTUNI1213`)
+- 내부(숨김): 설정 AI 탭 안을 API 키·AI 에이전트 연결·AI API 연결·자막 학습·교정 노트로 나눴습니다. Release에서는 AI 탭이 닫혀 있고 클라우드 키 칸은 설정 > 시스템에 있습니다. (`AITAB1213`, `AIKEYC1214`)
+- **새 기능**: 이모티콘 캔버스가 글로벌 캔버스 흰 박스 안에 들어가고, 자막 세그먼트 아래에 겹쳐 쌓이는 이모티콘 세그먼트 줄 하나가 생겼습니다. (`EMOSEG1213`)
+- **새 기능**: 전체 화면 손글씨 패드와 쓰기 효과(속도 4단계), 이모티콘 캔버스 상단 탭과 이모지 7개 카테고리(171개, Fluent Emoji)를 넣었습니다. (`HWDONE1213`)
+- **수정**: 손글씨 완료(✓)를 누르면 뒤의 미리보기가 재생·멈춤되던 문제를 고쳤습니다. (`HWDONE1213`)
+- **새 기능**: Final Cut 내보내기 묶음에 이모티콘이 들어갑니다(Emoticons 역할). (`FCPEMO1214`, `FCPSTY1214`)
+- App Store 스크린샷 문구를 결과 중심으로 새로 썼습니다(앱 화면 변화 없음). (`ASOCAP1213`)
 
 391의 변경(390 이후):
 
@@ -192,7 +200,7 @@
 
 ## Evidence status
 
-- 392: 391 이후 앱 소스 변경은 위 두 건입니다. `CohereTranscribeTests` 32개 통과, 옛 기준이면 1개 실패 (`ios/Reports/COH8GB1213/result.md`). Mac 빌드 근거는 `ios/Reports/MACCAT1205/result.md`. 실기기 결과는 `ios/Reports/DEVALL1213/result.md`에 적습니다.
+- 392: 391 이후 앱 소스 변경은 위 항목입니다. 각 변경의 시뮬레이터 근거와 반대 증명은 `ios/Reports/<ID>/result.md`에 있습니다(STTUNI1213 1,721개, AITAB1213 395개, AIKEYC1214 22개 통과). 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. `CohereTranscribeTests` 32개 통과, 옛 기준이면 1개 실패 (`ios/Reports/COH8GB1213/result.md`). Mac 빌드 근거는 `ios/Reports/MACCAT1205/result.md`. 실기기 결과는 `ios/Reports/DEVALL1213/result.md`에 적습니다.
 - 390: 389 이후 앱 소스 변경은 `cc711662e` 한 건입니다. 그 커밋의 시뮬레이터 23개 묶음 268개 테스트 통과, 수정을 끄면 새 테스트 7개 실패 (`ios/Reports/REV3891211/result.md`). Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.82-390.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다.
 - 389: 388 이후 앱 소스 변경은 위 항목입니다. Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.81-389.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. 각 변경의 근거는 `ios/Reports/<ID>/result.md`에 있습니다.
 
