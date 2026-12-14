@@ -309,6 +309,8 @@ extension ContentViewModel {
             effectiveSubtitlePresentationSubtitles(for: correctedSubtitlesForCurrentFPS())
         )
         let exportEmphasis = subtitleEmphasisForExport(exportSubtitles)
+        // DECVID1214: the transparent subtitle video draws the decoration too.
+        let exportDecorData = decorExportData
         let normalizedSettings = styleSettings.normalized
         let normalizedFPS = FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
         let outputFormat = editorInterfaceSettings.videoExportFormat
@@ -395,7 +397,8 @@ extension ContentViewModel {
                     reportProgress: { progress in
                         await progressRelay.report(progress)
                     },
-                    emphasis: exportEmphasis
+                    emphasis: exportEmphasis,
+                    decorData: exportDecorData
                 )
                 let outputURL = renderResult.0
 

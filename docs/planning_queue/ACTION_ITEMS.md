@@ -533,9 +533,12 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   stickers, pack export/import, stickers following caption edits and cuts;
   BOKKI Editor adoption of the shared kit; emoticons into
   the LumaFusion archive later, once a sample archive made in LumaFusion is
-  available (owner 3-1) (`EMOTICON_INTERCHANGE_DESIGN.md`); the transparent
-  subtitle video does not draw decoration although the design record says it
-  does.
+  available (owner 3-1) (`EMOTICON_INTERCHANGE_DESIGN.md`). `DECVID1214` (owner
+  2026-12-14): the transparent subtitle video now draws the emoticons under
+  the subtitles; in source with behavior tests
+  (`ios/Reports/DECVID1214/result.md`). Open: the device export (checklist);
+  a project with emoticons but no captions still cannot export the
+  transparent video ("no subtitles").
   `HWDONE1213` (owner 2026-12-13): ✓ on the handwriting screen no longer
   plays or pauses the video; full-screen handwriting pad with dot grid, one
   cell per character, sideways scroll and a live preview; writing effect
@@ -850,6 +853,13 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   HEVC-with-alpha encoder, so only a device proves it); run
   `FinalCutDecorExportPlannerTests/movieItemIsAShortTransparentHEVCMovie()`
   on the device if possible.
+- [ ] **DECVID1214 emoticons in the transparent subtitle video** (iPad):
+  export the transparent subtitle video of a project with captions, a still
+  sticker, a sticker that appears with no caption on screen and a looping
+  one; play the `.mov` over its source in Photos or an editor: each sticker
+  is at the same place and size as in the app, under the captions, shows
+  only during its frames, the looping one moves, and the background stays
+  transparent.
 - [ ] **FCPEMO1214 emoticons in Final Cut** (a Mac with Final Cut Pro).
   Export the Final Cut bundle of a project with a still sticker, a
   faded/sliding one, a looping one and overlapping stickers; open the `.fcpxml` in Final Cut Pro: each

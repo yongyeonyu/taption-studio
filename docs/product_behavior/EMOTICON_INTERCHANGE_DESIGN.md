@@ -104,10 +104,16 @@ Proposal (Final Cut):
 
 ## Related fix found on the way
 
-The transparent subtitle video does not draw decoration, contrary to
-`TEXT_STICKER_DECOR_DESIGN.md`. Either the renderer gains the decoration
-overlay or the document is corrected; owner's choice, tracked in
-`ACTION_ITEMS.md`.
+The transparent subtitle video did not draw decoration, contrary to
+`TEXT_STICKER_DECOR_DESIGN.md`. Owner chose the renderer fix (2026-12-14,
+`DECVID1214`): `SubtitleVideoExportRenderer.renderWithDiagnostics(decorData:)`
+draws the same `DecorExportOverlay` bitmap as the burned export under the
+subtitles. The sparse frame loop treats the decoration key as part of a
+frame's content and stops at every item start/end, at an exit animation's
+first moving frame and on every frame while an item moves
+(`SubtitleVideoExportDecorSchedule`, `DecorExportOverlay.nextChangeFrame`).
+Still open: a decoration-only project (no captions) is refused by
+`makePlan` ("no subtitles"), and the encoded file is a device check.
 
 ## Final Cut implementation (`FCPEMO1214`, 2026-12-14)
 
