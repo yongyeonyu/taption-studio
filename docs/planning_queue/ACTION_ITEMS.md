@@ -7,36 +7,59 @@ remaining work and physical-device tests. Contracts live in
 lives in `ios/Reports/<ID>/result.md`; procedures live in the repository
 skills. When an outcome is complete and proved, delete its line in the same
 patch that records the proof. Git keeps the history
-(`git log -- docs/planning_queue/ACTION_ITEMS.md`; the 2026-12-10
-consolidation removed completed narratives).
+(`git log -- docs/planning_queue/ACTION_ITEMS.md`; the 2026-12-10 and
+2026-12-14 consolidations removed completed narratives).
 
 "In source" means the code and its focused tests are in `main`. It never
 closes a physical gate. **AGENT** = an agent can do and prove it alone.
 **OWNER** = only 대표님 can do or decide it; prepare everything, then ask as
 multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 
-## Current state (2026-12-10)
+## Current state (2026-12-14)
 
 - **On sale:** 00.03.79 (387), iPad-only, paid upfront (read 2026-12-04:
   KR 22,000원, US$14.99), no in-app purchase. App Store read 2026-12-08:
-  READY_FOR_SALE, review submission COMPLETE
-  (`ios/Reports/IPDXCU1201/result.md`, FREREL1205 section). 385 was
-  rejected under 2.1 and replaced by 387 (`RESUB1206`).
-- **TestFlight only:** 00.03.80 (388), cut `5b04a9cdf`, VALID/VALID
-  (`ios/Reports/TestFlight/00.03.80-388.json`); `AppVersion.current` is
-  00.03.80. It adds the playback speed bar (`SPDSLD1205`) and in-place clip
-  reorder (`LAYDRG1205`). Not submitted for review.
-- **In `main` after 388 (needs the next candidate):** PostHog usage SDK
-  (`PHG1208A01`), Cartesia cloud recognition beta (`FNR1207A01`), local Qwen
-  proofreading (`QWNOPN1208`), stickers and the Emoticon Canvas
-  (`TXTDCR1205`, `EMOCNV1209`), ruler hold-to-delete (`CVRHLD1205`), kaomoji
-  search and text-art fixes (`KAOSRC1208`, `KAOCLR1208`, `ARTSRT1208`,
-  `NXTBLD1208`), auto caption 3 % fix (`STT3PC1206`), storage breakdown
-  (`STRGBD1206`), personalization stages 0–1 (off), log-folder rename
-  (`RESUB1204A`).
-- **No physical gate below has closed** on 387 or 388. The automated iPad
-  pre-pass ran many times (`ios/Reports/IPDXCU1201/result.md`); the owner's
-  hand pass (checklist 2A) has not.
+  READY_FOR_SALE (`ios/Reports/IPDXCU1201/result.md`, FREREL1205 section).
+  No later App Store read; read it again before saying what is on sale.
+- **TestFlight only, none submitted for review:** 00.03.80 (388), 00.03.81
+  (389, 2026-12-10) and 00.03.82 (390, 2026-12-11), each VALID/VALID
+  (`ios/Reports/TestFlight/<version>-<build>.json`).
+- **Installed on the owner's iPad, never uploaded:** 00.03.83 (391), a local
+  cut (`EMPHDV1213`, 2026-12-13; installed, read back and launched; the
+  emphasis hand check is open).
+- **`main` = `AppVersion.current` 00.03.84 (392)** (cut merged as PR #96,
+  `448fe1425`, 2026-12-14). Release note
+  `docs/release_notes/RELEASE_v00.03.84.md` lists everything since 387. 392
+  has a device Debug build only: not installed, not uploaded (`DEVALL1213`).
+  Since 391 it adds the one Auto Caption model list (`STTUNI1213`), the AI
+  settings sub-tabs (hidden in Release; `AITAB1213`, `AIKEYC1214`), the
+  emoticon segment row (`EMOSEG1213`), the handwriting pad and writing
+  effect (`HWDONE1213`), emoticons in the Final Cut bundle and in the
+  transparent subtitle video (`FCPEMO1214`, `FCPSTY1214`, `DECVID1214`),
+  the Cohere 2.0 8 GB gate (`COH8GB1213`) and the Mac Catalyst build
+  (`MACCAT1205`, not shipped).
+- **XCUITest runs on the owner's iPad** once the passcode was entered
+  (2026-12-14, `ios/Reports/DEVALL1213/result.md`). **No physical gate below
+  has closed**; the owner's hand pass (checklist 2A) has not started.
+- **Git:** every branch is merged into `main` and the merged branches were
+  deleted (2026-12-14). Open PRs: none.
+
+## Resume prompt for the next AI
+
+Paste this to start a new chat (owner, 2026-12-14). It points at this file
+and the resume skill instead of repeating them.
+
+```text
+FINALiER(Taption) 개발을 이어서 해줘. 이어가기 프로토콜 실행.
+1. AGENTS.md를 읽고 `taption-resume-work` 스킬대로 git 상태, HEAD, AppVersion.current를 확인해.
+2. docs/planning_queue/ACTION_ITEMS.md의 "Current state", "Open owner decisions",
+   "Development plan by phase"를 읽고, 지금 단계에서 AGENT가 혼자 끝낼 수 있는 첫 항목을 골라.
+   대표님 지시가 없으면 "FEAT-034 emoticon follow-ups" 1번(main 구조 테스트 실패)부터.
+3. 항목마다 ios/Reports/<ID>/result.md를 만들고, 행동 테스트 + 수정 끈 상태 실패 증명까지 해.
+4. 실기기·업로드·App Store Connect·커밋/푸시/머지는 대표님 말씀이 있을 때만.
+   공용 iPad/iPhone은 쓰기 전에 대표님께 먼저 알려.
+5. 끝나면 ACTION_ITEMS.md에서 끝난 줄을 지우고, 결과·증거·남은 것을 한국어로 보고해.
+```
 
 ## Open owner decisions
 
@@ -54,6 +77,9 @@ owner answers and the answer is written into its item.
 | D8 | Layers stage 3 (sound lanes): free or Pro? | Ask when stage 2 is done | `LAYDRG1205` |
 | D9 | Old device boxes "Small model pinned" and "Smart cut audio (00.03.65)": keep or drop? | Drop both; later runs cover them | 2A |
 | D10 | Move build lanes to an APFS image (`IPDSIM1202`)? | Yes | Housekeeping |
+| D11 | When does the AI tab open in Release (its five sub-tabs and the cloud key cards in API Keys)? | With Phase 3, together with Help, privacy answers and Korean copy | `AITAB1213` |
+| D12 | The Claude key card shows in both API Keys and AI Agent Connection: keep both or only API Keys? | Only API Keys; Agent Connection links to it | `AITAB1213` |
+| D13 | FEAT-039 handwriting effect choices B1–B3 | See the design record | `FEAT-039` |
 
 ## How to work an item
 
@@ -120,7 +146,7 @@ Do a phase's steps top to bottom; stop at OWNER.
 2. AGENT: automated pre-pass in the `Taption Tests` host
    (`ios/Reports/IPDXCU1201/run.sh`; 40–90 min on a busy Mac). Classify every
    failure as harness or product; open a `BUG-` item for a product fault.
-3. HANDS: 2A in gate order on 388 (or the next candidate) with the owner's
+3. HANDS: 2A in gate order on 392 (install it first) with the owner's
    long project and real speech; keep a recording and the newest
    `FINALiERLogs-*.txt` per box.
 4. AGENT, after each owner session: pull the log, write the result under the
@@ -208,8 +234,7 @@ executed.
 | `FNR1207A01` | Cartesia Ink cloud recognition, opt-in, user key | Engine and Settings/run wiring in source, mock tests; interim replies | One live call (owner), UI test of section and prompt, device run, `D3` | `BUG-002`, `D3` |
 | `FNR1206A01` | WhisperX gap on device | Stage table confirmed from source (interim) | Device A/B with hand-timed reference (tell the owner before using a device), then §4-3 decision and final reply | `BUG-002` |
 | `PHG1208A01` | PostHog usage SDK, key out of source | In source with the Settings switch (PR #41); interim replies | Device arrival check, edit events not wired, owner's label/notes/privacy page | `PV-004` |
-| `CTR1208A03` | Cohere Transcribe 2.0 comparison | Done 2026-12-10: FluidAudio 0.18.6, Cohere as an optional beta engine (owner 2026-12-08), shown in Release under the Auto Caption model list (owner 2026-12-09); replied and moved to `done/` | Device gates only | `CTR1208A03` under Feature, 2A |
-| `ELB1209A01` | ElevenLabs Scribe as a second cloud STT provider on the Cartesia path | Directive only; no code | Provider-neutral layer, catalog entry, runtime, tests, docs; one live call after approval | `FEAT-038` |
+| `ELB1209A01` | ElevenLabs Scribe as a second cloud STT provider on the Cartesia path | In source (PRs #67, #68), a row of the Auto Caption model list (`STTUNI1213`); no reply written yet | One live call after the owner's key and approval, device run, then the reply and move to `done/` | `FEAT-038` |
 
 ## Release blocker
 
@@ -465,24 +490,25 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   (`CANVAS_EXPORT_ENCODER_DESIGN.md`): physical export proof (2A); Final Cut
   transform mapping not verified.
 - **STTUNI1213 Auto Caption model list in two groups**
-  (`ios/Reports/STTUNI1213/result.md`): in source, uncommitted on
-  `claude/sttuni1213` for review. Cohere checkpoints are rows of the list and
-  cloud engines have their own group; the STT1 pick decides the engine. Unit
-  tests and two simulator screenshots of the popup (English). Open: the popup
-  has not been looked at in Korean or on a device (2A); the connection check has only been measured
-  with a made-up key (401), so one check with a real Cartesia and a real
-  ElevenLabs key is the owner's; a Cohere or cloud model in STT2 reports the
-  lane blocked (no post-pass adapter); the removed section's line about the
-  engine's limit (no word-level timing) and its Beta mark are not shown in a
-  row; Help copy not updated.
-- **AITAB1213 AI tab in five sub-tabs** (`ios/Reports/AITAB1213/result.md`):
-  in source, uncommitted on `claude/sttuni1213` for review. API Keys, AI
-  Agent Connection, AI API Connection, Subtitle Learning, Correction Notes.
-  Owner 2026-12-14 ("API 키 탭에만"): the cloud key cards are in one place,
-  API Keys while the AI tab is open and System while it is closed (today's
-  Release). Unit tests only. Open: the sub-tabs have not been looked at on a simulator or a
-  device; five titles in one segmented row on a narrow width; the Claude key
-  card is in both API Keys and AI Agent Connection.
+  (`ios/Reports/STTUNI1213/result.md`): in `main` and 392 (PR #92). Cohere
+  checkpoints are rows of the list and cloud engines have their own group;
+  the STT1 pick decides the engine. 1,721 unit tests passed; simulator
+  screenshots of the popup in English and Korean
+  (`ios/Reports/AITAB1213/screens/`). Open: the popup on a device (2A); the
+  connection check has only been measured with a made-up key (401), so one
+  check with a real Cartesia and a real ElevenLabs key is the owner's; a
+  Cohere or cloud model in STT2 reports the lane blocked (no post-pass
+  adapter); the engine's limit (no word-level timing) and its Beta mark are
+  not shown in a row; Help copy not updated.
+- **AITAB1213 AI tab in five sub-tabs** (`ios/Reports/AITAB1213/result.md`,
+  `AIKEYC1214`): in `main` and 392 (PRs #92, #95), hidden in Release. API
+  Keys, AI Agent Connection, AI API Connection, Subtitle Learning,
+  Correction Notes. Owner 2026-12-14 ("API 키 탭에만"): the cloud key cards
+  are in API Keys while the AI tab is open and in System while it is closed
+  (today's Release). The API Keys header says the Claude key syncs through
+  iCloud Keychain and speech keys stay on the device. Simulator screenshots
+  in English and Korean (DEBUG preview) of four sub-tabs and System; none of
+  Subtitle Learning. Open: `D11`, `D12`; a device look when the tab opens.
 - **CTR1208A03 Cohere Transcribe, optional on-device engine, beta, and
   FluidAudio 0.18.6** (`ios/Reports/CTR1208A03/result.md`, `measurement.md`):
   in source and shown in Release in the Auto Caption tab under the model
@@ -605,8 +631,10 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
      on the device before an upload).
 - **FEAT-039 Subtitle handwriting effect** (owner 2026-12-13, "A, B 둘 다"):
   a caption written by a pen, set like the typing effect. Design and owner
-  decisions B1–B3 in `docs/product_behavior/SUBTITLE_HANDWRITING_EFFECT_DESIGN.md`;
-  not started.
+  decisions B1–B3 (`D13`) in
+  `docs/product_behavior/SUBTITLE_HANDWRITING_EFFECT_DESIGN.md`; part A (the
+  handwriting sticker's writing effect, `HWFX1213`) is in 392, part B (the
+  caption effect) is not started.
 - **FEAT-037 Local Qwen3 subtitle correction** (`QWNOPN1208`, owner
   2026-12-08): local model is the default corrector, dictionary check without
   it, download about 1 GB, no auto-download. In source: polish runtime, second
@@ -637,8 +665,9 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 
 - **FEAT-038 Second cloud STT provider** (`ELB1209A01`, ElevenLabs Scribe):
   merged (PR #67), key fields in Settings > System for both providers
-  (`ELB1212A01`, PR #68). Open: one live call per provider (owner's key and
-  approval) and the iPad key entry on the next candidate.
+  (`ELB1212A01`, PR #68), a row of the Auto Caption model list
+  (`STTUNI1213`). Open: one live call per provider (owner's key and
+  approval) and the iPad key entry on 392.
 - **STTENG1130 Deepgram engine choice** (merged hidden by `STTENG1212`,
   `ios/Reports/STTENG1212/result.md`): the route lives in
   `tools/finalier-ai-relay/` (`POST /v1/stt/transcribe`, same App Attest and
@@ -723,7 +752,7 @@ PyTorch pickle or GPL FFmpeg in the app).
 
 ## Documentation drift
 
-- None open after the 2026-12-10 consolidation.
+- None open after the 2026-12-14 consolidation.
 
 ## Remaining work and physical-device tests
 
@@ -733,9 +762,10 @@ nothing. Evidence goes to `ios/Reports/<ID>/`. Rules:
 [`VALIDATION.md`](../quality_validation/VALIDATION.md); procedure and queue:
 [`taption-device-handoff`](../../.agents/skills/taption-device-handoff/SKILL.md).
 
-- Run every box on 388 or a later candidate unless it says "next candidate"
-  (needs a build from `main` after 388). The owner's data backup:
-  `/Volumes/TaptionScratch2/FINBAK1201`.
+- Run every box on 392 (00.03.84, `main` `448fe1425`) or later; it holds
+  every change listed here. Install it over the existing app first
+  (`DEVALL1213`; 391 is on the iPad now). The owner's data backups:
+  `/Volumes/TaptionScratch2/FINBAK1201`, `/Volumes/TaptionScratch2/DEVALL1213/backup`.
 - XCUITest on the iPad needs the owner's passcode once per pairing.
 
 ### 1. Work that is not a device test
@@ -766,7 +796,7 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 - [ ] **PV-001** frame-exact editing pass.
 - [ ] **RB-003** durability leftovers per `D5`.
 - [ ] **PV-003** export and handoff, incl. the background burned export.
-- [ ] **PV-004** PostHog device run (next candidate, with the key).
+- [ ] **PV-004** PostHog device run (392 build with the key).
 - [ ] **LAYDRG1205 in-place clip reorder** (388). Three or more clips: hold a
   name bar 0.4 s → one haptic, tinted copy follows; drag past a neighbour →
   clips, waveform and subtitles shift live; release → order stays, one Undo
@@ -780,14 +810,14 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   whatever the trackpad direction; a finger on the bar does not move the
   playhead; voices keep pitch at x0.5, x2, x4; hold Play again hides it, speed
   stays. Fast and slow search follow Settings.
-- [ ] **CVRHLD1205 ruler marker** (next candidate). Tap the ruler: a marker
+- [ ] **CVRHLD1205 ruler marker** (392). Tap the ruler: a marker
   appears; tap it: its memo opens; hold it 1 s: it is deleted; a drag scrubs
   and adds nothing.
-- [ ] **STT3PC1206 model loading** (next candidate). After installing, run
+- [ ] **STT3PC1206 model loading** (392). After installing, run
   자막 생성 with Large v3: the percentage keeps moving and the status reads
   음성 인식 모델 불러오기. If it stays at 3 %, leave the app and report
   (`BUG-016`).
-- [ ] **STRGBD1206 storage breakdown** (next candidate). Settings > System >
+- [ ] **STRGBD1206 storage breakdown** (392). Settings > System >
   Storage Breakdown: one line per installed model, the fixed lines, total close
   to iPadOS storage for FINALiER; Settings opens without a stall.
 - [ ] **RESUB1204A diagnostics names** (388). Settings > export logs: iCloud
@@ -852,7 +882,7 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   one badge per visible line, no clipped "--".
 - [ ] **JAM1125A01 jamo typing effect.** Undo restores a speed change; split
   keeps both halves green; save/reopen keeps it; SRT export cumulative and
-  burned video; the project's own SRT stays one cue per line. Next candidate
+  burned video; the project's own SRT stays one cue per line. 392
   (`TYPFX1212`): toggle an effect without saving, force-quit, reopen and
   accept the recovery: the effect is back and the project shows unsaved.
 - [ ] **KBF1127A01 floating keyboard toolbar** (automated parts pass). Rotate
@@ -884,7 +914,7 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   dragged position: an exported frame matches the preview; frame count, FPS and
   subtitle timing equal the source; HEVC with a keyframe every second
   (`ffprobe`); Speed Cut shows the not-applied notice.
-- [ ] **FEAT-034 stickers on the Emoticon Canvas** (next candidate). From the
+- [ ] **FEAT-034 stickers on the Emoticon Canvas** (392). From the
   emoticon row under the subtitle segments, portrait and landscape: bars line
   up with the subtitle blocks and move with them in playback, scrub and pinch;
   the global canvas box shows the emoticon lane inside its border;
@@ -915,7 +945,7 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   same place, size, turn and opacity as in the app; fades and slides play
   from keyframes; the looping one plays as a transparent movie; front
   stickers cover back ones; Timeline Index can hide the Emoticons role.
-- [ ] **HWDONE1213 handwriting screen** (next candidate, playback running and
+- [ ] **HWDONE1213 handwriting screen** (392, playback running and
   paused): open handwriting from the add menu's pen tab; it fills the screen;
   ✓, X, undo, clear, tools and colors never start or stop the video behind
   it; one character per cell, two fingers or the arrows scroll the row; the
@@ -928,7 +958,7 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   LumaFusion, put one PNG on an overlay track, move, scale, rotate and fade
   it, export the project archive and hand it over; emoticon export to
   LumaFusion starts from it (`EMOTICON_INTERCHANGE_DESIGN.md`).
-- [ ] **FEAT-037 local correction** (next candidate, model downloaded): the
+- [ ] **FEAT-037 local correction** (392, model downloaded): the
   seven-step checklist in `ios/Reports/QWNOPN1208/result.md`.
 - [ ] **CTR1208A03 Cohere Transcribe (Beta)** (tell the owner before the
   first download): Auto Caption tab, under the model list. Nano download on
@@ -941,7 +971,7 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 - [ ] **CTR1208A03 Neural Speaker Model on FluidAudio 0.18.6**: upgrade an
   install that holds the 0.15.5 model, download again, speaker labels on the
   owner's two-voice media match the previous build.
-- [ ] **FNR1207A01 cloud recognition** (next candidate, after `D3`): Settings >
+- [ ] **FNR1207A01 cloud recognition** (392, after `D3`): Settings >
   AI > Providers section, per-send prompt, one live run, on-device fallback.
 - [ ] **FEAT-028 screens** (DEBUG `-FinalierExternalAIConnectionPreview`):
   connection section off by default; batch polish, translation review and
@@ -950,8 +980,21 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   (`BYOA1213P4`); Find Sounds on a clip with laughter or applause, then apply
   and Undo (`BYOA1213P5`).
 - [ ] **ZIGZAG1130** Pencil thresholds, after the capture view exists.
-- [ ] **Unit tests on the device** (`IPDGAT1130`): backup and the owner's yes
-  first.
+- [ ] **STTUNI1213 Auto Caption model list** (392, Korean UI): open the
+  Auto Caption popup; '이 기기' and '클라우드' groups; tapping rows makes
+  STT1 then STT2 in tap order; a Cohere or cloud model runs only as STT1; a
+  cloud row can be picked only once its key is saved and the check in
+  Settings > System passed; with the owner's real Cartesia or ElevenLabs key the
+  check passes (key entry is the owner's).
+- [ ] **EMPH1213 subtitle emphasis** (391 is installed for this,
+  `ios/Reports/EMPHDV1213/result.md` "대표님 확인 순서"): import
+  `EMPHDV1213/emphasis-check.srt`; colour, bold, italic and underline show
+  in the preview with no tags; emphasis from the edit menu shows at once;
+  "강조 지우기" and Undo; the burned video matches the preview.
+- [ ] **Unit tests on the device** (`DEVALL1213`, owner 2026-12-13): install
+  392 over the app (backup taken, `DEVALL1213/backup`), read back, then the
+  unit suite in chunks; the UI-test lane already runs
+  (`/Volumes/TaptionScratch2/DEVALL1213/uitest.sh`).
 
 #### 2B. iPhone (before iPhone ships, `FEAT-035`)
 
