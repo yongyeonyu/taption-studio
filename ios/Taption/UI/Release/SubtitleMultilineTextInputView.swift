@@ -99,6 +99,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var onTabPressed: (() -> Void)? = nil
     var onFocusRequested: (() -> Void)? = nil
     var onDoubleTapSelection: ((NSRange, CGRect, CGRect) -> Void)? = nil
+    /// SCRCHP1215: fired when Apple Pencil Scribble finishes writing a word.
+    var onScribbleDidFinishWord: ((NSRange, CGRect, CGRect) -> Void)? = nil
     var proofreadingFindings: [SubtitleProofreadingFinding] = []
     var proofreadingUnderlineColor: Color = .clear
     var onMarkedWordTap: ((SubtitleProofreadingRequest) -> Void)? = nil
@@ -136,6 +138,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         onTabPressed: (() -> Void)? = nil,
         onFocusRequested: (() -> Void)? = nil,
         onDoubleTapSelection: ((NSRange, CGRect, CGRect) -> Void)? = nil,
+        onScribbleDidFinishWord: ((NSRange, CGRect, CGRect) -> Void)? = nil,
         proofreadingFindings: [SubtitleProofreadingFinding] = [],
         proofreadingUnderlineColor: Color = .clear,
         onMarkedWordTap: ((SubtitleProofreadingRequest) -> Void)? = nil,
@@ -168,6 +171,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         self.onTabPressed = onTabPressed
         self.onFocusRequested = onFocusRequested
         self.onDoubleTapSelection = onDoubleTapSelection
+        self.onScribbleDidFinishWord = onScribbleDidFinishWord
         self.proofreadingFindings = proofreadingFindings
         self.proofreadingUnderlineColor = proofreadingUnderlineColor
         self.onMarkedWordTap = onMarkedWordTap
@@ -230,6 +234,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         context.coordinator.proofreadingMarkedTapRecognizer = proofreadingMarkedTap
         textView.addGestureRecognizer(proofreadingMarkedTap)
         textView.addGestureRecognizer(proofreadingDoubleTap)
+        let scribbleInteraction = UIScribbleInteraction(delegate: context.coordinator)
+        textView.addInteraction(scribbleInteraction)
         textView.onReturnWithoutShift = {
             context.coordinator.parent.onReturnWithoutShift()
         }
@@ -495,7 +501,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         )
     }
 
-    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, UIScribbleInteractionDelegate {
         private static let focusRetryDelay: TimeInterval = 0.08
         private static let maximumFocusRetryAttempts = 12
 
@@ -648,6 +654,48 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     textView.convert(textView.bounds, to: nil)
                 )
             }
+        }
+
+        func scribbleInteractionDidFinishWriting(_ interaction: UIScribbleInteraction) {
+            guard let textView = interaction.view as? UITextView else { return }
+            DispatchQueue.main.async { [weak self, weak textView] in
+                guard let self, let textView else { return }
+                self.notifyScribbleFinishedWord(in: textView)
+            }
+        }
+
+        func notifyScribbleFinishedWord(in textView: UITextView) {
+            guard let text = textView.text, !text.isEmpty else { return }
+            let length = (text as NSString).length
+            let caret = textView.selectedRange.location
+            let probeOffsets = [caret, max(0, caret - 1)]
+            var resolvedRange: NSRange?
+            for offset in probeOffsets where offset >= 0 && offset < length {
+                if let candidate = SubtitleProofreadingPolicy.wordRange(
+                    containingUTF16Offset: offset,
+                    in: text
+                ) {
+                    resolvedRange = candidate
+                    break
+                }
+            }
+            guard let range = resolvedRange else { return }
+            let glyphRange = textView.layoutManager.glyphRange(
+                forCharacterRange: range,
+                actualCharacterRange: nil
+            )
+            let anchor = textView.layoutManager.boundingRect(
+                forGlyphRange: glyphRange,
+                in: textView.textContainer
+            ).offsetBy(
+                dx: textView.textContainerInset.left,
+                dy: textView.textContainerInset.top
+            )
+            parent.onScribbleDidFinishWord?(
+                range,
+                textView.convert(anchor.insetBy(dx: -2, dy: -1), to: nil),
+                textView.convert(textView.bounds, to: nil)
+            )
         }
 
         func gestureRecognizer(

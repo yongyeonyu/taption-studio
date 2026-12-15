@@ -178,7 +178,8 @@ by surface use.
 `FEAT-031`, `FEAT-028`, `FEAT-037`, `BUG-009`, `W9`, `W10`, `W12`.
 
 1. AGENT, on-device only: Scribble candidate chips from the proofreading
-   runtime (`ContextCorrectionProposal`); accept = one undo step.
+   runtime (`ContextCorrectionProposal`); accept = one undo step — **in source**
+   (`SCRCHP1215`; physical Pencil Scribble check in 2A).
 2. AGENT: Pencil zigzag capture view (`ZIGZAG1130`) behind a setting; register
    the owner in `FEATURE_BOUNDARIES.md` and `CODEMAP.md` first.
 3. OWNER `W9` → AGENT: `wrangler dev`, real D1 migration, `node --test` in
@@ -642,8 +643,9 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 
 - **FEAT-031 AI assist through an app-owned relay** (`AIASST1128`): policy
   package (`TaptionSpeechPolicy/AIAssist/`), Fillers and Silences popup and
-  candidate stripes (`STRIPE1201`) are in source; the popup passed an automated
-  iPad run. Open: Scribble chips, Pencil zigzag wiring (`ZIGZAG1130`, policy
+  candidate stripes (`STRIPE1201`), and on-device Scribble candidate chips
+  (`SCRCHP1215`) are in source; the popup passed an automated
+  iPad run. Open: Pencil zigzag wiring (`ZIGZAG1130`, policy
   only), relay deploy (`RELAY1130`, local tests only; `W9`), app relay
   transport, consent and result stores, provider terms, Pencil/Scribble proof,
   authored Korean copy. Ordered in Phase 3.
@@ -944,6 +946,10 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   `BYOA1213P3`); glossary terms appear in the correction note after Save
   (`BYOA1213P4`); Find Sounds on a clip with laughter or applause, then apply
   and Undo (`BYOA1213P5`).
+- [ ] **SCRCHP1215 Scribble candidate chips** (iPad, Apple Pencil): edit a
+  subtitle row with Apple Pencil Scribble, pause 400 ms on a misspelled or
+  known-correction word → compact bar shows up to 3 candidate chips; tap a chip
+  → word replaces in one Undo step; edit/move before 400 ms cancels cleanly.
 - [ ] **ZIGZAG1130** Pencil thresholds, after the capture view exists.
 - [ ] **STTUNI1213 Auto Caption model list** (392, Korean UI): open the
   Auto Caption popup; '이 기기' and '클라우드' groups; tapping rows makes

@@ -128,6 +128,7 @@ struct SubtitleEditorRowView: View, Equatable {
     var onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
     var proofreadingFindings: [SubtitleProofreadingFinding] = []
     var onRequestProofreading: (SubtitleProofreadingRequest) -> Void = { _ in }
+    var onRequestScribbleCandidateChips: (ScribbleCandidateChipsRequest) -> Void = { _ in }
     var onProofreadingSourceTextChanged: (UUID, String) -> Void = { _, _ in }
     var onShowWarnings: (UUID, Int, [String]) -> Void = { _, _, _ in }
     // Owner P2/P3/P4: user marker frames that fall inside this segment. When
@@ -234,6 +235,7 @@ struct SubtitleEditorRowView: View, Equatable {
         onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in },
         proofreadingFindings: [SubtitleProofreadingFinding] = [],
         onRequestProofreading: @escaping (SubtitleProofreadingRequest) -> Void = { _ in },
+        onRequestScribbleCandidateChips: @escaping (ScribbleCandidateChipsRequest) -> Void = { _ in },
         onProofreadingSourceTextChanged: @escaping (UUID, String) -> Void = { _, _ in },
         onShowWarnings: @escaping (UUID, Int, [String]) -> Void = { _, _, _ in },
         markerFramesInSegment: [Int] = [],
@@ -285,6 +287,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.onContextAction = onContextAction
         self.proofreadingFindings = proofreadingFindings
         self.onRequestProofreading = onRequestProofreading
+        self.onRequestScribbleCandidateChips = onRequestScribbleCandidateChips
         self.onProofreadingSourceTextChanged = onProofreadingSourceTextChanged
         self.onShowWarnings = onShowWarnings
         self.markerFramesInSegment = markerFramesInSegment

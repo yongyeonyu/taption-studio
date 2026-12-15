@@ -482,6 +482,34 @@ extension SubtitleEditorRowView {
                                     )
                                 )
                             },
+                            onScribbleDidFinishWord: {
+                                range,
+                                anchorScreenRect,
+                                protectedTextScreenRect in
+                                guard SubtitleProofreadingPolicy.wordRange(
+                                    validating: range,
+                                    in: draftText
+                                ) != nil else {
+                                    return
+                                }
+                                let seed = currentProofreadingFindings
+                                    .filter {
+                                        $0.lineProposal == nil
+                                            && NSIntersectionRange($0.wordRange, range).length > 0
+                                    }
+                                    .flatMap(\.suggestions)
+                                onRequestScribbleCandidateChips(
+                                    ScribbleCandidateChipsRequest(
+                                        segmentID: segment.id,
+                                        sourceText: draftText,
+                                        sourceRevision: subtitlesRevision,
+                                        wordRange: range,
+                                        anchorScreenRect: anchorScreenRect,
+                                        protectedTextScreenRect: protectedTextScreenRect,
+                                        seedProofreadingCandidates: seed
+                                    )
+                                )
+                            },
                             // The editing field draws spelling marks only;
                             // a line proposal is offered on the resting row.
                             proofreadingFindings: currentProofreadingFindings
