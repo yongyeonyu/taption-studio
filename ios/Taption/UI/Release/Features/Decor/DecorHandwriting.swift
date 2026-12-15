@@ -154,6 +154,11 @@ final class DecorHandwritingCanvasUIView: UIView {
     var colorHex = "#FFFFFF"
     var lineWidth: Double = 6
     var guideColor = UIColor.white
+    var isEraserActive = false
+    var showsGuide = true {
+        didSet { if showsGuide != oldValue { setNeedsDisplay() } }
+    }
+    var quickShapeEnabled = true
     var contentWidth: CGFloat = 0 {
         didSet { if contentWidth != oldValue { setOffset(offset, animated: false) } }
     }
@@ -166,6 +171,11 @@ final class DecorHandwritingCanvasUIView: UIView {
     private(set) var targetOffset: CGFloat = 0
     private var startTime: TimeInterval?
     private var activeTouch: UITouch?
+    private var strokeFilter = DecorHandwritingInkEngine.OneEuroFilter2D()
+    private var predictedSamples: [DecorHandwritingCapture.RawStroke.Sample] = []
+    private var shapeHoldWorkItem: DispatchWorkItem?
+    private var snappedActiveStroke = false
+    private var erasedDuringTouch = false
     private var panStartOffset: CGFloat = 0
     private var tween: (from: CGFloat, to: CGFloat, start: CFTimeInterval)?
     private var displayLink: CADisplayLink?
@@ -255,17 +265,72 @@ final class DecorHandwritingCanvasUIView: UIView {
         }
     }
 
+    private func cancelShapeHoldTimer() {
+        shapeHoldWorkItem?.cancel()
+        shapeHoldWorkItem = nil
+    }
+
+    private func scheduleShapeHoldTimer() {
+        cancelShapeHoldTimer()
+        guard quickShapeEnabled, !snappedActiveStroke else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.activeTouch != nil, !self.strokes.isEmpty, !self.snappedActiveStroke else { return }
+            let lastIndex = self.strokes.count - 1
+            guard let snapped = DecorHandwritingInkEngine.snapQuickShape(self.strokes[lastIndex].samples) else { return }
+            self.strokes[lastIndex].samples = snapped.samples
+            self.predictedSamples = []
+            self.snappedActiveStroke = true
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            self.setNeedsDisplay()
+        }
+        shapeHoldWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38, execute: work)
+    }
+
+    private func eraseStroke(at location: CGPoint) {
+        let rowPoint = CGPoint(x: location.x + offset, y: location.y)
+        if let hitIndex = DecorHandwritingInkEngine.hitStrokeIndex(at: rowPoint, in: strokes) {
+            strokes.remove(at: hitIndex)
+            erasedDuringTouch = true
+            setNeedsDisplay()
+        }
+    }
+
     private func append(_ touch: UITouch, event: UIEvent?) {
-        guard !strokes.isEmpty else { return }
+        guard !strokes.isEmpty, !snappedActiveStroke else { return }
         let start = startTime ?? touch.timestamp
+        let lastIndex = strokes.count - 1
         for sample in event?.coalescedTouches(for: touch) ?? [touch] {
             let point = sample.preciseLocation(in: self)
-            let force: Double = sample.type == .pencil && sample.maximumPossibleForce > 0
-                ? min(1, max(0.05, Double(sample.force / sample.maximumPossibleForce) * 1.6))
-                : 1
-            strokes[strokes.count - 1].samples.append(.init(
-                x: Double(point.x + offset), y: Double(point.y), time: sample.timestamp - start, force: force))
+            let rawX = Double(point.x + offset)
+            let rawY = Double(point.y)
+            let sampleTime = max(0, sample.timestamp - start)
+            let filtered = strokeFilter.filter(x: rawX, y: rawY, timestamp: sampleTime)
+            let previous = strokes[lastIndex].samples.last
+            let force: Double
+            if sample.type == .pencil && sample.maximumPossibleForce > 0 {
+                let rawForce = min(1, max(0.05, Double(sample.force / sample.maximumPossibleForce) * 1.6))
+                force = previous.map { $0.force * 0.45 + rawForce * 0.55 } ?? rawForce
+            } else {
+                force = DecorHandwritingInkEngine.simulatedPressure(
+                    previous: previous, x: filtered.x, y: filtered.y, time: sampleTime, baseWidth: lineWidth)
+            }
+            strokes[lastIndex].samples.append(.init(
+                x: filtered.x, y: filtered.y, time: sampleTime, force: force))
         }
+        // Apple Pencil / touch prediction: ephemeral preview only (never persisted).
+        if let predicted = event?.predictedTouches(for: touch), !predicted.isEmpty {
+            let lastForce = strokes[lastIndex].samples.last?.force ?? 0.6
+            predictedSamples = predicted.map { sample in
+                let p = sample.preciseLocation(in: self)
+                return .init(
+                    x: Double(p.x + offset), y: Double(p.y),
+                    time: max(0, sample.timestamp - start), force: lastForce)
+            }
+        } else {
+            predictedSamples = []
+        }
+        scheduleShapeHoldTimer()
         setNeedsDisplay()
     }
 
@@ -273,6 +338,14 @@ final class DecorHandwritingCanvasUIView: UIView {
         guard activeTouch == nil, let touch = touches.first,
               (event?.allTouches?.count ?? 1) == 1 else { return }
         activeTouch = touch
+        snappedActiveStroke = false
+        erasedDuringTouch = false
+        predictedSamples = []
+        if isEraserActive {
+            eraseStroke(at: touch.preciseLocation(in: self))
+            return
+        }
+        strokeFilter = DecorHandwritingInkEngine.OneEuroFilter2D()
         if startTime == nil { startTime = touch.timestamp }
         strokes.append(.init(tool: tool, colorHex: colorHex, width: lineWidth, samples: []))
         append(touch, event: event)
@@ -280,19 +353,46 @@ final class DecorHandwritingCanvasUIView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let activeTouch, touches.contains(activeTouch) else { return }
+        if isEraserActive {
+            for sample in event?.coalescedTouches(for: activeTouch) ?? [activeTouch] {
+                eraseStroke(at: sample.preciseLocation(in: self))
+            }
+            return
+        }
         append(activeTouch, event: event)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = activeTouch, touches.contains(touch) else { return }
+        cancelShapeHoldTimer()
+        predictedSamples = []
+        if isEraserActive {
+            eraseStroke(at: touch.preciseLocation(in: self))
+            activeTouch = nil
+            if erasedDuringTouch {
+                onChange(strokes)
+            }
+            return
+        }
         append(touch, event: event)
         activeTouch = nil
+        if !snappedActiveStroke, !strokes.isEmpty {
+            let lastIndex = strokes.count - 1
+            if strokes[lastIndex].samples.count > 4 {
+                strokes[lastIndex].samples = DecorHandwritingInkEngine.simplifyRDP(
+                    strokes[lastIndex].samples, epsilon: 0.7)
+            }
+        }
+        setNeedsDisplay()
         onChange(strokes)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = activeTouch, touches.contains(touch) else { return }
+        cancelShapeHoldTimer()
+        predictedSamples = []
         activeTouch = nil
+        if isEraserActive { return }
         // A cancelled stroke (a palm, a system gesture, a two-finger scroll)
         // was not meant.
         if !strokes.isEmpty { strokes.removeLast() }
@@ -302,42 +402,66 @@ final class DecorHandwritingCanvasUIView: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
-        drawGuide(in: context)
+        if showsGuide {
+            drawGuide(in: context)
+        }
         context.saveGState()
         context.translateBy(x: -offset, y: 0)
-        context.setLineCap(.round)
-        context.setLineJoin(.round)
-        for stroke in strokes where !stroke.samples.isEmpty {
-            let color = UIColor(decorHandwritingHex: stroke.colorHex)
-            let scale: CGFloat = switch stroke.tool {
-            case .pen: 1
-            case .pencil: 0.6
-            case .marker: 1.6
-            case .crayon: 1.4
-            case .highlighter: 2.4
-            }
-            context.setStrokeColor(
-                color.withAlphaComponent(stroke.tool == .highlighter ? 0.45 : 1).cgColor)
-            context.setFillColor(color.cgColor)
-            let width = CGFloat(stroke.width) * scale
-            if stroke.samples.count == 1 {
-                let sample = stroke.samples[0]
-                context.fillEllipse(in: CGRect(
-                    x: sample.x - Double(width) / 2, y: sample.y - Double(width) / 2,
-                    width: Double(width), height: Double(width)))
-                continue
-            }
-            let followsPressure = stroke.tool == .pen || stroke.tool == .pencil
-            for index in 1..<stroke.samples.count {
-                let from = stroke.samples[index - 1], to = stroke.samples[index]
-                let force = followsPressure ? (from.force + to.force) / 2 : 1
-                context.setLineWidth(width * (followsPressure ? 0.35 + 0.65 * force : 1))
-                context.move(to: CGPoint(x: from.x, y: from.y))
-                context.addLine(to: CGPoint(x: to.x, y: to.y))
-                context.strokePath()
-            }
+        for (index, stroke) in strokes.enumerated() where !stroke.samples.isEmpty {
+            let isLiveStroke = (index == strokes.count - 1) && activeTouch != nil && !predictedSamples.isEmpty
+            let samples = isLiveStroke ? (stroke.samples + predictedSamples) : stroke.samples
+            drawStroke(samples: samples, tool: stroke.tool, colorHex: stroke.colorHex, width: stroke.width, in: context)
         }
         context.restoreGState()
+    }
+
+    private func drawStroke(
+        samples: [DecorHandwritingCapture.RawStroke.Sample],
+        tool: DecorDrawing.Tool,
+        colorHex: String,
+        width: Double,
+        in context: CGContext
+    ) {
+        let color = UIColor(decorHandwritingHex: colorHex)
+        let style = DecorHandwritingInkEngine.StrokeStyle.forTool(tool)
+        let fillColor = color.withAlphaComponent(style.alpha).cgColor
+        context.setFillColor(fillColor)
+        let scaledWidth = width * style.widthScale
+        if samples.count == 1 {
+            let sample = samples[0]
+            let r = max(0.8, scaledWidth * 0.5)
+            context.fillEllipse(in: CGRect(x: sample.x - r, y: sample.y - r, width: r * 2, height: r * 2))
+            return
+        }
+        let smoothed = DecorHandwritingInkEngine.catmullRomSmooth(samples, maxSegmentLength: 5.0)
+        let polygon = DecorHandwritingInkEngine.outlinePolygon(for: smoothed, baseWidth: width, tool: tool)
+        guard polygon.count >= 3 else { return }
+
+        // Smooth closed outline fill using quadratic midpoints (perfect-freehand rendering).
+        context.beginPath()
+        let firstMid = CGPoint(
+            x: (polygon[polygon.count - 1].x + polygon[0].x) * 0.5,
+            y: (polygon[polygon.count - 1].y + polygon[0].y) * 0.5
+        )
+        context.move(to: firstMid)
+        for i in 0..<polygon.count {
+            let curr = polygon[i]
+            let next = polygon[(i + 1) % polygon.count]
+            let mid = CGPoint(x: (curr.x + next.x) * 0.5, y: (curr.y + next.y) * 0.5)
+            context.addQuadCurve(to: mid, control: curr)
+        }
+        context.closePath()
+        context.fillPath()
+
+        // Rounded start/end caps so tapered ends remain crisp.
+        if let first = smoothed.first {
+            let r = max(0.5, scaledWidth * 0.5 * (style.taperStart > 0 ? 0.28 : 1.0))
+            context.fillEllipse(in: CGRect(x: first.x - r, y: first.y - r, width: r * 2, height: r * 2))
+        }
+        if let last = smoothed.last {
+            let r = max(0.5, scaledWidth * 0.5 * (style.taperEnd > 0 ? 0.24 : 1.0))
+            context.fillEllipse(in: CGRect(x: last.x - r, y: last.y - r, width: r * 2, height: r * 2))
+        }
     }
 
     /// Dots every quarter cell, a rounded square per character and a faint
@@ -398,6 +522,10 @@ private struct DecorHandwritingCanvas: UIViewRepresentable {
     let colorHex: String
     let lineWidth: Double
     let guideColor: UIColor
+    let isEraserActive: Bool
+    let showsGuide: Bool
+    let quickShapeEnabled: Bool
+    let onStrokesCommitted: ([DecorHandwritingCapture.RawStroke]) -> Void
 
     func makeUIView(context: Context) -> DecorHandwritingCanvasUIView {
         DecorHandwritingCanvasUIView()
@@ -407,12 +535,15 @@ private struct DecorHandwritingCanvas: UIViewRepresentable {
         view.tool = tool
         view.colorHex = colorHex
         view.lineWidth = lineWidth
+        view.isEraserActive = isEraserActive
+        view.showsGuide = showsGuide
+        view.quickShapeEnabled = quickShapeEnabled
         if view.guideColor != guideColor {
             view.guideColor = guideColor
             view.setNeedsDisplay()
         }
         view.contentWidth = contentWidth
-        view.onChange = { next in strokes = next }
+        view.onChange = { next in onStrokesCommitted(next) }
         view.onScroll = { next in offset = next }
         view.setStrokes(strokes)
         // A scroll button moved the binding: glide there.
@@ -429,8 +560,10 @@ nonisolated enum DecorHandwritingStageInputPolicy {
     static let shieldsVideoStage = true
 }
 
-/// The handwriting screen: write in the cells, watch the preview, then add it
-/// to the video as a sticker.
+/// The handwriting screen: nearly full-screen edge-to-edge drawing canvas
+/// (Procreate / Apple Notes / Freeform style) with floating compact tool pills,
+/// full Undo/Redo, stroke eraser, toggleable character grid, QuickShape snap,
+/// and collapsible live replay preview.
 struct DecorHandwritingSheet: View {
     let onDone: (DecorDrawing) -> Void
     let onCancel: () -> Void
@@ -438,9 +571,15 @@ struct DecorHandwritingSheet: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var strokes: [DecorHandwritingCapture.RawStroke] = []
+    @State private var undoHistory: [[DecorHandwritingCapture.RawStroke]] = []
+    @State private var redoHistory: [[DecorHandwritingCapture.RawStroke]] = []
     @State private var padSize = CGSize.zero
     @State private var offset: CGFloat = 0
     @State private var tool = DecorDrawing.Tool.pen
+    @State private var isEraserActive = false
+    @State private var showsGuide = true
+    @State private var quickShapeEnabled = true
+    @State private var showsPreview = true
     @State private var colorHex = "#FFFFFF"
     @State private var lineWidth = 6.0
     @State private var replaysAsWritten = true
@@ -480,15 +619,65 @@ struct DecorHandwritingSheet: View {
             playback: replaysAsWritten ? .asWritten : .none, speed: speed.speed)
     }
 
-    var body: some View {
-        VStack(spacing: 14) {
-            topBar
-            pad
-            toolRow
-            bottomRow
+    private func commitStrokes(_ next: [DecorHandwritingCapture.RawStroke]) {
+        guard next != strokes else { return }
+        undoHistory.append(strokes)
+        redoHistory.removeAll()
+        strokes = next
+    }
+
+    private func undoStroke() {
+        if let previous = undoHistory.popLast() {
+            redoHistory.append(strokes)
+            strokes = previous
+        } else if !strokes.isEmpty {
+            redoHistory.append(strokes)
+            strokes.removeLast()
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 14)
+    }
+
+    private func redoStroke() {
+        guard let next = redoHistory.popLast() else { return }
+        undoHistory.append(strokes)
+        strokes = next
+    }
+
+    private func clearAllStrokes() {
+        guard !strokes.isEmpty else { return }
+        undoHistory.append(strokes)
+        redoHistory.removeAll()
+        strokes = []
+        offset = 0
+    }
+
+    var body: some View {
+        ZStack {
+            // Full-bleed edge-to-edge drawing surface (nearly 100% width & height).
+            pad
+                .padding(.horizontal, 6)
+                .padding(.vertical, 6)
+
+            // Floating top & bottom compact toolbars (icon-only, never shrinking canvas).
+            VStack(spacing: 0) {
+                topBar
+                    .padding(.horizontal, 12)
+                    .padding(.top, 10)
+                Spacer(minLength: 0)
+                if showsPreview, !strokes.isEmpty {
+                    HStack {
+                        Spacer(minLength: 0)
+                        DecorHandwritingPreview(drawing: drawing)
+                            .frame(height: 92)
+                            .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                }
+                bottomDock
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
+            }
+        }
         .background(palette.panelBackground.ignoresSafeArea())
         .background {
             if DecorHandwritingStageInputPolicy.shieldsVideoStage {
@@ -500,52 +689,117 @@ struct DecorHandwritingSheet: View {
         .accessibilityIdentifier("screen.decor.handwriting")
     }
 
+    private func floatingPill<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 2) {
+            content()
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(
+            Capsule(style: .continuous)
+                .fill(palette.panelBackground.opacity(0.86))
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(palette.chromeInk(0.14), lineWidth: 1)
+                )
+        )
+    }
+
     private var topBar: some View {
-        HStack(spacing: 4) {
-            icon("xmark", AppUIStrings.decorHandwritingCancelTitle, "cancel", action: onCancel)
-            Spacer(minLength: 0)
-            icon("arrow.uturn.backward", AppUIStrings.decorHandwritingUndoStrokeTitle, "undo") {
-                if !strokes.isEmpty { strokes.removeLast() }
+        HStack(spacing: 8) {
+            floatingPill {
+                icon("xmark", AppUIStrings.decorHandwritingCancelTitle, "cancel", action: onCancel)
+                icon("arrow.uturn.backward", AppUIStrings.decorHandwritingUndoStrokeTitle, "undo", action: undoStroke)
+                    .disabled(strokes.isEmpty && undoHistory.isEmpty)
+                icon("arrow.uturn.forward", AppUIStrings.decorHandwritingRedoStrokeTitle, "redo", action: redoStroke)
+                    .disabled(redoHistory.isEmpty)
+                icon("trash", AppUIStrings.decorHandwritingClearTitle, "clear", action: clearAllStrokes)
+                    .disabled(strokes.isEmpty)
             }
-            .disabled(strokes.isEmpty)
-            icon("trash", AppUIStrings.decorHandwritingClearTitle, "clear") {
-                strokes = []
-                offset = 0
+
+            Spacer(minLength: 4)
+
+            floatingPill {
+                ForEach(Self.tools, id: \.0) { choice in
+                    icon(
+                        choice.1, choice.2, "tool.\(choice.0.rawValue)",
+                        isSelected: !isEraserActive && tool == choice.0
+                    ) {
+                        tool = choice.0
+                        isEraserActive = false
+                    }
+                }
+                icon(
+                    "eraser", AppUIStrings.decorHandwritingEraserTitle, "eraser",
+                    isSelected: isEraserActive
+                ) {
+                    isEraserActive.toggle()
+                }
+                Rectangle()
+                    .fill(palette.chromeInk(0.16))
+                    .frame(width: 1, height: 22)
+                    .padding(.horizontal, 4)
+                    .accessibilityHidden(true)
+                icon(
+                    "grid", AppUIStrings.decorHandwritingGuideToggleTitle, "guide",
+                    isSelected: showsGuide
+                ) {
+                    showsGuide.toggle()
+                }
+                icon(
+                    "wand.and.stars", AppUIStrings.decorHandwritingQuickShapeTitle, "quick_shape",
+                    isSelected: quickShapeEnabled
+                ) {
+                    quickShapeEnabled.toggle()
+                }
             }
-            .disabled(strokes.isEmpty)
-            Button {
-                if let drawing { onDone(drawing) } else { onCancel() }
-            } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(palette.panelBackground)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(
-                        strokes.isEmpty ? palette.chromeInk(0.25) : palette.menuSelectionAccent))
-                    .frame(
-                        width: TaptionControlMetrics.minimumTouchTargetHeight,
-                        height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .contentShape(Rectangle())
+
+            Spacer(minLength: 4)
+
+            floatingPill {
+                icon(
+                    showsPreview ? "play.rectangle.fill" : "play.rectangle",
+                    AppUIStrings.decorHandwritingPreviewToggleTitle, "preview_toggle",
+                    isSelected: showsPreview
+                ) {
+                    showsPreview.toggle()
+                }
+                Button {
+                    if let drawing { onDone(drawing) } else { onCancel() }
+                } label: {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(palette.panelBackground)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(
+                            strokes.isEmpty ? palette.chromeInk(0.25) : palette.menuSelectionAccent))
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(strokes.isEmpty)
+                .accessibilityLabel(text(AppUIStrings.decorHandwritingDoneTitle))
+                .accessibilityIdentifier("button.decor.handwriting.done")
             }
-            .buttonStyle(.plain)
-            .disabled(strokes.isEmpty)
-            .accessibilityLabel(text(AppUIStrings.decorHandwritingDoneTitle))
-            .accessibilityIdentifier("button.decor.handwriting.done")
         }
     }
 
     private var pad: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.black.opacity(0.82))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.black.opacity(0.92))
             GeometryReader { proxy in
                 DecorHandwritingCanvas(
                     strokes: $strokes, offset: $offset, contentWidth: contentWidth, tool: tool,
-                    colorHex: colorHex, lineWidth: lineWidth, guideColor: .white)
+                    colorHex: colorHex, lineWidth: lineWidth, guideColor: .white,
+                    isEraserActive: isEraserActive, showsGuide: showsGuide,
+                    quickShapeEnabled: quickShapeEnabled, onStrokesCommitted: commitStrokes)
                     .onAppear { padSize = proxy.size }
                     .onChange(of: proxy.size) { _, size in padSize = size }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             HStack {
                 scrollButton(
                     "chevron.left", AppUIStrings.decorHandwritingScrollBackTitle, "scroll_back", by: -1,
@@ -570,7 +824,7 @@ struct DecorHandwritingSheet: View {
                 Capsule()
                     .fill(Color.white.opacity(0.35))
                     .frame(width: max(24, track * visible), height: 3)
-                    .offset(x: 24 + track * (offset / total), y: proxy.size.height - 10)
+                    .offset(x: 24 + track * (offset / total), y: proxy.size.height - 62)
                     .accessibilityHidden(true)
             }
         }
@@ -605,70 +859,71 @@ struct DecorHandwritingSheet: View {
         .accessibilityHidden(!isShown)
     }
 
-    private var toolRow: some View {
-        HStack(spacing: 4) {
-            ForEach(Self.tools, id: \.0) { choice in
-                icon(choice.1, choice.2, "tool.\(choice.0.rawValue)", isSelected: tool == choice.0) {
-                    tool = choice.0
-                }
+    private var bottomDock: some View {
+        floatingPill {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Color(UIColor(decorHandwritingHex: colorHex)))
+                    .frame(width: max(4, min(20, lineWidth * 0.85)), height: max(4, min(20, lineWidth * 0.85)))
+                    .frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
+                Slider(value: $lineWidth, in: 2...24)
+                    .tint(palette.menuSelectionAccent)
+                    .frame(width: 112)
+                    .accessibilityLabel(text(AppUIStrings.decorHandwritingWidthTitle))
+                    .accessibilityIdentifier("slider.decor.handwriting.width")
             }
-            Spacer(minLength: 12)
-            ForEach(DecorTabView.colorChoices, id: \.self) { hex in
-                Button {
-                    colorHex = hex
-                } label: {
-                    Circle()
-                        .fill(Color(UIColor(decorHandwritingHex: hex)))
-                        .frame(width: 24, height: 24)
-                        .overlay(Circle().strokeBorder(
-                            colorHex == hex ? palette.menuSelectionAccent : palette.chromeInk(0.35),
-                            lineWidth: colorHex == hex ? 3 : 1))
-                        .frame(
-                            width: TaptionControlMetrics.minimumTouchTargetHeight,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(text(AppUIStrings.decorColorTitle) + " " + hex)
-                .accessibilityAddTraits(colorHex == hex ? .isSelected : [])
-                .accessibilityIdentifier("button.decor.handwriting.color.\(hex.dropFirst())")
-            }
-        }
-    }
+            .padding(.leading, 6)
 
-    private var bottomRow: some View {
-        HStack(alignment: .center, spacing: 20) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: "line.diagonal")
-                        .font(.system(size: 12, weight: .light))
-                        .foregroundStyle(palette.chromeInk(0.6))
-                        .accessibilityHidden(true)
-                    Slider(value: $lineWidth, in: 2...24)
-                        .tint(palette.menuSelectionAccent)
-                        .accessibilityLabel(text(AppUIStrings.decorHandwritingWidthTitle))
-                        .accessibilityIdentifier("slider.decor.handwriting.width")
-                    Image(systemName: "line.diagonal")
-                        .font(.system(size: 18, weight: .heavy))
-                        .foregroundStyle(palette.chromeInk(0.6))
-                        .accessibilityHidden(true)
-                }
-                HStack(spacing: 10) {
-                    icon(
-                        replaysAsWritten ? "hand.draw.fill" : "hand.draw",
-                        AppUIStrings.decorHandwritingReplayTitle, "replay", isSelected: replaysAsWritten
-                    ) {
-                        replaysAsWritten.toggle()
+            Rectangle()
+                .fill(palette.chromeInk(0.16))
+                .frame(width: 1, height: 22)
+                .padding(.horizontal, 6)
+                .accessibilityHidden(true)
+
+            HStack(spacing: 0) {
+                ForEach(DecorTabView.colorChoices, id: \.self) { hex in
+                    Button {
+                        colorHex = hex
+                        isEraserActive = false
+                    } label: {
+                        Circle()
+                            .fill(Color(UIColor(decorHandwritingHex: hex)))
+                            .frame(width: 22, height: 22)
+                            .overlay(Circle().strokeBorder(
+                                !isEraserActive && colorHex == hex ? palette.menuSelectionAccent : palette.chromeInk(0.35),
+                                lineWidth: !isEraserActive && colorHex == hex ? 3 : 1))
+                            .frame(
+                                width: 38,
+                                height: TaptionControlMetrics.minimumTouchTargetHeight)
+                            .contentShape(Rectangle())
                     }
-                    DecorHandwritingSpeedSlider(index: $speedIndex)
-                        .disabled(!replaysAsWritten)
-                        .opacity(replaysAsWritten ? 1 : 0.35)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(text(AppUIStrings.decorColorTitle) + " " + hex)
+                    .accessibilityAddTraits(!isEraserActive && colorHex == hex ? .isSelected : [])
+                    .accessibilityIdentifier("button.decor.handwriting.color.\(hex.dropFirst())")
                 }
             }
-            .frame(maxWidth: 380)
-            Spacer(minLength: 0)
-            DecorHandwritingPreview(drawing: drawing)
-                .frame(height: 132)
+
+            Rectangle()
+                .fill(palette.chromeInk(0.16))
+                .frame(width: 1, height: 22)
+                .padding(.horizontal, 6)
+                .accessibilityHidden(true)
+
+            HStack(spacing: 4) {
+                icon(
+                    replaysAsWritten ? "hand.draw.fill" : "hand.draw",
+                    AppUIStrings.decorHandwritingReplayTitle, "replay", isSelected: replaysAsWritten
+                ) {
+                    replaysAsWritten.toggle()
+                }
+                DecorHandwritingSpeedSlider(index: $speedIndex)
+                    .frame(width: 116)
+                    .disabled(!replaysAsWritten)
+                    .opacity(replaysAsWritten ? 1 : 0.35)
+            }
+            .padding(.trailing, 4)
         }
     }
 

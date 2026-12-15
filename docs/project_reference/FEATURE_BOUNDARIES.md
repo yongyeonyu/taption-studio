@@ -55,8 +55,11 @@ package, never app code.
   and the menus shown in the subtitle editor's place) and
   `DecorEmoticonSegmentRowView` (the row on the zoomed timeline, drawn through
   the shared `TimelineViewportCanvas`, `EMOSEG1213`), `DecorHandwriting.swift`
-  (full-screen handwriting pad opting out of stage gestures via
-  `VideoSurfaceControlExclusion` plus writing-effect replay speeds, `HWDONE1213`),
+  and `DecorHandwritingInkEngine.swift` (nearly full-screen handwriting pad
+  opting out of stage gestures via `VideoSurfaceControlExclusion`, One-Euro
+  filtering, variable-width calligraphic outlining, Catmull-Rom/RDP, QuickShape
+  snapping, stroke eraser and writing-effect replay speeds, `HWDONE1213`,
+  `HWUX1215`),
   `DecorAddMenuTab.swift` and `DecorEmojiPack.swift` (171 Fluent Emoji across
   7 categories) stay in `UI/Release/Features/Decor/`. `SubtitleSegmentsPanelView`
   only places the row and the emoticon lane inside the global canvas box, and

@@ -54,7 +54,7 @@ FINALiER(Taption) 개발을 이어서 해줘. 이어가기 프로토콜 실행.
 1. AGENTS.md를 읽고 `taption-resume-work` 스킬대로 git 상태, HEAD, AppVersion.current를 확인해.
 2. docs/planning_queue/ACTION_ITEMS.md의 "Current state", "Open owner decisions",
    "Development plan by phase"를 읽고, 지금 단계에서 AGENT가 혼자 끝낼 수 있는 첫 항목을 골라.
-   대표님 지시가 없으면 "FEAT-034 emoticon follow-ups" 1번(이모티콘 세그먼트 줄 플레이헤드 세로선)부터.
+   대표님 지시가 없으면 Phase 1–2의 에이전트 자동화 항목(또는 대표님께 열린 결정 항목 확인)부터.
 3. 항목마다 ios/Reports/<ID>/result.md를 만들고, 행동 테스트 + 수정 끈 상태 실패 증명까지 해.
 4. 실기기·업로드·App Store Connect·커밋/푸시/머지는 대표님 말씀이 있을 때만.
    공용 iPad/iPhone은 쓰기 전에 대표님께 먼저 알려.
@@ -553,9 +553,8 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   (owner 2026-12-13): one emoticon segment row directly under the subtitle
   segments on the zoomed timeline (overlapping stickers overlap in the row,
   front one on top) and a read-only emoticon lane inside the global canvas
-  box replace the row under the global canvas. Open: VoiceOver focus
-  rectangle of a bar covers the whole row (fix before release); Release stack
-  gate; playhead line does not cross the emoticon row; photo cutout, animated
+  box replace the row under the global canvas. Open: Release stack
+  gate; photo cutout, animated
   stickers, pack export/import, stickers following caption edits and cuts;
   BOKKI Editor adoption of the shared kit; emoticons into
   the LumaFusion archive later, once a sample archive made in LumaFusion is
@@ -567,8 +566,8 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   plays or pauses the video; full-screen handwriting pad with dot grid, one
   cell per character, sideways scroll and a live preview; writing effect
   with the typing effect's four speeds (`HWFX1213`); add menu with tabs and
-  171 Fluent Emoji in seven categories (`EMOCAT1213`). Open: a pen badge on
-  handwriting bars of the emoticon segment row.
+  171 Fluent Emoji in seven categories (`EMOCAT1213`), and a pen badge on
+  handwriting bars (`EMOBAR1215`).
 - **FEAT-034 emoticons in the Final Cut bundle** (`FCPEMO1214`, owner
   2026-12-13 choices 1-1 and 2-1; `EMOTICON_INTERCHANGE_DESIGN.md`): one PNG
   clip per sticker with the "Emoticons" role above the subtitle lanes,
@@ -583,29 +582,11 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   `FCPEMO1214`, `DECVID1214`; all three merged to main 067a6e2bf). Owner's
   order when resuming: ask which first, recommendation = item 1. None of these
   needs the iPad; device checks are in the checklist below.
-  1. **Playhead line does not cross the emoticon segment row.**
-     `DecorEmoticonSegmentRowView` passes `showsPlayheadMarker: false,
-     showsPlayheadLine: false` to `TimelineViewportCanvas`. Turn the line on
-     (not the marker) so the line runs from the subtitle lane through the
-     row; check it stays on the same x as the subtitle lane's line during
-     scrub, playback and pinch (timeline core: one writer, skill
-     `taption-edit-timeline`). Done = simulator screenshot + the existing
-     `TimelineWaveformLaneSharedProjectionTests` still pass.
-  2. **VoiceOver focus rectangle of a bar covers the whole row** (fix before
-     release). In `DecorEmoticonCanvasView.bar(...)` the accessibility
-     element is built before `.offset(x:y:)`; the likely cause is that the
-     focus frame does not follow the offset. Fix by placing bars with
-     `.position`/a frame inside the row, or by applying the accessibility
-     modifiers after the offset; verify with the Accessibility Inspector on
-     the simulator (each bar's frame = its drawn rect).
-  3. **Pen badge on handwriting bars** of the emoticon segment row
-     (`HWDONE1213` open item): a small pen symbol on bars whose content is a
-     drawing, icon-only (meaning in the accessibility label).
-  4. **Batch caption queue** (`CollectionQueueOutputCoordinator`,
+  1. **Batch caption queue** (`CollectionQueueOutputCoordinator`,
      `renderSync`) writes transparent subtitle videos without decoration;
      only relevant if queued projects ever carry stickers — decide when it
      comes up.
-  5. **Later / owner input:** LumaFusion emoticons need the owner's sample
+  2. **Later / owner input:** LumaFusion emoticons need the owner's sample
      archive (checklist "FEAT-034 LumaFusion sample"); Release stack gate for
      the new row (`project-debug-main-stack-budget`: check the Release build
      on the device before an upload).
@@ -932,7 +913,11 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   preview replays at each of the four speeds; ✓ adds a sticker one cell =
   one sixth of the video wide; on a selected handwriting sticker the writing
   effect button and speed slider change its replay, and a slow speed
-  lengthens a short sticker. Add menu: the five tabs stay on top while the
+  lengthens a short sticker. `HWUX1215` (next build after 393): canvas fills
+  nearly the whole screen behind floating icon pills; Redo, stroke eraser,
+  grid toggle, collapsible preview PiP, smooth calligraphic strokes (finger
+  and Pencil) and 0.38 s hold QuickShape snap (line/circle/rectangle + haptic).
+  Add menu: the five tabs stay on top while the
   grid scrolls; each emoji category shows its own emoji.
 - [ ] **FEAT-034 LumaFusion sample for emoticons** (owner 3-1, later): in
   LumaFusion, put one PNG on an overlay track, move, scale, rotate and fade

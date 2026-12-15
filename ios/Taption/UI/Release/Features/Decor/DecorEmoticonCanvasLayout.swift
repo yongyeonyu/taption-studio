@@ -196,6 +196,11 @@ nonisolated enum DecorEmoticonCanvasLayout {
         }
     }
 
+    /// HWDONE1213: icon-only pen badge on handwriting bars of the emoticon row.
+    static func penBadgeSymbolName(for bar: Bar) -> String? {
+        bar.kind == .drawing ? "pencil.tip" : nil
+    }
+
     /// Brightness per kind: two kinds never share both hue and brightness.
     static func fillOpacity(for kind: Kind) -> Double {
         switch kind {

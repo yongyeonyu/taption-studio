@@ -77,6 +77,7 @@ struct DecorEmoticonCanvasView: View {
                     barView(bar, index: index)
                 }
             }
+            .coordinateSpace(name: "emoticon_canvas_row")
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .contentShape(DecorEmoticonBarHitShape(rects: bars.map(Self.hitRect(for:))))
             .gesture(barGesture(bars: bars))
@@ -110,14 +111,36 @@ struct DecorEmoticonCanvasView: View {
                         .accessibilityHidden(true)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if let badge = DecorEmoticonCanvasLayout.penBadgeSymbolName(for: bar),
+                   bar.rect.width >= 14, bar.rect.height >= 14 {
+                    Image(systemName: badge)
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(palette.globalCanvasBackground)
+                        .padding(2)
+                        .accessibilityHidden(true)
+                }
+            }
             .frame(width: bar.rect.width, height: bar.rect.height)
+            .background(
+                GeometryReader { barProxy in
+                    Color.clear.preference(
+                        key: DecorEmoticonBarFramePreferenceKey.self,
+                        value: [bar.id: barProxy.frame(in: .named("emoticon_canvas_row"))]
+                    )
+                }
+            )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text(kindTitle(bar.kind)))
             .accessibilityValue(timeRangeText(bar))
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { decor.selectedItemID = bar.id }
             .accessibilityIdentifier("bar.emoticon_canvas.\(index)")
-            .offset(x: bar.rect.minX, y: bar.rect.minY)
+            // EMOBAR1215: place the bar via layout padding (not .offset or .position)
+            // so the accessibility-owning frame stays at the bar's exact drawn rect
+            // instead of unshifted at x=0 or expanded to the whole row.
+            .padding(.leading, bar.rect.minX)
+            .padding(.top, bar.rect.minY)
     }
 
     private func barGesture(bars: [DecorEmoticonCanvasLayout.Bar]) -> some Gesture {
@@ -207,6 +230,16 @@ struct DecorEmoticonCanvasView: View {
         "\(DecorEmoticonCanvasLayout.clockText(frame: bar.startFrame, framesPerSecond: framesPerSecond))"
             + " – "
             + "\(DecorEmoticonCanvasLayout.clockText(frame: bar.endFrameExclusive, framesPerSecond: framesPerSecond))"
+    }
+}
+
+/// EMOBAR1215: reports each bar's actual layout frame in the row coordinate
+/// space (attached to the accessibility-owning view) for geometry verification.
+struct DecorEmoticonBarFramePreferenceKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 

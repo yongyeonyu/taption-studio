@@ -293,6 +293,23 @@ struct TimelineSubtitleTrackGeometry: Equatable, Sendable {
     let trackpadHeight: CGFloat
     let segmentTopY: CGFloat
     let segmentKnobCenterY: CGFloat
+    let emoticonCanvasHeight: CGFloat
+
+    init(
+        segmentBlockHeight: CGFloat,
+        trackHeight: CGFloat,
+        trackpadHeight: CGFloat,
+        segmentTopY: CGFloat,
+        segmentKnobCenterY: CGFloat,
+        emoticonCanvasHeight: CGFloat = 0
+    ) {
+        self.segmentBlockHeight = segmentBlockHeight
+        self.trackHeight = trackHeight
+        self.trackpadHeight = trackpadHeight
+        self.segmentTopY = segmentTopY
+        self.segmentKnobCenterY = segmentKnobCenterY
+        self.emoticonCanvasHeight = emoticonCanvasHeight
+    }
 
     static func resolve(
         subtitleSegmentsFrame: CGRect,
@@ -318,7 +335,8 @@ struct TimelineSubtitleTrackGeometry: Equatable, Sendable {
             trackHeight: metrics.trackHeight,
             trackpadHeight: metrics.trackpadHeight,
             segmentTopY: segmentTopY,
-            segmentKnobCenterY: segmentKnobCenterY
+            segmentKnobCenterY: segmentKnobCenterY,
+            emoticonCanvasHeight: metrics.emoticonCanvasHeight
         )
     }
 }
@@ -515,10 +533,17 @@ struct TimelinePlayheadBridgeLayout: Equatable, Sendable {
         let topY = waveformFrame.minY
             + TimelineWaveformPlayheadMetrics.rulerSecondMarkTopY
                 * scaledRulerScale
-        let bottomY = max(
-            subtitleSegmentsFrame.minY,
-            trackGeometry.segmentTopY + trackGeometry.segmentBlockHeight
-        )
+        let subtitleBottomY = trackGeometry.segmentTopY + trackGeometry.segmentBlockHeight
+        // EMOPLH1215: when the emoticon segment row is shown directly under the
+        // subtitle track, the single shared bridge line continues through it so
+        // no second per-lane playhead line is needed.
+        let contentBottomY = trackGeometry.emoticonCanvasHeight > 0
+            ? max(
+                subtitleBottomY,
+                subtitleSegmentsFrame.minY + trackGeometry.trackHeight + trackGeometry.emoticonCanvasHeight
+            )
+            : subtitleBottomY
+        let bottomY = max(subtitleSegmentsFrame.minY, contentBottomY)
         guard bottomY > topY else { return nil }
         return TimelinePlayheadBridgeLayout(topY: topY, bottomY: bottomY)
     }

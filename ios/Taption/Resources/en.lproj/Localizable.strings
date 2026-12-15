@@ -4834,6 +4834,16 @@
 "Crayon" = "Crayon";
 "decorHandwritingHighlighterTitle" = "Highlighter";
 "Highlighter" = "Highlighter";
+"decorHandwritingRedoStrokeTitle" = "Redo Stroke";
+"Redo Stroke" = "Redo Stroke";
+"decorHandwritingEraserTitle" = "Stroke Eraser";
+"Stroke Eraser" = "Stroke Eraser";
+"decorHandwritingGuideToggleTitle" = "Toggle Character Grid";
+"Toggle Character Grid" = "Toggle Character Grid";
+"decorHandwritingQuickShapeTitle" = "Snap Shapes on Hold";
+"Snap Shapes on Hold" = "Snap Shapes on Hold";
+"decorHandwritingPreviewToggleTitle" = "Toggle Live Preview";
+"Toggle Live Preview" = "Toggle Live Preview";
 "decorHandwritingCancelTitle" = "Cancel Handwriting";
 "Cancel Handwriting" = "Cancel Handwriting";
 "decorHandwritingUndoStrokeTitle" = "Undo Last Stroke";
