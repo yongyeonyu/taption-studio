@@ -1,15 +1,24 @@
-# Taption 00.03.85 (393)
+# Taption 00.03.86 (394)
 
-- Release app version: `00.03.85`
-- Document version: `00.03.85-ios`
-- App build number: `393`
-- Candidate source: `bfed6feba` (`main` `9050a0f48` + `EMOARC1214` + `DECPLN1214`)
-  plus this version cut. iPad-only, paid upfront. TestFlight candidate
-  requested by the owner on 2026-12-14. Later source changes need the next cut.
+- Release app version: `00.03.86`
+- Document version: `00.03.86-ios`
+- App build number: `394`
+- Candidate source: `8c6c422d9` (`main`, PR #100–#103)
+  plus this version cut. iPad-only, paid upfront. Physical iPad verification
+  candidate requested by the owner on 2026-12-15. Later source changes need
+  the next cut.
 
 ## Changes
 
-392 이후 추가된 변경:
+393 이후 추가된 변경:
+
+- **새 기능**: 손글씨 패드를 화면 전체(가로·세로 95 % 이상)로 넓히고 플로팅 아이콘 툴바, One-Euro 필터, 필압 테이퍼링, Catmull-Rom/RDP 스무딩, 0.38초 홀드 QuickShape 도형 스냅(직선·원·사각형 + 햅틱), 획 단위 지우개, 다시 실행(Redo), 글자 칸 가이드 토글, 접기 가능한 16:9 리플레이 미리보기를 넣었습니다. (`HWUX1215`, PR #100)
+- **개선**: 이모티콘 세그먼트 줄에서도 단일 플레이헤드 세로선이 끊기지 않고 이어지며, VoiceOver 포커스 영역이 그려진 막대와 일치하고 손글씨 막대에 펜 배지가 표시됩니다. (`EMOPLH1215`, `EMOBAR1215`, PR #100)
+- **디자인**: 이모티콘 세그먼트 줄·막대·`+` 칩 버튼, 글로벌 오버뷰 캔버스 구분선, 손글씨 패드/PiP 테두리를 `DESIGN.md`(Linear + Raycast 평면 카드·헤어라인) 기준으로 다듬었습니다. (`UIPOL1215`, PR #101)
+- **새 기능(온디바이스)**: Apple Pencil Scribble 입력 후 400 ms 정지 시 교정 후보 칩(최대 3개, 용어집→온디바이스 교정→과거 교정 우선순위)을 띄우고 탭 한 번(Undo 1단계)으로 바꿉니다. (`SCRCHP1215`, PR #102)
+- **새 기능(기본 꺼짐)**: Apple Pencil 지그재그 캡처 뷰를 기기별 설정(기본 꺼짐) 뒤에 추가하고 군말·무음 스트립 선택에 연결했습니다. (`ZIGZAG1215`, PR #103)
+
+393의 변경(392 이후):
 
 - **수정**: 자막 없이 이모티콘·스티커만 있는 프로젝트도 투명 자막 영상으로 내보낼 수 있습니다. 불러온 영상 길이 전체 프레임으로 계획합니다. (`DECPLN1214`)
 - 내부: `FinalCutDecorExportMedia.swift`의 불필요한 `TaptionCoreEngine` 직접 import를 제거해 아키텍처 경계 테스트를 복구했습니다. (`EMOARC1214`)
@@ -204,7 +213,8 @@
 
 ## Evidence status
 
-- 393: 392 이후 앱 소스 변경은 `EMOARC1214`와 `DECPLN1214` 두 건입니다. 시뮬레이터 집중 검증에서 `TaptionArchitectureBoundaryTests` 5/5·`FinalCutDecorExportPlannerTests` 15/16 통과(1건 시뮬레이터 HEVC-alpha 미지원 건너뜀, `ios/Reports/EMOARC1214/result.md`), `DecorTransparentVideoTests` 7/7·`DecorExportOverlayTests` 5/5·`SubtitleVideoExportRendererTests` 74/74 통과 및 수정 전 실패 증명 완료(`ios/Reports/DECPLN1214/result.md`). 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.85-393.json`에 남습니다.
+- 394: 393 이후 앱 소스 변경은 PR #100(`EMOPLH1215`, `EMOBAR1215`, `HWUX1215`), PR #101(`UIPOL1215`), PR #102(`SCRCHP1215`), PR #103(`ZIGZAG1215`)입니다. 시뮬레이터 집중 검증에서 `EMOPLH1215` 83/83·`EMOBAR1215` 29/29·`HWUX1215` 44/44·`UIPOL1215` 37/37·`SCRCHP1215` 32/32(실패 증명 4/7)·`ZIGZAG1215` 16/16(실패 증명 3/5) 통과. 이 컷 트리의 전체 단위 테스트와 Release 스택 게이트는 아직 돌리지 않았습니다. 실기기 설치·리드백·검증 결과는 `handoff/`와 `ios/Reports/`에 남습니다.
+- 393: 392 이후 앱 소스 변경은 `EMOARC1214`와 `DECPLN1214` 두 건입니다. 시뮬레이터 집중 검증에서 `TaptionArchitectureBoundaryTests` 5/5·`FinalCutDecorExportPlannerTests` 15/16 통과(1건 시뮬레이터 HEVC-alpha 미지원 건너뜀, `ios/Reports/EMOARC1214/result.md`), `DecorTransparentVideoTests` 7/7·`DecorExportOverlayTests` 5/5·`SubtitleVideoExportRendererTests` 74/74 통과 및 수정 전 실패 증명 완료(`ios/Reports/DECPLN1214/result.md`). 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. Release 스택 게이트(896 KB)와 TestFlight 판정(BUILD-STATUS VALID / IMPORT-STATUS VALID)은 `ios/Reports/TestFlight/00.03.85-393.json`에 남습니다.
 - 392: 391 이후 앱 소스 변경은 위 항목입니다. 각 변경의 시뮬레이터 근거와 반대 증명은 `ios/Reports/<ID>/result.md`에 있습니다(STTUNI1213 1,721개, AITAB1213 395개, AIKEYC1214 22개 통과). 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. `CohereTranscribeTests` 32개 통과, 옛 기준이면 1개 실패 (`ios/Reports/COH8GB1213/result.md`). Mac 빌드 근거는 `ios/Reports/MACCAT1205/result.md`. 실기기 결과는 `ios/Reports/DEVALL1213/result.md`에 적습니다.
 - 390: 389 이후 앱 소스 변경은 `cc711662e` 한 건입니다. 그 커밋의 시뮬레이터 23개 묶음 268개 테스트 통과, 수정을 끄면 새 테스트 7개 실패 (`ios/Reports/REV3891211/result.md`). Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.82-390.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다.
 - 389: 388 이후 앱 소스 변경은 위 항목입니다. Release 스택 게이트와 TestFlight 판정은 `ios/Reports/TestFlight/00.03.81-389.json`에 남습니다. 이 컷 트리의 전체 단위 테스트는 돌리지 않았습니다. 각 변경의 근거는 `ios/Reports/<ID>/result.md`에 있습니다.
@@ -228,6 +238,11 @@
 
 ## Candidate-specific unproved gates
 
+- 394에서 새로 열린 실기 항목 (iPad + Apple Pencil):
+  - 전체 화면 손글씨 패드 필기감·QuickShape 0.38초 홀드 햅틱·지우개·Redo·라이트/다크 외형 (`HWUX1215`, `UIPOL1215`).
+  - 이모티콘 세그먼트 줄 플레이헤드 연속성·VoiceOver 포커스·펜 배지 (`EMOPLH1215`, `EMOBAR1215`).
+  - Apple Pencil Scribble 400 ms 정지 → 교정 후보 칩 표시·원탭 Undo 1단계 (`SCRCHP1215`).
+  - Pencil 지그재그 캡처 설정 켜짐 시 손가락 통과 및 30 % 후보 선택 (`ZIGZAG1215`).
 - 393에서 새로 열린 실기 항목:
   - 자막 없이 이모티콘만 있는 프로젝트의 투명 자막 영상 내보내기 (`DECPLN1214`, iPad).
   - TestFlight로 받은 이 빌드의 설치, 실행, 영상 열기(iPad).
