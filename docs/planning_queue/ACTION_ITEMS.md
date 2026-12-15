@@ -15,29 +15,26 @@ closes a physical gate. **AGENT** = an agent can do and prove it alone.
 **OWNER** = only 대표님 can do or decide it; prepare everything, then ask as
 multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 
-## Current state (2026-12-14)
+## Current state (2026-12-15)
 
 - **On sale:** 00.03.79 (387), iPad-only, paid upfront (read 2026-12-04:
   KR 22,000원, US$14.99), no in-app purchase. App Store read 2026-12-08:
   READY_FOR_SALE (`ios/Reports/IPDXCU1201/result.md`, FREREL1205 section).
   No later App Store read; read it again before saying what is on sale.
 - **TestFlight only, none submitted for review:** 00.03.80 (388), 00.03.81
-  (389, 2026-12-10) and 00.03.82 (390, 2026-12-11), each VALID/VALID
+  (389, 2026-12-10), 00.03.82 (390, 2026-12-11) and 00.03.85 (393,
+  2026-12-14, PR #99 `8ef4f904d`), each VALID/VALID
   (`ios/Reports/TestFlight/<version>-<build>.json`).
-- **Installed on the owner's iPad, never uploaded:** 00.03.83 (391), a local
-  cut (`EMPHDV1213`, 2026-12-13; installed, read back and launched; the
-  emphasis hand check is open).
-- **`main` = `AppVersion.current` 00.03.84 (392)** (cut merged as PR #96,
-  `448fe1425`, 2026-12-14). Release note
-  `docs/release_notes/RELEASE_v00.03.84.md` lists everything since 387. 392
-  has a device Debug build only: not installed, not uploaded (`DEVALL1213`).
-  Since 391 it adds the one Auto Caption model list (`STTUNI1213`), the AI
-  settings sub-tabs (hidden in Release; `AITAB1213`, `AIKEYC1214`), the
-  emoticon segment row (`EMOSEG1213`), the handwriting pad and writing
-  effect (`HWDONE1213`), emoticons in the Final Cut bundle and in the
-  transparent subtitle video (`FCPEMO1214`, `FCPSTY1214`, `DECVID1214`),
-  the Cohere 2.0 8 GB gate (`COH8GB1213`) and the Mac Catalyst build
-  (`MACCAT1205`, not shipped).
+- **Installed on the owner's iPad:** 00.03.85 (393) confirmed via `devicectl`
+  on 2026-12-15 (`00008112-000964980E45401E`); 00.03.86 (394) is being cut
+  for physical iPad installation and verification.
+- **`main` = `AppVersion.current` 00.03.86 (394)** (cut on 2026-12-15). Release
+  note `docs/release_notes/RELEASE_v00.03.86.md` lists everything since 387.
+  Since 393 it adds the full-screen handwriting pad and clean-room ink engine
+  (`HWUX1215`), emoticon playhead/VoiceOver/pen badge (`EMOPLH1215`,
+  `EMOBAR1215`), UI chrome polish (`UIPOL1215`), on-device Scribble candidate
+  chips (`SCRCHP1215`) and the default-off Pencil zigzag capture view
+  (`ZIGZAG1215`).
 - **XCUITest runs on the owner's iPad** once the passcode was entered
   (2026-12-14, `ios/Reports/DEVALL1213/result.md`). **No physical gate below
   has closed**; the owner's hand pass (checklist 2A) has not started.
