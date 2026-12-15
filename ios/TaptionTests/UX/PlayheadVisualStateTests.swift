@@ -561,7 +561,7 @@ struct PlayheadVisualStateTests {
         )
         #expect(
             layout.bottomY
-                == trackGeometry.segmentTopY + trackGeometry.segmentBlockHeight
+                == 230 + trackGeometry.trackHeight + trackGeometry.emoticonCanvasHeight
         )
         #expect(layout.bottomY > layout.topY)
     }
@@ -890,5 +890,41 @@ struct PlayheadVisualStateTests {
         )
         #expect(bridge?.topY ?? .greatestFiniteMagnitude < 100 + 44)
         #expect(bridge?.bottomY == 246)
+    }
+
+    @Test func playheadBridgeExtendsThroughEmoticonSegmentRowWhenShown() throws {
+        var settings = EditorInterfaceSettings()
+        settings.playbackWidgetPosition = .bottomOfTouchpad
+
+        let roomyFrame = CGRect(x: 0, y: 230, width: 800, height: 300)
+        let roomyGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: roomyFrame,
+            editorInterfaceSettings: settings
+        )
+        let roomyBridge = try #require(
+            TimelinePlayheadBridgeLayout.resolve(
+                waveformFrame: CGRect(x: 0, y: 100, width: 800, height: 110),
+                subtitleSegmentsFrame: roomyFrame,
+                trackGeometry: roomyGeometry
+            )
+        )
+        #expect(
+            roomyBridge.bottomY
+                == roomyFrame.minY + roomyGeometry.trackHeight + SubtitleSegmentsPanelLayoutMetrics.emoticonCanvasRowHeight
+        )
+
+        let tightFrame = CGRect(x: 0, y: 230, width: 800, height: 180)
+        let tightGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: tightFrame,
+            editorInterfaceSettings: settings
+        )
+        let tightBridge = try #require(
+            TimelinePlayheadBridgeLayout.resolve(
+                waveformFrame: CGRect(x: 0, y: 100, width: 800, height: 110),
+                subtitleSegmentsFrame: tightFrame,
+                trackGeometry: tightGeometry
+            )
+        )
+        #expect(tightBridge.bottomY == tightGeometry.segmentTopY + tightGeometry.segmentBlockHeight)
     }
 }

@@ -4834,6 +4834,16 @@
 "Crayon" = "크레용";
 "decorHandwritingHighlighterTitle" = "형광펜";
 "Highlighter" = "형광펜";
+"decorHandwritingRedoStrokeTitle" = "획 다시 실행";
+"Redo Stroke" = "획 다시 실행";
+"decorHandwritingEraserTitle" = "획 지우개";
+"Stroke Eraser" = "획 지우개";
+"decorHandwritingGuideToggleTitle" = "글자 격자 켜기 또는 끄기";
+"Toggle Character Grid" = "글자 격자 켜기 또는 끄기";
+"decorHandwritingQuickShapeTitle" = "도형 자동 보정";
+"Snap Shapes on Hold" = "도형 자동 보정";
+"decorHandwritingPreviewToggleTitle" = "미리보기 켜기 또는 끄기";
+"Toggle Live Preview" = "미리보기 켜기 또는 끄기";
 "decorHandwritingCancelTitle" = "손글씨 취소";
 "Cancel Handwriting" = "손글씨 취소";
 "decorHandwritingUndoStrokeTitle" = "마지막 획 지우기";

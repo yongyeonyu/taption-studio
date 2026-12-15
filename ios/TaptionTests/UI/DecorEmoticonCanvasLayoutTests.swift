@@ -3,6 +3,7 @@ import FinalierDecorKit
 import Foundation
 import SwiftUI
 import Testing
+import UIKit
 @testable import Taption
 
 /// EMOCNV1209 / EMOSEG1213: the emoticon row keeps every item in ONE row
@@ -276,5 +277,80 @@ struct DecorEmoticonCanvasLayoutTests {
         #expect(tight.emoticonOverviewLaneHeight == 0)
         let editing = SubtitleSegmentsPanelLayoutMetrics.timelineStackOnly(for: 520, trackHeightOverride: 90)
         #expect(editing.emoticonCanvasHeight == 0)
+    }
+
+    @Test func handwritingBarsCarryThePenBadgeSymbolAndOtherKindsDoNot() throws {
+        let drawingItem = item(
+            "draw", 0..<100,
+            content: .drawing(DecorDrawing(strokes: [], playback: .asWritten))
+        )
+        let textItem = item("txt", 100..<200)
+        var bubbleSticker = DecorTextSticker(text: "hi")
+        bubbleSticker.backdrop = DecorBackdrop(shape: .bubbleRound)
+        let bubbleItem = item("bub", 200..<300, content: .text(bubbleSticker))
+        let emojiContent = try #require(DecorEmojiPack.templates.first?.content)
+        let imageItem = item("img", 300..<400, content: emojiContent)
+        let shapeItem = item("shp", 400..<500, content: .shape(DecorShape(kind: .star)))
+
+        let bars = Layout.bars(
+            for: DecorDocument(items: [drawingItem, textItem, bubbleItem, imageItem, shapeItem]),
+            size: size, totalFrames: 1_000
+        )
+        let byID = Dictionary(uniqueKeysWithValues: bars.map { ($0.id, $0) })
+        #expect(Layout.penBadgeSymbolName(for: try #require(byID["draw"])) == "pencil.tip")
+        #expect(Layout.penBadgeSymbolName(for: try #require(byID["txt"])) == nil)
+        #expect(Layout.penBadgeSymbolName(for: try #require(byID["bub"])) == nil)
+        #expect(Layout.penBadgeSymbolName(for: try #require(byID["img"])) == nil)
+        #expect(Layout.penBadgeSymbolName(for: try #require(byID["shp"])) == nil)
+    }
+
+    @Test func barVoiceOverAccessibilityFrameMatchesEachBarsDrawnRect() throws {
+        let decor = DecorCoordinator()
+        decor.load(DecorDocument(items: [item("a", 200..<400), item("b", 600..<800)]))
+        let binding = DecorTabBinding(
+            decor: decor,
+            add: { _ in },
+            update: { _, _ in },
+            remove: { _ in },
+            duplicate: { _ in },
+            restack: { _, _ in },
+            library: .shared,
+            addFromSubtitle: { false },
+            addDrawing: { _ in },
+            setDrawingEffect: { _, _, _ in }
+        )
+        var measuredFrames: [String: CGRect] = [:]
+        let view = DecorEmoticonCanvasView(
+            environment: DecorEmoticonCanvasEnvironment(binding: binding, isEditable: true),
+            totalFrames: 1_000,
+            framesPerSecond: 30,
+            rowWidth: 1_000,
+            pointsPerFrame: 1,
+            xForFrame: { CGFloat($0) }
+        )
+        .frame(width: 1_000, height: 44)
+        .onPreferenceChange(DecorEmoticonBarFramePreferenceKey.self) { frames in
+            measuredFrames = frames
+        }
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1_000, height: 44))
+        let host = UIHostingController(rootView: view)
+        host.view.frame = window.bounds
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+
+        let rectA = try #require(measuredFrames["a"])
+        let rectB = try #require(measuredFrames["b"])
+        #expect(abs(rectA.minX - 200) <= 1)
+        #expect(abs(rectA.minY - 1) <= 1)
+        #expect(abs(rectA.width - 200) <= 1)
+        #expect(abs(rectA.height - 42) <= 1)
+        #expect(abs(rectB.minX - 600) <= 1)
+        #expect(abs(rectB.minY - 1) <= 1)
+        #expect(abs(rectB.width - 200) <= 1)
+        #expect(abs(rectB.height - 42) <= 1)
     }
 }
