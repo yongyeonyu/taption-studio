@@ -213,6 +213,14 @@ Design: `ios/Reports/AIASST1128/result.md`. Only the UI-free policy slice exists
   `SpeechCleanupCoordinator.timelineMarks`; `SpeechCleanupTimelineStripesView`
   draws them in the waveform panel's foreground slot only while the timeline
   revision and length are unchanged. Reopening the popup clears them.
+- Pencil zigzag capture (`ZIGZAG1130`, `ZIGZAG1215`, on-device, behind a
+  device setting, default off): `UI/Release/Features/AIAssist/PencilZigzagSettingStore.swift`
+  owns the per-device `UserDefaults` opt-in flag (default `false`, never in
+  `.finalier`). `UI/Release/Features/AIAssist/PencilZigzagCaptureView.swift`
+  accepts Apple Pencil touches only (finger touches pass through), feeds
+  coalesced non-predicted samples to `PencilStrokeClassificationPolicy.classify`
+  on lift, and maps `.zigzag` ranges through `scrubFrameRange` into
+  `SpeechCleanupCoordinator.scrub` without adding state to `ContentViewModel`.
 - Planned app owners (none in source yet): relay transport, device
   attestation, consent and result stores under `Core/Release/AIAssist/`,
   presentation under `UI/Release/Features/AIAssist/`, and a narrow
