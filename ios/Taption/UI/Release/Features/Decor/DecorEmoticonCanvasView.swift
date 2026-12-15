@@ -96,17 +96,18 @@ struct DecorEmoticonCanvasView: View {
 
     private func barView(_ bar: DecorEmoticonCanvasLayout.Bar, index: Int) -> some View {
         let isSelected = bar.id == decor.selectedItemID
-        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let showsTrimGrips = isSelected && bar.canChangeTime && bar.rect.width >= DecorEmoticonCanvasLayout.minimumWidthForEdgeZones
         return shape
             .fill(color(for: bar.kind).opacity(bar.isHidden ? 0.3 : 1))
             .overlay(
                 shape.strokeBorder(
-                    isSelected ? palette.chromeInk(0.95) : palette.chromeInk(0.28),
-                    lineWidth: isSelected ? 2 : 1))
+                    isSelected ? palette.menuSelectionAccent : palette.chromeInk(0.24),
+                    lineWidth: isSelected ? 2 : 0.75))
             .overlay {
                 if bar.rect.width >= 18, bar.rect.height >= 11 {
                     Image(systemName: DecorEmoticonCanvasLayout.symbolName(for: bar.kind))
-                        .font(.system(size: min(11, bar.rect.height - 3), weight: .bold))
+                        .font(.system(size: min(12, bar.rect.height - 4), weight: .semibold))
                         .foregroundStyle(palette.globalCanvasBackground)
                         .accessibilityHidden(true)
                 }
@@ -117,7 +118,27 @@ struct DecorEmoticonCanvasView: View {
                     Image(systemName: badge)
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(palette.globalCanvasBackground)
-                        .padding(2)
+                        .padding(3)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .leading) {
+                if showsTrimGrips {
+                    Capsule(style: .continuous)
+                        .fill(palette.globalCanvasBackground.opacity(0.85))
+                        .frame(width: 2.5, height: min(16, max(8, bar.rect.height * 0.42)))
+                        .padding(.leading, 4)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if showsTrimGrips {
+                    Capsule(style: .continuous)
+                        .fill(palette.globalCanvasBackground.opacity(0.85))
+                        .frame(width: 2.5, height: min(16, max(8, bar.rect.height * 0.42)))
+                        .padding(.trailing, 4)
+                        .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
@@ -266,12 +287,20 @@ struct DecorEmoticonAddButton: View {
             environment.binding.decor.isAddMenuPresented = true
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(palette.chromeInk(0.9))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(palette.chromeInk(0.92))
+                .frame(width: 32, height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(palette.panelBackground.opacity(0.92))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(palette.chromeInk(0.18), lineWidth: 0.75)
+                        )
+                )
                 .frame(
                     width: TaptionControlMetrics.minimumTouchTargetHeight,
                     height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .background(palette.panelBackground.opacity(0.88))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
