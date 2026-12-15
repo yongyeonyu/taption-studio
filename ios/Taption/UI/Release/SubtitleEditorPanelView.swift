@@ -186,6 +186,7 @@ struct SubtitleEditorPanelView: View {
     @StateObject private var viewportWindowCache = SubtitleEditorViewportWindowCache()
     @StateObject private var rowTextLayoutCache = SubtitleEditorRowTextLayoutCache()
     @StateObject private var proofreadingCoordinator = SubtitleProofreadingCoordinator()
+    @StateObject private var scribbleChipsCoordinator = ScribbleCandidateChipsCoordinator()
     @StateObject private var proofreadingScanCoordinator =
         SubtitleProofreadingScanCoordinator.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -711,7 +712,10 @@ struct SubtitleEditorPanelView: View {
         }
         .overlay(alignment: .topLeading) {
             GeometryReader { panelProxy in
-                proofreadingOverlay(panelProxy: panelProxy)
+                ZStack(alignment: .topLeading) {
+                    proofreadingOverlay(panelProxy: panelProxy)
+                    scribbleChipsOverlay(panelProxy: panelProxy)
+                }
             }
         }
         .accessibilityElement(children: .contain)
@@ -904,6 +908,7 @@ struct SubtitleEditorPanelView: View {
         }
         .onChange(of: sourceName) { _, sourceName in
             proofreadingCoordinator.dismiss()
+            scribbleChipsCoordinator.dismiss()
             proofreadingScanCoordinator.invalidate(sourceName: sourceName)
             playbackBusOverride = nil
             retainedPlaybackHandoffTargetID = nil
@@ -912,9 +917,11 @@ struct SubtitleEditorPanelView: View {
         }
         .onChange(of: selectedSubtitleID) { _, targetID in
             proofreadingCoordinator.invalidate(targetSegmentID: targetID)
+            scribbleChipsCoordinator.invalidate(targetSegmentID: targetID)
         }
         .onChange(of: activeEditingSubtitleEditorID) { _, targetID in
             proofreadingCoordinator.invalidate(targetSegmentID: targetID)
+            scribbleChipsCoordinator.invalidate(targetSegmentID: targetID)
         }
         .onChange(of: isPlaying) { _, isPlaying in
             if !isPlaying,
@@ -952,6 +959,7 @@ struct SubtitleEditorPanelView: View {
         }
         .onChange(of: subtitlesRevision) { _, revision in
             proofreadingCoordinator.invalidate(sourceRevision: revision)
+            scribbleChipsCoordinator.invalidate(sourceRevision: revision)
             // QWNOPN1208: marks of untouched cues survive an edit.
             proofreadingScanCoordinator.rebase(
                 sourceRevision: revision,
@@ -1512,10 +1520,19 @@ struct SubtitleEditorPanelView: View {
                     sourceText: segment.text
                 ),
                 onRequestProofreading: { request in
+                    scribbleChipsCoordinator.dismiss()
                     proofreadingCoordinator.begin(request)
+                },
+                onRequestScribbleCandidateChips: { request in
+                    proofreadingCoordinator.dismiss()
+                    scribbleChipsCoordinator.schedule(request)
                 },
                 onProofreadingSourceTextChanged: { segmentID, sourceText in
                     proofreadingCoordinator.invalidate(
+                        segmentID: segmentID,
+                        sourceText: sourceText
+                    )
+                    scribbleChipsCoordinator.invalidate(
                         segmentID: segmentID,
                         sourceText: sourceText
                     )
@@ -1810,6 +1827,47 @@ struct SubtitleEditorPanelView: View {
         SubtitleProofreadingPendingCommitCancellation.post(segmentID: replacement.0)
         onEditText(replacement.0, replacement.1)
         proofreadingCoordinator.dismiss()
+    }
+
+    @ViewBuilder
+    private func scribbleChipsOverlay(panelProxy: GeometryProxy) -> some View {
+        if let session = scribbleChipsCoordinator.session {
+            let panelFrame = panelProxy.frame(in: .global)
+            let placement = ScribbleCandidateChipsPlacement.resolve(
+                panelFrame: panelFrame,
+                anchorScreenRect: session.anchorScreenRect,
+                protectedTextScreenRect: session.protectedTextScreenRect
+            )
+            ScribbleCandidateChipsBarView(
+                session: session,
+                maxWidth: placement.maxWidth,
+                onSelectChip: applyScribbleCandidateChip,
+                onDismiss: { scribbleChipsCoordinator.dismiss() }
+            )
+            .offset(x: placement.x, y: placement.y)
+        }
+    }
+
+    private func applyScribbleCandidateChip(_ chip: String) {
+        guard let session = scribbleChipsCoordinator.session,
+              let segment = subtitles.first(where: { $0.id == session.segmentID }) else {
+            scribbleChipsCoordinator.dismiss()
+            return
+        }
+        let liveText = activeEditingSubtitleEditorID == session.segmentID
+            ? session.sourceText
+            : segment.text
+        guard let replacement = scribbleChipsCoordinator.wordReplacement(
+            chip,
+            currentRevision: subtitlesRevision,
+            currentText: liveText
+        ) else {
+            scribbleChipsCoordinator.dismiss()
+            return
+        }
+        SubtitleProofreadingPendingCommitCancellation.post(segmentID: replacement.segmentID)
+        onEditText(replacement.segmentID, replacement.replacedText)
+        scribbleChipsCoordinator.dismiss()
     }
 
     @ViewBuilder
