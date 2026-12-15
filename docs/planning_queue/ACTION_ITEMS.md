@@ -181,7 +181,10 @@ by surface use.
    runtime (`ContextCorrectionProposal`); accept = one undo step — **in source**
    (`SCRCHP1215`; physical Pencil Scribble check in 2A).
 2. AGENT: Pencil zigzag capture view (`ZIGZAG1130`) behind a setting; register
-   the owner in `FEATURE_BOUNDARIES.md` and `CODEMAP.md` first.
+   the owner in `FEATURE_BOUNDARIES.md` and `CODEMAP.md` first — **in source**
+   (`ZIGZAG1215`, default-off `PencilZigzagSettingStore`, wired to
+   `SpeechCleanupStrip`; physical Pencil threshold check in 2A, default action
+   stays behind `D7`).
 3. OWNER `W9` → AGENT: `wrangler dev`, real D1 migration, `node --test` in
    `tools/finalier-ai-relay/`, one physical App Attest round trip.
 4. AGENT: relay transport as the second `ExternalAITransport` (the only file
@@ -643,10 +646,10 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 
 - **FEAT-031 AI assist through an app-owned relay** (`AIASST1128`): policy
   package (`TaptionSpeechPolicy/AIAssist/`), Fillers and Silences popup and
-  candidate stripes (`STRIPE1201`), and on-device Scribble candidate chips
-  (`SCRCHP1215`) are in source; the popup passed an automated
-  iPad run. Open: Pencil zigzag wiring (`ZIGZAG1130`, policy
-  only), relay deploy (`RELAY1130`, local tests only; `W9`), app relay
+  candidate stripes (`STRIPE1201`), on-device Scribble candidate chips
+  (`SCRCHP1215`), and the default-off Pencil zigzag capture view (`ZIGZAG1215`)
+  are in source; the popup passed an automated iPad run. Open: relay deploy
+  (`RELAY1130`, local tests only; `W9`), app relay
   transport, consent and result stores, provider terms, Pencil/Scribble proof,
   authored Korean copy. Ordered in Phase 3.
 - **FEAT-028 BYOA (user key)** (`EXTERNAL_AI_CONNECTION_DESIGN.md`): second
@@ -950,7 +953,11 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   subtitle row with Apple Pencil Scribble, pause 400 ms on a misspelled or
   known-correction word → compact bar shows up to 3 candidate chips; tap a chip
   → word replaces in one Undo step; edit/move before 400 ms cancels cleanly.
-- [ ] **ZIGZAG1130** Pencil thresholds, after the capture view exists.
+- [ ] **ZIGZAG1130 / ZIGZAG1215** Pencil zigzag capture (iPad, Apple Pencil):
+  with the zigzag setting on, scrub across `SpeechCleanupStrip` with Apple
+  Pencil → finger touches still pass through, zigzag selects candidates covered
+  by ≥ 30 %, vertical cuts and cancelled strokes do not select; verify
+  thresholds on real hardware.
 - [ ] **STTUNI1213 Auto Caption model list** (392, Korean UI): open the
   Auto Caption popup; '이 기기' and '클라우드' groups; tapping rows makes
   STT1 then STT2 in tap order; a Cohere or cloud model runs only as STT1; a

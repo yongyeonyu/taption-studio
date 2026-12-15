@@ -319,6 +319,7 @@ struct SpeechCleanupStrip: View {
     let idleColor: Color
     let onScrub: (SpeechCleanupFrameRange) -> Void
 
+    @ObservedObject private var zigzagSetting = PencilZigzagSettingStore.shared
     @State private var dragSpan: ClosedRange<CGFloat>?
 
     var body: some View {
@@ -342,6 +343,16 @@ struct SpeechCleanupStrip: View {
                         .fill(selectedColor.opacity(0.18))
                         .frame(width: max(1, span.upperBound - span.lowerBound))
                         .offset(x: span.lowerBound)
+                }
+                if zigzagSetting.isEnabled, state.totalFrames > 0 {
+                    PencilZigzagCaptureOverlay(
+                        isEnabled: zigzagSetting.isEnabled,
+                        originX: 0,
+                        pointsPerFrame: Double(width) / Double(state.totalFrames),
+                        totalFrames: state.totalFrames,
+                        previewStrokeColor: selectedColor,
+                        onZigzagFrames: onScrub
+                    )
                 }
             }
             .contentShape(Rectangle())
