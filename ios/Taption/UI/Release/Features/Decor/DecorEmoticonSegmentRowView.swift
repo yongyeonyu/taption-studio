@@ -100,7 +100,21 @@ struct DecorEmoticonSegmentRowView: View {
             )
             .frame(width: layout.contentWidth, height: size.height)
         }
-        .background(editorInterfaceSettings.palette.globalCanvasBackground.opacity(0.35))
+        .background(editorInterfaceSettings.palette.globalCanvasBackground.opacity(0.45))
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.chromeInk(0.10))
+                .frame(height: 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.chromeInk(0.10))
+                .frame(height: 0.5)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .overlay(alignment: .trailing) { DecorEmoticonAddButton(environment: environment) }
     }
 }

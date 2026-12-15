@@ -167,10 +167,19 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                     )
                     if laneHeight > 0 {
                         let usesLightCanvas = editorInterfaceSettings.palette.globalCanvasUsesLightAppearance
+                        let dividerY = max(1, canvasSize.height - laneHeight)
+                        var divider = Path()
+                        divider.move(to: CGPoint(x: 0, y: dividerY))
+                        divider.addLine(to: CGPoint(x: canvasSize.width, y: dividerY))
+                        context.stroke(
+                            divider,
+                            with: .color(usesLightCanvas ? Color.black.opacity(0.10) : Color.white.opacity(0.10)),
+                            lineWidth: 0.5
+                        )
                         context.stroke(
                             Path(CGRect(origin: .zero, size: canvasSize)),
-                            with: .color(usesLightCanvas ? Color.black.opacity(0.18) : Color.white.opacity(0.18)),
-                            lineWidth: 1
+                            with: .color(usesLightCanvas ? Color.black.opacity(0.14) : Color.white.opacity(0.14)),
+                            lineWidth: 0.75
                         )
                     }
                 }

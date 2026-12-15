@@ -654,28 +654,27 @@ struct DecorHandwritingSheet: View {
         ZStack {
             // Full-bleed edge-to-edge drawing surface (nearly 100% width & height).
             pad
-                .padding(.horizontal, 6)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 4)
 
             // Floating top & bottom compact toolbars (icon-only, never shrinking canvas).
             VStack(spacing: 0) {
                 topBar
-                    .padding(.horizontal, 12)
-                    .padding(.top, 10)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 8)
                 Spacer(minLength: 0)
                 if showsPreview, !strokes.isEmpty {
                     HStack {
                         Spacer(minLength: 0)
                         DecorHandwritingPreview(drawing: drawing)
                             .frame(height: 92)
-                            .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .padding(.bottom, 6)
                 }
                 bottomDock
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 10)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
             }
         }
         .background(palette.panelBackground.ignoresSafeArea())
@@ -788,8 +787,12 @@ struct DecorHandwritingSheet: View {
 
     private var pad: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.black.opacity(0.92))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(palette.chromeInk(0.12), lineWidth: 0.75)
+                )
             GeometryReader { proxy in
                 DecorHandwritingCanvas(
                     strokes: $strokes, offset: $offset, contentWidth: contentWidth, tool: tool,
@@ -799,7 +802,7 @@ struct DecorHandwritingSheet: View {
                     .onAppear { padSize = proxy.size }
                     .onChange(of: proxy.size) { _, size in padSize = size }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             HStack {
                 scrollButton(
                     "chevron.left", AppUIStrings.decorHandwritingScrollBackTitle, "scroll_back", by: -1,
