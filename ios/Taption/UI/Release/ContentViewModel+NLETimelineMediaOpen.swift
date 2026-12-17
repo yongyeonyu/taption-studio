@@ -122,6 +122,7 @@ extension ContentViewModel {
         metadataLoadTask?.cancel()
         cancelBackgroundCutBoundaryDetection(reason: "nle_batch_media_import")
         clearNLERuntimeMediaRegistry()
+        resetDecorForNewMediaIfNeeded()
         replaceSelectionForNLEBatchSource(mediaDrafts[0].source)
         nleTimelinePrimaryFPS = timelineFPS
         timelineFillerState = .empty

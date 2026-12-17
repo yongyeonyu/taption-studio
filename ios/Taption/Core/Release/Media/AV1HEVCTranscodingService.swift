@@ -126,7 +126,7 @@ final class AV1HEVCTranscodingService {
         return result
     }
 
-    private static func fourCharacterCode(_ code: FourCharCode) -> String {
+    nonisolated static func fourCharacterCode(_ code: FourCharCode) -> String {
         String(bytes: [
             UInt8((code >> 24) & 0xFF),
             UInt8((code >> 16) & 0xFF),

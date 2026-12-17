@@ -682,6 +682,7 @@ struct EditorCanvasView: View {
     @State var subtitleSplitPopupInteractionFrame: CGRect?
     @State var subtitleSplitTrackpadInteractionFrame: CGRect?
     @State var touchWidgetTrackpadInteractionFrame: CGRect?
+    @State var isWritingOnTrackpad = false
     @State private var playbackTransportFrames: [CGRect] = []
     @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
     @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
@@ -1542,7 +1543,7 @@ struct EditorCanvasView: View {
                 onRedo: onRedoSubtitleEdit,
                 canUndo: canUndoSubtitleEdit,
                 canRedo: canRedoSubtitleEdit,
-                isEnabled: !isAppModalInputBlocked && !isDocumentEditingBlocked,
+                isEnabled: !isAppModalInputBlocked && !isDocumentEditingBlocked && !isWritingOnTrackpad,
                 triggersActionHaptics: editorInterfaceSettings.trackpadHapticsEnabled
             )
             .frame(width: 1, height: 1)
@@ -1555,7 +1556,7 @@ struct EditorCanvasView: View {
                 .accessibilityHidden(true)
         }
         .overlay {
-            globalKeyboardShortcutOverlay
+            if !isWritingOnTrackpad { globalKeyboardShortcutOverlay }
         }
         .overlay {
             // Owner (07-18): scissors mode toggle needs an unmissable cue —
@@ -1840,6 +1841,12 @@ struct EditorCanvasView: View {
         )
 
         return editorContent
+        .allowsHitTesting(!isWritingOnTrackpad)
+        .accessibilityHidden(isWritingOnTrackpad)
+        .overlay { handwritingTrackpadOverlay }
+        .onChange(of: isVideoLoaded) { _, loaded in
+            if !loaded { isWritingOnTrackpad = false }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityValue(editorAccessibilityValue)
         .accessibilityIdentifier("screen.editor")

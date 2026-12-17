@@ -2037,24 +2037,16 @@ final class SubtitleEditorScrubTranscriptHostView:
                 reconfiguredCanonicalRowIndices = changedRowIndices
             }
         } else {
-            let snapshotByID = Dictionary(
-                uniqueKeysWithValues: packet.snapshot.segments.map { ($0.id, $0) }
-            )
-            let orderByID = Dictionary(
-                uniqueKeysWithValues: packet.snapshot.segments.enumerated().map {
-                    ($0.element.id, $0.offset)
-                }
-            )
-            nextSubtitles = Array(clipEditRowsByID.values).compactMap { segment -> SubtitleSegment? in
-                guard let snapshot = snapshotByID[segment.id] else { return nil }
+            // The packet already owns the display order. Walk it once instead
+            // of indexing it twice and sorting the same IDs again.
+            nextSubtitles = packet.snapshot.segments.compactMap { snapshot -> SubtitleSegment? in
+                guard let segment = clipEditRowsByID[snapshot.id] else { return nil }
                 return segment.relocatingForClipReorder(
                     id: segment.id,
                     index: segment.index,
                     start: SubtitleTimeEditing.signedTime(for: snapshot.startFrame, fps: fps),
                     end: SubtitleTimeEditing.signedTime(for: snapshot.endFrame, fps: fps)
                 )
-            }.sorted { lhs, rhs in
-                (orderByID[lhs.id] ?? Int.max) < (orderByID[rhs.id] ?? Int.max)
             }
             nextPresentations = nextSubtitles.map { subtitle in
                 var presentation = rowPresentationProvider(subtitle)

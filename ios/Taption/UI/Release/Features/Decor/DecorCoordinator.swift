@@ -25,6 +25,17 @@ final class DecorCoordinator: ObservableObject {
     @Published private(set) var liveItem: DecorItem?
     private(set) var savedDocument = DecorDocument()
 
+    // The mounted pad owns uncommitted ink. No document, history or save
+    // publication is needed when a sample arrives.
+    weak var handwritingPad: DecorHandwritingCanvasUIView?
+    let inkChanged = PassthroughSubject<Void, Never>()
+    let handwritingSessionEnded = PassthroughSubject<Void, Never>()
+
+    func detachHandwritingPad() {
+        handwritingPad = nil
+        inkChanged.send()
+    }
+
     var hasUnsavedChanges: Bool { document != savedDocument }
 
     /// What is shown where the subtitle editor is (EMOCNV1209).
@@ -61,6 +72,8 @@ final class DecorCoordinator: ObservableObject {
 
     /// A project was opened or closed: its decoration replaces the previous one.
     func load(_ document: DecorDocument) {
+        detachHandwritingPad()
+        handwritingSessionEnded.send()
         self.document = document
         savedDocument = document
         selectedItemID = nil

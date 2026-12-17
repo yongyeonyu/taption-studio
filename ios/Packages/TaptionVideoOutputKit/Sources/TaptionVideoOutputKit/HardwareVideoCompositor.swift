@@ -8,6 +8,8 @@ import Metal
 /// already transformed source and overlay image; the package owns output-buffer
 /// rendering and canonical color attachments.
 public nonisolated final class HardwareVideoCompositor: @unchecked Sendable {
+    private static let space709 = CGColorSpace(name: CGColorSpace.itur_709)
+    private static let space2020 = CGColorSpace(name: CGColorSpace.itur_2020)
     private let context: CIContext
     public let backend: String
 
@@ -41,9 +43,9 @@ public nonisolated final class HardwareVideoCompositor: @unchecked Sendable {
     ) -> CGColorSpace? {
         switch colorSpace {
         case .bt709:
-            return CGColorSpace(name: CGColorSpace.itur_709)
+            return space709
         case .bt2020PQ, .bt2020HLG:
-            return CGColorSpace(name: CGColorSpace.itur_2020)
+            return space2020
         }
     }
 

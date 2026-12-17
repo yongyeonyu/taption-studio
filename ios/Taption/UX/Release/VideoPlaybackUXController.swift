@@ -1032,7 +1032,12 @@ final class VideoPlaybackUXController {
         } else {
             terminalCompletion = nil
             completedScrubSeek = completed ? request : nil
-            next = pendingScrubSeek
+            if completed, terminalScrubSeek == nil, CMTimeCompare(request.tolerance, .zero) == 0,
+               let pending = pendingScrubSeek, Self.requestsMatch(pending, request) {
+                next = nil
+            } else {
+                next = pendingScrubSeek
+            }
             pendingScrubSeek = nil
             activeScrubSeek = next
             if next == nil {

@@ -67,6 +67,14 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     @Published private(set) var preparingProjectIdentifier: String?
     @Published private(set) var preparingProjectDisplayName: String?
     @Published private(set) var resultURL: URL?
+    // A receipt is issued by a successful delivery, never by restoring an
+    // old completed job or by a progress value reaching 100%.
+    @Published private(set) var savedVideoMessage: String?
+
+    func acknowledgeSavedVideo() {
+        savedVideoMessage = nil
+    }
+
     @Published var isDetailPresented = false {
         didSet {
             // Closing the detail sheet of a finished export acknowledges it,
@@ -756,6 +764,14 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         current.phaseProgress = 1
         job = current
         await updateResultURL(for: current)
+        guard job?.snapshot.jobID == current.snapshot.jobID else { return }
+        if current.photosAssetIdentifier != nil {
+            savedVideoMessage = AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage(
+                resultURL?.lastPathComponent ?? current.snapshot.projectDisplayName)
+        } else if let resultURL, FileManager.default.fileExists(atPath: resultURL.path) {
+            savedVideoMessage = AppUIStrings.videoWithSubtitlesExportCompletedMessage(
+                "FINALiER / " + resultURL.lastPathComponent)
+        }
         let frameRate = Double(current.snapshot.frameRateNumerator)
             / Double(max(1, current.snapshot.frameRateDenominator))
         FinalierAnalytics.exportFinished(
@@ -1082,6 +1098,8 @@ extension BackgroundBurnedExportCoordinator {
             \BackgroundBurnedExportCoordinator._preparingProjectIdentifier,
             \BackgroundBurnedExportCoordinator.preparingProjectDisplayName,
             \BackgroundBurnedExportCoordinator._preparingProjectDisplayName,
+            \BackgroundBurnedExportCoordinator.savedVideoMessage,
+            \BackgroundBurnedExportCoordinator._savedVideoMessage,
             \BackgroundBurnedExportCoordinator.resultURL,
             \BackgroundBurnedExportCoordinator._resultURL,
             \BackgroundBurnedExportCoordinator.isDetailPresented,

@@ -443,7 +443,12 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
             customHeight: customHeight,
             aspectRatio: ratio
         )
-        if aspectRatioPreset != .source,
+        // Explicit custom pixels are authoritative unless a different aspect
+        // is requested. A standard level with Source must retain the original
+        // aspect even when the source is outside the preset table.
+        let preserveAspect = aspectRatioPreset != .source ||
+            [.sd480, .hd720, .fullHD1080, .qhd1440, .uhd4K].contains(resolutionPreset)
+        if preserveAspect,
            let ratio,
            ratio.isFinite,
            ratio > 0,
@@ -456,7 +461,9 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
             let height = sqrt(area / ratio)
             size = CGSize(width: height * ratio, height: height)
         }
-        return CGSize(width: max(1, size.width), height: max(1, size.height))
+        // Use the same pixel grid in the menu, preview guide and both writers.
+        func even(_ value: CGFloat) -> CGFloat { max(2, (value / 2).rounded() * 2) }
+        return CGSize(width: even(size.width), height: even(size.height))
     }
 
     nonisolated func resolutionOptions(sourceSize: CGSize) -> [VideoCanvasResolutionOption] {

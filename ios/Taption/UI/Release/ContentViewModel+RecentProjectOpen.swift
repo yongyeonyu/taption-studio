@@ -1,4 +1,5 @@
 import AVFoundation
+import FinalierDecorKit
 import Foundation
 
 /// A media-session bookmark may follow its SRT across app-container changes,
@@ -302,6 +303,8 @@ extension ContentViewModel {
             return
         }
 
+        // A successfully opened loose SRT session has no decoration sidecar.
+        decor.load(.init())
         let restoredVideoURL: URL?
         if let videoPath = entry.videoPath?.trimmingCharacters(in: .whitespacesAndNewlines),
            !videoPath.isEmpty {

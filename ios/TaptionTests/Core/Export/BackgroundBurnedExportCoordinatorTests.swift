@@ -141,6 +141,14 @@ final class BackgroundBurnedExportCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.job?.photosAssetIdentifier, "photos-asset-1")
         XCTAssertEqual(photos.saveCount, 1)
         XCTAssertEqual(coordinator.resultURL, outputURL)
+        XCTAssertEqual(coordinator.job?.displayPercent, 100)
+        XCTAssertEqual(coordinator.savedVideoMessage,
+                       AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage(outputURL.lastPathComponent))
+        coordinator.isDetailPresented = true
+        coordinator.isDetailPresented = false
+        XCTAssertNotNil(coordinator.savedVideoMessage)
+        coordinator.acknowledgeSavedVideo()
+        XCTAssertNil(coordinator.savedVideoMessage)
     }
 
     func testPhotosDeliverySuccessRemovesIntermediateArtifacts() async throws {
@@ -206,6 +214,7 @@ final class BackgroundBurnedExportCoordinatorTests: XCTestCase {
         await coordinator.confirmDelivery(jobID: snapshot.jobID, saveToPhotos: true)
 
         XCTAssertEqual(coordinator.job?.phase, .needsUserAction)
+        XCTAssertNil(coordinator.savedVideoMessage)
         XCTAssertEqual(photos.saveCount, 1)
         XCTAssertEqual(coordinator.resultURL, outputURL)
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))

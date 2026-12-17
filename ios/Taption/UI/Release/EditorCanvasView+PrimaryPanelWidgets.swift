@@ -163,7 +163,7 @@ extension EditorCanvasView {
             // EMOCNV1209: the Emoticon Canvas menus take the subtitle editor's
             // place while a sticker is selected or the add menu is open.
             if let decorTab, !isDocumentEditingBlocked {
-                DecorEditorPanelOverlay(binding: decorTab)
+                DecorEditorPanelOverlay(binding: handwritingBinding(decorTab))
             }
         }
         .overlay {
@@ -201,7 +201,7 @@ extension EditorCanvasView {
             subtitleStyleSettings: effectiveSubtitleStyleSettings,
             activeSubtitleSegment: activeSubtitleSegment,
             isPremiumActive: isPremiumActive,
-            inputEnabled: !isAppModalInputBlocked
+            inputEnabled: !isAppModalInputBlocked && !isWritingOnTrackpad
                 && !isEditorSettingsPopupPresented
                 && !isSubtitleStylePopupPresented
                 && !isWhisperRecognitionPopupPresented,

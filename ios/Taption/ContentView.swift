@@ -1002,7 +1002,8 @@ struct ContentView: View {
                 }
                 .toolbar(.hidden, for: .navigationBar)
                 .background(model.editorInterfaceSettings.palette.appBackground)
-                .overlay(alignment: .topTrailing) {
+                .overlay(alignment: backgroundBurnedExportCoordinator.isProjectLocked(
+                    model.backgroundBurnedExportProjectIdentifier) ? .center : .topTrailing) {
                     if !model.previewMode {
                         BackgroundBurnedExportStatusView(
                             coordinator: backgroundBurnedExportCoordinator,

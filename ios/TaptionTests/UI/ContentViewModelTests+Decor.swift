@@ -1,3 +1,6 @@
+import Combine
+import AVFoundation
+import UIKit
 import FinalierDecorKit
 import FinalierProjectFormatKit
 import Foundation
@@ -19,6 +22,71 @@ extension ContentViewModelTests {
 
     private func sticker(_ text: String) -> DecorContent {
         .text(DecorTextSticker(text: text))
+    }
+
+    @Test func homeThenPhotosStartsEmptyAndReopeningRestoresOnlyTheSavedItems() throws {
+        let model = decorModel()
+        _ = model.addDecorItem(content: sticker("Textffff"), startFrame: 0, frameCount: 30)
+        _ = model.addDecorItem(content: .shape(.init(kind: .star)), startFrame: 0, frameCount: 30)
+        _ = model.addDecorItem(content: .text(.init(text: "Hello", backdrop: .init(shape: .bubbleRound))),
+                               startFrame: 0, frameCount: 30)
+        let saved = try DecorDocumentCodec.encode(model.decor.document)
+        model.decor.preview(try #require(model.decor.selectedItem))
+        model.exitEditorSession()
+        #expect(model.decor.presentedDocument.items.isEmpty)
+        #expect(model.decor.liveItem == nil)
+        #expect(model.decor.selectedItemID == nil)
+        #expect(!model.decor.hasUnsavedChanges)
+        #expect(!model.canUndoSubtitleEdit)
+        model.loadPhotoLibraryVideo(.init(localIdentifier: "new", displayName: "new.mov",
+            asset: AVURLAsset(url: URL(fileURLWithPath: "/tmp/new.mov"))))
+        #expect(model.decor.document.items.isEmpty)
+        model.exitEditorSession()
+        let reopened = try DecorDocumentCodec.decode(saved)
+        model.decor.load(reopened)
+        #expect(model.decor.document.items.count == 3)
+        let fresh = ContentViewModel(previewMode: false)
+        #expect(fresh.decor.document.items.isEmpty)
+        fresh.decor.load(reopened)
+        #expect(fresh.decor.document == model.decor.document)
+    }
+
+    @Test func decorTimeOnlyReuseHonorsBoundariesAndMotion() {
+        var item = DecorItem(id: "star", startFrame: 4, endFrameExclusive: 10,
+                             content: .shape(.init(kind: .star)))
+        let doc = DecorDocument(items: [item])
+        #expect(DecorFrameReuse.unchanged(doc, 5, 9))
+        #expect(!DecorFrameReuse.unchanged(doc, 3, 4))
+        #expect(!DecorFrameReuse.unchanged(doc, 10, 9))
+        item.animation.loop = .pulse
+        #expect(!DecorFrameReuse.unchanged(.init(items: [item]), 6, 7))
+    }
+
+    @Test func bubblePanUsesTouchDownAndCommitsTheReleaseOnlyOnce() throws {
+        let decor = DecorCoordinator()
+        let bubble = DecorItem(id: "bubble", startFrame: 0, endFrameExclusive: 30,
+                               content: .text(.init(text: "A", backdrop: .init(shape: .bubbleRound))))
+        decor.load(.init(items: [bubble]))
+        let view = DecorCanvasUIView(frame: CGRect(x: 0, y: 0, width: 800, height: 400))
+        view.bind(decor: decor, playTime: .init())
+        var committed: [DecorItem] = []
+        view.onCommit = { committed.append($0) }
+        let origin = CGPoint(x: 400, y: 200)
+        view.updatePan(.began, from: origin, to: CGPoint(x: 560, y: 200))
+        #expect(decor.liveItem?.transform.centerX == 0.7)
+        view.updatePan(.changed, from: origin, to: CGPoint(x: 600, y: 200))
+        #expect(decor.liveItem?.transform.centerX == 0.75)
+        #expect(committed.isEmpty)
+        #expect(decor.document.items == [bubble])
+        view.updatePan(.ended, from: origin, to: CGPoint(x: 640, y: 240))
+        #expect(committed.count == 1)
+        #expect(committed.first?.transform.centerX == 0.8)
+        #expect(committed.first?.transform.centerY == 0.6)
+    }
+
+    @Test func handwritingDoesNotStartAnAncestorPan() {
+        let pad = DecorHandwritingCanvasUIView(frame: .zero)
+        #expect(!pad.gestureRecognizerShouldBegin(UIPanGestureRecognizer()))
     }
 
     @Test func addingADecorItemIsOneUndoStepAndLeavesCaptionsAlone() {

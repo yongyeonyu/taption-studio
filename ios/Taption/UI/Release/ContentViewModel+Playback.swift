@@ -1,3 +1,4 @@
+import FinalierDecorKit
 import Foundation
 
 nonisolated struct EditorExitSaveFailurePrompt: Equatable, Sendable {
@@ -463,6 +464,7 @@ extension ContentViewModel {
         player = nil
         subtitles = []
         clearSubtitleTranslationTracks()
+        decor.load(.init())
         projectReferenceTracks = []
         loadedAISSProjectURL = nil
         projectEditableFinalTrackURL = nil

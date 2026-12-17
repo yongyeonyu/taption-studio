@@ -1,4 +1,5 @@
 import AVFoundation
+import FinalierDecorKit
 import Foundation
 
 extension ContentViewModel {
@@ -67,6 +68,15 @@ extension ContentViewModel {
             )
         }
 
+        // Files and Photos can also append to an existing timeline or
+        // attach media to a project. Those paths keep the current decoration.
+        func resetDecorForNewMediaIfNeeded() {
+            guard nleTimelineClips.isEmpty, loadedAISSProjectURL == nil,
+                  projectEditableFinalTrackURL == nil, selectedSrtURL == nil,
+                  subtitles.isEmpty, closedEditorRestorePoints.isEmpty else { return }
+            decor.load(.init())
+        }
+
         func openLoadedMedia(using context: LoadedMediaOpenContext) {
             cancelBackgroundCutBoundaryDetection(
                 reason: "media_open_started",
@@ -81,6 +91,7 @@ extension ContentViewModel {
             clearCombinedAutoCaptionMenuRunSummary(reason: "media_open")
             playbackController.clear()
             player = nil
+            resetDecorForNewMediaIfNeeded()
             context.replaceSelection()
             loadedMediaRuntimeOverrides = context.runtimeOverrides
             setPlaybackActive(false)

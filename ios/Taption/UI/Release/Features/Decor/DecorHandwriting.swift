@@ -1,3 +1,4 @@
+import Combine
 import FinalierDecorKit
 import FinalierDecorRenderKit
 import SwiftUI
@@ -98,6 +99,20 @@ nonisolated enum DecorHandwritingPadLayout {
         var pitch: CGFloat { cell + gap }
     }
 
+    /// Convert the editor’s measured touch widget from window coordinates.
+    /// A collapsed widget still gets a writing strip above the safe edge.
+    static func trackpad(measured: CGRect?, container: CGRect) -> CGRect {
+        let width = max(1, container.width)
+        let height = max(1, container.height)
+        let strip = measured?.intersection(container) ?? .null
+        let useStrip = !strip.isNull && strip.width >= 160 && strip.height >= 40
+        let bottom = useStrip ? strip.maxY - container.minY : height - 6
+        let h = min(max(1, height - 120), max(100, useStrip ? strip.height : height * 0.27))
+        return CGRect(x: useStrip ? strip.minX - container.minX : 4,
+                      y: min(height - h, max(112, bottom - h)),
+                      width: useStrip ? strip.width : max(1, width - 8), height: h)
+    }
+
     static func metrics(viewport: CGSize) -> Metrics {
         let cell = max(40, min(viewport.height * cellHeightFraction, viewport.width * 0.8))
         let margin = max(8, (viewport.height - cell) / 2)
@@ -162,6 +177,25 @@ final class DecorHandwritingCanvasUIView: UIView {
     var contentWidth: CGFloat = 0 {
         didSet { if contentWidth != oldValue { setOffset(offset, animated: false) } }
     }
+    weak var previewOwner: DecorCoordinator?
+    private var erasedBaseline: [DecorHandwritingCapture.RawStroke]?
+
+    func previewItem(at frame: Int) -> DecorItem? {
+        guard bounds.width > 1, bounds.height > 1,
+              let drawing = DecorHandwritingCapture.drawing(
+                from: strokes, frameWidth: DecorHandwritingPadLayout.frameWidth(metrics),
+                playback: .none) else { return nil }
+        return DecorItem(id: "handwriting-preview", startFrame: frame, endFrameExclusive: frame + 1,
+                         layer: DecorLimits.maximumLayer, content: .drawing(drawing))
+    }
+
+    private func invalidateInk() {
+        setNeedsDisplay()
+        if let previewOwner, previewOwner.handwritingPad === self {
+            previewOwner.inkChanged.send()
+        }
+    }
+
     var onChange: ([DecorHandwritingCapture.RawStroke]) -> Void = { _ in }
     /// Two fingers, or a trackpad, moved the row.
     var onScroll: (CGFloat) -> Void = { _ in }
@@ -213,10 +247,10 @@ final class DecorHandwritingCanvasUIView: UIView {
     }
 
     func setStrokes(_ next: [DecorHandwritingCapture.RawStroke]) {
-        guard next != strokes else { return }
+        guard activeTouch == nil, next != strokes else { return }
         strokes = next
         if next.isEmpty { startTime = nil }
-        setNeedsDisplay()
+        invalidateInk()
     }
 
     func setOffset(_ next: CGFloat, animated: Bool) {
@@ -226,7 +260,7 @@ final class DecorHandwritingCanvasUIView: UIView {
         guard animated, abs(clamped - offset) > 0.5, window != nil else {
             stopTween()
             offset = clamped
-            setNeedsDisplay()
+            invalidateInk()
             return
         }
         tween = (offset, clamped, CACurrentMediaTime())
@@ -242,7 +276,7 @@ final class DecorHandwritingCanvasUIView: UIView {
         let t = min(1, (CACurrentMediaTime() - tween.start) / 0.25)
         let eased = 1 - pow(1 - t, 3)
         offset = tween.from + (tween.to - tween.from) * eased
-        setNeedsDisplay()
+        invalidateInk()
         if t >= 1 { stopTween() }
     }
 
@@ -255,6 +289,7 @@ final class DecorHandwritingCanvasUIView: UIView {
     @objc private func handleScroll(_ recognizer: UIPanGestureRecognizer) {
         switch recognizer.state {
         case .began:
+            cancelActiveStroke()
             stopTween()
             panStartOffset = offset
         case .changed, .ended:
@@ -281,7 +316,7 @@ final class DecorHandwritingCanvasUIView: UIView {
             self.predictedSamples = []
             self.snappedActiveStroke = true
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            self.setNeedsDisplay()
+            self.invalidateInk()
         }
         shapeHoldWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.38, execute: work)
@@ -292,7 +327,7 @@ final class DecorHandwritingCanvasUIView: UIView {
         if let hitIndex = DecorHandwritingInkEngine.hitStrokeIndex(at: rowPoint, in: strokes) {
             strokes.remove(at: hitIndex)
             erasedDuringTouch = true
-            setNeedsDisplay()
+            invalidateInk()
         }
     }
 
@@ -331,17 +366,28 @@ final class DecorHandwritingCanvasUIView: UIView {
             predictedSamples = []
         }
         scheduleShapeHoldTimer()
-        setNeedsDisplay()
+        invalidateInk()
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard activeTouch == nil, let touch = touches.first,
-              (event?.allTouches?.count ?? 1) == 1 else { return }
+        // A second finger takes over the row even before UIKit crosses
+        // its pan threshold. Never leave a dot or a partial erasure behind.
+        let contacts = event?.touches(for: self) ?? touches
+        guard contacts.count == 1 else {
+            cancelActiveStroke()
+            return
+        }
+        guard activeTouch == nil, let touch = touches.first else { return }
+        if tween != nil {
+            setOffset(offset, animated: false)
+            onScroll(offset)
+        }
         activeTouch = touch
         snappedActiveStroke = false
         erasedDuringTouch = false
+        erasedBaseline = isEraserActive ? strokes : nil
         predictedSamples = []
-        if isEraserActive {
+        if erasedBaseline != nil {
             eraseStroke(at: touch.preciseLocation(in: self))
             return
         }
@@ -353,7 +399,7 @@ final class DecorHandwritingCanvasUIView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let activeTouch, touches.contains(activeTouch) else { return }
-        if isEraserActive {
+        if erasedBaseline != nil {
             for sample in event?.coalescedTouches(for: activeTouch) ?? [activeTouch] {
                 eraseStroke(at: sample.preciseLocation(in: self))
             }
@@ -366,15 +412,17 @@ final class DecorHandwritingCanvasUIView: UIView {
         guard let touch = activeTouch, touches.contains(touch) else { return }
         cancelShapeHoldTimer()
         predictedSamples = []
-        if isEraserActive {
+        if erasedBaseline != nil {
             eraseStroke(at: touch.preciseLocation(in: self))
             activeTouch = nil
+            erasedBaseline = nil
             if erasedDuringTouch {
                 onChange(strokes)
             }
             return
         }
         append(touch, event: event)
+        cancelShapeHoldTimer()
         activeTouch = nil
         if !snappedActiveStroke, !strokes.isEmpty {
             let lastIndex = strokes.count - 1
@@ -383,21 +431,28 @@ final class DecorHandwritingCanvasUIView: UIView {
                     strokes[lastIndex].samples, epsilon: 0.7)
             }
         }
-        setNeedsDisplay()
+        invalidateInk()
         onChange(strokes)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = activeTouch, touches.contains(touch) else { return }
+        cancelActiveStroke()
+    }
+
+    private func cancelActiveStroke() {
+        guard activeTouch != nil else { return }
         cancelShapeHoldTimer()
         predictedSamples = []
         activeTouch = nil
-        if isEraserActive { return }
-        // A cancelled stroke (a palm, a system gesture, a two-finger scroll)
-        // was not meant.
-        if !strokes.isEmpty { strokes.removeLast() }
-        setNeedsDisplay()
-        onChange(strokes)
+        if let baseline = erasedBaseline {
+            strokes = baseline
+            erasedBaseline = nil
+        } else if !strokes.isEmpty {
+            strokes.removeLast()
+        }
+        if strokes.isEmpty { startTime = nil }
+        invalidateInk()
     }
 
     override func draw(_ rect: CGRect) {
@@ -525,6 +580,7 @@ private struct DecorHandwritingCanvas: UIViewRepresentable {
     let isEraserActive: Bool
     let showsGuide: Bool
     let quickShapeEnabled: Bool
+    let previewOwner: DecorCoordinator?
     let onStrokesCommitted: ([DecorHandwritingCapture.RawStroke]) -> Void
 
     func makeUIView(context: Context) -> DecorHandwritingCanvasUIView {
@@ -532,6 +588,8 @@ private struct DecorHandwritingCanvas: UIViewRepresentable {
     }
 
     func updateUIView(_ view: DecorHandwritingCanvasUIView, context: Context) {
+        view.previewOwner = previewOwner
+        previewOwner?.handwritingPad = view
         view.tool = tool
         view.colorHex = colorHex
         view.lineWidth = lineWidth
@@ -567,6 +625,8 @@ nonisolated enum DecorHandwritingStageInputPolicy {
 struct DecorHandwritingSheet: View {
     let onDone: (DecorDrawing) -> Void
     let onCancel: () -> Void
+    var previewOwner: DecorCoordinator? = nil
+    var trackpadFrame: CGRect? = nil
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -651,6 +711,14 @@ struct DecorHandwritingSheet: View {
     }
 
     var body: some View {
+        if previewOwner != nil {
+            trackpadEditor
+        } else {
+            fullScreenEditor
+        }
+    }
+
+    private var fullScreenEditor: some View {
         ZStack {
             // Full-bleed edge-to-edge drawing surface (nearly 100% width & height).
             pad
@@ -704,6 +772,43 @@ struct DecorHandwritingSheet: View {
         )
     }
 
+    private var penTools: some View {
+        floatingPill {
+            ForEach(Self.tools, id: \.0) { choice in
+                icon(
+                    choice.1, choice.2, "tool.\(choice.0.rawValue)",
+                    isSelected: !isEraserActive && tool == choice.0
+                ) {
+                    tool = choice.0
+                    isEraserActive = false
+                }
+            }
+            icon(
+                "eraser", AppUIStrings.decorHandwritingEraserTitle, "eraser",
+                isSelected: isEraserActive
+            ) {
+                isEraserActive.toggle()
+            }
+            Rectangle()
+                .fill(palette.chromeInk(0.16))
+                .frame(width: 1, height: 22)
+                .padding(.horizontal, 4)
+                .accessibilityHidden(true)
+            icon(
+                "grid", AppUIStrings.decorHandwritingGuideToggleTitle, "guide",
+                isSelected: showsGuide
+            ) {
+                showsGuide.toggle()
+            }
+            icon(
+                "wand.and.stars", AppUIStrings.decorHandwritingQuickShapeTitle, "quick_shape",
+                isSelected: quickShapeEnabled
+            ) {
+                quickShapeEnabled.toggle()
+            }
+        }
+    }
+
     private var topBar: some View {
         HStack(spacing: 8) {
             floatingPill {
@@ -718,40 +823,11 @@ struct DecorHandwritingSheet: View {
 
             Spacer(minLength: 4)
 
-            floatingPill {
-                ForEach(Self.tools, id: \.0) { choice in
-                    icon(
-                        choice.1, choice.2, "tool.\(choice.0.rawValue)",
-                        isSelected: !isEraserActive && tool == choice.0
-                    ) {
-                        tool = choice.0
-                        isEraserActive = false
-                    }
-                }
-                icon(
-                    "eraser", AppUIStrings.decorHandwritingEraserTitle, "eraser",
-                    isSelected: isEraserActive
-                ) {
-                    isEraserActive.toggle()
-                }
-                Rectangle()
-                    .fill(palette.chromeInk(0.16))
-                    .frame(width: 1, height: 22)
-                    .padding(.horizontal, 4)
-                    .accessibilityHidden(true)
-                icon(
-                    "grid", AppUIStrings.decorHandwritingGuideToggleTitle, "guide",
-                    isSelected: showsGuide
-                ) {
-                    showsGuide.toggle()
-                }
-                icon(
-                    "wand.and.stars", AppUIStrings.decorHandwritingQuickShapeTitle, "quick_shape",
-                    isSelected: quickShapeEnabled
-                ) {
-                    quickShapeEnabled.toggle()
-                }
+            ScrollView(.horizontal, showsIndicators: false) {
+                penTools
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight + 4)
 
             Spacer(minLength: 4)
 
@@ -785,6 +861,36 @@ struct DecorHandwritingSheet: View {
         }
     }
 
+    private var trackpadEditor: some View {
+        GeometryReader { proxy in
+            let area = DecorHandwritingPadLayout.trackpad(
+                measured: trackpadFrame, container: proxy.frame(in: .global))
+            ZStack(alignment: .topLeading) {
+                Color.clear.contentShape(Rectangle()).onTapGesture {}
+                pad
+                    .frame(width: area.width, height: area.height)
+                    .position(x: area.midX, y: area.midY)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    bottomDock.padding(.horizontal, 6)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: 52)
+                .position(x: proxy.size.width / 2, y: area.minY - 28)
+                if showsPreview, !strokes.isEmpty, area.minY > 220 {
+                    DecorHandwritingPreview(drawing: drawing)
+                        .frame(width: 144, height: 81)
+                        .position(x: proxy.size.width - 80, y: area.minY - 103)
+                        .allowsHitTesting(false)
+                }
+                topBar.padding(.horizontal, 6).padding(.top, 4)
+            }
+        }
+        .background(VideoSurfaceControlExclusion().ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityIdentifier("screen.decor.handwriting")
+    }
+
     private var pad: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -798,7 +904,8 @@ struct DecorHandwritingSheet: View {
                     strokes: $strokes, offset: $offset, contentWidth: contentWidth, tool: tool,
                     colorHex: colorHex, lineWidth: lineWidth, guideColor: .white,
                     isEraserActive: isEraserActive, showsGuide: showsGuide,
-                    quickShapeEnabled: quickShapeEnabled, onStrokesCommitted: commitStrokes)
+                    quickShapeEnabled: quickShapeEnabled, previewOwner: previewOwner,
+                    onStrokesCommitted: commitStrokes)
                     .onAppear { padSize = proxy.size }
                     .onChange(of: proxy.size) { _, size in padSize = size }
             }
@@ -827,7 +934,7 @@ struct DecorHandwritingSheet: View {
                 Capsule()
                     .fill(Color.white.opacity(0.35))
                     .frame(width: max(24, track * visible), height: 3)
-                    .offset(x: 24 + track * (offset / total), y: proxy.size.height - 62)
+                    .offset(x: 24 + track * (offset / total), y: proxy.size.height - (previewOwner == nil ? 62 : 6))
                     .accessibilityHidden(true)
             }
         }
@@ -1049,5 +1156,40 @@ extension UIColor {
         self.init(
             red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
             blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+}
+
+
+extension EditorCanvasView {
+    func handwritingBinding(_ original: DecorTabBinding) -> DecorTabBinding {
+        guard isVideoLoaded else { return original }
+        var binding = original
+        binding.openTrackpad = {
+            guard !isDocumentEditingBlocked, !isAppModalInputBlocked else { return }
+            if isPlaying { onPausePlaybackForTimelineInteraction() }
+            isWritingOnTrackpad = true
+        }
+        return binding
+    }
+
+    @ViewBuilder var handwritingTrackpadOverlay: some View {
+        if isWritingOnTrackpad, let binding = decorTab {
+            DecorHandwritingSheet(
+                onDone: { drawing in
+                    guard isWritingOnTrackpad, !isDocumentEditingBlocked else { return }
+                    isWritingOnTrackpad = false
+                    binding.decor.detachHandwritingPad()
+                    binding.addDrawing(drawing)
+                },
+                onCancel: {
+                    isWritingOnTrackpad = false
+                    binding.decor.detachHandwritingPad()
+                },
+                previewOwner: binding.decor,
+                trackpadFrame: touchWidgetTrackpadInteractionFrame)
+            .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
+            .onReceive(binding.decor.handwritingSessionEnded) { isWritingOnTrackpad = false }
+            .onDisappear { binding.decor.detachHandwritingPad() }
+        }
     }
 }

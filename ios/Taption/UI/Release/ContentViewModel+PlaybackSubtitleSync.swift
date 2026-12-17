@@ -370,9 +370,9 @@ extension ContentViewModel {
             boundarySnapshot.boundaryCount
         )
         if shouldUseBoundarySnapshot {
-            projection = PlaybackSubtitleSync.activeSubtitleProjection(
-                in: boundarySnapshot,
-                currentFrame: currentFrame
+            projection = boundarySnapshot.activeSubtitleProjection(
+                currentFrame: currentFrame,
+                previousOrder: lastPlaybackActiveSubtitleProjection?.sourceOrder
             )
             playbackSyncDiagnostics.boundarySnapshotHitCount += 1
         } else {

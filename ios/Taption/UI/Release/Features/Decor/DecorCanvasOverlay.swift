@@ -1,4 +1,5 @@
 import Combine
+import CoreText
 import FinalierDecorKit
 import FinalierDecorRenderKit
 import SwiftUI
@@ -45,16 +46,19 @@ struct DecorCanvasOverlay: UIViewRepresentable {
 }
 
 final class DecorCanvasUIView: UIView, UIGestureRecognizerDelegate {
-    var fps: Double = 30
+    var fps: Double = 30 { didSet { if fps != oldValue { setNeedsDisplay() } } }
     var calmsMotion = false { didSet { if calmsMotion != oldValue { setNeedsDisplay() } } }
-    var isInteractive = true
-    var accent: UIColor = .systemBlue
+    var isInteractive = true { didSet { if isInteractive != oldValue { setNeedsDisplay() } } }
+    var accent: UIColor = .systemBlue { didSet { if accent != oldValue { setNeedsDisplay() } } }
     var onCommit: (DecorItem) -> Void = { _ in }
 
     private weak var decor: DecorCoordinator?
     private var cancellables: Set<AnyCancellable> = []
     private var frameIndex = 0
     private var gestureStart: DecorItem?
+    private var panOrigin = CGPoint.zero
+    private var dragSize = CGSize.zero
+    private var dragCenters: [(x: Double, y: Double)] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -83,9 +87,16 @@ final class DecorCanvasUIView: UIView, UIGestureRecognizerDelegate {
     ) {
         self.decor = decor
         cancellables.removeAll()
-        // Publishers fire before the value is stored; redraw on the next turn.
+        // Invalidate synchronously. UIKit draws after the property has changed.
         decor.objectWillChange
-            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.setNeedsDisplay() }
+            .store(in: &cancellables)
+        decor.inkChanged
+            .sink { [weak self] in self?.setNeedsDisplay() }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(
+            for: Notification.Name(kCTFontManagerRegisteredFontsChangedNotification as String))
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.setNeedsDisplay() }
             .store(in: &cancellables)
         playTime
@@ -95,9 +106,12 @@ final class DecorCanvasUIView: UIView, UIGestureRecognizerDelegate {
 
     func setFrame(_ frame: Int) {
         guard frame != frameIndex else { return }
+        let prior = frameIndex
         frameIndex = frame
-        // Nothing to draw and nothing drawn: skip the redraw during playback.
-        if let decor, decor.document.items.isEmpty { return }
+        // Model and ink updates independently invalidate the view. Only skip
+        // a time-only invalidation when both frames have identical static art.
+        if let decor, decor.liveItem == nil, decor.handwritingPad == nil,
+           DecorFrameReuse.unchanged(decor.document, prior, frame) { return }
         setNeedsDisplay()
     }
 
@@ -121,7 +135,10 @@ final class DecorCanvasUIView: UIView, UIGestureRecognizerDelegate {
     override func draw(_ rect: CGRect) {
         guard let decor, bounds.width > 1, bounds.height > 1,
               let context = UIGraphicsGetCurrentContext() else { return }
-        let document = decor.presentedDocument
+        var document = decor.presentedDocument
+        if let draft = decor.handwritingPad?.previewItem(at: frameIndex) {
+            document.items.append(draft)
+        }
         guard !document.items.isEmpty else { return }
         let environment = environment
         DecorRenderer.draw(document, atFrame: frameIndex, in: context, environment: environment)
@@ -167,6 +184,13 @@ final class DecorCanvasUIView: UIView, UIGestureRecognizerDelegate {
         return itemID(at: point) != nil
     }
 
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if recognizer is UIPanGestureRecognizer, recognizer.numberOfTouches == 0 {
+            panOrigin = touch.location(in: self)
+        }
+        return true
+    }
+
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
@@ -203,25 +227,39 @@ final class DecorCanvasUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
-        guard let decor, let start = beginGesture(at: recognizer.location(in: self)) else { return }
-        if recognizer.state == .changed {
-            let move = recognizer.translation(in: self)
-            let environment = environment
-            let placement = DecorRenderer.placement(of: start, environment: environment)
-            let others = decor.document.items
+        updatePan(recognizer.state, from: panOrigin, to: recognizer.location(in: self))
+    }
+
+    func updatePan(_ state: UIGestureRecognizer.State, from panOrigin: CGPoint, to point: CGPoint) {
+        guard let decor else { return }
+        let move = CGPoint(x: point.x - panOrigin.x, y: point.y - panOrigin.y)
+        if state == .began {
+            // UIKit recognizes a pan after crossing its threshold. Hit-test
+            // the touch-down location even for a short flick near an edge.
+            guard let id = itemID(at: panOrigin),
+                  let start = decor.document.items.first(where: { $0.id == id }),
+                  !start.isLocked else { return }
+            decor.selectedItemID = id
+            gestureStart = start
+            dragSize = DecorRenderer.placement(of: start, environment: environment).size
+            dragCenters = decor.document.items
                 .filter { $0.id != start.id && $0.isActive(atFrame: frameIndex) && !$0.isHidden }
                 .map { (x: $0.transform.centerX, y: $0.transform.centerY) }
+        }
+        guard let start = gestureStart else { return }
+        if state == .began || state == .changed || state == .ended {
             let snapped = DecorCanvasSnap.snapped(
                 centerX: start.transform.centerX + move.x / max(1, bounds.width),
                 centerY: start.transform.centerY + move.y / max(1, bounds.height),
-                halfWidth: placement.size.width / 2, halfHeight: placement.size.height / 2,
-                otherCenters: others)
+                halfWidth: dragSize.width / 2, halfHeight: dragSize.height / 2,
+                otherCenters: dragCenters, tolerance: min(0.012, 3 / max(1, bounds.width, bounds.height)))
             var live = decor.liveItem ?? start
             live.transform.centerX = snapped.centerX
             live.transform.centerY = snapped.centerY
-            decor.preview(live.normalized())
+            live.transform = live.transform.normalized()
+            decor.preview(live)
         }
-        finishGesture(recognizer.state)
+        finishGesture(state)
     }
 
     @objc private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
@@ -246,5 +284,24 @@ final class DecorCanvasUIView: UIView, UIGestureRecognizerDelegate {
             decor.preview(live.normalized())
         }
         finishGesture(recognizer.state)
+    }
+}
+
+nonisolated enum DecorFrameReuse {
+    static func unchanged(_ document: DecorDocument, _ prior: Int, _ frame: Int) -> Bool {
+        for item in document.items {
+            let active = item.isActive(atFrame: frame)
+            if active != item.isActive(atFrame: prior) { return false }
+            guard active else { continue }
+            guard item.animation.loop == .none, item.animation.entrance == .none,
+                  item.animation.exit == .none else { return false }
+            switch item.content {
+            case .shape: break
+            case .text(let text):
+                if case .image = text.fill { return false }
+            case .drawing, .image: return false
+            }
+        }
+        return true
     }
 }

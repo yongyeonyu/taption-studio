@@ -415,6 +415,11 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
             )
         }
         let orderedCandidates = stt2Rows.filter(isValidCandidate).sorted(by: rowOrder)
+        var maxEnds = [Double]()
+        maxEnds.reserveCapacity(orderedCandidates.count)
+        for candidate in orderedCandidates {
+            maxEnds.append(max(maxEnds.last ?? -.infinity, candidate.end))
+        }
         var consumedCandidateIDs: Set<UUID> = []
         var stt2SelectedRowIDs: Set<UUID> = []
         var replacedCount = 0
@@ -422,7 +427,7 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
             guard row.state != .userEdited,
                   let primaryConfidence = row.confidence,
                   primaryConfidence <= WhisperRecognitionSelectiveSTT2Planner.lowConfidenceThreshold,
-                  let candidate = bestCandidate(for: row, candidates: orderedCandidates),
+                  let candidate = bestCandidate(for: row, candidates: orderedCandidates, maxEnds: maxEnds),
                   let candidateConfidence = candidate.confidence,
                   candidateConfidence >= primaryConfidence
                     + WhisperRecognitionSelectiveSTT2Planner.minimumReplacementImprovement else {
@@ -539,9 +544,23 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
 
     private static func bestCandidate(
         for row: WhisperRecognitionDraftRow,
-        candidates: [WhisperRecognitionDraftRow]
+        candidates: [WhisperRecognitionDraftRow],
+        maxEnds: [Double]
     ) -> WhisperRecognitionDraftRow? {
-        candidates
+        // Prefix maxima retain long candidates spanning multiple shorter ones.
+        var lower = 0
+        var upper = candidates.count
+        if row.start.isFinite && row.end.isFinite && row.start < row.end {
+            while lower < upper {
+                let mid = (lower + upper) / 2
+                if maxEnds[mid] <= row.start { lower = mid + 1 } else { upper = mid }
+            }
+            upper = lower
+            while upper < candidates.count && candidates[upper].start < row.end {
+                upper += 1
+            }
+        }
+        return candidates[lower..<upper]
             .filter { overlapRatio(row, $0) >= minimumOverlapRatio }
             .max { lhs, rhs in
                 if lhs.confidence != rhs.confidence {

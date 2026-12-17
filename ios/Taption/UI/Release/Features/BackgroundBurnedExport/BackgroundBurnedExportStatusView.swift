@@ -30,7 +30,7 @@ struct BackgroundBurnedExportStatusView: View {
                 } label: {
                     statusChip(
                         title: phaseTitle(job.phase),
-                        progress: job.progress
+                        progress: Double(job.displayPercent) / 100
                     )
                 }
                 .buttonStyle(.plain)
@@ -39,15 +39,26 @@ struct BackgroundBurnedExportStatusView: View {
                         .replacingOccurrences(of: "{value1}", with: job.snapshot.projectDisplayName)
                         .replacingOccurrences(
                             of: "{value2}",
-                            with: String(Int((job.progress * 100).rounded()))
+                            with: String(job.displayPercent)
                         )
                 )
             }
         }
+        .onChange(of: logMessage, initial: true) { _, message in
+            if let message { EditorStatusEventCenter.post(message) }
+        }
+        .alert(text(AppUIStrings.backgroundBurnedExportStateCompleted),
+               isPresented: receiptPresented(inDetail: false)) {
+            receiptButton
+        } message: { Text(text(coordinator.savedVideoMessage ?? "")) }
         .sheet(isPresented: $coordinator.isDetailPresented) {
             detailSheet
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+                .alert(text(AppUIStrings.backgroundBurnedExportStateCompleted),
+                       isPresented: receiptPresented(inDetail: true)) {
+                    receiptButton
+                } message: { Text(text(coordinator.savedVideoMessage ?? "")) }
         }
         .alert(
             text(AppUIStrings.backgroundBurnedExportUnsavedResultTitle),
@@ -72,6 +83,31 @@ struct BackgroundBurnedExportStatusView: View {
                 ? AppUIStrings.backgroundBurnedExportUnsavedResultMessage
                 : AppUIStrings.backgroundBurnedExportUnsavedResultFilesOnlyMessage))
         }
+    }
+
+    private func receiptPresented(inDetail: Bool) -> Binding<Bool> {
+        Binding(get: {
+            coordinator.savedVideoMessage != nil && coordinator.isDetailPresented == inDetail
+                && !coordinator.isUnsavedResultPromptPresented
+        }, set: { _ in }) // Only explicit confirmation clears the receipt.
+    }
+
+    private var receiptButton: some View {
+        Button(text(AppUIStrings.commonOKTitle)) { coordinator.acknowledgeSavedVideo() }
+    }
+
+    private var logMessage: String? {
+        if let receipt = coordinator.savedVideoMessage { return receipt }
+        guard isCurrentProjectLocked else { return nil }
+        if coordinator.isStopping { return text(AppUIStrings.backgroundBurnedExportStoppingMessage) }
+        if coordinator.isPreparingSnapshot { return text(AppUIStrings.backgroundBurnedExportStatePreparing) }
+        guard let job = coordinator.job else { return nil }
+        let title = phaseTitle(job.phase)
+        if let error = job.lastError, !error.isEmpty,
+           job.phase == .failed || job.phase == .needsUserAction || job.phase == .recoveryRequired {
+            return title + " · " + text(error)
+        }
+        return title + " " + String(job.displayPercent) + "%"
     }
 
     private func resolveUnsavedResult(_ choice: BackgroundBurnedExportUnsavedResultChoice) {
@@ -117,7 +153,7 @@ struct BackgroundBurnedExportStatusView: View {
                             ? text(AppUIStrings.backgroundBurnedExportStoppingMessage)
                             : phaseTitle(job.phase))
                         Spacer()
-                        Text("\(Int((job.progress * 100).rounded()))%")
+                        Text("\(job.displayPercent)%")
                             .monospacedDigit()
                     }
                     .font(Self.bodyFont)
@@ -302,6 +338,32 @@ struct BackgroundBurnedExportStatusView: View {
 
     private func statusChip(title: String, progress: Double?) -> some View {
         let palette = editorInterfaceSettings.palette
+        return Group {
+            if isCurrentProjectLocked {
+                VStack(spacing: TaptionDesignMetrics.standardSpacing) {
+                    Text(title).font(Self.titleFont).multilineTextAlignment(.center)
+                    if let progress {
+                        Text("\(Int((progress * 100).rounded()))%")
+                            .font(.largeTitle.bold().monospacedDigit())
+                        ProgressView(value: progress)
+                    } else {
+                        ProgressView().controlSize(.large)
+                    }
+                }
+                .foregroundStyle(palette.primaryText)
+                .tint(palette.accentPrimaryStroke)
+                .padding(TaptionDesignMetrics.standardPadding)
+                .frame(maxWidth: 340)
+                .background(VideoSurfaceControlExclusion())
+                .background(palette.popupBackground, in: RoundedRectangle(cornerRadius: 16))
+            } else {
+                compactChip(title: title, progress: progress)
+            }
+        }
+    }
+
+    private func compactChip(title: String, progress: Double?) -> some View {
+        let palette = editorInterfaceSettings.palette
         return HStack(spacing: TaptionDesignMetrics.compactSpacing) {
             if let progress {
                 ProgressView(value: progress, total: 1)
@@ -371,5 +433,11 @@ struct BackgroundBurnedExportStatusView: View {
 
     private func text(_ source: String) -> String {
         appUILocalization.text(source)
+    }
+}
+
+extension BackgroundBurnedExportJob {
+    var displayPercent: Int {
+        phase == .completed ? 100 : min(99, Int((progress * 100).rounded()))
     }
 }

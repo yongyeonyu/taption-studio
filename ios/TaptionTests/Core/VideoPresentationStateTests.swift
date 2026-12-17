@@ -86,8 +86,30 @@ struct VideoPresentationStateTests {
         let settings = VideoCanvasDisplaySettings(aspectRatioPreset: .ratio4x3)
         let size = settings.canvasSize(sourceSize: CGSize(width: 1920, height: 1080))
 
-        #expect(abs((size.width / size.height) - (4.0 / 3.0)) < 0.001)
-        #expect(abs((size.width * size.height) - (1920.0 * 1080.0)) < 1)
+        #expect(abs(size.width - size.height * 4 / 3) <= 2)
+        // Nearest even pixels differ by at most one pixel per axis.
+        #expect(size == CGSize(width: 1662, height: 1248))
+    }
+
+    @Test func canvasMenuAndWriterUseTheSameEvenGrid() {
+        let source = CGSize(width: 1280, height: 828)
+        var settings = VideoCanvasDisplaySettings(aspectRatioPreset: .ratio16x9)
+        #expect(settings.canvasSize(sourceSize: source) == CGSize(width: 1372, height: 772))
+        settings.aspectRatioPreset = .ratio9x16
+        #expect(settings.canvasSize(sourceSize: source) == CGSize(width: 772, height: 1372))
+        settings.aspectRatioPreset = .custom
+        settings.customAspectWidth = 5
+        settings.customAspectHeight = 4
+        for option in settings.resolutionOptions(sourceSize: source) {
+            #expect(option.size.width.truncatingRemainder(dividingBy: 2) == 0)
+            #expect(option.size.height.truncatingRemainder(dividingBy: 2) == 0)
+            #expect(abs(option.size.width / option.size.height - 1.25) < 0.004)
+        }
+        settings.resetToSourcePresentation()
+        #expect(settings.canvasSize(sourceSize: source) == source)
+        settings.resolutionPreset = .hd720
+        let portrait = settings.canvasSize(sourceSize: CGSize(width: 828, height: 1280))
+        #expect(abs(portrait.width / portrait.height - 828.0 / 1280) < 0.002)
     }
 
     @Test func videoCanvasDisplayLayoutTracksFitFillStretchAndCustomRect() {

@@ -79,15 +79,13 @@ extension ContentViewModel {
                     }
                 }
                 async let metadataLoad = VideoFileMetadata.load(from: sourceAsset)
-                async let av1Detection = self.detectAV1Codec(in: sourceAsset)
                 async let compatibilityInspection: MediaCompatibilityInspection? = try? await MediaCompatibilityInspector.inspect(url: url)
-                async let playabilityProbe = MediaIngestAssetProbe.load(from: sourceAsset)
+                async let playabilityProbe = MediaIngestAssetProbe.loadWithAV1(from: sourceAsset)
                 async let detectedContainer = Task.detached(priority: .userInitiated) {
                     MediaContainerSniffer.container(at: url)
                 }.value
-                let (sourceMetadata, isAV1, inspection, playability, container) = await (
+                let (sourceMetadata, inspection, (isAV1, playability), container) = await (
                     metadataLoad,
-                    av1Detection,
                     compatibilityInspection,
                     playabilityProbe,
                     detectedContainer
@@ -301,9 +299,7 @@ extension ContentViewModel {
 
             let detectionTask = Task { [weak self] in
                 guard let self else { return }
-                async let av1Detection = self.detectAV1Codec(in: video.asset)
-                async let playabilityProbe = MediaIngestAssetProbe.load(from: video.asset)
-                let (isAV1, playability) = await (av1Detection, playabilityProbe)
+                let (isAV1, playability) = await MediaIngestAssetProbe.loadWithAV1(from: video.asset)
                 guard !Task.isCancelled else { return }
                 let sourceCodec: MediaCodecVideoCodec = isAV1
                     ? .av1

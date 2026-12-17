@@ -16,6 +16,7 @@ struct DecorTabBinding {
     /// False when no caption with text is under the playhead.
     let addFromSubtitle: () -> Bool
     let addDrawing: (DecorDrawing) -> Void
+    var openTrackpad: (() -> Void)? = nil
     /// HWFX1213: the writing effect of a handwriting sticker.
     let setDrawingEffect: (String, DecorDrawing.Playback, Double) -> Void
 }
@@ -179,7 +180,11 @@ struct DecorTabView: View {
             grid(emojiCategory.title, templates: DecorEmojiPack.templates(in: emojiCategory), square: true)
         case .handwriting:
             Button {
-                isHandwritingPresented = true
+                if let open = binding.openTrackpad {
+                    open()
+                } else {
+                    isHandwritingPresented = true
+                }
             } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)

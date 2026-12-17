@@ -134,6 +134,32 @@ nonisolated struct MediaIngestAssetProbeResult: Equatable, Sendable {
 /// interpreting them. Fail-closed: an asset that cannot answer is reported as
 /// unplayable with no video track.
 nonisolated enum MediaIngestAssetProbe {
+    static func loadWithAV1(from asset: AVAsset) async -> (Bool, MediaIngestAssetProbeResult) {
+        async let playable = try? asset.load(.isPlayable)
+        guard let tracks = try? await asset.load(.tracks) else {
+            return (false, await load(from: asset))
+        }
+        let video = tracks.filter { $0.mediaType == .video }
+        var codec = ""
+        var av1 = false
+        for (index, track) in video.enumerated() {
+            guard let formats = try? await track.load(.formatDescriptions) else { continue }
+            if index == 0, let first = formats.first {
+                codec = MediaCompatibilityInspector.preferredFourCCString(
+                    for: Int(CMFormatDescriptionGetMediaSubType(first))
+                )
+            }
+            av1 = formats.contains {
+                let code = AV1HEVCTranscodingService.fourCharacterCode(CMFormatDescriptionGetMediaSubType($0))
+                return code == "av01" || code == "av1"
+            }
+            if av1 { break }
+        }
+        return (av1, MediaIngestAssetProbeResult(
+            isPlayable: (await playable) ?? false, hasVideoTrack: !video.isEmpty, codecFourCC: codec
+        ))
+    }
+
     static func load(from asset: AVAsset) async -> MediaIngestAssetProbeResult {
         let isPlayable = (try? await asset.load(.isPlayable)) ?? false
         let videoTracks = (try? await asset.loadTracks(withMediaType: .video)) ?? []

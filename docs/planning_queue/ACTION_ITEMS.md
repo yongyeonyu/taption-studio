@@ -753,6 +753,8 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 
 #### 2A. iPad
 
+- [ ] **PADINK1216 / FIX5161216** — 별도 테스트 프로젝트에서 터치패드 필기·두 손가락 이동·확인·취소, 말풍선 실기기 로그, 홈→사진→재열기·재실행, 혼합 클립 복원·모두 적용과 출력 자막 위치, 렌더링 잠금·하단 로그·저장 확인을 검증한다.
+
 **Gate order: PV-006 → PV-001 → RB-003 → PV-003 → PV-004.**
 
 - [ ] **PV-006** retained pages and waveform cache (closes `RB-001`).

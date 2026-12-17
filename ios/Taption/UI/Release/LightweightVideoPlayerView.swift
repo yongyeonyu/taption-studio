@@ -195,6 +195,14 @@ final class LightweightPlayerLayerViewStore: NSObject {
     private var reuseCount = 0
     private var pendingDetach = false
     private var canvasStillCaptureGeneration = 0
+    private weak var cachedStillItem: AVPlayerItem?
+    private var cachedStillSession = ""
+    private let stillImages: NSCache<NSString, CGImage> = {
+        let images = NSCache<NSString, CGImage>()
+        images.countLimit = 4
+        images.totalCostLimit = 16 * 1024 * 1024
+        return images
+    }()
     private var canvasStillImageGenerator: AVAssetImageGenerator?
     private var canvasStillFrameIdentity: String?
     private var canvasStillPresentationDisplayLink: CADisplayLink?
@@ -457,8 +465,26 @@ final class LightweightPlayerLayerViewStore: NSObject {
             width: max(1, previewPointSize.width * displayScale),
             height: max(1, previewPointSize.height * displayScale)
         )
-        canvasStillImageGenerator = generator
+        if cachedStillItem !== item || cachedStillSession != sessionIdentity || expectedVideoComposition != nil {
+            stillImages.removeAllObjects()
+            cachedStillItem = item
+            cachedStillSession = sessionIdentity
+        }
+        let cacheKey: NSString?
+        if expectedVideoComposition == nil, let asset = item.asset as? AVURLAsset,
+           asset.url.isFileURL, asset.url.pathExtension.lowercased() != "m3u8" {
+            let size = generator.maximumSize
+            cacheKey = "\(requestedTime.epoch):\(requestedTime.value):\(requestedTime.timescale):\(size.width):\(size.height)" as NSString
+        } else {
+            cacheKey = nil
+        }
         startCanvasStillPresentationSampling()
+        if let cacheKey, let image = stillImages.object(forKey: cacheKey) {
+            retainedView.installCanvasStillFrame(image, identity: identity)
+            onReady(true)
+            return
+        }
+        canvasStillImageGenerator = generator
         let startedAt = ProcessInfo.processInfo.systemUptime
         generator.generateCGImagesAsynchronously(
             forTimes: [NSValue(time: requestedTime)]
@@ -490,6 +516,12 @@ final class LightweightPlayerLayerViewStore: NSObject {
                     return
                 }
 
+                if let cacheKey {
+                    let cost = image.bytesPerRow * image.height
+                    if cost <= self.stillImages.totalCostLimit {
+                        self.stillImages.setObject(image, forKey: cacheKey, cost: cost)
+                    }
+                }
                 retainedView.installCanvasStillFrame(image, identity: identity)
                 AutomationLogger.shared.log(
                     "video_canvas_still_frame_capture",

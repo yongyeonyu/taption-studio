@@ -1119,7 +1119,10 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
             // for the next physical tap.
             claimedTapStage = nil
         }
-        guard VideoSurfaceDragOwnershipPolicy.ownsTouchType(
+        // The decor view only accepts hits on a visible item. Do not let
+        // window-level playback and scrubbing win the same touch.
+        guard !(touch.view is DecorCanvasUIView),
+              VideoSurfaceDragOwnershipPolicy.ownsTouchType(
                   touch.type,
                   isTapCandidate: isTapCandidate
               ),

@@ -2214,8 +2214,11 @@ enum BurnedSubtitleVideoExportRenderer {
                 // so Core Image and hardware compression overlap without letting
                 // 4K pixel buffers accumulate without a bound.
                 timingTrace.beginOperation("encoder_receive", frame: processedVideoFrames)
-                if !videoFinished, videoInput.isReadyForMoreMediaData,
+                // Drain a short burst after writer stalls without starving audio or cancellation.
+                var drained = 0
+                while drained < 3, !videoFinished, videoInput.isReadyForMoreMediaData,
                    let compressedSample = try directEncoder.takeNextEncodedSampleIfAvailable() {
+                    drained += 1
                     let muxStartedAt = ProcessInfo.processInfo.systemUptime
                     timingTrace.record("encoder_output", sample: compressedSample, formatHint: formatDescription)
                     timingTrace.beginOperation("writer_video_append", frame: processedVideoFrames)
@@ -3859,6 +3862,7 @@ enum BurnedSubtitleVideoExportRenderer {
         // because the filter handler can run on several frames at once.
         private let lock = NSLock()
         private var cache: [String: CIImage?] = [:]
+        private var lastKey: (cue: String, frame: CGRect, opacity: Double, signature: String)?
         private var recency: [String] = []
         private let capacity: Int
 
@@ -4020,12 +4024,19 @@ enum BurnedSubtitleVideoExportRenderer {
             }
             let layerFrame = layer?.canvasFrame ?? renderRect
             let opacity = layer?.opacity ?? 1
-            let signature = [
-                renderedCue.renderSignature,
-                String(format: "%.3f,%.3f,%.3f,%.3f", layerFrame.minX, layerFrame.minY, layerFrame.width, layerFrame.height),
-                String(format: "%.4f", opacity)
-            ].joined(separator: "|")
             lock.lock()
+            let signature: String
+            if let lastKey, lastKey.frame == layerFrame, lastKey.opacity == opacity,
+               lastKey.cue == renderedCue.renderSignature {
+                signature = lastKey.signature
+            } else {
+                signature = [
+                    renderedCue.renderSignature,
+                    String(format: "%.3f,%.3f,%.3f,%.3f", layerFrame.minX, layerFrame.minY, layerFrame.width, layerFrame.height),
+                    String(format: "%.4f", opacity)
+                ].joined(separator: "|")
+                lastKey = (renderedCue.renderSignature, layerFrame, opacity, signature)
+            }
             if let cached = cache[signature] {
                 touch(signature)
                 lock.unlock()

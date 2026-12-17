@@ -722,7 +722,17 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         activeEntry(currentFrame: currentFrame)?.id
     }
 
-    func activeSegmentProjection(currentFrame: Int) -> FrameClockSegmentProjection? {
+    func activeSegmentProjection(currentFrame: Int, previousOrder: Int? = nil) -> FrameClockSegmentProjection? {
+        // Only reuse an unambiguous interval. Overlaps keep source-order priority.
+        if let previousOrder, previousOrder >= 0, previousOrder < entriesByLowerBound.count - 1,
+           entriesByLowerBound[previousOrder + 1].contains(frame: currentFrame),
+           currentFrame >= 0, let firstEntry, let lastEntry,
+           currentFrame >= firstEntry.lowerBound, currentFrame < lastEntry.upperBound,
+           prefixMaxUpperBound[previousOrder] <= currentFrame,
+           previousOrder + 2 == entriesByLowerBound.count || entriesByLowerBound[previousOrder + 2].lowerBound > currentFrame {
+            let entry = entriesByLowerBound[previousOrder + 1]
+            return entry.projection(segment: subtitlesBySourceOrder[entry.sourceOrder])
+        }
         guard let entry = activeEntry(currentFrame: currentFrame) else { return nil }
         return entry.projection(segment: subtitlesBySourceOrder[entry.sourceOrder])
     }

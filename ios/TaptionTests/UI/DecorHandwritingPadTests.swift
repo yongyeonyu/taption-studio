@@ -34,6 +34,37 @@ struct DecorHandwritingPadTests {
         }
     }
 
+    @Test func trackpadUsesTheMeasuredWidgetInsideAnOffsetWindow() {
+        let container = CGRect(x: 90, y: 120, width: 1024, height: 768)
+        let widget = CGRect(x: 170, y: 670, width: 680, height: 152)
+        let pad = DecorHandwritingPadLayout.trackpad(measured: widget, container: container)
+        #expect(pad == CGRect(x: 80, y: 550, width: 680, height: 152))
+        for size in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390)] {
+            let window = CGRect(origin: .zero, size: size)
+            let fallback = DecorHandwritingPadLayout.trackpad(measured: nil, container: window)
+            #expect(window.contains(fallback))
+            #expect(fallback.minY >= 112)
+            #expect(fallback.maxY == size.height - 6)
+        }
+    }
+
+    @Test func trackpadPreviewStaysOutsideTheDocumentAndClearsOnLoad() throws {
+        let owner = DecorCoordinator()
+        let pad = DecorHandwritingCanvasUIView(frame: CGRect(x: 0, y: 0, width: 760, height: 128))
+        pad.previewOwner = owner
+        owner.handwritingPad = pad
+        pad.setStrokes([.init(tool: .pen, colorHex: "#FFFFFF", width: 4, samples: [
+            .init(x: 14, y: 30, time: 0, force: 1), .init(x: 120, y: 84, time: 0.4, force: 1)])])
+        let preview = try #require(owner.handwritingPad?.previewItem(at: 50))
+        #expect(preview.isActive(atFrame: 50))
+        #expect(!preview.isActive(atFrame: 51))
+        #expect(owner.document.isEmpty)
+        #expect(!owner.hasUnsavedChanges)
+        owner.load(.init())
+        #expect(owner.handwritingPad == nil)
+        #expect(owner.presentedDocument.isEmpty)
+    }
+
     // MARK: Pad layout
 
     @Test func cellsAreSquaresInARowAndSixFillTheVideoWidth() {

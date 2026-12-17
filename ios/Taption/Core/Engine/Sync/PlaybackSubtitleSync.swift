@@ -27,8 +27,8 @@ enum PlaybackSubtitleSync {
             max(0, frameIndex.segmentCount - 1)
         }
 
-        func activeSubtitleProjection(currentFrame: Int) -> FrameClockSegmentProjection? {
-            frameIndex.activeSegmentProjection(currentFrame: currentFrame)
+        func activeSubtitleProjection(currentFrame: Int, previousOrder: Int? = nil) -> FrameClockSegmentProjection? {
+            frameIndex.activeSegmentProjection(currentFrame: currentFrame, previousOrder: previousOrder)
         }
     }
 
