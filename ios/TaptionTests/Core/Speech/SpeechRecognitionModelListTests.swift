@@ -11,6 +11,15 @@ struct SpeechRecognitionModelListTests {
     private typealias Row = SpeechRecognitionOptionalModelRow
     private typealias Status = SpeechRecognitionOptionalEngineStatus
 
+    @Test func cartesiaRecheckKeepsCleanTextAndRejectsUnrelatedOrRepeatedCandidates() {
+        let original = "오늘 날씨가 정말 정말 정말 좋습니다"
+        #expect(CartesiaWhisperReview.suspect(original))
+        #expect(!CartesiaWhisperReview.suspect("오늘 날씨가 정말 좋습니다"))
+        #expect(CartesiaWhisperReview.accepts(original, "오늘 날씨가 정말 좋습니다"))
+        #expect(!CartesiaWhisperReview.accepts(original, "다른 내용입니다"))
+        #expect(!CartesiaWhisperReview.accepts(original, original))
+    }
+
     private static let gibibyte: UInt64 = 1024 * 1024 * 1024
 
     /// The device gate as the catalog decides it for a device of this size.
@@ -332,12 +341,20 @@ struct SpeechRecognitionModelListTests {
         #expect(gone.orderedModelIDs == [.appleSpeechTranscriber, .smallMultilingual])
     }
 
-    @Test func theSTT2LaneReportsItselfBlockedAroundCohereAndCloudEngines() {
+    @Test func onlyCartesiaCanUseALocalWhisperSecondPassAmongOptionalEngines() {
         typealias Capability = SpeechRecognitionEngineLaneCapability
         for optional in SpeechRecognitionModelList.optionalOnDeviceModelIDs + SpeechRecognitionModelList.cloudModelIDs {
-            #expect(Capability.stt2Unavailability(
+            let reason = Capability.stt2Unavailability(
                 stt1ModelID: optional, stt2ModelID: .largeV3TurboSTT2
-            ) == .optionalEngineSTT1RunsWithoutPostPass)
+            )
+            if optional == .cartesiaInk {
+                #expect(reason == nil)
+                #expect(Capability.stt2Unavailability(
+                    stt1ModelID: optional, stt2ModelID: .appleSpeechTranscriber
+                ) != nil)
+            } else {
+                #expect(reason == .optionalEngineSTT1RunsWithoutPostPass)
+            }
             #expect(Capability.stt2Unavailability(
                 stt1ModelID: .smallMultilingual, stt2ModelID: optional
             ) == .optionalEngineHasNoPostPass)

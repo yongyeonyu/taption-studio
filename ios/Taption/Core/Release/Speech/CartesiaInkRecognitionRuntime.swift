@@ -377,3 +377,51 @@ nonisolated enum CartesiaInkAudioPackager {
         }
     }
 }
+
+/// Ink supplies word times but no comparable confidence. Only repair visible
+/// corruption when the second pass independently preserves the surrounding text.
+nonisolated enum CartesiaWhisperReview {
+    static func suspect(_ text: String) -> Bool {
+        if text.contains("�") { return true }
+        let words = text.split(whereSeparator: { $0.isWhitespace })
+        for width in 1...3 where words.count >= width * 3 {
+            for i in 0...(words.count - width * 3) {
+                let first = words[i..<(i + width)]
+                if first.elementsEqual(words[(i + width)..<(i + 2 * width)]),
+                   first.elementsEqual(words[(i + 2 * width)..<(i + 3 * width)]) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    static func accepts(_ original: String, _ proposed: String) -> Bool {
+        guard suspect(original), !suspect(proposed) else { return false }
+        let a = original.filter { $0.isLetter || $0.isNumber }
+        let b = proposed.filter { $0.isLetter || $0.isNumber }
+        guard b.count >= 4, b.count <= a.count + 2, b.count * 2 >= a.count else { return false }
+        // Keep all numbers and require the same ordered text except for a
+        // small number of insertions. A generic transcript must never win.
+        guard a.filter(\.isNumber) == b.filter(\.isNumber) else { return false }
+        if original.contains("�") {
+            let diff = b.difference(from: a)
+            return diff.removals.isEmpty && diff.insertions.count == 1
+        }
+        let words = original.split(whereSeparator: { $0.isWhitespace })
+        for width in 1...3 where words.count >= width * 3 {
+            for i in 0...(words.count - width * 3) {
+                let unit = words[i..<(i + width)]
+                guard unit.elementsEqual(words[(i + width)..<(i + 2 * width)]),
+                      unit.elementsEqual(words[(i + 2 * width)..<(i + 3 * width)]) else { continue }
+                var end = i + 3 * width
+                while end + width <= words.count, unit.elementsEqual(words[end..<(end + width)]) {
+                    end += width
+                }
+                let collapsed = (words[..<(i + width)] + words[end...]).joined(separator: " ")
+                if collapsed.filter({ $0.isLetter || $0.isNumber }) == b { return true }
+            }
+        }
+        return false
+    }
+}

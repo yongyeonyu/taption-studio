@@ -147,9 +147,7 @@ nonisolated enum SpeechRecognitionEngineLaneCapability {
         case systemManagedEngineHasNoPostPass = "system_managed_engine_has_no_post_pass"
         /// STT1 is system-managed, so the run never reaches the post-pass stage.
         case systemManagedSTT1RunsWithoutPostPass = "system_managed_stt1_runs_without_post_pass"
-        /// STTUNI1213: STT1 is a Cohere or cloud model. Its run rides the
-        /// Apple-path entry (Deepgram: its own entry), which has no post-pass
-        /// stage, so nothing runs STT2 behind it.
+        /// Optional engines have no second pass except Cartesia with local Whisper.
         case optionalEngineSTT1RunsWithoutPostPass = "optional_engine_stt1_runs_without_post_pass"
         /// STTUNI1213: the model parked in STT2 is a Cohere or cloud model.
         /// The post-pass can drive a Whisper model folder or Apple Speech
@@ -182,6 +180,9 @@ nonisolated enum SpeechRecognitionEngineLaneCapability {
         guard stt2ModelID != nil else { return nil }
         if let stt1ModelID, isSystemManagedEngine(stt1ModelID) {
             return .systemManagedSTT1RunsWithoutPostPass
+        }
+        if stt1ModelID == .cartesiaInk, stt2ModelID?.usesWhisperKitModelFolder == true {
+            return nil
         }
         if let stt1ModelID, stt1ModelID.isOptionalEngine {
             return .optionalEngineSTT1RunsWithoutPostPass

@@ -391,6 +391,8 @@ extension ContentViewModel {
     /// After the failed cloud run has fully ended, starts the same run again.
     /// Nothing is armed now, so it runs on the device.
     func scheduleCartesiaInkOnDeviceFallback(_ run: CartesiaInkArmedRun, notice: String) {
+        let originalProject = loadedAISSProjectURL
+        let revision = metadataRequestID
         Task { @MainActor [weak self] in
             for _ in 0 ..< 100 {
                 guard let self else { return }
@@ -398,9 +400,11 @@ extension ContentViewModel {
                    !run.isTabOnlyStart || self.whisperRecognitionRequestID == nil { break }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
-            guard let self, self.combinedAutoCaptionMenuRunTask == nil,
+            guard let self, !Task.isCancelled,
+                  self.loadedAISSProjectURL == originalProject, self.metadataRequestID == revision,
+                  self.combinedAutoCaptionMenuRunTask == nil,
                   !self.autoCaptionMenuRunState.isRunning,
-                  !run.isTabOnlyStart || self.whisperRecognitionRequestID == nil else { return }
+                  self.whisperRecognitionRequestID == nil else { return }
             self.cartesiaInkRunGate.disarm()
             run.restart()
             self.statusMessage = notice

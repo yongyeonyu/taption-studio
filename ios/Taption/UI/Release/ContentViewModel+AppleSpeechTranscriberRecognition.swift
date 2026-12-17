@@ -6,7 +6,7 @@ import TaptionSubtitlePolicy
 
 extension ContentViewModel {
     /// Owner 2026-07-30: any model may be assigned to STT2, but this entry
-    /// point has no post-pass stage at all, so an STT2 pick behind an Apple
+    /// Apple STT1 path has no post-pass stage, so an STT2 pick behind an Apple
     /// SpeechTranscriber STT1 is reported `blocked` rather than `off`. `off`
     /// would claim the user never asked for a second lane.
     var appleSpeechSTT1LaneSTT2Status: WhisperRecognitionEnsembleLaneStatus {
@@ -133,7 +133,10 @@ extension ContentViewModel {
             detailText: "Auto Caption starting",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                 stt1: .running,
-                stt2: appleSpeechSTT1LaneSTT2Status,
+                stt2: cloudRun?.provider == .cartesiaInk
+                    && whisperRecognitionMenuState.stt1ModelID == .cartesiaInk
+                    && whisperRecognitionMenuState.stt2ModelID?.usesWhisperKitModelFolder == true
+                    ? .queued : appleSpeechSTT1LaneSTT2Status,
                 vad: .running
             )
         )
@@ -231,6 +234,13 @@ extension ContentViewModel {
     ) async {
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
         defer { finishWhisperRecognitionRequest(requestID) }
+        let secondary = whisperRecognitionMenuState.stt2ModelID
+        let hybrid = cloudRun?.provider == .cartesiaInk
+            && whisperRecognitionMenuState.stt1ModelID == .cartesiaInk
+            && secondary?.usesWhisperKitModelFolder == true
+        var lane = appleSpeechSTT1LaneSTT2Status
+        var reviewReason = whisperRecognitionMenuState.stt2LaneUnavailability?.rawValue ?? ""
+        var repaired = 0
         var temporaryAudioURLs: [URL] = []
         defer {
             for url in temporaryAudioURLs {
@@ -266,7 +276,7 @@ extension ContentViewModel {
                 detailText: "Preparing audio",
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                     stt1: .running,
-                    stt2: .off,
+                    stt2: hybrid ? .queued : .off,
                     vad: .running
                 )
             )
@@ -382,12 +392,92 @@ extension ContentViewModel {
             }
             try checkWhisperRecognitionRequest(requestID)
 
+            var chunks = output.chunks
+            if hybrid, let secondary {
+                let gate = WhisperRecognitionSTT2ExecutionPolicy.decision(
+                    stt2Enabled: true, fullComparisonRequested: false,
+                    internalBuild: showsWhisperSTT2CandidateControls,
+                    profile: DeviceResourceManager.currentProfile(),
+                    memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage
+                )
+                reviewReason = gate.reason
+                if gate.isAllowed, let folder = installedWhisperMenuModelURL(for: secondary) {
+                    var indices = [Int]()
+                    var remaining = WhisperRecognitionSelectiveSTT2Planner.maximumAudioDuration
+                    for index in chunks.indices {
+                        let chunk = chunks[index]
+                        let length = chunk.endTime - chunk.startTime
+                        guard chunk.startTime >= 0, chunk.endTime <= duration,
+                              (0.3...8.0).contains(length), length <= remaining,
+                              CartesiaWhisperReview.suspect(chunk.text) else { continue }
+                        indices.append(index)
+                        remaining -= length
+                        if indices.count == WhisperRecognitionSelectiveSTT2Planner.maximumRangeCount { break }
+                    }
+                    let ranges = indices.map { index in
+                        let chunk = chunks[index]
+                        return WhisperRecognitionSTT2RecheckRange(
+                            start: chunk.startTime, end: chunk.endTime, reasons: [],
+                            sourceRowIDs: [], primaryConfidence: nil
+                        )
+                    }
+                    if ranges.isEmpty {
+                        reviewReason = "no_suspect_chunks"
+                        lane = .off
+                    } else {
+                        updateWhisperRecognitionMenuState(
+                            phase: .recognizing, progressFraction: whisperRecognitionMenuState.progressFraction,
+                            detailText: "Whisper",
+                            ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                                stt1: .complete, stt2: .running, vad: .running
+                            )
+                        )
+                        do {
+                            let result = try await whisperSTT2CandidatePrewarmRuntime.transcribeSelectiveSTT2Ranges(
+                                sourceAudioURL: extractionResult.audioURL, modelFolder: folder,
+                                scratchDirectory: scratchURL, ranges: ranges,
+                                localeIdentifier: output.resolvedLocaleIdentifier,
+                                performanceProfile: .balancedFirstProof, modelID: secondary
+                            )
+                            try checkWhisperRecognitionRequest(requestID)
+                            for index in indices {
+                                let c = chunks[index]
+                                let rows = result.rows.filter {
+                                    $0.start >= c.startTime - 0.05 && $0.end <= c.endTime + 0.05
+                                        && $0.end > c.startTime && $0.start < c.endTime
+                                }
+                                guard rows.count == 1, let row = rows.first,
+                                      (row.confidence ?? 0) >= 0.75,
+                                      CartesiaWhisperReview.accepts(c.text, row.text) else { continue }
+                                chunks[index] = AppleSpeechTranscriptionChunk(
+                                    startTime: c.startTime, endTime: c.endTime, text: row.text,
+                                    isFinal: c.isFinal, confidence: row.confidence, speaker: c.speaker,
+                                    backend: c.backend, localeIdentifier: c.localeIdentifier
+                                )
+                                repaired += 1
+                            }
+                            lane = .complete
+                            reviewReason = ""
+                        } catch {
+                            lane = .failed
+                            reviewReason = "local_review_failed"
+                        }
+                        await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: folder)
+                        try Task.checkCancellation()
+                        try checkWhisperRecognitionRequest(requestID)
+                    }
+                } else if gate.isAllowed {
+                    reviewReason = "model_not_installed"
+                }
+            }
+            guard mediaSourceRevision == metadataRequestID else { throw CancellationError() }
+
             // Automatic uses the device language only as a decoder hint. Once
             // the engine has produced text, resolve the speech language before
             // applying either learned artifact. An explicit project language
             // remains a hard pin.
             let detectedLanguage = WhisperRecognitionLanguageResolver.detectSpeechLanguage(
-                in: output.chunks.map(\.text).joined(separator: " ")
+                in: chunks.map(\.text).joined(separator: " ")
             )
             let requestedLanguage = editorInterfaceSettings.voiceInputLocaleIdentifier
             let effectiveLearnedPolicy = LearnedSubtitlePolicyResolution.resolve(
@@ -402,7 +492,7 @@ extension ContentViewModel {
             let effectiveUsesDL = effectiveLearnedPolicy.effectiveDL
 
             let segments = SpeechAutoCaptionSegmentMapper.refinedSubtitleSegments(
-                from: output.chunks,
+                from: chunks,
                 minimumDuration: max(
                     0.1,
                     1 / max(1, videoState.normalizedFPS)
@@ -480,7 +570,7 @@ extension ContentViewModel {
                 detailText: "Auto Caption complete",
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                     stt1: .complete,
-                    stt2: appleSpeechSTT1LaneSTT2Status,
+                    stt2: lane,
                     vad: Self.whisperRecognitionVADLaneStatus(vadPlan.runtimeStatus)
                 )
             )
@@ -512,10 +602,9 @@ extension ContentViewModel {
                 "stt2_model_id": .string(
                     whisperRecognitionMenuState.stt2ModelID?.rawValue ?? ""
                 ),
-                "stt2_lane_status": .string(appleSpeechSTT1LaneSTT2Status.rawValue),
-                "stt2_lane_unavailable_reason": .string(
-                    whisperRecognitionMenuState.stt2LaneUnavailability?.rawValue ?? ""
-                ),
+                "stt2_lane_status": .string(lane.rawValue),
+                "cartesia_whisper_repaired": .int(repaired),
+                "stt2_lane_unavailable_reason": .string(reviewReason),
                 "cut_boundary_magnet_armed": .bool(cutBoundaryMagnetWasArmed),
                 "cut_gap_alignment_applied_after_publish": .bool(false),
                 "auto_caption_uses_lora": .bool(effectiveUsesLoRA),
@@ -624,7 +713,7 @@ extension ContentViewModel {
             // run, then the same request starts again on the on-device engine
             // with a one-line notice. A cloud failure never ends without
             // subtitles being attempted on the device.
-            if let cloudRun,
+            if let cloudRun, metadataRequestID == mediaSourceRevision,
                case let .runOnDevice(notice, reason) = CartesiaInkFallbackPolicy.decision(
                    for: error, provider: cloudRun.provider
                ) {
