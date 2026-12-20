@@ -148,11 +148,11 @@ fi
 # --- 5. the repo's own version validator --------------------------------------
 echo "[4/9] Scripts/validate_version.sh"
 if [[ -x "$ASC_IOS_DIR/Scripts/validate_version.sh" ]]; then
-  if ( cd "$ASC_IOS_DIR" && ./Scripts/validate_version.sh ) >/tmp/asc-validate-version.log 2>&1; then
+  if ( cd "$ASC_IOS_DIR" && ./Scripts/validate_version.sh ) >${TMPDIR:-/tmp}/asc-validate-version.log 2>&1; then
     pass "validate_version.sh"
   else
     fail "$ASC_EXIT_CONFIG" validate_version \
-      "validate_version.sh failed (log: /tmp/asc-validate-version.log)"
+      "validate_version.sh failed (log: ${TMPDIR:-/tmp}/asc-validate-version.log)"
   fi
 else
   fail "$ASC_EXIT_CONFIG" validate_version "Scripts/validate_version.sh missing"
@@ -244,7 +244,7 @@ if [[ "$SKIP_NETWORK" == "1" ]]; then
   echo "  skip  authentication (--skip-network)"
   echo "  skip  app visibility (--skip-network)"
 else
-  LIST_LOG="/tmp/asc-list-apps.log"
+  LIST_LOG="${TMPDIR:-/tmp}/asc-list-apps.log"
   xcrun altool --list-apps --api-key "$KEY_ID" --api-issuer "$ISSUER_ID" \
     --output-format json >"$LIST_LOG" 2>&1 || true
 

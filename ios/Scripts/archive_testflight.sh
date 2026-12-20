@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ARCHIVE_PATH="${ARCHIVE_PATH:-$ROOT_DIR/Reports/Archives/Taption.xcarchive}"
-LOG_DIR="$ROOT_DIR/Reports/Logs"
+LOG_DIR="${TAPTION_LOG_DIR:-$ROOT_DIR/Reports/Logs}"
 LOG_PATH="$LOG_DIR/testflight-archive.log"
 source "$ROOT_DIR/Scripts/lib/work_volume.sh"
 taption_require_external_dir DERIVED_DATA_PATH "${DERIVED_DATA_PATH:-}" || exit 1

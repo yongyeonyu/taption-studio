@@ -51,7 +51,7 @@ source "$SCRIPT_DIR/lib/work_volume.sh"
 taption_require_external_dir TAPTION_STACK_GATE_DERIVED_DATA "$DERIVED_DATA" || exit 1
 mkdir -p "$DERIVED_DATA"
 WORK_DIR="$(mktemp -d "${DERIVED_DATA%/}-run.XXXXXX")"
-LOG_DIR="$IOS_DIR/Reports/Logs"
+LOG_DIR="${TAPTION_LOG_DIR:-$IOS_DIR/Reports/Logs}"
 mkdir -p "$LOG_DIR"
 BUILD_LOG="$LOG_DIR/release-stack-gate-build.log"
 TEST_LOG="$LOG_DIR/release-stack-gate-test.log"

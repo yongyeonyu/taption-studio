@@ -145,7 +145,7 @@ if [[ -z "$VERDICT" ]]; then
   ISSUER_ID="$(asc_json_field "$RESOLVED" issuerID)"
   KEY_ID="$(asc_json_field "$RESOLVED" keyID)"
 
-  STATUS_LOG="/tmp/asc-build-status.log"
+  STATUS_LOG="${TMPDIR:-/tmp}/asc-build-status.log"
   STATUS_ARGS=(--build-status --api-key "$KEY_ID" --api-issuer "$ISSUER_ID")
   if [[ -n "$DELIVERY_ID" ]]; then
     STATUS_ARGS+=(--delivery-id "$DELIVERY_ID")

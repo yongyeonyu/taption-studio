@@ -62,7 +62,10 @@ done
 ARCHIVE_PATH="${ARCHIVE_PATH:-$ASC_IOS_DIR/Reports/Archives/Taption.xcarchive}"
 EXPORT_PATH="${EXPORT_PATH:-$ASC_IOS_DIR/Reports/TestFlightExport}"
 IPA_PATH="$EXPORT_PATH/Taption.ipa"
-UPLOAD_LOG="/tmp/asc-upload.log"
+export TAPTION_FLIGHT_TEMP="${TMPDIR:-/tmp}"
+UPLOAD_LOG="$TAPTION_FLIGHT_TEMP/asc-upload.log"
+VERIFY_JSON="$TAPTION_FLIGHT_TEMP/asc-verify.json"
+IPA_READBACK_LOG="$TAPTION_FLIGHT_TEMP/asc-ipa-readback.log"
 STARTED_AT="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 
 # Uploading without having verified the credentials first is the exact failure
@@ -86,7 +89,7 @@ run_verification_and_evidence() {
 step "verify delivery"
 mkdir -p "$ASC_EVIDENCE_DIR"
 if "$SCRIPT_DIR/verify_testflight_upload.sh" --from-upload-log "$UPLOAD_LOG" --wait \
-     --evidence "/tmp/asc-verify.json"; then
+     --evidence "$VERIFY_JSON"; then
   VERIFY_OK=1
 else
   VERIFY_OK=0
@@ -97,7 +100,7 @@ step "evidence"
 "$ASC_PYTHON" - "$EVIDENCE_PATH" "$STARTED_AT" "$VERSION" "$BUILD" "$BUNDLE_ID" \
   "$ISSUER_ID" "$KEY_ID" "$ARCHIVE_PATH" "$IPA_PATH" "$IPA_LINE" "$UPLOAD_LOG" \
   "$VERIFY_OK" "$VERIFY_ONLY" <<'PY'
-import json, sys
+import json, os, sys
 from datetime import datetime, timezone
 
 (path, started_at, version, build, bundle_id, issuer_id, key_id, archive_path,
@@ -105,7 +108,7 @@ from datetime import datetime, timezone
 
 verification = {}
 try:
-    verification = json.load(open("/tmp/asc-verify.json", encoding="utf-8"))
+    verification = json.load(open(os.path.join(os.environ["TAPTION_FLIGHT_TEMP"], "asc-verify.json"), encoding="utf-8"))
 except Exception:
     verification = {}
 
@@ -241,12 +244,12 @@ fi
 
 step "IPA readback"
 if ! "$SCRIPT_DIR/testflight_preflight.sh" --skip-tree-check --skip-network --ipa "$IPA_PATH" \
-     >/tmp/asc-ipa-readback.log 2>&1; then
-  echo "IPA readback rejected the exported IPA (log: /tmp/asc-ipa-readback.log)" >&2
-  tail -12 /tmp/asc-ipa-readback.log >&2 || true
+     >"$IPA_READBACK_LOG" 2>&1; then
+  echo "IPA readback rejected the exported IPA (log: $IPA_READBACK_LOG)" >&2
+  tail -12 "$IPA_READBACK_LOG" >&2 || true
   exit 21
 fi
-IPA_LINE="$(grep -m1 'IPA is ' /tmp/asc-ipa-readback.log | sed 's/.*IPA is //')"
+IPA_LINE="$(grep -m1 'IPA is ' "$IPA_READBACK_LOG" | sed 's/.*IPA is //')"
 echo "IPA verified: $IPA_LINE"
 
 taption_build_lock_release
