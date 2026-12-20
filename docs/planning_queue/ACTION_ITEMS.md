@@ -15,7 +15,7 @@ closes a physical gate. **AGENT** = an agent can do and prove it alone.
 **OWNER** = only 대표님 can do or decide it; prepare everything, then ask as
 multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 
-## Current state (2026-12-15)
+## Current state (2026-12-20)
 
 - **On sale:** 00.03.79 (387), iPad-only, paid upfront (read 2026-12-04:
   KR 22,000원, US$14.99), no in-app purchase. App Store read 2026-12-08:
@@ -24,12 +24,14 @@ multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 - **TestFlight only, none submitted for review:** 00.03.80 (388), 00.03.81
   (389, 2026-12-10), 00.03.82 (390, 2026-12-11) and 00.03.85 (393,
   2026-12-14, PR #99 `8ef4f904d`), each VALID/VALID
-  (`ios/Reports/TestFlight/<version>-<build>.json`).
-- **Installed on the owner's iPad:** 00.03.85 (393) confirmed via `devicectl`
-  on 2026-12-15 (`00008112-000964980E45401E`); 00.03.86 (394) is being cut
-  for physical iPad installation and verification.
-- **`main` = `AppVersion.current` 00.03.86 (394)** (cut on 2026-12-15). Release
-  note `docs/release_notes/RELEASE_v00.03.86.md` lists everything since 387.
+  (`ios/Reports/TestFlight/<version>-<build>.json`). The latest authorized
+  candidate was delivered with an Apple VALID verdict on 2026-12-20; see its
+  local TestFlight receipt. It has not been submitted for App Review.
+- **Last physical-device read:** 00.03.85 (393) was confirmed via `devicectl`
+  on 2026-12-15 (`00008112-000964980E45401E`). No device read was performed
+  for the latest TestFlight candidate.
+- **Current main version:** read `AppVersion.current` and the matching active
+  note in `docs/release_notes/` for the candidate and its gates.
   Since 393 it adds the full-screen handwriting pad and clean-room ink engine
   (`HWUX1215`), emoticon playhead/VoiceOver/pen badge (`EMOPLH1215`,
   `EMOBAR1215`), UI chrome polish (`UIPOL1215`), on-device Scribble candidate
@@ -736,11 +738,11 @@ nothing. Evidence goes to `ios/Reports/<ID>/`. Rules:
 - [ ] MGRBYOA001 / MGRBYOA002 · BYOAAppSettings integrated. Verify manager absent, unauthenticated opening, authorized return, cancellation and status refresh on device once the product issuer and manager endpoint are live. Confirm approval stays local and normal editing remains available.
 - [ ] BYOALNK001 · `preview_selected_clip` 운영 정책 배포와 제품 발급자 범위를 확인한 뒤 `FINALIER_BYOA_PREVIEW_ENABLED`를 활성화한다. 현재 소스는 기본 비활성이고 기존 `help_tour` 범위를 유지한다. 사용자 기기에서 피클·키링 연결, 승인·거절·선택 변경·회수 및 미리보기 반영을 확인한다.
 - [ ] REGR051219 · Verify the 96 controls in ios/Scripts/qe_device_checks.json (82 manual and 14 external). Add named UI tests where feasible and keep the coverage gate partial until complete.
-- [ ] KOVER1218B / BYOA1218D2 / HUBAUTH181 / HUBRC51219 · Verify the registered FINALiER issuer with an authenticated device session and user consent. Central reported issuer activation; actual device authentication remains unverified. The rc.6 package pin resolves, but the app build and synthetic approval/result execution remain open after the external disk interruption. Verify final save receipts, async analysis, termination and reconnect, Pickle and Keyring pairing, revocation, offline recovery and stale selection. Compare relay commands with hub offers. See the editor UI boundary.
+- [ ] KOVER1218B / BYOA1218D2 / HUBAUTH181 / HUBRC51219 · Verify the registered FINALiER issuer with an authenticated device session and user consent. Central reported issuer activation; actual device authentication remains unverified. The rc.6 package pin resolves and the current candidate app build passed; synthetic approval/result execution and authenticated integration remain open. Verify final save receipts, async analysis, termination and reconnect, Pickle and Keyring pairing, revocation, offline recovery and stale selection. Compare relay commands with hub offers. See the editor UI boundary.
 
 | # | Work | Pointer | Needs |
 |---|---|---|---|
-| W1 | Cut and upload the next candidate (full unit suite, stack gate, TestFlight) | Phase 1 step 5 | Owner request |
+| W1 | Latest TestFlight delivery and stack gate passed; run the full unit suite and remaining physical gates | Phase 1 step 5; local TestFlight receipt | External build volume / shared lock |
 | W2 | See the Korean copy on the installed candidate | `RB-004` | Owner |
 | W3 | Confirm the Korean App Store description (keywords saved 2026-12-04, `STOREKO1204`) | `PV-004` | Owner |
 | W4 | Serve the public site and privacy page; support mailbox receives mail | `PV-004` | Owner / hosting |

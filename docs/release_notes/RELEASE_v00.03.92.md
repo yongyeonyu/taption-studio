@@ -20,6 +20,8 @@ Dependency catalog tests (12), graph tests (6), documentation, version and
 sensitive-content checks passed before the prior cut. The 399 app and UI-test
 runner builds and named 896 KB Release stack test passed on the external
 simulator. Its archive failed at signing; no IPA or upload was produced.
-The 400 app build, Release stack gate, archive, IPA readback, upload and Apple
-processing verdict remain pending. Authenticated product issuer, Pickle/Keyring
-approval and physical behavior are separate gates.
+The 400 Release app build and named 896 KB stack UI test passed (1 test, 0
+failures). The archive and IPA readback passed, and Apple reported a VALID
+TestFlight delivery (`ios/Reports/TestFlight/00.03.92-400.json`). The full unit
+suite was not run. Authenticated product issuer, Pickle/Keyring approval and
+physical behavior are separate unverified gates.
