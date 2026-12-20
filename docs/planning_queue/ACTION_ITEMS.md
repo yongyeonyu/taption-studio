@@ -734,9 +734,9 @@ nothing. Evidence goes to `ios/Reports/<ID>/`. Rules:
 ### 1. Work that is not a device test
 
 - [ ] MGRBYOA001 / MGRBYOA002 · BYOAAppSettings integrated. Verify manager absent, unauthenticated opening, authorized return, cancellation and status refresh on device once the product issuer and manager endpoint are live. Confirm approval stays local and normal editing remains available.
-- [ ] BYOALNK001 · FINALiER의 `preview_selected_clip` 발급자 권한 등록과 빌드 설정 활성화 후 사용자 기기에서 피클·키링 연결, 승인·거절·선택 변경·회수 및 미리보기 반영을 확인한다. 현재 운영 범위는 `help_tour`이며 미리보기는 기본 비활성이다.
+- [ ] BYOALNK001 · `preview_selected_clip` 운영 정책 배포와 제품 발급자 범위를 확인한 뒤 `FINALIER_BYOA_PREVIEW_ENABLED`를 활성화한다. 현재 소스는 기본 비활성이고 기존 `help_tour` 범위를 유지한다. 사용자 기기에서 피클·키링 연결, 승인·거절·선택 변경·회수 및 미리보기 반영을 확인한다.
 - [ ] REGR051219 · Verify the 96 controls in ios/Scripts/qe_device_checks.json (82 manual and 14 external). Add named UI tests where feasible and keep the coverage gate partial until complete.
-- [ ] KOVER1218B / BYOA1218D2 / HUBAUTH181 / HUBRC51219 · Mount the product ticket adapter with a live session lookup, register the FINALiER issuer and inject the authenticated account and grant scope. REGR051219 verified public rc.5 connection-only. Product login and issuer registration remain open. Verify final save receipts and remaining async analysis, app termination and reconnect paths. Verify Pickle and Keyring pairing, host identity, revocation, offline recovery, stale selection and editor results. Compare direct relay commands with hub offers and complete remaining tool coverage. See the editor UI boundary.
+- [ ] KOVER1218B / BYOA1218D2 / HUBAUTH181 / HUBRC51219 · Verify the registered FINALiER issuer with an authenticated device session and user consent. Central reported issuer activation; actual device authentication remains unverified. The rc.6 package pin resolves, but the app build and synthetic approval/result execution remain open after the external disk interruption. Verify final save receipts, async analysis, termination and reconnect, Pickle and Keyring pairing, revocation, offline recovery and stale selection. Compare relay commands with hub offers. See the editor UI boundary.
 
 | # | Work | Pointer | Needs |
 |---|---|---|---|

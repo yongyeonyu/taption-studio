@@ -540,7 +540,7 @@
 				F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/FinalierProjectFormatKit" */,
 				F4A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionVADRuntime" */,
 				B8A55B010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionBottomMenuKit" */,
-				BB0A12180000000000000001 /* XCLocalSwiftPackageReference "../../BOKKI BYOA" */,
+				BB0A12180000000000000001 /* XCRemoteSwiftPackageReference "bokki-byoa-swift" */,
 				CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */,
 				D1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitlePolicy" */,
 				E8B65A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionVideoOutputKit" */,
@@ -1120,10 +1120,6 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionBottomMenuKit;
 		};
-		BB0A12180000000000000001 /* XCLocalSwiftPackageReference "../../BOKKI BYOA" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../BOKKI BYOA";
-		};
 		CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionCoreEngine;
@@ -1175,6 +1171,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		BB0A12180000000000000001 /* XCRemoteSwiftPackageReference "bokki-byoa-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/yongyeonyu/bokki-byoa-swift.git";
+			requirement = {
+				kind = exactVersion;
+				version = "1.0.0-rc.6";
+			};
+		};
 		C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing.git";
@@ -1247,7 +1251,7 @@
 		};
 		BB0A12180000000000000002 /* BOKKIBYOA */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = BB0A12180000000000000001 /* XCLocalSwiftPackageReference "../../BOKKI BYOA" */;
+			package = BB0A12180000000000000001 /* XCRemoteSwiftPackageReference "bokki-byoa-swift" */;
 			productName = BOKKIBYOA;
 		};
 		C4A8E103A7B5498D842F0002 /* SnapshotTesting */ = {

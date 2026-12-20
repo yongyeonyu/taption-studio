@@ -98,19 +98,19 @@
       "scope": "shipping"
     },
     {
+      "id": "swift-package-bokki-byoa-swift",
+      "name": "bokki-byoa-swift",
+      "version": "1.0.0-rc.6",
+      "kind": "package",
+      "sourceOwner": "https://github.com/yongyeonyu/bokki-byoa-swift.git",
+      "scope": "shipping"
+    },
+    {
       "id": "swift-package-bokki-encoder-kit",
       "name": "bokki-encoder-kit",
       "version": "1.0.0",
       "kind": "package",
       "sourceOwner": "https://github.com/yongyeonyu/bokki-encoder-kit.git",
-      "scope": "shipping"
-    },
-    {
-      "id": "bokkibyoa",
-      "name": "BOKKIBYOA",
-      "version": "1.0.0-rc.5",
-      "kind": "package",
-      "sourceOwner": "ios/../../BOKKI BYOA/README.md",
       "scope": "shipping"
     },
     {

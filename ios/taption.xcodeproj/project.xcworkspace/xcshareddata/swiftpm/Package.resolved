@@ -1,5 +1,5 @@
 {
-  "originHash" : "85afa4ca70a518e3a8597f5c8cf46b4859128f6aa5a2fb7e02cac9462e7fd22a",
+  "originHash" : "d4d2c91e1609e1dd13a33be0f7af5d9fa16b60a16af0b0919f051a249e6151a5",
   "pins" : [
     {
       "identity" : "argmax-oss-swift",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "25c62997041c134b03ca82731ce2f6fd2cae1eb9",
         "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "bokki-byoa-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/yongyeonyu/bokki-byoa-swift.git",
+      "state" : {
+        "revision" : "fe08c2fc8e790b39c65397a39771f3d3676061f7",
+        "version" : "1.0.0-rc.6"
       }
     },
     {

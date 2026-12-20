@@ -14,5 +14,11 @@
 
 ## Evidence status
 
-Distribution candidate. TestFlight processing and device verification remain separate gates.
-BYOA device authentication and agent approvals require user participation.
+The 397 candidate was committed and pushed. Apple preflight passed, but the
+release stack build stopped when external physical storage ran low. No archive
+or TestFlight upload was produced in that attempt.
+
+The subsequent rc.6 package change is not part of the 397 candidate source.
+Xcode resolved its exact revision. App build, synthetic workflow execution,
+device authentication and agent approvals remain separate gates. See
+`ios/Reports/BYOR61220A/result.md` for the interrupted run.
