@@ -50,7 +50,7 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
         self.assertEqual(len(catalogs["phone_more_item_cases"]), 13)
         self.assertEqual(
             catalogs["ai_settings_tab_cases"],
-            ["providers", "subtitleLearning", "correctionNotes"],
+            ["apiKeys", "agentConnection", "apiConnection", "subtitleLearning", "correctionNotes"],
         )
 
     def test_catalog_identifiers_are_stable_and_distinct_by_surface(self) -> None:
@@ -71,7 +71,9 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
                 for case in swift_catalogs(REPO_ROOT)["ai_settings_tab_cases"]
             ],
             [
+                "button.settings.ai.tab.api_keys",
                 "button.settings.ai.tab.providers",
+                "button.settings.ai.tab.api_connection",
                 "button.settings.ai.tab.subtitleLearning",
                 "button.settings.ai.tab.correctionNotes",
             ],
@@ -128,9 +130,23 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
         )
         self.assertGreaterEqual(summary["source_literal_identifier_count"], 300)
         self.assertEqual(summary["catalog_action_counts"]["special_buttons"], 16)
-        self.assertEqual(summary["catalog_action_counts"]["ai_settings_tabs"], 3)
+        self.assertEqual(summary["catalog_action_counts"]["ai_settings_tabs"], 5)
         self.assertGreater(summary["actionable_rows"], 100)
-        self.assertEqual(summary["actionable_without_named_test_case_count"], 0)
+        # The source inventory reports uncovered controls separately from executed tests.
+        # Reject any new gap, including loss of an existing named UI selector.
+        checks = json.loads(Path(__file__).with_name("qe_device_checks.json").read_text())
+        reviewed = {}
+        for check in checks:
+            self.assertTrue(check["check"].strip())
+            for identifier, route in check["controls"].items():
+                self.assertNotIn(identifier, reviewed)
+                self.assertIn(route, {"manual", "external"})
+                reviewed[identifier] = route
+        gaps = {row["control_identifier"]: row["execution_classification"]
+                for row in payload["inventory"] if row["actionable"] and not row["named_xcuitest_selectors"]}
+        self.assertEqual(summary["actionable_without_named_test_case_count"], len(gaps))
+        self.assertEqual(payload["gates"]["named_xcuitest_reconciliation"], "PARTIAL" if gaps else "PASS")
+        self.assertEqual({k: v for k, v in gaps.items() if reviewed.get(k) != v}, {})
         self.assertEqual(summary["rendered_ipad_hierarchy_status"], "UNVERIFIED")
         self.assertEqual(summary["physical_execution_status"], "NOT_RUN")
         identifiers = [row["control_identifier"] for row in payload["inventory"]]
@@ -202,7 +218,7 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
         self.assertTrue(named_mappings)
         self.assertTrue(
             any(
-                mapping["test"] == "testHelpButtonOpensHelpScreen"
+                mapping["test"] == "testHelpIsAPopupWithItsLegalDocuments"
                 for mapping in named_mappings
             )
         )

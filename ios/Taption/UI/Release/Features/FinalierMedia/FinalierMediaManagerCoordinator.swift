@@ -49,7 +49,7 @@ final class FinalierMediaManagerCoordinator: ObservableObject {
     // MARK: Presentation
 
     /// Publishes the popup synchronously; the listing is read afterwards.
-    func present(packageURL: URL?) {
+    func present(packageURL: URL?, copyMedia: Bool = false) {
         guard state == nil || state?.isWorking != true else { return }
         guard let packageURL else {
             state = FinalierMediaManagerState(packageURL: nil, message: AppUIStrings.finalierMediaManagerNoProjectMessage)
@@ -58,7 +58,7 @@ final class FinalierMediaManagerCoordinator: ObservableObject {
         var fresh = FinalierMediaManagerState(packageURL: packageURL)
         fresh.isLoading = true
         state = fresh
-        refresh()
+        refresh(copyMedia: copyMedia)
     }
 
     func dismiss() {
@@ -70,7 +70,9 @@ final class FinalierMediaManagerCoordinator: ObservableObject {
     }
 
     /// Re-reads the saved head: records, resolution, timeline references.
-    func refresh() {
+    func refresh() { refresh(copyMedia: false) }
+
+    private func refresh(copyMedia: Bool) {
         guard var current = state, let packageURL = current.packageURL else { return }
         current.isLoading = true
         state = current
@@ -91,6 +93,7 @@ final class FinalierMediaManagerCoordinator: ObservableObject {
                 (live.message, live.messageReplacements) = AppUIStrings.finalierMediaRelinkFailure(error)
             }
             self.state = live
+            if copyMedia, case .success = result { self.copyIntoProject() }
         }
     }
 

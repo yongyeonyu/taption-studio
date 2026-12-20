@@ -7,7 +7,7 @@ import Foundation
 extension ContentViewModel {
     /// Presents the popup for the loaded `.finalier` project, or its empty state
     /// when no saved project is open.
-    func presentFinalierMediaManager() {
+    func presentFinalierMediaManager(copyMedia: Bool = false) {
         finalierMediaManager.dependencies = FinalierMediaManagerCoordinator.Dependencies(
             probe: { url in await Self.probeFinalierMedia(at: url) },
             projectChanged: { [weak self] packageURL in
@@ -24,7 +24,7 @@ extension ContentViewModel {
             }
         )
         let packageURL = loadedAISSProjectURL.map(FinalierProjectPaths.canonicalPackageURL)
-        finalierMediaManager.present(packageURL: packageURL)
+        finalierMediaManager.present(packageURL: packageURL, copyMedia: copyMedia)
         logAutomation("finalier_media_manager_presented", fields: [
             "has_project": .bool(packageURL != nil)
         ])

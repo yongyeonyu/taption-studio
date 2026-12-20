@@ -1,0 +1,213 @@
+[
+  {
+    "check": "자동 자막 메뉴에서 AI 검토 선택을 바꾸고 닫은 뒤 선택 상태 확인",
+    "controls": {
+      "button.auto_caption_menu.close": "manual",
+      "row.auto_caption_menu.translation.ai_review.change": "manual"
+    }
+  },
+  {
+    "check": "복제한 팩에서 표정 추가·교체·삭제 후 취소하고 원본 유지 확인",
+    "controls": {
+      "button.avatar_pack.draft.add_expression": "manual",
+      "button.avatar_pack.draft.clear_tile": "manual",
+      "button.avatar_pack.draft.remove_expression": "manual",
+      "button.avatar_pack.draft.replace_tile": "manual",
+      "button.avatar_pack.draft.sheet.\\(kind.rawValue)": "manual",
+      "button.avatar_pack.draft.show_sheet": "manual"
+    }
+  },
+  {
+    "check": "합성 결과로 공유 취소와 미저장 결과 보관·삭제를 분리 검증",
+    "controls": {
+      "button.background_export.delete_result.confirm": "external",
+      "button.background_export.share": "external",
+      "button.background_export.unsaved_result.cancel": "external",
+      "button.background_export.unsaved_result.delete": "external",
+      "button.background_export.unsaved_result.save_to_photos": "external"
+    }
+  },
+  {
+    "check": "동일 이름 합성 파일로 확장자 충돌과 폴더 생성·취소 후 대기열 확인",
+    "controls": {
+      "button.batch_caption_queue.extension.\\(conflict.id).\\(option.fileExtension)": "external",
+      "button.batch_caption_queue.extensions.cancel": "manual",
+      "button.batch_caption_queue.message_close": "manual",
+      "button.batch_caption_queue.project_folder.cancel": "manual",
+      "button.batch_caption_queue.project_folder.create": "manual"
+    }
+  },
+  {
+    "check": "출력 옵션을 취소하고 새 파일과 작업이 생기지 않는지 확인",
+    "controls": {
+      "button.caption_output.cancel": "manual"
+    }
+  },
+  {
+    "check": "테스트 캔버스에 글자·손글씨를 추가하고 색상과 속도를 바꿔 재생 및 취소 확인",
+    "controls": {
+      "button.decor.color.\\(hex.dropFirst())": "manual",
+      "button.decor.drawing_effect": "manual",
+      "button.decor.emoji_category.\\(category.rawValue)": "manual",
+      "button.decor.handwriting": "manual",
+      "button.decor.handwriting.\\(id)": "manual",
+      "button.decor.handwriting.color.\\(hex.dropFirst())": "manual",
+      "button.decor.handwriting.done": "manual",
+      "field.decor.text": "manual",
+      "picker.decor.entrance": "manual",
+      "slider.decor.\\(id)": "manual",
+      "slider.decor.handwriting.speed": "manual",
+      "slider.decor.handwriting.width": "manual",
+      "tab.decor.add.\\(tab.rawValue)": "manual"
+    }
+  },
+  {
+    "check": "복제한 문서의 끊긴 미디어를 찾아 연결하고 재열기 확인",
+    "controls": {
+      "button.finalier_media.locate.\\(item.mediaID.uuidString.lowercased())": "manual"
+    }
+  },
+  {
+    "check": "합성 미디어 복사를 취소하고 복제본 제거 후 원본 확인",
+    "controls": {
+      "button.finalier_media_manager.cancel_copy": "manual",
+      "button.finalier_media_manager.remove.\\(item.mediaID.uuidString.lowercased())": "manual"
+    }
+  },
+  {
+    "check": "빈 홈에서 파일 선택기를 열고 취소해 빈 상태 확인",
+    "controls": {
+      "button.home.empty.open_files": "external"
+    }
+  },
+  {
+    "check": "테스트 설정에서 단축키 변경·개별 복원·전체 복원 후 키 입력 확인",
+    "controls": {
+      "button.keyboard_shortcuts.change.\\(action.id)": "manual",
+      "button.keyboard_shortcuts.reset.\\(action.id)": "manual",
+      "button.keyboard_shortcuts.reset_all": "manual",
+      "row.keyboard_shortcuts.\\(entry.id)": "manual",
+      "row.keyboard_shortcuts.remappable.\\(action.id)": "manual"
+    }
+  },
+  {
+    "check": "세로 화면에서 미리보기 높이 조절 후 자막 표시와 재생 위치 확인",
+    "controls": {
+      "handle.phone.previewHeight": "manual"
+    }
+  },
+  {
+    "check": "합성 프로젝트 선택과 전체 선택을 전환하고 삭제 취소 및 튜토리얼 시작 확인",
+    "controls": {
+      "button.project_browser.delete_selected": "manual",
+      "button.project_browser.open_files": "external",
+      "button.project_browser.select": "manual",
+      "button.project_browser.select_all": "manual",
+      "button.project_browser.start_tutorial": "manual"
+    }
+  },
+  {
+    "check": "복제본에 의견과 미디어 포함을 바꾸고 내보내기 전 미리보기 확인",
+    "controls": {
+      "button.review_package.clear_comments": "manual",
+      "toggle.review_package.media": "manual"
+    }
+  },
+  {
+    "check": "필기 후보를 선택해 선택한 글자만 삽입되는지 확인",
+    "controls": {
+      "button.scribble_candidate_chip.\\(index)": "manual"
+    }
+  },
+  {
+    "check": "필기 후보 닫기 후 편집 텍스트 유지 확인",
+    "controls": {
+      "button.scribble_candidate_chips.close": "manual"
+    }
+  },
+  {
+    "check": "격리한 테스트 설정에서 가짜 키와 합성 문장으로 탭·제공자·옵션 전환 및 초기화 취소 확인. 실제 서비스 호출 금지",
+    "controls": {
+      "button.settings.ai.tab.api_connection": "manual",
+      "button.settings.ai.tab.api_keys": "manual",
+      "button.settings.factory_reset.cancel": "manual",
+      "button.settings.factory_reset.confirm": "manual",
+      "button.settings.speech_recognition_engine.\\(option.value.rawValue)": "manual",
+      "field.settings.ai.connection.key": "manual",
+      "field.settings.ai.question": "manual",
+      "row.settings.ai.connection.check": "manual",
+      "row.settings.ai.connection.provider.\\(row.id.rawValue)": "manual",
+      "row.settings.ai.emphasis.change": "manual",
+      "row.settings.ai.glossary.change": "manual",
+      "row.settings.ai.polish.change": "manual",
+      "row.settings.ai.publishing.change": "manual",
+      "row.settings.ai.question.match": "manual",
+      "row.settings.ai.shorts.change": "manual",
+      "row.settings.ai.sound.change": "manual",
+      "row.settings.ai.speaker_review.change": "manual",
+      "row.settings.ai.speech_api.\\(row.id)": "manual"
+    }
+  },
+  {
+    "check": "합성 음성의 교정 후보를 선택하고 해당 문구만 변경되는지 확인",
+    "controls": {
+      "row.speech_cleanup.\\(candidate.id)": "manual"
+    }
+  },
+  {
+    "check": "자막 미리보기를 닫고 타임라인 선택 확인",
+    "controls": {
+      "button.srt_preview.close": "manual"
+    }
+  },
+  {
+    "check": "반복 문구 자막에서 단건·전체 치환과 교정 적용 후 실행 취소 확인",
+    "controls": {
+      "button.subtitle_editor.cleanup.apply": "manual",
+      "button.subtitle_editor.cleanup.row": "manual",
+      "button.subtitle_editor.search.replace_all": "manual",
+      "button.subtitle_editor.search.replace_row": "manual",
+      "field.subtitle_editor.search.replacement": "manual"
+    }
+  },
+  {
+    "check": "화자 팝업에서 타이핑 효과 변경 후 해당 행만 재생 확인",
+    "controls": {
+      "button.subtitle_row.speaker_popup.typing_effect_\\(action.typingEffectSettingsIdentifier)": "manual"
+    }
+  },
+  {
+    "check": "복제한 프리셋 편집 후 합성 자막을 선택 형식으로 저장해 파일 내용 확인",
+    "controls": {
+      "button.subtitle_style.close": "manual",
+      "button.subtitle_style.footer_export.qcReportCSV": "external",
+      "button.subtitle_style.footer_export.qcReportText": "external",
+      "button.subtitle_style.footer_export.smartCutVideo": "external",
+      "button.subtitle_style.footer_export.transcriptMarkdown": "external",
+      "button.subtitle_style.footer_export.transcriptText": "external",
+      "button.subtitle_style.footer_export.webvtt": "external",
+      "button.subtitle_style.presets.delete_keep": "manual",
+      "button.subtitle_style.presets.duplicate": "manual",
+      "button.subtitle_style.presets.options": "manual",
+      "button.subtitle_style.presets.rename": "manual",
+      "button.subtitle_style.subtitle_save_format.locked": "manual",
+      "picker.subtitle_style.subtitle_save_format": "manual",
+      "row.subtitle_style.presets.\\(preset.id)": "manual",
+      "row.subtitle_style.presets.delete_confirm": "manual"
+    }
+  },
+  {
+    "check": "선택한 구간의 타이핑 효과 변경 후 인접 구간 불변 확인",
+    "controls": {
+      "button.timeline_segment.typing_effect": "manual"
+    }
+  },
+  {
+    "check": "효과 속도 변경 후 취소해 원래 속도 복원 확인",
+    "controls": {
+      "button.typing_effect_settings.\\(action.typingEffectSettingsIdentifier)": "manual",
+      "button.typing_effect_settings.cancel": "manual",
+      "slider.typing_effect_settings.speed": "manual"
+    }
+  }
+]

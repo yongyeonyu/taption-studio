@@ -106,8 +106,16 @@ class ComprehensiveXCUIDeviceValidationRunnerTests(unittest.TestCase):
             self.assertGreaterEqual(source.count("-skipPackagePluginValidation"), 3)
             self.assertGreaterEqual(source.count("-skipMacroValidation"), 3)
             self.assertIn("-collect-test-diagnostics never", source)
-            self.assertIn('SCHEME="${SCHEME:-TaptionPhysicalUITests}"', source)
-            self.assertIn('TEST_TARGET_NAME="${TEST_TARGET_NAME:-Taption Tests}"', source)
+            if source == stt_source:
+                host = (STT_DEVICE_SCRIPT.parent / "lib/ui_test_host.sh").read_text()
+                self.assertIn('source "$ROOT_DIR/Scripts/lib/ui_test_host.sh"', source)
+                self.assertIn('SCHEME="${SCHEME:-$UI_TEST_HOST_SCHEME}"', source)
+                self.assertIn('TEST_TARGET_NAME="${TEST_TARGET_NAME:-$UI_TEST_HOST_TEST_TARGET}"', source)
+                self.assertIn('UI_TEST_HOST_SCHEME="${UI_TEST_HOST_SCHEME:-TaptionPhysicalUITests}"', host)
+                self.assertIn('UI_TEST_HOST_TEST_TARGET="${UI_TEST_HOST_TEST_TARGET:-Taption Tests}"', host)
+            else:
+                self.assertIn('SCHEME="${SCHEME:-TaptionPhysicalUITests}"', source)
+                self.assertIn('TEST_TARGET_NAME="${TEST_TARGET_NAME:-Taption Tests}"', source)
             self.assertGreaterEqual(source.count("TEST_TARGET_NAME=$TEST_TARGET_NAME"), 2)
             self.assertNotIn("SWIFT_ACTIVE_COMPILATION_CONDITIONS", source)
             self.assertIn('REUSE_BUILD_FOR_TESTING="${REUSE_BUILD_FOR_TESTING:-0}"', source)

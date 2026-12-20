@@ -428,6 +428,7 @@ struct EditorCanvasView: View {
     ) -> Void = { _, _, _, _ in }
     /// TXTDCR1205: decoration drawn over the video; nil keeps it off.
     var decorCanvas: DecorCanvasBinding? = nil
+    @Environment(\.agentClipBridge) var agentToolBridge
     /// EMOCNV1209: the Emoticon Canvas row and its menus; nil keeps them off.
     var decorTab: DecorTabBinding? = nil
     let onPrepareTimelineNavigationMemorySnapshot: () -> Void
@@ -595,6 +596,7 @@ struct EditorCanvasView: View {
     @State var playheadKnobActionFrame: Int?
     @State var isSubtitleStylePopupPresented = false
     @State var isEditorSettingsPopupPresented = false
+    @Environment(\.finalierAISettingsRequest) private var finalierAISettingsRequest
     @State var isProjectMenuPopupPresented = false
     @State var isSubtitleStyleExportPopupPresented = false
     /// Phone Phase 1 (batch 2026-08-04 #10): 더보기 popup for the tab bar.
@@ -1641,8 +1643,19 @@ struct EditorCanvasView: View {
             finalizeKeyboardDismissIfNeeded()
         }
         .onAppear(perform: handleEditorCanvasAppear)
+        .onChange(of: finalierAISettingsRequest.wrappedValue, initial: true) { _, request in
+            guard request != nil, !isDocumentEditingBlocked else { return }
+            editorSettingsInitialCategory = .ai
+            isEditorSettingsPopupPresented = true
+            finalierAISettingsRequest.wrappedValue = nil
+        }
         .onDisappear(perform: handleEditorCanvasDisappear)
         .onChange(of: isDocumentEditingBlocked, initial: true) { _, locked in
+            if !locked, finalierAISettingsRequest.wrappedValue != nil {
+                editorSettingsInitialCategory = .ai
+                isEditorSettingsPopupPresented = true
+                finalierAISettingsRequest.wrappedValue = nil
+            }
             guard locked else { return }
             commitAndExitSubtitleEditing(
                 trigger: .softwareKeyboardHide,

@@ -52,12 +52,12 @@ final class AvatarPackManagerCoordinator: ObservableObject {
     // MARK: Presentation
 
     /// Publishes the popup synchronously; the library is read afterwards.
-    func present() {
+    func present(importPack: Bool = false) {
         guard state == nil || state?.isWorking != true else { return }
         var fresh = AvatarPackManagerState()
         fresh.isLoading = true
         state = fresh
-        refresh()
+        refresh(importPack: importPack)
     }
 
     func dismiss() {
@@ -69,7 +69,9 @@ final class AvatarPackManagerCoordinator: ObservableObject {
         dependencies.log("avatar_pack_manager_dismissed", [:])
     }
 
-    func refresh() {
+    func refresh() { refresh(importPack: false) }
+
+    private func refresh(importPack: Bool) {
         guard var current = state else { return }
         current.isLoading = true
         state = current
@@ -87,6 +89,7 @@ final class AvatarPackManagerCoordinator: ObservableObject {
                 AvatarPackManagerItem(manifest: $0, isUsedByOpenProject: projectCharacters.contains($0.character))
             }
             self.state = live
+            if importPack { self.beginPackFileImport() }
         }
     }
 

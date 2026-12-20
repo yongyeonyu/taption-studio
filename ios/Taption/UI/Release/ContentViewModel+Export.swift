@@ -100,6 +100,7 @@ extension ContentViewModel {
         let sourceStem = exactLoadedMediaStem
             ?? activeSRTSaveURL?.deletingPathExtension().lastPathComponent
         webVTTExportFilename = sourceStem.map { "\($0).vtt" } ?? "edited_subtitles.vtt"
+        EditorExportReceipt.bind(self, "vtt")
         isWebVTTExportPresented = true
         logAutomation(
             "webvtt_export_requested",
@@ -113,6 +114,7 @@ extension ContentViewModel {
 
     func handleWebVTTExportCompletion(_ result: Result<URL, Error>) {
         isWebVTTExportPresented = false
+        EditorExportReceipt.resolve(self, "vtt", result)
         switch result {
         case .success(let url):
             logAutomation(
@@ -151,6 +153,7 @@ extension ContentViewModel {
             subtitleSpeakerSavePrompt = nil
             return
         }
+        EditorExportReceipt.bind(self, "srt")
         pendingSRTSaveAction = action
         if shouldPromptForSpeakerTaggedSRTSave {
             subtitleSpeakerSavePrompt = SubtitleSpeakerSavePromptState(
@@ -195,6 +198,7 @@ extension ContentViewModel {
     }
 
     func cancelSpeakerTaggedSRTSavePrompt() {
+        EditorExportReceipt.resolve(self, "srt", false)
         subtitleSpeakerSavePrompt = nil
         pendingSRTSaveAction = nil
         pendingSRTSaveFormat = nil
@@ -258,6 +262,7 @@ extension ContentViewModel {
         explicitProjectSaveTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let saved = await self.saveCurrentProjectAsFCPXMLForSaveAction(reason: reason)
+            EditorExportReceipt.current?.finish(saved)
             FinalierAnalytics.feature("project", "save", result: saved ? .ok : .fail)
             self.explicitProjectSaveTask = nil
         }
@@ -534,6 +539,7 @@ extension ContentViewModel {
         }
 
         func completeSRTSaveSuccess(to url: URL, mode: String) {
+            EditorExportReceipt.resolve(self, "srt", true)
             let saveAction = pendingSRTSaveAction ?? .save
             let savedSRTBaseName = url.deletingPathExtension().lastPathComponent
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -669,6 +675,7 @@ extension ContentViewModel {
         }
 
         func completeSRTSaveFailure(_ error: Error, mode: String) {
+            EditorExportReceipt.resolve(self, "srt", false)
             let saveAction = pendingSRTSaveAction?.rawValue ?? SRTSaveAction.save.rawValue
             let nsError = error as NSError
             if nsError.domain == NSCocoaErrorDomain, nsError.code == CocoaError.userCancelled.rawValue {

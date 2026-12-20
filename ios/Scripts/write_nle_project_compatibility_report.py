@@ -389,7 +389,7 @@ def validate_production_fcpxml_exporter_contract(repo_root: Path) -> dict[str, A
         "swift_exporter_captions_anchor_inside_asset_clip": '<asset-clip ref="r2"' in source
         and "</asset-clip>" in source
         and '<title ref="r3"' in source,
-        "swift_exporter_exclude_video_gap_route_present": '<gap name="taption Captions"' in source,
+        "swift_exporter_exclude_video_gap_route_present": '<gap name="FINALiER Captions"' in source,
         "swift_exporter_source_timecode_present": "sourceTimecode" in source
         and "tcFormat" in source,
         "swift_exporter_style_payload_present": '<text-style-def id="ts1">' in source

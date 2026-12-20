@@ -1,3 +1,4 @@
+import TaptionBottomMenuKit
 import SwiftUI
 import TaptionCoreEngine
 import UIKit
@@ -1633,6 +1634,39 @@ extension EditorCanvasView {
                         onCancelTranslationLocalModelDownload,
                     onDeleteSubtitleLearningLocalModel: onDeleteTranslationLocalModel,
                     externalAIProjectURL: externalAIProjectURL,
+                    onAgentCommand: { action, value in
+                        guard !isDocumentEditingBlocked, !isBatchCaptionQueueMode,
+                              !isAppModalInputBlocked, !isWritingOnTrackpad,
+                              EditorAgentActions.ids.contains(action) || action == EditorAgentActions.preview
+                        else { return false }
+                        if action == EditorAgentActions.preview {
+                            guard value == nil, let preview = agentToolBridge?.preview(),
+                                  preview.canShowSelectedVideo else { return false }
+                            isEditorSettingsPopupPresented = false
+                            onSeekToFrame(preview.start)
+                            return true
+                        }
+                        if let tool = EditorAgentTool(rawValue: action) {
+                            return performAgentTool(tool, value: value)
+                        }
+                        if action == EditorAgentActions.trim { return true }
+                        if let panel = EditorAgentActions.panels.first(where: { "open_" + $0.rawValue == action }) {
+                            let dock = phoneToolDockActions
+                            guard dock.isAvailable(panel), dock.isEnabled(panel) else { return false }
+                            isEditorSettingsPopupPresented = false
+                            dock.perform(panel)
+                        } else if action == "open_export" {
+                            isEditorSettingsPopupPresented = false
+                            performPhoneTopBarAction(.export)
+                        } else if action == "undo" {
+                            return canUndoSubtitleEdit && onUndoSubtitleEdit()
+                        } else if action == "redo" {
+                            return canRedoSubtitleEdit && onRedoSubtitleEdit()
+                        } else {
+                            performRemappableKeyboardShortcut(action)
+                        }
+                        return true
+                    },
                     onDismiss: {
                         isEditorSettingsPopupPresented = false
                         editorSettingsInitialCategory = .control

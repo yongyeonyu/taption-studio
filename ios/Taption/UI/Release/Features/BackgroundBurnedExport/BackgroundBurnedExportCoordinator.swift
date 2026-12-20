@@ -336,6 +336,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             throw CancellationError()
         }
         finishSnapshotPreparation()
+        EditorExportReceipt.bind(self, snapshot.jobID.uuidString)
         job = created
         requestedStopReason = nil
         cancelledJobID = nil
@@ -645,6 +646,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                     return
                 }
                 var failed = self.job ?? executionJob
+                EditorExportReceipt.resolve(self, executionJob.snapshot.jobID.uuidString, false)
                 failed.phase = .failed
                 failed.stopReason = nil
                 failed.inFlightRange = nil
@@ -749,6 +751,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         executionTask = nil
         releaseBackgroundExecution(success: false)
         try? await store.removeJob(jobID)
+        EditorExportReceipt.resolve(self, jobID.uuidString, false)
         FinalierAnalytics.feature("export", "cancel", result: .cancel)
         job = nil
         cancelledJobID = nil
@@ -765,6 +768,8 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         job = current
         await updateResultURL(for: current)
         guard job?.snapshot.jobID == current.snapshot.jobID else { return }
+        EditorExportReceipt.resolve(self, current.snapshot.jobID.uuidString,
+            current.photosAssetIdentifier != nil || resultURL.map { FileManager.default.fileExists(atPath: $0.path) } == true)
         if current.photosAssetIdentifier != nil {
             savedVideoMessage = AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage(
                 resultURL?.lastPathComponent ?? current.snapshot.projectDisplayName)
@@ -856,6 +861,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         guard FileManager.default.fileExists(atPath: outputURL.path) else {
             var failed = current
             failed.phase = .failed
+            EditorExportReceipt.resolve(self, current.snapshot.jobID.uuidString, false)
             failed.lastError = AppUIStrings.backgroundBurnedExportOutputFileMissingMessage
             job = failed
             try? await store.save(failed)

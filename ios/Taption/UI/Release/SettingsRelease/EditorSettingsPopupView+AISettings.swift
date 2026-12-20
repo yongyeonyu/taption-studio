@@ -1,24 +1,13 @@
 import SwiftUI
 
 extension EditorSettingsPopupView {
-    /// DEBUG-only reopening of the closed AI tab and its Providers tab so the
-    /// `FEAT-028` connection section can be checked in a simulator build.
-    /// Always `false` in Release; reopening it for users is an owner decision.
+    /// Keep the experimental external provider tools separate from API key management.
     static var showsExternalAIConnectionPreview: Bool {
         #if DEBUG
         ProcessInfo.processInfo.arguments.contains("-FinalierExternalAIConnectionPreview")
         #else
         false
         #endif
-    }
-
-    /// The AI tab's only content while the AI settings are closed.
-    var aiComingSoonContent: some View {
-        Text(appUILocalization.text(AppUIStrings.settingsAIComingSoonMessage))
-            .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
-            .frame(maxWidth: .infinity, minHeight: 240)
-            .accessibilityIdentifier("label.settings.ai.coming_soon")
     }
 
     var aiCategoryContent: some View {
@@ -37,12 +26,17 @@ extension EditorSettingsPopupView {
             onInstallLocalModel: onInstallSubtitleLearningLocalModel,
             onCancelLocalModelDownload: onCancelSubtitleLearningLocalModelDownload,
             onDeleteLocalModel: onDeleteSubtitleLearningLocalModel,
-            externalAIProjectURL: externalAIProjectURL
+            externalAIProjectURL: externalAIProjectURL,
+            onAgentCommand: { action, value in
+                guard !hasUnsavedSettingsChanges else { return false }
+                return onAgentCommand(action, value)
+            }
         )
     }
 }
 
 private struct AISettingsCategoryView: View {
+    let onAgentCommand: (String, String?) -> Bool
     let captions: [SubtitleSegment]
     let sourceRevision: Int
     let sourceFPS: Double
@@ -68,7 +62,7 @@ private struct AISettingsCategoryView: View {
     @State private var externalAIShorts = ExternalAIShortsSession()
     @State private var externalAIQuestion = ExternalAITranscriptQuestionSession()
     @State private var externalAIEmphasis = ExternalAIEmphasisSession()
-    @State private var selectedTab: AISettingsTab = .correctionNotes
+    @State private var selectedTab: AISettingsTab = .apiKeys
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -89,8 +83,10 @@ private struct AISettingsCategoryView: View {
         onInstallLocalModel: @escaping () -> Void = {},
         onCancelLocalModelDownload: @escaping () -> Void = {},
         onDeleteLocalModel: @escaping () -> Void = {},
-        externalAIProjectURL: URL? = nil
+        externalAIProjectURL: URL? = nil,
+        onAgentCommand: @escaping (String, String?) -> Bool
     ) {
+        self.onAgentCommand = onAgentCommand
         self.captions = captions
         self.sourceRevision = sourceRevision
         self.sourceFPS = sourceFPS
@@ -137,7 +133,11 @@ private struct AISettingsCategoryView: View {
                 case .apiKeys:
                     apiKeysContent
                 case .agentConnection:
-                    providerContent
+                    EditorAgentConnectionView(dispatch: onAgentCommand)
+                        .id(externalAIProjectURL)
+                    if EditorSettingsPopupView.showsExternalAIConnectionPreview {
+                        providerContent
+                    }
                 case .apiConnection:
                     AISettingsSpeechAPIStatusSectionView()
                 case .subtitleLearning, .correctionNotes:
@@ -171,8 +171,6 @@ private struct AISettingsCategoryView: View {
         }
     }
 
-    /// AITAB1213: one list of the user's own keys. The cloud recognition
-    /// cards are the ones Settings > System shows while the AI tab is closed.
     private var apiKeysContent: some View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
             SettingsPopupSectionLabel(
@@ -185,17 +183,12 @@ private struct AISettingsCategoryView: View {
 
             ForEach(AISettingsAPIKeyEntry.allCases, id: \.self) { entry in
                 if let provider = entry.cloudSTTProvider {
-                    if SettingsCloudKeySectionPlacement.shows(
-                        .aiAPIKeys,
-                        connectionPreviewEnabled: EditorSettingsPopupView.showsExternalAIConnectionPreview
-                    ) {
-                        CartesiaInkSettingsSectionView(
-                            provider: provider,
-                            showsSectionLabel: false,
-                            credentials: CartesiaInkKeychainCredentialStore(provider: provider)
-                        )
-                    }
-                } else {
+                    CartesiaInkSettingsSectionView(
+                        provider: provider,
+                        showsSectionLabel: false,
+                        credentials: CartesiaInkKeychainCredentialStore(provider: provider)
+                    )
+                } else if EditorSettingsPopupView.showsExternalAIConnectionPreview {
                     ExternalAIConnectionSectionView(
                         coordinator: externalAIConnection,
                         showsKeyOnly: true
@@ -210,8 +203,6 @@ private struct AISettingsCategoryView: View {
     private var providerContent: some View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
             ExternalAIConnectionSectionView(coordinator: externalAIConnection)
-
-            // ELB1212A01: cloud recognition keys moved to Settings > System.
 
             ExternalAIPolishSectionView(
                 session: externalAIPolish,

@@ -58,12 +58,12 @@ FRAMEWORK_BINARIES = {
     "webm_device": (
         "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/ios-arm64/"
         "TaptionWebMCodecs.framework/TaptionWebMCodecs",
-        "071c0333977f53d74a85fe4cb4b4a9f7756fec1ead44bf6792e9e49c52297f0b",
+        "39ab9a673f0d1dbebb3240c8254916bd08f97de6307bd9ad7845d7bc89032c74",
     ),
     "webm_simulator": (
         "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/"
         "ios-arm64-simulator/TaptionWebMCodecs.framework/TaptionWebMCodecs",
-        "1ccd729034cc74c0a2428ce62e8a15864b30892b13f8b102a0c622e4561050be",
+        "c74e571924c6cb6be3bd1ba02b3ac398099ba778c92cdec42a26eb223df397bb",
     ),
 }
 
@@ -75,6 +75,11 @@ FRAMEWORK_INFO_PLISTS = [
 ]
 
 NOTICE_FILES = [
+    "ios/Taption/Resources/ThirdPartyNotices/Cohere-Transcribe-Apache-2.0.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/D2Coding-OFL-1.1.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/FluentEmoji-MIT.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/PostHog-iOS-MIT.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/fontvibe-kaomoji-CC-BY-4.0.txt",
     "ios/Taption/Resources/ThirdPartyNotices/Taption-Third-Party-Notice-Index.txt",
     "ios/Taption/Resources/ThirdPartyNotices/Argmax-OSS-MIT.txt",
     "ios/Taption/Resources/ThirdPartyNotices/Argmax-OSS-NOTICES.txt",

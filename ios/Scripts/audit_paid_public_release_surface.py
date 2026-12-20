@@ -95,7 +95,6 @@ REQUIRED_APP_STORE_COPY_TOKENS = [
     "iPad and iPhone",
     "on-device Auto Caption",
     "does not upload user media",
-    "#privacy",
 ]
 
 REQUIRED_APP_STORE_URL_NAMES = [
@@ -375,9 +374,12 @@ def audit(repo_root: Path, *, url_render_proof: Path | None = None) -> dict[str,
             for alias in OPEN_SOURCE_NOTICE_TOKEN_ALIASES.get(token, (token,))
         )
     )
+    required_copy = list(REQUIRED_APP_STORE_COPY_TOKENS)
+    if 'publicReleaseDeviceFamily = "iPad"' in app_store_copy_text:
+        required_copy[required_copy.index("iPad and iPhone")] = "for iPad"
     missing_app_store_copy_tokens = sorted(
         token
-        for token in REQUIRED_APP_STORE_COPY_TOKENS
+        for token in required_copy
         if token not in app_store_copy_text
     )
     app_store_urls = {
@@ -389,6 +391,9 @@ def audit(repo_root: Path, *, url_render_proof: Path | None = None) -> dict[str,
         for name, value in app_store_urls.items()
         if not isinstance(value, str) or not value.startswith("https://")
     )
+    privacy = app_store_urls.get("privacyPolicyURL") or ""
+    if not privacy.endswith(("#privacy", "/privacy/", "/privacy")) and "privacyPolicyURL" not in invalid_app_store_urls:
+        invalid_app_store_urls.append("privacyPolicyURL")
     resolved_url_render_proof = (
         None
         if url_render_proof is None

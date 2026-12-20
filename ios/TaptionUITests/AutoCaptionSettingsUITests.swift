@@ -62,10 +62,8 @@ final class AutoCaptionSettingsUITests: XCTestCase {
     /// of the list's top and of the Cloud group.
     @MainActor
     func testModelListShowsOnDeviceAndCloudGroups() throws {
-        #if !targetEnvironment(simulator)
-        throw XCTSkip("Owned settings simulator only")
-        #else
         let app = launchFixture()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         openMenu(app)
         tap(app.buttons["button.video_analysis.tab.auto_caption"], in: app)
         let onDevice = app.descendants(matching: .any)["header.stt_model_group.on_device"].firstMatch
@@ -81,7 +79,6 @@ final class AutoCaptionSettingsUITests: XCTestCase {
         XCTAssertTrue(cloud.exists, "The Cloud group must be in the model list")
         attach(app, "model-list-cloud")
         dismissMenu(app)
-        #endif
     }
 
     @MainActor
@@ -135,6 +132,12 @@ final class AutoCaptionSettingsUITests: XCTestCase {
             "AISS_MAX_PRELOAD_SEGMENTS": "40", "AISS_DEBUG_PREMIUM_OVERRIDE": "premium",
             "AISS_FORCE_LAUNCH_AD_MODE": "0", "AISS_PRODUCT_SURFACE": "beta"
         ]
+        #if !targetEnvironment(simulator)
+        app.launchEnvironment.removeValue(forKey: "AISS_AUTOMATION_LOG_PATH")
+        app.launchEnvironment.removeValue(forKey: "AISS_PRELOAD_VIDEO_PATH")
+        app.launchEnvironment.removeValue(forKey: "AISS_PRELOAD_SRT_PATH")
+        app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
+        #endif
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         XCUIDevice.shared.orientation = .landscapeRight
         app.launch()

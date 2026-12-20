@@ -79,9 +79,15 @@ def audit(repo_root: Path) -> dict[str, Any]:
     iphone_orientations = set(info_plist.get("UISupportedInterfaceOrientations") or [])
     missing_ipad_orientations = sorted(REQUIRED_IPAD_ORIENTATIONS - ipad_orientations)
     missing_iphone_orientations = sorted(REQUIRED_IPHONE_ORIENTATIONS - iphone_orientations)
+    catalyst = release_device_families == ["2,6"]
+    phrases = (
+        ['TARGETED_DEVICE_FAMILY = "2,6"', 'family `1` is excluded from the shipped app target',
+         'public App Store release stays iPad-only']
+        if catalyst else REQUIRED_COMPATIBLE_DEVICE_PHRASES
+    )
     missing_compatible_device_phrases = sorted(
         phrase
-        for phrase in REQUIRED_COMPATIBLE_DEVICE_PHRASES
+        for phrase in phrases
         if phrase not in compatible_devices_text
     )
 
@@ -98,11 +104,21 @@ def audit(repo_root: Path) -> dict[str, Any]:
         ),
     }
 
+    if catalyst:
+        gates.pop("release_target_supports_ipad_and_iphone")
+        gates.pop("app_store_copy_declares_ipad_and_iphone")
+        gates["release_target_supports_ipad_and_catalyst"] = "SUPPORTS_MACCATALYST = YES;" in project_text
+        gates["app_store_copy_declares_ipad"] = (
+            'publicReleaseDeviceFamily = "iPad"' in app_store_copy_text
+            and "for iPad" in app_store_copy_text and "iPhone" not in app_store_copy_text
+        )
+    target_gate = "release_target_supports_ipad_and_catalyst" if catalyst else "release_target_supports_ipad_and_iphone"
+    copy_gate = "app_store_copy_declares_ipad" if catalyst else "app_store_copy_declares_ipad_and_iphone"
     findings: list[dict[str, Any]] = []
-    if not gates["release_target_supports_ipad_and_iphone"]:
+    if not gates[target_gate]:
         findings.append(
             {
-                "gate": "release_target_supports_ipad_and_iphone",
+                "gate": target_gate,
                 "path": str(PROJECT_PATH),
                 "release_device_families": release_device_families,
                 "expected": ["1,2"],
@@ -132,10 +148,10 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 "missing_phrases": missing_compatible_device_phrases,
             }
         )
-    if not gates["app_store_copy_declares_ipad_and_iphone"]:
+    if not gates[copy_gate]:
         findings.append(
             {
-                "gate": "app_store_copy_declares_ipad_and_iphone",
+                "gate": copy_gate,
                 "path": str(APP_STORE_COPY_PATH),
             }
         )
@@ -155,7 +171,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "missing_compatible_device_phrases": missing_compatible_device_phrases,
         },
         "notes": [
-            "The public Release target includes iPad and iPhone with shared product behavior.",
+            "Compare the Release family with the documented public scope.",
             "This is a source-surface audit; physical behavior still needs device-specific proof.",
         ],
     }

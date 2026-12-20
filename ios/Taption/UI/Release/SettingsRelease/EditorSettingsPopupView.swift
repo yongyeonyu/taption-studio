@@ -118,6 +118,7 @@ struct EditorSettingsPopupView: View {
     /// Current saved project package for the external AI opt-in (`FEAT-028`);
     /// `nil` when no saved project is open.
     var externalAIProjectURL: URL?
+    var onAgentCommand: (String, String?) -> Bool = { _, _ in false }
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
@@ -157,15 +158,7 @@ struct EditorSettingsPopupView: View {
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
 
     private var visibleCategories: [SettingsCategory] {
-        // First paid release (2026-11-16): the AI tab only said "Coming soon", so
-        // it is left out of the selector. `.ai`, `aiComingSoonContent` and
-        // `aiCategoryContent` stay in the source for when it reopens.
-        // DEBUG-only `FEAT-028` preview: `-FinalierExternalAIConnectionPreview`
-        // shows it again so the connection section can be checked in a
-        // simulator build. Release builds keep it closed.
-        let categories = SettingsCategory.allCases.filter {
-            $0 != .ai || Self.showsExternalAIConnectionPreview
-        }
+        let categories = SettingsCategory.allCases
         if showsVoiceSettings {
             return categories
         } else {
@@ -226,8 +219,7 @@ struct EditorSettingsPopupView: View {
                         accessibilityIdentifier: {
                             "button.settings.category.\($0.rawValue)"
                         },
-                        // Owner 2026-11-07: the AI tab reads as unavailable and opens "Coming soon".
-                        isDimmed: { $0 == .ai && !Self.showsExternalAIConnectionPreview },
+                        isDimmed: { _ in false },
                         onSelect: { selectedCategory = $0 }
                     )
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -241,13 +233,7 @@ struct EditorSettingsPopupView: View {
                             case .speech:
                                 speechCategoryContent
                             case .ai:
-                                // Owner 2026-11-06: the AI tab is closed for now and shows
-                                // only "Coming soon"; `aiCategoryContent` stays in the source.
-                                if Self.showsExternalAIConnectionPreview {
-                                    aiCategoryContent
-                                } else {
-                                    aiComingSoonContent
-                                }
+                                aiCategoryContent
                             case .system:
                                 systemCategoryContent
                         }
@@ -328,6 +314,10 @@ struct EditorSettingsPopupView: View {
                 selectedCategory = initialCategory
                 didApplyInitialNavigation = true
             }
+            normalizeSelectedCategory()
+        }
+        .onChange(of: initialCategory) { _, category in
+            selectedCategory = category
             normalizeSelectedCategory()
         }
         .onChange(of: showsVoiceSettings) { _, newValue in

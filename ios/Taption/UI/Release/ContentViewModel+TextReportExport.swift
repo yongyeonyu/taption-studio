@@ -98,6 +98,7 @@ extension ContentViewModel {
         let kind = textReportExportPayload?.kind.rawValue ?? ""
         isTextReportExportPresented = false
         textReportExportPayload = nil
+        EditorExportReceipt.resolve(self, "report", result)
         switch result {
         case .success(let url):
             logAutomation(
@@ -122,6 +123,7 @@ extension ContentViewModel {
 
     private func presentTextReportExport(_ payload: TextReportExportPayload, event: String) {
         textReportExportPayload = payload
+        EditorExportReceipt.bind(self, "report")
         isTextReportExportPresented = true
         logAutomation(
             event,

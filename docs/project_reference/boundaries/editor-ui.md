@@ -589,3 +589,30 @@ Help, keyboard, project browser, popups, proofreading, find/replace, style prese
 - Proof: `PhoneTabBarCatalogTests`, `ProjectMenuPopupPlacementTests` and
   `PhoneSurfaceScreenshotUITests`, which also checks that the tab row carries
   history only in landscape.
+
+## Editor agent requests (KOVER1218B)
+
+- AI Settings owns the selected agent and session in EditorAgentConnectionView. The relay holds a ten-minute queue with one outstanding request. The editor retains no persistent agent credentials. Cloud recognition keys stay in their existing Keychain stores.
+- Only an explicit approval routes an action to EditorCanvasView. Check availability in the editor, keep project media on device and keep the normal final confirmation for outputs. Ending a session invalidates pending approvals. Dispatched means the editor received the action. It does not prove completion.
+- The development relay and its tests live in server/finalier-relay. The prototype is independent of Plan, the team chat and their credentials. No background execution guarantee.
+
+### Editor actions and authenticated hub (BYOA1218D2)
+
+- MGRBYOA002 · EditorAgentSettingsForm hosts BYOAAppSettings for finalier. The SDK owns manager registration and MCP and bridge counts. These do not indicate online presence or authorize an edit. EditorHubPanel owns recipient, allowed input choices, local preview and final approval. The manager owns PIN and biometric verification.
+- EditorAgentTool owns argument validation. EditorCanvasView+AgentTools calls the editor's existing operations. AgentClipPreview retains local selection identity. The server receives numeric frame data only. Approval displays the requested operation and any supplied text or numeric input.
+- The development relay's list_actions response names the allowed value formats and panel operations. A panel operation needs the underlying action grant as well. A plain panel request still opens the panel. Decisions bind the request ID to the action and value. File selection, sharing, cloud consent, subscription checks and project save prompts remain in the app.
+- The optional central hub uses a separate authenticated product account. No account or host is inferred from the invitation endpoint. Keep hub offers scoped to the local preview and never resume a running job as a new edit. The development relay must not be exposed as a login service.
+
+### Hub proposals and product tickets (HUBAUTH181)
+
+- The signed-in product account layer supplies EditorHubIdentity. Its postTicket callback must send a bodyless, authenticated native POST to /v1/finalier/agent-ticket on the trusted product service. Only that service may mount productTicketEndpoint from server/finalier-relay/hub-ticket.mjs. The installation verifier must authenticate the bearer, map the owner and enrolled device, and confirm FINALiER entitlement and BYOA consent. The development relay cannot serve as that verifier.
+- The private ES256 key stays on the product service. The central hub validates issuer, product and expiry. Model purposes are empty. The sign-in provider and trusted issuer registration remain external prerequisites.
+- EditorHubOffers owns ephemeral proposal IDs. The active page publishes up to 50 offers. Input values are selected in the app and never sent in the proposal. EditorExportReceipt follows save_project and nine video, subtitle and text exports through TaskLocal dispatch and owner-specific picker or background job callbacks. A successful write or a retained result is required for completion. Other operations including analysis still acknowledge dispatch. A running job must never be executed again on reconnection.
+
+### FINALiER connector boundaries (HUBRC51219)
+
+- EditorHubIdentity.authenticated accepts a product account UUID, its approved tools and an access-token callback from the signed-in product layer. Set FINALIER_ACCOUNT_HOST only to the trusted product backend. The hub and product origins are separate. A missing account provider leaves the login gate closed.
+- Mount productTicketEndpoint with installationAuthenticator on the product service. Verify a short-lived ES256 access token for finalier, then look up its active session by jti. Require subject and enrolled device equality, product entitlement, explicit consent and an allowlist. Use distinct verification and ticket signing keys. The public registration belongs with the hub operator. Never send a product access token to an agent.
+- The optional REST adapter in server/finalier-relay/agent-bridge.mjs runs in the trusted connector, using the common bridgeClient with an individually issued REST grant. The authenticated product provider must inject a secure delivery callback. The owner chooses Pickle or Keyring and one tool per five-minute grant. Publish to that bridge only. Bind each alias to its own grant in secure storage. Only choices, preview and status are exposed. The server derives the requesting principal from that grant. Expiry or revocation requires a new explicit grant. The shared package is a sibling workspace prerequisite.
+- Keep raw media, typed arguments, filenames, and result URLs on device. Retry only status delivery. Reopening the editor must never rerun a running operation. Process termination can lose unreported results. Approval is still required on device.
+- EditorAgentExecution.swift owns local approval, one-time claims and successful result IDs per command. A clip edit requires readback of the same document, clip and new boundary. File output requires the editor result callback. The local workflow checks the stored proposal and receipt before completion. A dispatch-only action does not enter the completed state.

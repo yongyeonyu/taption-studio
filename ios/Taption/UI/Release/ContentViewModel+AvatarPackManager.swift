@@ -18,7 +18,7 @@ extension ContentViewModel {
 #endif
     }
 
-    func presentAvatarPackManager() {
+    func presentAvatarPackManager(importPack: Bool = false) {
         avatarPackManager.dependencies = AvatarPackManagerCoordinator.Dependencies(
             projectCharacters: { [weak self] in
                 guard let self else { return [] }
@@ -35,7 +35,7 @@ extension ContentViewModel {
             },
             automationSheetURL: Self.automationAvatarSheetURL
         )
-        avatarPackManager.present()
+        avatarPackManager.present(importPack: importPack)
         logAutomation("avatar_pack_manager_presented", fields: [
             "has_project": .bool(loadedAISSProjectURL != nil)
         ])

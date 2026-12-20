@@ -109,7 +109,7 @@ def list_ids(body: str, field: str) -> tuple[str, ...]:
 
 def package_manifests(root: Path) -> dict[str, PackageManifest]:
     manifests: dict[str, PackageManifest] = {}
-    manifest_paths = sorted((root / "ios/Packages").glob("*/Package.swift"))
+    manifest_paths = sorted((root / "ios/Packages").glob("*/Package.swift")) + list((root / "ios/../../BOKKI BYOA").glob("Package.swift"))
     path_to_name: dict[Path, str] = {}
 
     for path in manifest_paths:

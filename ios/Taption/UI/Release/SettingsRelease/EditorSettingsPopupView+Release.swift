@@ -2041,15 +2041,6 @@ extension EditorSettingsPopupView {
     var systemCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             voiceInputLocaleRow
-            // ELB1212A01: the user's own cloud recognition keys (Keychain, this device only).
-            // AITAB1213 (owner 2026-12-14): shown here only while the AI tab
-            // is closed; once it opens, its API Keys sub-tab is their one place.
-            if SettingsCloudKeySectionPlacement.shows(
-                .system,
-                connectionPreviewEnabled: Self.showsExternalAIConnectionPreview
-            ) {
-                CloudRecognitionSettingsSection()
-            }
             temporaryStorageRow
             modelStorageRow
             storageBreakdownRow

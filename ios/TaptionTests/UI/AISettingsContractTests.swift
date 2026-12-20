@@ -125,30 +125,15 @@ struct AISettingsContractTests {
         #expect(AISettingsTab.agentConnection.rawValue == "providers")
     }
 
-    @Test @MainActor func onlyCorrectionNotesOpensWithoutTheConnectionPreview() {
+    @Test @MainActor func keyAndAgentTabsOpenWithoutTheConnectionPreview() {
         #expect(AISettingsTab.allCases.filter { $0.isEnabled(connectionPreviewEnabled: false) }
-            == [.correctionNotes])
+            == [.apiKeys, .agentConnection, .correctionNotes])
         #expect(AISettingsTab.allCases.filter { $0.isEnabled(connectionPreviewEnabled: true) }
             == [.apiKeys, .agentConnection, .apiConnection, .correctionNotes])
     }
 
-    /// Owner 2026-12-14 ("API 키 탭에만"): exactly one place.
-    @Test @MainActor func cloudKeyCardsAreInAPIKeysWhileTheAITabIsOpenAndInSystemWhileItIsClosed() {
-        // AI tab open: API Keys only, System no longer shows them.
-        #expect(SettingsCloudKeySectionPlacement.shows(.aiAPIKeys, connectionPreviewEnabled: true))
-        #expect(!SettingsCloudKeySectionPlacement.shows(.system, connectionPreviewEnabled: true))
-        #expect(AISettingsTab.apiKeys.isEnabled(connectionPreviewEnabled: true))
-        // AI tab closed: System keeps them; API Keys cannot be reached.
-        #expect(SettingsCloudKeySectionPlacement.shows(.system, connectionPreviewEnabled: false))
-        #expect(!SettingsCloudKeySectionPlacement.shows(.aiAPIKeys, connectionPreviewEnabled: false))
-        #expect(!AISettingsTab.apiKeys.isEnabled(connectionPreviewEnabled: false))
-        // Never both, never neither.
-        for enabled in [false, true] {
-            let shown = [SettingsCloudKeySectionPlacement.Surface.system, .aiAPIKeys].filter {
-                SettingsCloudKeySectionPlacement.shows($0, connectionPreviewEnabled: enabled)
-            }
-            #expect(shown.count == 1)
-        }
+    @Test @MainActor func cloudKeyProvidersAreAvailableInAISettings() {
+        #expect(AISettingsAPIKeyEntry.allCases.compactMap(\.cloudSTTProvider) == [.cartesiaInk, .elevenLabsScribe])
         #expect(AISettingsAPIKeyEntry.allCases == [.claude, .cartesiaInk, .elevenLabsScribe])
         #expect(AISettingsAPIKeyEntry.allCases.map(\.cloudSTTProvider)
             == [nil, .cartesiaInk, .elevenLabsScribe])

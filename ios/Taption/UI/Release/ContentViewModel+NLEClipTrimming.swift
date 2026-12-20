@@ -934,3 +934,69 @@ extension NLEClipTrimLivePreviewStore {
         ]
     }
 }
+
+/// IDs and URLs stay on device. Only the numeric projection is shared.
+nonisolated struct AgentClipPreview: Equatable, Sendable {
+    // These identities are strictly local, including for unsaved Photos assets.
+    let mediaURL: URL?
+    let photoIdentifier: String?
+    let subtitleID: UUID?
+    let decorID: String?
+
+    func sameDocument(as other: Self) -> Bool {
+        project == other.project && mediaURL == other.mediaURL && photoIdentifier == other.photoIdentifier
+    }
+
+    let project: URL?
+    let revision: Int
+    let subtitleRevision: Int
+    let clip: String?
+    let fps: Double
+    let start: Int
+    let end: Int
+    let delta: Int
+    let issue: String?
+
+    var publicState: [String: Int] {
+        guard clip != nil else { return ["selected": 0] }
+        return ["selected": 1, "start": start, "end": end, "proposedEnd": end - delta,
+                "fpsMilli": Int((fps * 1000).rounded()), "canTrim": issue == nil ? 1 : 0]
+    }
+}
+
+extension ContentViewModel {
+    func agentClipPreview() -> AgentClipPreview {
+        let fps = nleTimelinePrimaryFPS
+        let clip = selectedNLEClipID.flatMap { id in nleTimelineClips.first { $0.id == id } }
+        func preview(_ issue: String?, delta: Int = 0) -> AgentClipPreview {
+            AgentClipPreview(mediaURL: selectedVideoURL, photoIdentifier: selectedPhotoLibraryVideoIdentifier,
+                subtitleID: selectedSubtitleID, decorID: decor.selectedItemID,
+                project: loadedAISSProjectURL, revision: nleTimelineClipsRevision,
+                subtitleRevision: subtitleSourceRevision, clip: clip?.id,
+                fps: fps.isFinite && (1...1000).contains(fps) ? fps : 0,
+                start: clip?.timelineStartFrame ?? 0, end: clip?.timelineEndFrame ?? 0,
+                delta: delta, issue: issue)
+        }
+        guard let clip else { return preview("no_selection") }
+        guard fps.isFinite, (1...1000).contains(fps), clip.kind == .video || clip.timelineTrackType == "video"
+        else { return preview("unsupported_clip") }
+        let delta = Int((2 * fps).rounded())
+        guard clip.timelineEndFrame - clip.timelineStartFrame > delta else { return preview("too_short") }
+        guard let availability = NLEMulticlipTimelinePlanner.adjustmentAvailability(
+            for: clip.id, in: nleTimelineClips, timelineFPS: fps, minimumFrameCount: 1
+        ), resolvedNLEClipBoundarySnap(clip: clip, availability: availability,
+            edge: .trailing, direction: .shorten, requestedFrameDelta: delta,
+            minimumFrameCount: 1).frameDelta == delta,
+            case let .success(.trimmed(result)) = NLESingleVideoTrackEditor.apply(
+                .trim(clipID: clip.id, edge: .trailing, direction: .shorten,
+                      frameDelta: delta, minimumFrameCount: 1), to: nleTimelineClips, timelineFPS: fps),
+            result.appliedFrameDelta == delta, result.timelineEndFrame == clip.timelineEndFrame - delta
+        else { return preview("trim_unavailable") }
+        return preview(nil, delta: delta)
+    }
+
+    func applyAgentClipPreview(_ approved: AgentClipPreview) -> Bool {
+        guard approved.issue == nil, approved == agentClipPreview() else { return false }
+        return adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: approved.delta)
+    }
+}

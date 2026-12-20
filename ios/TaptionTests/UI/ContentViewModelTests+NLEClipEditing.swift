@@ -2014,6 +2014,39 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips == clipsBefore)
     }
 
+    @Test func agentSelectionStaysLocalAndRejectsDifferentUnsavedMedia() {
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.selectedPhotoLibraryVideoIdentifier = "synthetic-A"
+        let first = model.agentClipPreview()
+        model.selectedPhotoLibraryVideoIdentifier = "synthetic-B"
+        let second = model.agentClipPreview()
+        #expect(!first.sameDocument(as: second))
+        #expect(first.publicState == second.publicState)
+        model.decor.selectedItemID = "synthetic-item"
+        #expect(model.agentClipPreview() != second)
+        #expect(model.agentClipPreview().publicState == second.publicState)
+    }
+
+    @Test func agentClipPreviewRejectsStaleAndReplayedApprovalAndSupportsUndo() throws {
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        #expect(model.agentClipPreview().issue == "no_selection")
+        appendNLEMetadataClip(to: model, sourceName: "First.mov", duration: 3, fps: 30,
+                              resolution: CGSize(width: 1920, height: 1080))
+        let first = try #require(model.nleTimelineClips.first)
+        #expect(model.focusNLEClip(first.id))
+        let preview = model.agentClipPreview()
+        #expect(preview.delta == 60)
+        #expect(model.nleTimelineClips.first?.timelineEndFrame == first.timelineEndFrame)
+        #expect(model.applyAgentClipPreview(preview))
+        #expect(model.nleTimelineClips.first?.timelineEndFrame == first.timelineEndFrame - 60)
+        #expect(!model.applyAgentClipPreview(preview))
+        #expect(model.agentClipPreview().issue == "too_short")
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.first?.timelineEndFrame == first.timelineEndFrame)
+        #expect(!model.applyAgentClipPreview(preview))
+    }
+
     @Test func selectedNLEClipShortenRipplesFollowingClipSubtitleAndVADRanges() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

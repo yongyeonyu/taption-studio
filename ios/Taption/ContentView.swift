@@ -8,6 +8,8 @@ import UIKit
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    @State private var finalierAISettingsRequest: UUID?
+    @State private var showHomeAISettings = false
     @StateObject private var model: ContentViewModel
     @StateObject private var srtDocumentPreview = SRTDocumentPreviewCoordinator()
     @StateObject private var subtitleTranslationCoordinator: AutoCaptionTranslationCoordinator
@@ -948,6 +950,14 @@ struct ContentView: View {
     }
 
     private func openExternalDocument(_ url: URL) {
+        if FinalierBYOASettingsRoute.accepts(url) {
+            if model.isHomeScreen {
+                showHomeAISettings = true
+            } else {
+                finalierAISettingsRequest = UUID()
+            }
+            return
+        }
         // Open In / Files: a `.finalier` package opens through the same
         // guarded path as the project browser.
         if TaptionFinalierDocumentType.isProjectPackage(url) {
@@ -990,6 +1000,7 @@ struct ContentView: View {
 
     private var mainNavigationPresentationBaseUnerased: some View {
         mainViewContent
+                .environment(\.finalierAISettingsRequest, $finalierAISettingsRequest)
                 // `fullScreenCover` blocks normal SwiftUI controls, but this
                 // editor also owns window-level UIKit recognizers. Disable the
                 // underlying tree as a second line of defence while Help owns
@@ -2333,6 +2344,19 @@ struct ContentView: View {
             .onChange(of: model.isHomeScreen) { _, home in if home { captionOutputChoice.cancel() } }
             .onDisappear { captionOutputChoice.cancel() }
             .onOpenURL(perform: openExternalDocument)
+            .sheet(isPresented: $showHomeAISettings) {
+                NavigationStack {
+                    EditorAgentConnectionView(dispatch: { _, _ in false })
+                        .environment(\.appUILocalization, appUILocalization)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(appUILocalization.text(AppUIStrings.commonCancelTitle)) {
+                                    showHomeAISettings = false
+                                }
+                            }
+                        }
+                }
+            }
             .sheet(isPresented: Binding(
                 get: { srtDocumentPreview.session != nil },
                 set: { if !$0 { srtDocumentPreview.close() } }
@@ -3574,13 +3598,16 @@ struct ContentView: View {
                 guard !batchCaptionQueue.isForegroundDocumentLocked, !captionOutputChoice.isActive,
                       !model.isSubtitleVideoExportInProgress, !model.autoCaptionMenuRunState.isRunning,
                       !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
+                let receipt = EditorExportReceipt.current
                 let export = {
                     if destination != .webVTT, !destination.isTextReportExport {
                         model.applyEditorInterfaceSettings(
                             model.editorInterfaceSettings.updatingSubtitleSaveFormat(saveFormat)
                         )
                     }
-                    model.requestSubtitleStyleFooterExport(destination: destination, styleSettings: settings)
+                    EditorExportReceipt.$current.withValue(receipt) {
+                        model.requestSubtitleStyleFooterExport(destination: destination, styleSettings: settings)
+                    }
                 }
                 guard destination == .transparentMOV || destination == .videoWithSubtitles else { export(); return }
                 let project = model.loadedAISSProjectURL
@@ -3758,6 +3785,38 @@ struct ContentView: View {
         // modifier copies the whole `EditorCanvasView` value onto the stack,
         // which overflowed the 1 MB device main stack on opening the editor.
         .stackErased()
+        .environment(\.agentClipBridge, AgentClipBridge(
+            manage: { tool in
+                guard !batchCaptionQueue.isForegroundDocumentLocked, !model.isHomeScreen else { return false }
+                switch tool {
+                case .helpTour: beginCoreTour()
+                case .avatarImport:
+                    guard model.avatarPackManager.state == nil else { return false }
+                    model.presentAvatarPackManager(importPack: true)
+                case .mediaCopy:
+                    guard model.loadedAISSProjectURL != nil, model.finalierMediaManager.state == nil,
+                          !model.isHelpPracticeSession else { return false }
+                    model.presentFinalierMediaManager(copyMedia: true)
+                case .reviewImport, .reviewCaptions:
+                    guard model.loadedAISSProjectURL != nil, model.reviewPackage.state == nil,
+                          !model.isHelpPracticeSession else { return false }
+                    model.presentReviewPackage()
+                    guard model.reviewPackage.state?.hasProject == true else { return false }
+                    if tool == .reviewImport { model.reviewPackage.requestImport() }
+                    else {
+                        model.reviewPackage.setIncludesMedia(false)
+                        model.reviewPackage.setIncludesCaptions(true)
+                    }
+                default: return false
+                }
+                return true
+            },
+            preview: { model.agentClipPreview() },
+            apply: { preview in
+                guard !batchCaptionQueue.isForegroundDocumentLocked else { return false }
+                return model.applyAgentClipPreview(preview)
+            }
+        ))
         .environmentObject(clipReorderModeCoordinator)
         .environment(\.batchCaptionQueueCoordinator, batchCaptionQueue)
         .environment(\.batchCaptionQueueCutExportPresentation, BatchCaptionQueueCutExportPresentation(

@@ -2,6 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>FINALiER BYOA settings</string>
+			<key>CFBundleURLSchemes</key>
+			<array><string>bokki-byoa-finalier</string></array>
+		</dict>
+	</array>
+	<key>FINALIER_BYOA_ISSUER</key>
+	<string>$(FINALIER_BYOA_ISSUER)</string>
+	<key>FINALIER_ACCOUNT_HOST</key>
+	<string>$(FINALIER_ACCOUNT_HOST)</string>
+	<key>FINALIER_BYOA_HUB_HOST</key>
+	<string>$(FINALIER_BYOA_HUB_HOST)</string>
+	<key>FINALIER_BYOA_PREVIEW_ENABLED</key>
+	<string>$(FINALIER_BYOA_PREVIEW_ENABLED)</string>
+	<key>FINALIER_BYOA_HOST</key>
+	<string>$(FINALIER_BYOA_HOST)</string>
     <key>POSTHOG_API_KEY</key>
     <string>$(POSTHOG_API_KEY)</string>
     <key>POSTHOG_HOST</key>

@@ -106,6 +106,14 @@
       "scope": "shipping"
     },
     {
+      "id": "bokkibyoa",
+      "name": "BOKKIBYOA",
+      "version": "1.0.0-rc.5",
+      "kind": "package",
+      "sourceOwner": "ios/../../BOKKI BYOA/README.md",
+      "scope": "shipping"
+    },
+    {
       "id": "finalierprojectformatkit",
       "name": "FinalierProjectFormatKit",
       "version": "01.04.00",

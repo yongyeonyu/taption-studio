@@ -144,7 +144,7 @@ extension EditorCanvasView {
         }
     }
 
-    private func performRemappableKeyboardShortcut(_ actionID: String) {
+    func performRemappableKeyboardShortcut(_ actionID: String) {
         HelpPracticeSignalLedger.shared.recordShortcut(actionID)
         switch actionID {
         case "play_pause": onTogglePlayback()

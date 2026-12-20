@@ -1,6 +1,6 @@
 import XCTest
 
-/// ELB1212A01: Settings > System shows where the user enters their own
+/// ELB1212A01: Settings > AI shows where the user enters their own
 /// Cartesia and ElevenLabs keys, without the DEBUG AI-tab preview flag.
 final class CloudRecognitionKeySettingsUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -8,7 +8,7 @@ final class CloudRecognitionKeySettingsUITests: XCTestCase {
     }
 
     @MainActor
-    func testSystemSettingsShowCloudRecognitionKeyFields() throws {
+    func testAISettingsShowCloudRecognitionKeyFields() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone, "Settings opens through the iPad toolbar here")
         let app = XCUIApplication()
         app.applyTaptionTestDefaults()
@@ -19,13 +19,14 @@ final class CloudRecognitionKeySettingsUITests: XCTestCase {
         let settings = element("button.settings", in: app)
         XCTAssertTrue(settings.waitForExistence(timeout: 45), "Settings button not found")
         settings.tap()
-        let system = element("button.settings.category.system", in: app)
-        XCTAssertTrue(system.waitForExistence(timeout: 10), "System category not found")
-        system.tap()
+        let ai = element("button.settings.category.ai", in: app)
+        XCTAssertTrue(ai.waitForExistence(timeout: 10), "AI category not found")
+        ai.tap()
         RunLoop.current.run(until: Date().addingTimeInterval(2))
-        attach("system-tab", app)
+        attach("ai-tab", app)
 
         let scroll = element("panel.settings", in: app).descendants(matching: .scrollView).firstMatch
+        var heights: [CGFloat] = []
         for identifier in [
             "field.settings.cloud_recognition.key",
             "field.settings.cloud_recognition.key.elevenlabs"
@@ -34,7 +35,11 @@ final class CloudRecognitionKeySettingsUITests: XCTestCase {
             for _ in 0..<10 where !(field.exists && field.isHittable) {
                 if scroll.exists { scroll.swipeUp() } else { element("panel.settings", in: app).swipeUp() }
             }
-            XCTAssertTrue(field.waitForExistence(timeout: 5), "\(identifier) not found in Settings > System")
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "\(identifier) not found in Settings > AI")
+            heights.append(field.frame.height)
+            let suffix = identifier.hasSuffix(".elevenlabs") ? ".elevenlabs" : ""
+            XCTAssertTrue(element("button.settings.cloud_recognition.open_keys"+suffix, in: app).exists)
+            XCTAssertTrue(app.staticTexts[suffix.isEmpty ? "Cartesia Ink API" : "Eleven Labs Scribe API"].exists)
             let save = element(
                 identifier.replacingOccurrences(of: "field.", with: "button.")
                     .replacingOccurrences(of: ".key", with: ".save_key"),
@@ -43,6 +48,7 @@ final class CloudRecognitionKeySettingsUITests: XCTestCase {
             XCTAssertTrue(save.exists, "Save button missing beside \(identifier)")
             attach(identifier, app)
         }
+        XCTAssertEqual(heights.first, heights.last)
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {

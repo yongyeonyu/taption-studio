@@ -1,0 +1,120 @@
+openapi: 3.1.0
+info:
+  title: FINALiER agent
+  version: 1.0.0
+security:
+  - sessionKey: []
+components:
+  schemas:
+    Proposal:
+      type: object
+      additionalProperties: false
+      required: [conversation, command, target, options, revision, tool]
+      properties:
+        conversation: {type: string, format: uuid}
+        command: {type: string, format: uuid}
+        target: {type: string, format: uuid}
+        options: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0}
+        tool: {type: string, pattern: '^[a-z][a-z0-9_.]{0,63}$'}
+  securitySchemes:
+    sessionKey:
+      type: http
+      scheme: bearer
+paths:
+  /app:
+    get:
+      operationId: get_command_results
+      description: Read supported actions, scope, sequence, pending request and decision history.
+      responses:
+        '200':
+          description: Session state
+          headers:
+            ETag:
+              schema: {type: string}
+        '304': {description: Unchanged}
+        '401': {description: Expired or revoked}
+  /read:
+    get:
+      operationId: list_actions
+      responses:
+        '200': {description: Same session state as /app}
+  /command:
+    post:
+      operationId: request_edit
+      description: Queue one request for review in the foreground editor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, id]
+              properties:
+                id: {type: string, pattern: '^[a-zA-Z0-9_-]{1,64}$'}
+                value: {type: string, maxLength: 1024, description: Required for actions listed in formats. Optional panel operation followed by a space and the required argument if any. See list_actions.}
+                action: {type: string, pattern: '^[a-z0-9_]{1,64}$'}
+      responses:
+        '200': {description: Duplicate request, existing decision returned}
+        '202': {description: Awaiting approval}
+        '400': {description: Invalid action or ID}
+        '403': {description: Read-only session}
+        '409': {description: ID conflict or another pending request}
+  /v1/capabilities:
+    get:
+      operationId: capabilities
+      responses:
+        '200': {description: Scoped tools and permissions}
+  /v1/choices:
+    get:
+      operationId: list_choices
+      parameters:
+        - name: offset
+          in: query
+          description: Omit for the first 50 proposals. Pass 50 to retrieve the remainder.
+          schema: {type: integer, enum: [50]}
+      responses:
+        '200':
+          description: Current proposals for editor approval
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Proposal'}
+        '403': {description: Preview permission required}
+  /v1/commands:
+    post:
+      operationId: submit_choice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Proposal'}
+      responses:
+        '200': {description: Pending approval or previous receipt for this proposal}
+        '403': {description: Write permission required}
+        '409': {description: Stale or modified proposal or editor busy}
+  /v1/commands/{command}:
+    get:
+      operationId: proposal_status
+      parameters:
+        - name: command
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200': {description: Proposal with current phase and progress}
+        '404': {description: No receipt for this session}
+  /v1/events:
+    get:
+      operationId: changes
+      parameters:
+        - name: after_seq
+          in: query
+          required: true
+          schema: {type: integer, minimum: 0}
+      responses:
+        '200': {description: Change page and next cursor}
+        '304': {description: Unchanged}
+        '409': {description: Invalid cursor}

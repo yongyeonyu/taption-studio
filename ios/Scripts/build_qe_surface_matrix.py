@@ -215,7 +215,8 @@ def phone_action_identifier(case: str) -> str:
 
 
 def ai_settings_tab_identifier(case: str) -> str:
-    return f"button.settings.ai.tab.{case}"
+    raw = {"apiKeys": "api_keys", "agentConnection": "providers", "apiConnection": "api_connection"}
+    return f"button.settings.ai.tab.{raw.get(case, case)}"
 
 
 def parse_accessibility_identifiers(repo_root: Path) -> tuple[dict[str, list[SourceRef]], list[SourceRef]]:
@@ -1007,7 +1008,7 @@ def build_inventory(repo_root: Path, rendered_hierarchy: Path | None = None) -> 
         "pad_menu_cases_unique": len(set(catalogs["bottom_menu_item_cases"])) == len(catalogs["bottom_menu_item_cases"]),
         "pad_visible_cases_are_catalog_cases": set(catalogs["pad_left_item_cases"] + catalogs["pad_right_item_cases"]).issubset(set(catalogs["bottom_menu_item_cases"])),
         "phone_visible_cases_are_catalog_cases": set(catalogs["phone_tab_item_cases"] + catalogs["phone_more_item_cases"]).issubset(set(catalogs["phone_tab_bar_action_cases"])),
-        "ai_settings_tabs_are_stable": catalogs["ai_settings_tab_cases"] == ["providers", "subtitleLearning", "correctionNotes"],
+        "ai_settings_tabs_are_stable": catalogs["ai_settings_tab_cases"] == ["apiKeys", "agentConnection", "apiConnection", "subtitleLearning", "correctionNotes"],
         "literal_accessibility_identifiers_unique_after_source_merge": len(rows) == len(set(rows)),
         "no_duplicate_case_ids": len(inventory) == len({row["case_id"] for row in inventory}),
     }

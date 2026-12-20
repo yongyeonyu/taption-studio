@@ -380,18 +380,28 @@ public actor SpeechRuntimeDecoder {
         let tokenizerFolder = self.tokenizerFolder
         let result = try await preparedModels.acquire(key: path) {
             Self.prepareTokenizerFolder(tokenizerFolder)
-            let config = WhisperKitConfig(
-                modelFolder: modelFolder.path,
-                tokenizerFolder: tokenizerFolder,
-                computeOptions: Self.computePolicy.modelComputeOptions,
-                verbose: false,
-                logLevel: .error,
-                prewarm: false,
-                load: true,
-                download: false,
-                useBackgroundDownloadSession: false
-            )
-            return PreparedModel(kit: try await WhisperKit(config))
+            func configuration(_ options: ModelComputeOptions) -> WhisperKitConfig {
+                return WhisperKitConfig(
+                    modelFolder: modelFolder.path,
+                    tokenizerFolder: tokenizerFolder,
+                    computeOptions: options,
+                    verbose: false,
+                    logLevel: .error,
+                    prewarm: false,
+                    load: true,
+                    download: false,
+                    useBackgroundDownloadSession: false
+                )
+            }
+            var options = Self.computePolicy.modelComputeOptions
+            do {
+                return PreparedModel(kit: try await WhisperKit(configuration(options)))
+            } catch {
+                try Task.checkCancellation()
+                guard WhisperEncoderRecovery.shouldRetry(modelFolder, error: error) else { throw error }
+                options.audioEncoderCompute = .cpuOnly
+                return PreparedModel(kit: try await WhisperKit(configuration(options)))
+            }
         }
         return (result.resource.kit, result.cacheHit, result.joinedInFlight)
     }

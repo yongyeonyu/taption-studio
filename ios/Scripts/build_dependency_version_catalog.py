@@ -111,7 +111,7 @@ def package_manifests(root: Path) -> dict[str, PackageManifest]:
     manifests: dict[str, PackageManifest] = {}
     # Match the dependency graph's package roots, not nested frozen candidates
     # or SwiftPM checkouts owned by those packages.
-    for manifest in sorted((root / "ios/Packages").glob("*/Package.swift")):
+    for manifest in sorted((root / "ios/Packages").glob("*/Package.swift")) + list((root / "ios/../../BOKKI BYOA").glob("Package.swift")):
         relative = str(manifest.relative_to(root))
         text = manifest.read_text(encoding="utf-8")
         name = require_match(
@@ -361,6 +361,11 @@ def validate_versioned_help_notices(
 
 def package_version_info(root: Path, manifest: PackageManifest) -> tuple[str, str]:
     package_root = root / Path(manifest.relative_path).parent
+    if manifest.name == "BOKKIBYOA" and manifest.relative_path == "ios/../../BOKKI BYOA/Package.swift":
+        owner = str((package_root / "README.md").relative_to(root))
+        text = (root / owner).read_text(encoding="utf-8")
+        label = "로컬" if re.search(r"로컬\s+\d", text) else "운영"
+        return require_match(text, label + r"\s+(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)(?![\w.-])", owner), owner
     candidates = sorted(
         package_root.glob(f"Sources/{manifest.name}/{manifest.name}Version.swift")
     )

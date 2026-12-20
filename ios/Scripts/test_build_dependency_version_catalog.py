@@ -21,6 +21,20 @@ ROOT = SCRIPT_DIR.parents[1]
 
 
 class DependencyVersionCatalogTests(unittest.TestCase):
+    def test_byoa_version_prefers_local_build_over_live_badge(self) -> None:
+        manifest = catalog.PackageManifest(
+            "BOKKIBYOA", "ios/../../BOKKI BYOA/Package.swift", (), frozenset(), ()
+        )
+        for text, version in [
+            ("## AI 연결 시작하기 · [운영 1.0.0-rc.5](Docs/LIVE-05.md)", "1.0.0-rc.5"),
+            ("운영 1.0.0-rc.4 · 로컬 1.0.0-rc.5", "1.0.0-rc.5"),
+        ]:
+            with mock.patch.object(Path, "read_text", return_value=text):
+                self.assertEqual(catalog.package_version_info(ROOT, manifest)[0], version)
+        with mock.patch.object(Path, "read_text", return_value="운영 미확인"):
+            with self.assertRaises(ValueError):
+                catalog.package_version_info(ROOT, manifest)
+
     def test_catalog_matches_linked_products_and_declared_runtimes(self) -> None:
         manifest = catalog.build_catalog(ROOT)
         entries = manifest["entries"]
@@ -49,7 +63,7 @@ class DependencyVersionCatalogTests(unittest.TestCase):
             {
                 item["name"]
                 for item in package_rows
-                if item["sourceOwner"].startswith("ios/Packages/")
+                if item["sourceOwner"].startswith("ios/Packages/") or item["sourceOwner"] == "ios/../../BOKKI BYOA/README.md"
             },
             set(manifests),
         )

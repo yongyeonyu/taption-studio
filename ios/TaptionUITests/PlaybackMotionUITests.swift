@@ -109,8 +109,16 @@ final class PlaybackMotionUITests: XCTestCase {
         let beforeScreenshot = XCUIScreen.main.screenshot()
         attach(beforeScreenshot, named: "playback-motion-before-play")
 
-        // Real touch: press Play.
+        // Continuous display-link animations can keep XCTest waiting for 60 s
+        // after the tap. Only this test instance should skip animation waits.
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        let tapTime = ProcessInfo.processInfo.systemUptime
         playButton.tap()
+        let tapSeconds = ProcessInfo.processInfo.systemUptime - tapTime
+        guard tapSeconds < 5 else {
+            XCTFail("Playback sampling missed the start: tap blocked for \(tapSeconds)s")
+            return
+        }
 
         // Sample the live playhead frame over time to build the motion series.
         var samples: [(t: TimeInterval, frame: Int)] = []
@@ -137,6 +145,7 @@ final class PlaybackMotionUITests: XCTestCase {
             "Too few playhead frame samples captured; the frame seam may not be updating"
         )
 
+        print("PLAYBACK_SAMPLES tap=\(tapSeconds) frames=\(samples.map { $0.frame }) times=\(samples.map { $0.t })")
         // Monotonic (non-decreasing) — the playhead must never jump backward.
         for index in 1..<samples.count {
             XCTAssertGreaterThanOrEqual(

@@ -61,6 +61,10 @@ STATE_OBJECT_RE = re.compile(
 BASELINE_SOURCE_OWNER_COUNTS = {
     "ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift|type|struct|PlayheadSnapCandidateCache": 1,
     "ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift|type|struct|Signature": 1,
+    # FEAT-027 caches keyed by clips revision, frame rates and subtitle state.
+    "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|NLETimelineWorkingSetCache": 1,
+    "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|DrawnSubtitleExtentCache": 1,
+    "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|DrawnTimelineRowsCache": 1,
     "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|ScriptEditableSegmentsCache": 1,
     "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|SubtitleIndexByIDCache": 1,
     "ios/Taption/UI/Release/ContentViewModel.swift|type|struct|TimelineCache": 1,

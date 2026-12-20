@@ -977,6 +977,7 @@ extension ContentViewModel {
             try? FileManager.default.removeItem(at: expectedPreparedURL)
             return
         }
+        EditorExportReceipt.resolve(self, "video", result)
         let tempURL = expectedPreparedURL ?? subtitleVideoExportPreparedURL
         let operation = subtitleVideoExportOperation
         subtitleVideoExportTask = nil
@@ -1097,6 +1098,7 @@ extension ContentViewModel {
             }
             do {
                 _ = try await PhotoLibraryVideoSavePipeline.saveVideo(at: outputURL)
+                EditorExportReceipt.current?.finish(true)
                 await MainActor.run {
                     guard self.ownsSubtitleVideoExportSession(sessionID) else {
                         ContentViewModel.removeExportOutputAndScopedDirectory(at: outputURL)
@@ -1138,6 +1140,7 @@ extension ContentViewModel {
                     }
                     self.subtitleVideoExportTask = nil
                     self.isSubtitleVideoExportInProgress = false
+                    EditorExportReceipt.bind(self, "video")
                     self.subtitleVideoExportPreparedURL = outputURL
                     self.subtitleVideoExportOperation = operation
                     self.isSubtitleVideoExportPickerPresented = true

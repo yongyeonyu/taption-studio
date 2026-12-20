@@ -32,8 +32,11 @@
 		F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		B8A55B010000000000000003 /* TaptionBottomMenuKit in Frameworks */ = {isa = PBXBuildFile; productRef = B8A55B010000000000000002 /* TaptionBottomMenuKit */; };
+		BB0A12180000000000000003 /* BOKKIBYOA in Frameworks */ = {isa = PBXBuildFile; productRef = BB0A12180000000000000002 /* BOKKIBYOA */; };
 		B8A55B010000000000000004 /* TaptionBottomMenuKit in Frameworks */ = {isa = PBXBuildFile; productRef = B8A55B010000000000000002 /* TaptionBottomMenuKit */; };
+		BB0A12180000000000000004 /* BOKKIBYOA in Frameworks */ = {isa = PBXBuildFile; productRef = BB0A12180000000000000002 /* BOKKIBYOA */; };
 		B8A55B010000000000000005 /* TaptionBottomMenuKit in Frameworks */ = {isa = PBXBuildFile; productRef = B8A55B010000000000000002 /* TaptionBottomMenuKit */; };
+		BB0A12180000000000000005 /* BOKKIBYOA in Frameworks */ = {isa = PBXBuildFile; productRef = BB0A12180000000000000002 /* BOKKIBYOA */; };
 		C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C4A8E103A7B5498D842F0002 /* SnapshotTesting */; };
 		D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
 		D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
@@ -200,6 +203,7 @@
 				F3A55A01000000000000000F /* FinalierDecorRenderKit in Frameworks */,
 				F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000004 /* TaptionBottomMenuKit in Frameworks */,
+				BB0A12180000000000000004 /* BOKKIBYOA in Frameworks */,
 				CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */,
 				E8B65A010000000000000004 /* TaptionVideoOutputKit in Frameworks */,
@@ -229,6 +233,7 @@
 				F3A55A010000000000000010 /* FinalierDecorRenderKit in Frameworks */,
 				F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000003 /* TaptionBottomMenuKit in Frameworks */,
+				BB0A12180000000000000003 /* BOKKIBYOA in Frameworks */,
 				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */,
 				E8B65A010000000000000003 /* TaptionVideoOutputKit in Frameworks */,
@@ -258,6 +263,7 @@
 				F3A55A010000000000000011 /* FinalierDecorRenderKit in Frameworks */,
 				F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000005 /* TaptionBottomMenuKit in Frameworks */,
+				BB0A12180000000000000005 /* BOKKIBYOA in Frameworks */,
 				CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */,
 				E8B65A010000000000000005 /* TaptionVideoOutputKit in Frameworks */,
@@ -351,6 +357,7 @@
 				F3A55A01000000000000000E /* FinalierDecorRenderKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
+				BB0A12180000000000000002 /* BOKKIBYOA */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				E8B65A010000000000000002 /* TaptionVideoOutputKit */,
@@ -395,6 +402,7 @@
 				F3A55A01000000000000000E /* FinalierDecorRenderKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
+				BB0A12180000000000000002 /* BOKKIBYOA */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				E8B65A010000000000000002 /* TaptionVideoOutputKit */,
@@ -459,6 +467,7 @@
 				F3A55A01000000000000000E /* FinalierDecorRenderKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
+				BB0A12180000000000000002 /* BOKKIBYOA */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				E8B65A010000000000000002 /* TaptionVideoOutputKit */,
@@ -531,6 +540,7 @@
 				F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/FinalierProjectFormatKit" */,
 				F4A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionVADRuntime" */,
 				B8A55B010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionBottomMenuKit" */,
+				BB0A12180000000000000001 /* XCLocalSwiftPackageReference "../../BOKKI BYOA" */,
 				CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */,
 				D1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitlePolicy" */,
 				E8B65A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionVideoOutputKit" */,
@@ -811,9 +821,12 @@
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 396;
+				CODE_SIGN_ENTITLEMENTS = "$(FINALIER_SIGN_ENTITLEMENTS)";
+				CODE_SIGN_STYLE = "$(FINALIER_SIGN_STYLE)";
+				FINALIER_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
+				FINALIER_SIGN_STYLE = Automatic;
+				PROVISIONING_PROFILE_SPECIFIER = "$(FINALIER_SIGN_PROFILE)";
+				CURRENT_PROJECT_VERSION = 397;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -823,7 +836,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.88;
+				MARKETING_VERSION = 00.03.89;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -848,9 +861,12 @@
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 396;
+				CODE_SIGN_ENTITLEMENTS = "$(FINALIER_SIGN_ENTITLEMENTS)";
+				CODE_SIGN_STYLE = "$(FINALIER_SIGN_STYLE)";
+				FINALIER_SIGN_ENTITLEMENTS = "Taption/Taption-BYOA.entitlements";
+				FINALIER_SIGN_STYLE = Automatic;
+				PROVISIONING_PROFILE_SPECIFIER = "$(FINALIER_SIGN_PROFILE)";
+				CURRENT_PROJECT_VERSION = 397;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -860,7 +876,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.88;
+				MARKETING_VERSION = 00.03.89;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -883,11 +899,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 396;
+				CURRENT_PROJECT_VERSION = 397;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 00.03.88;
+				MARKETING_VERSION = 00.03.89;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -905,11 +921,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 396;
+				CURRENT_PROJECT_VERSION = 397;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 00.03.88;
+				MARKETING_VERSION = 00.03.89;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -926,10 +942,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 396;
+				CURRENT_PROJECT_VERSION = 397;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 00.03.88;
+				MARKETING_VERSION = 00.03.89;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -946,10 +962,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 396;
+				CURRENT_PROJECT_VERSION = 397;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 00.03.88;
+				MARKETING_VERSION = 00.03.89;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -971,7 +987,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 396;
+				CURRENT_PROJECT_VERSION = 397;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -981,7 +997,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.88;
+				MARKETING_VERSION = 00.03.89;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -1006,7 +1022,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 396;
+				CURRENT_PROJECT_VERSION = 397;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1016,7 +1032,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.03.88;
+				MARKETING_VERSION = 00.03.89;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -1103,6 +1119,10 @@
 		B8A55B010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionBottomMenuKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionBottomMenuKit;
+		};
+		BB0A12180000000000000001 /* XCLocalSwiftPackageReference "../../BOKKI BYOA" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../BOKKI BYOA";
 		};
 		CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */ = {
 			isa = XCLocalSwiftPackageReference;
@@ -1224,6 +1244,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = B8A55B010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionBottomMenuKit" */;
 			productName = TaptionBottomMenuKit;
+		};
+		BB0A12180000000000000002 /* BOKKIBYOA */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BB0A12180000000000000001 /* XCLocalSwiftPackageReference "../../BOKKI BYOA" */;
+			productName = BOKKIBYOA;
 		};
 		C4A8E103A7B5498D842F0002 /* SnapshotTesting */ = {
 			isa = XCSwiftPackageProductDependency;

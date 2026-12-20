@@ -23,13 +23,10 @@ enum AISettingsTab: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Which sub-tabs can be opened. Correction Notes is the only one open
-    /// without the connection preview; the three connection sub-tabs follow
-    /// the rule the former Providers tab had; Subtitle Learning stays closed.
     nonisolated func isEnabled(connectionPreviewEnabled: Bool) -> Bool {
         switch self {
-        case .correctionNotes: return true
-        case .apiKeys, .agentConnection, .apiConnection: return connectionPreviewEnabled
+        case .apiKeys, .agentConnection, .correctionNotes: return true
+        case .apiConnection: return connectionPreviewEnabled
         case .subtitleLearning: return false
         }
     }
@@ -65,27 +62,6 @@ nonisolated enum AISettingsKeyMask {
         guard let key, !key.isEmpty else { return nil }
         guard key.count >= minimumLengthToShowSuffix else { return mask }
         return mask + key.suffix(visibleSuffixLength)
-    }
-}
-
-/// Where the cloud recognition key cards are shown (AITAB1213).
-///
-/// Owner 2026-12-14 ("API 키 탭에만"): the cards are in exactly one place.
-/// While the AI tab can be opened they are in its API Keys sub-tab only.
-/// While it is closed ("Coming soon", today's Release) they stay in
-/// Settings > System, so there is always a place to enter a key.
-nonisolated enum SettingsCloudKeySectionPlacement {
-    enum Surface: String, Equatable, Sendable {
-        case system
-        case aiAPIKeys = "ai_api_keys"
-    }
-
-    static func surface(connectionPreviewEnabled: Bool) -> Surface {
-        connectionPreviewEnabled ? .aiAPIKeys : .system
-    }
-
-    static func shows(_ surface: Surface, connectionPreviewEnabled: Bool) -> Bool {
-        self.surface(connectionPreviewEnabled: connectionPreviewEnabled) == surface
     }
 }
 

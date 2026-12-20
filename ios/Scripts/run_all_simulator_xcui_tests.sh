@@ -43,6 +43,8 @@ physical_only_tests=(
   "testNLEClipTrimHandleTapArmsStagedStateForcedFixture"
   "testNLEClipTrimSelectedArrowDragMovesSelectedClipBoundary"
   "testNLEClipTrimSlowOutwardDragLengthensSelectedClipBoundary"
+  "testPhysicalDeviceEditModeEnterExitCyclesKeepSoftwareKeyboardContract"
+  "testPhysicalDeviceKeyboardToolbarFloatsSnapsAndPersists"
   "testPhysicalDeviceVideoInfoButtonTapOpensPopup"
   "testPhysicalDeviceAutoTranslationContinuesAfterBackgrounding"
   "testPhysicalDeviceClipTouchEditingWorksDuringSoftwareKeyboardEditing"

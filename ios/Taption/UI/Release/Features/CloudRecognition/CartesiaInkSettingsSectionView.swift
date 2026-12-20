@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings > System: the opt-in cloud recognition engine (FNR1207A01, beta;
+/// Settings > AI: the opt-in cloud recognition engine (FNR1207A01, beta;
 /// moved out of the closed AI tab by ELB1212A01 so Release builds show it). On-device recognition is the default; this section is
 /// the only place the cloud engine can be chosen, and choosing it needs the
 /// user's own key and an explicit confirmation that audio is sent to Cartesia.
@@ -59,8 +59,8 @@ struct CartesiaInkSettingsSectionView: View {
                         detailText(AppUIStrings.cloudRecognitionSettingsSectionDetail)
                     }
 
-                    HStack(alignment: .firstTextBaseline, spacing: TaptionPopupMetrics.rowSpacing) {
-                        Text(verbatim: provider.serviceName)
+                    HStack(spacing: TaptionPopupMetrics.rowSpacing) {
+                        Text(text(provider.settingsAPITitle))
                             .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .medium))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         Spacer(minLength: TaptionPopupMetrics.rowSpacing)
@@ -74,8 +74,19 @@ struct CartesiaInkSettingsSectionView: View {
                                 ? editorInterfaceSettings.palette.accentPrimary
                                 : editorInterfaceSettings.palette.mutedText)
                             .accessibilityIdentifier("label.settings.cloud_recognition.status\(identifierSuffix)")
+                        if let url = provider.keyManagementURL {
+                            Link(destination: url) {
+                                Image(systemName: "arrow.up.right.square")
+                                    .frame(width: TaptionControlMetrics.minimumTouchTargetHeight,
+                                           height: TaptionControlMetrics.minimumTouchTargetHeight)
+                                    .contentShape(Rectangle())
+                            }
+                            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                            .accessibilityLabel(text(provider.keyLinkLabel))
+                            .accessibilityIdentifier("button.settings.cloud_recognition.open_keys\(identifierSuffix)")
+                        }
                     }
-                    .accessibilityElement(children: .combine)
+                    .accessibilityElement(children: .contain)
 
                     SecureField(text(copy.settingsKeyFieldTitle), text: $keyDraft)
                         .textContentType(.password)
@@ -85,7 +96,7 @@ struct CartesiaInkSettingsSectionView: View {
                         .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
-                        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                         .settingsPopupValueChrome()
                         .accessibilityLabel(text(copy.settingsKeyFieldTitle))
                         .accessibilityIdentifier("field.settings.cloud_recognition.key\(identifierSuffix)")
@@ -298,17 +309,25 @@ struct CartesiaInkSettingsSectionView: View {
     }
 }
 
-/// ELB1212A01: both cloud providers' key and use cards, one section label.
-/// Lives in Settings > System, which Release builds show.
-struct CloudRecognitionSettingsSection: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
-            CartesiaInkSettingsSectionView()
-            CartesiaInkSettingsSectionView(
-                provider: .elevenLabsScribe,
-                showsSectionLabel: false,
-                credentials: CartesiaInkKeychainCredentialStore(provider: .elevenLabsScribe)
-            )
+extension CloudSTTProvider {
+    var settingsAPITitle: String {
+        switch self {
+        case .cartesiaInk: return AppUIStrings.settingsCartesiaInkAPI
+        case .elevenLabsScribe: return AppUIStrings.settingsElevenLabsScribeAPI
+        }
+    }
+
+    var keyManagementURL: URL? {
+        switch self {
+        case .cartesiaInk: return URL(string: "https://play.cartesia.ai/keys")
+        case .elevenLabsScribe: return URL(string: "https://elevenlabs.io/app/developers/api-keys")
+        }
+    }
+
+    var keyLinkLabel: String {
+        switch self {
+        case .cartesiaInk: return AppUIStrings.settingsCartesiaIssueKey
+        case .elevenLabsScribe: return AppUIStrings.settingsElevenIssueKey
         }
     }
 }

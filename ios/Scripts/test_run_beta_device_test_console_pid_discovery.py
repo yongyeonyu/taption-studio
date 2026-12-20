@@ -48,7 +48,7 @@ class ConsolePidDiscoverySurvivesSetETests(unittest.TestCase):
             # snippet calls, printing a processes table that either does or
             # does not contain a line the real grep pattern would match.
             table_line = (
-                "858   /Taption.app/Taption\n" if grep_matches else "858   /Taption.app/OtherThing\n"
+                "858   /Taption Tests.app/Taption Tests\n" if grep_matches else "858   /Taption Tests.app/OtherThing\n"
             )
             (bin_dir / "xcrun").write_text(
                 textwrap.dedent(
@@ -72,7 +72,8 @@ class ConsolePidDiscoverySurvivesSetETests(unittest.TestCase):
                     #!/usr/bin/env bash
                     set -euo pipefail
                     DEVICE_ID="fake-device"
-                    SCHEME="Taption"
+                    SCHEME="TaptionPhysicalUITests"
+                    UI_TEST_HOST_PRODUCT_NAME="Taption Tests"
                     CONSOLE_LAUNCH_BG_PID=$$
                     CONSOLE_PID_DISCOVERY_LOG_PATH="/dev/null"
                     """

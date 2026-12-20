@@ -320,13 +320,17 @@ def make_packet(
         field for field, limit in limits.items()
         if field_lengths[field] > limit
     ]
+    ipad_only = 'publicReleaseDeviceFamily = "iPad"' in source_text
+    def scoped_tokens(tokens: list[str]) -> list[str]:
+        return ["for iPad" if ipad_only and t == "iPad and iPhone" else t for t in tokens]
+
     missing_description_tokens = [
-        token for token in REQUIRED_DESCRIPTION_TOKENS
+        token for token in scoped_tokens(REQUIRED_DESCRIPTION_TOKENS)
         if token not in description
     ]
     review_text = " ".join(review_notes)
     missing_review_note_tokens = [
-        token for token in REQUIRED_REVIEW_NOTE_TOKENS
+        token for token in scoped_tokens(REQUIRED_REVIEW_NOTE_TOKENS)
         if token not in review_text
     ]
     forbidden_public_claims = [
