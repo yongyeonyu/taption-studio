@@ -19,6 +19,17 @@ IOS_DIR="${SCRIPT_DIR:h}"
 # 1008 KB is the device stack. The 112 KB gap is the required headroom.
 STACK_KB=896
 SIMULATOR="${TAPTION_STACK_GATE_SIMULATOR:-}"
+SIMULATOR_SET="${TAPTION_STACK_GATE_SIMULATOR_SET:-}"
+SIMCTL=(xcrun simctl)
+XCODE_SIM_SET_FLAGS=()
+if [[ -n "$SIMULATOR_SET" ]]; then
+  if [[ "$SIMULATOR_SET" != /Volumes/* || ! -d "$SIMULATOR_SET" ]]; then
+    echo "TAPTION_STACK_GATE_SIMULATOR_SET must be an existing external directory." >&2
+    exit 1
+  fi
+  SIMCTL=(xcrun simctl --set "$SIMULATOR_SET")
+  XCODE_SIM_SET_FLAGS=("-DVTSimulatorSetLocation=$SIMULATOR_SET")
+fi
 TESTS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -32,7 +43,7 @@ done
 (( ${#TESTS} )) || TESTS=(TaptionUITests/HelpPracticeUITests/testAFirstStartGoesFromWelcomeToTheFirstRunSteps)
 
 if [[ -z "$SIMULATOR" ]]; then
-  SIMULATOR="$(xcrun simctl list devices available -j | /usr/bin/python3 -I -c '
+  SIMULATOR="$("${SIMCTL[@]}" list devices available -j | /usr/bin/python3 -I -c '
 import json, sys
 runtimes = json.load(sys.stdin)["devices"]
 for runtime in sorted((r for r in runtimes if "iOS" in r), reverse=True):
@@ -74,11 +85,11 @@ cd "$IOS_DIR"
 python3 "$SCRIPT_DIR/incremental_build_guard.py" --derived-data "$DERIVED_DATA" || exit 1
 
 echo "Release stack gate: ${STACK_KB} KB on simulator $SIMULATOR"
-if ! xcodebuild build "${COMMON_FLAGS[@]}" -configuration Release > "$BUILD_LOG" 2>&1; then
+if ! xcodebuild build "${COMMON_FLAGS[@]}" "${XCODE_SIM_SET_FLAGS[@]}" -configuration Release > "$BUILD_LOG" 2>&1; then
   echo "Release build failed (log: $BUILD_LOG)" >&2
   exit 1
 fi
-if ! xcodebuild build-for-testing "${COMMON_FLAGS[@]}" -configuration Debug >> "$BUILD_LOG" 2>&1; then
+if ! xcodebuild build-for-testing "${COMMON_FLAGS[@]}" "${XCODE_SIM_SET_FLAGS[@]}" -configuration Debug >> "$BUILD_LOG" 2>&1; then
   echo "UI test runner build failed (log: $BUILD_LOG)" >&2
   exit 1
 fi
@@ -94,15 +105,15 @@ if ! /usr/bin/python3 -I "$SCRIPT_DIR/lib/release_stack_gate.py" \
 fi
 codesign --force --sign - --preserve-metadata=entitlements "$APP/Taption" >/dev/null 2>&1
 
-xcrun simctl boot "$SIMULATOR" 2>/dev/null
-xcrun simctl bootstatus "$SIMULATOR" -b >/dev/null
-xcrun simctl uninstall "$SIMULATOR" com.taption.studio 2>/dev/null
+"${SIMCTL[@]}" boot "$SIMULATOR" 2>/dev/null
+"${SIMCTL[@]}" bootstatus "$SIMULATOR" -b >/dev/null
+"${SIMCTL[@]}" uninstall "$SIMULATOR" com.taption.studio 2>/dev/null
 
 ONLY_TESTING=()
 for test in "${TESTS[@]}"; do ONLY_TESTING+=("-only-testing:$test"); done
 xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
   -destination "platform=iOS Simulator,id=$SIMULATOR" \
-  -resultBundlePath "$RESULT" "${ONLY_TESTING[@]}" > "$TEST_LOG" 2>&1
+  -resultBundlePath "$RESULT" "${XCODE_SIM_SET_FLAGS[@]}" "${ONLY_TESTING[@]}" > "$TEST_LOG" 2>&1
 TEST_STATUS=$?
 taption_build_lock_release
 
