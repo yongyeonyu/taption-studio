@@ -314,8 +314,8 @@ struct MediaIngestCodecPolicyTests {
     @Test func fileAndPhotoIngestBothRouteThroughTheCapabilityGate() throws {
         let source = try sourceText("Taption/UI/Release/ContentViewModel+MediaCompatibilityOpen.swift")
 
-        #expect(source.contains("MediaIngestAssetProbe.load(from: sourceAsset)"))
-        #expect(source.contains("MediaIngestAssetProbe.load(from: video.asset)"))
+        #expect(source.contains("MediaIngestAssetProbe.loadWithAV1(from: sourceAsset)"))
+        #expect(source.contains("MediaIngestAssetProbe.loadWithAV1(from: video.asset)"))
         #expect(source.contains("MediaCodecCapabilityProbe.supportsHardwareDecode("))
         #expect(source.contains("let ingestPath = MediaIngestCodecPolicy.path(for: probe)"))
         #expect(source.contains("\"media_ingest_codec_probe\""))

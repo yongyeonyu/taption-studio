@@ -3417,8 +3417,9 @@
 "agentToolReviewCaptions" = "Prepare a caption-only review package";
 "Prepare a caption-only review package" = "Prepare a caption-only review package";
 "agentToolHelpTour" = "Return home and start the core tutorial";
-"previewSelectedClip" = "Preview selected clip";
 "Return home and start the core tutorial" = "Return home and start the core tutorial";
+"previewSelectedClip" = "Preview selected clip";
+"Preview selected clip" = "Preview selected clip";
 "agentToolExportVideo" = "Export video with subtitles";
 "Export video with subtitles" = "Export video with subtitles";
 "agentToolExportMov" = "Export transparent MOV";

@@ -3417,8 +3417,9 @@
 "agentToolReviewCaptions" = "자막만 포함하는 검토 패키지 준비";
 "Prepare a caption-only review package" = "자막만 포함하는 검토 패키지 준비";
 "agentToolHelpTour" = "홈으로 돌아가 핵심 사용법 안내 시작";
-"previewSelectedClip" = "선택한 클립 미리보기";
 "Return home and start the core tutorial" = "홈으로 돌아가 핵심 사용법 안내 시작";
+"previewSelectedClip" = "선택한 클립 미리보기";
+"Preview selected clip" = "선택한 클립 미리보기";
 "agentToolExportVideo" = "자막 포함 영상 내보내기";
 "Export video with subtitles" = "자막 포함 영상 내보내기";
 "agentToolExportMov" = "투명 MOV 내보내기";

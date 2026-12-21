@@ -65,22 +65,13 @@ FINALiER(Taption) 개발을 이어서 해줘. 이어가기 프로토콜 실행.
 ## Open owner decisions
 
 Ask each as multiple choice, recommendation first. Remove a row when the
-owner answers and the answer is written into its item.
+owner answers and the answer is written into its item. (Owner resolved `D1`–`D3`,
+`D5`–`D7`, `D9`–`D13` on 2026-12-21; recorded in `ios/Reports/OVRN1221A1/result.md`
+and in each item below.)
 
 | # | Decision | Recommendation | Item |
 |---|---|---|---|
-| D1 | The feature freeze (`W15`) is not being followed: features merged after the release. Restate it (freeze until 2A gate order is green) or drop it? | Freeze new features until the 2A gate order passes on the next candidate | plan |
-| D2 | Cloud AI as a monthly Pro subscription (2026-11-29) vs the paid-upfront, no-IAP release (2026-12-06): which holds for the next version? | Keep paid upfront; decide Pro only when the relay is ready | `FEAT-031` |
-| D3 | Cartesia cloud recognition (opt-in beta) ships in the next candidate: approve the privacy label, review notes and `AppStoreProductPageCopy` change in `ios/Reports/FNR1207A01/asc-changes.md`, and one live call? | Approve one live call, then the label change with the next candidate | `FNR1207A01` |
-| D5 | RB-003 leftovers (real ENOSPC, iCloud conflict on two devices, external relink): run, or accept the Debug-host run? | Accept the kill/preflight run; run ENOSPC only | `RB-003` |
-| D6 | PV-008's two behaviors (cut in a clip hidden during the run; cancel after an edit) | Accept as written | `PV-008` |
-| D7 | Default Pencil zigzag action | — | `W12` |
-| D8 | Layers stage 3 (sound lanes): free or Pro? | Ask when stage 2 is done | `LAYDRG1205` |
-| D9 | Old device boxes "Small model pinned" and "Smart cut audio (00.03.65)": keep or drop? | Drop both; later runs cover them | 2A |
-| D10 | Move build lanes to an APFS image (`IPDSIM1202`)? | Yes | Housekeeping |
-| D11 | When does the AI tab open in Release (its five sub-tabs and the cloud key cards in API Keys)? | With Phase 3, together with Help, privacy answers and Korean copy | `AITAB1213` |
-| D12 | The Claude key card shows in both API Keys and AI Agent Connection: keep both or only API Keys? | Only API Keys; Agent Connection links to it | `AITAB1213` |
-| D13 | FEAT-039 handwriting effect choices B1–B3 | See the design record | `FEAT-039` |
+| D8 | Layers stage 3 (sound lanes): free or Pro? | Ask when stage 2 is done (confirmed 2026-12-21) | `LAYDRG1205` |
 
 ## How to work an item
 
@@ -140,8 +131,11 @@ Do a phase's steps top to bottom; stop at OWNER.
 
 ### Phase 1 — Prove the shipped app and cut the next candidate
 
-**Start when:** now. **Items:** checklist 2A gate order, `PV-004`, `W1`,
-`D1`, `D3`.
+**Start when:** now. **Feature freeze (`D1`, owner 2026-12-21):** new features
+stay frozen until the 2A gate order passes on the next candidate. **Items:**
+checklist 2A gate order, `PV-004`, `W1`, `FNR1207A01` (owner 2026-12-21, `D3`:
+include Cartesia beta in the next candidate after one live call, then apply the
+label/review-note/`AppStoreProductPageCopy` changes).
 
 1. AGENT: read `/tmp/device-queue.md`; add your line; close it when done.
 2. AGENT: automated pre-pass in the `Taption Tests` host
@@ -175,8 +169,12 @@ by surface use.
 
 ### Phase 3 — AI update (relay, BYOA, local correction)
 
-**Start when:** `D2` is answered and the owner lifts the freeze. **Items:**
-`FEAT-031`, `FEAT-028`, `FEAT-037`, `BUG-009`, `W9`, `W10`, `W12`.
+**Start when:** the owner lifts the Phase 1 feature freeze. **Owner decisions
+(2026-12-21):** keep paid upfront with no IAP until the relay is ready (`D2`);
+open the Release AI tab in Phase 3 with Help, privacy answers and Korean copy
+(`D11`); keep the Claude key card in `API Keys` only (`D12`); default Pencil
+zigzag action selects filler/silence candidates only (`D7`). **Items:**
+`FEAT-031`, `FEAT-028`, `FEAT-037`, `BUG-009`, `W9`, `W10`.
 
 1. AGENT, on-device only: Scribble candidate chips from the proofreading
    runtime (`ContextCorrectionProposal`); accept = one undo step — **in source**
@@ -184,8 +182,8 @@ by surface use.
 2. AGENT: Pencil zigzag capture view (`ZIGZAG1130`) behind a setting; register
    the owner in `FEATURE_BOUNDARIES.md` and `CODEMAP.md` first — **in source**
    (`ZIGZAG1215`, default-off `PencilZigzagSettingStore`, wired to
-   `SpeechCleanupStrip`; physical Pencil threshold check in 2A, default action
-   stays behind `D7`).
+   `SpeechCleanupStrip`; owner 2026-12-21 `D7`: default action = select
+   candidates only, user confirms cut; physical Pencil threshold check in 2A).
 3. OWNER `W9` → AGENT: `wrangler dev`, real D1 migration, `node --test` in
    `tools/finalier-ai-relay/`, one physical App Attest round trip.
 4. AGENT: relay transport as the second `ExternalAITransport` (the only file
@@ -265,9 +263,8 @@ executed.
 
 - Source done; iPad 2026-11-25 (`PKG015F504`): 8/8 kills during publish
   reopened at the last generation, the low-storage preflight refused.
-- Open (`D5`): a real ENOSPC write; an iCloud conflict on two devices; an
-  external bookmark relink; the `REVPERF117` force-quit after rapid edits; a
-  rerun of the kill cycles on a candidate build.
+- Owner 2026-12-21 (`D5`): accept the Debug-host kill/preflight run; only a
+  real ENOSPC write remains open.
 
 ### RB-004 — Korean public copy on the installed candidate
 
@@ -357,7 +354,8 @@ log or recording. Procedure: `taption-device-handoff`.
 - Partly proved on iPad Pro (`CUTGAP1112`). Open: cancel after an edit, trim
   and reorder during the run, redo after the undos, hidden clips at the start,
   backgrounding and resuming, the hidden-clip edits from `REL1116ALL`. Owner
-  `D6` on the two behaviors.
+  2026-12-21 (`D6`): accepted the two behaviors (cut in a clip hidden during
+  the run; cancel after an edit) as written.
 
 ### PV-009 — Side-by-side cut-analysis units
 
@@ -386,9 +384,15 @@ log or recording. Procedure: `taption-device-handoff`.
   two-similar-voice media with a labeled sidecar; each log proves its engine;
   text, order, ids and timing stay exact.
 - `FNR1207A01` Cartesia and `FNR1206A01` WhisperX device part ride on this
-  run (bridge table). Pre-existing on `origin/main` (2026-12-08, simulator):
+  run (bridge table). Pre-existing on `origin/main` (2026-12-08, re-verified
+  2026-12-21 `OVRN1221A1` on iOS 27.0 simulator):
   `AutoCaptionSettingsUITests/testSaveRestoresAfterReopenAndRelaunchAndReportsChanges`
-  fails; 17 `BatchCaptionQueueUITests` need fixtures the simulator lacks.
+  fails at line 41 because `EditorInterfaceUserSettingsStore.save` logs
+  `editor_settings_user_default_save_failed` (`"The file “Application Support”
+  couldn’t be saved in the folder “Library”."`, even when
+  `Library/Application Support/FINALiER/Settings` already exists — product/runtime
+  defect, not harness; `testSystemLoudnessUsesCommonControls` passes); 17
+  `BatchCaptionQueueUITests` need fixtures the simulator lacks.
 
 ### BUG-003 — Reopened-project video-info diagnostics
 
@@ -513,7 +517,11 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   (today's Release). The API Keys header says the Claude key syncs through
   iCloud Keychain and speech keys stay on the device. Simulator screenshots
   in English and Korean (DEBUG preview) of four sub-tabs and System; none of
-  Subtitle Learning. Open: `D11`, `D12`; a device look when the tab opens.
+  Subtitle Learning. Owner 2026-12-21: open the Release AI tab in Phase 3
+  with Help, privacy answers and Korean copy (`D11`); keep the Claude key card
+  in `API Keys` only and link to it from `AI Agent Connection` (`D12`). Open:
+  remove the duplicate card in `AI Agent Connection` and do a device look when
+  the tab opens.
 - **CTR1208A03 Cohere Transcribe, optional on-device engine, beta, and
   FluidAudio 0.18.6** (`ios/Reports/CTR1208A03/result.md`, `measurement.md`):
   in source and shown in Release in the Auto Caption tab under the model
@@ -597,10 +605,11 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
      on the device before an upload).
 - **FEAT-039 Subtitle handwriting effect** (owner 2026-12-13, "A, B 둘 다"):
   a caption written by a pen, set like the typing effect. Design and owner
-  decisions B1–B3 (`D13`) in
+  decisions B1–B3 (resolved 2026-12-21 `D13`: preview+export, outline trace
+  first, same tier as typing effect) in
   `docs/product_behavior/SUBTITLE_HANDWRITING_EFFECT_DESIGN.md`; part A (the
   handwriting sticker's writing effect, `HWFX1213`) is in 392, part B (the
-  caption effect) is not started.
+  caption effect) is not started (waits for feature-freeze lift).
 - **FEAT-037 Local Qwen3 subtitle correction** (`QWNOPN1208`, owner
   2026-12-08): local model is the default corrector, dictionary check without
   it, download about 1 GB, no auto-download. In source: polish runtime, second
@@ -711,8 +720,9 @@ PyTorch pickle or GPL FFmpeg in the app).
   stay untracked; never commit them.
 - Work-volume integrity (`IPDSIM1202`): damaged objects seen on the ExFAT
   drive's sparse bundles; backups `FINBAK1201` verified on the volume and in
-  `~/Documents/FINALiER-Backups/FINBAK1201`. Before trusting a failed link,
-  run the `ld -r` check in `ios/Reports/IPDXCU1201/result.md`. `D10`.
+  `~/Documents/FINALiER-Backups/FINBAK1201`. Owner 2026-12-21 (`D10`): approved
+  moving build lanes to an APFS sparse image. Before trusting a failed link,
+  run the `ld -r` check in `ios/Reports/IPDXCU1201/result.md`.
 - `W16` design layer: review literal `.semibold` and `cornerRadius` 8/12
   values one by one (`DSGNRC1201`); timeline core excluded.
 - Help rewrite notes per feature: `docs/help_backlog.md`.
@@ -744,7 +754,7 @@ nothing. Evidence goes to `ios/Reports/<ID>/`. Rules:
 
 | # | Work | Pointer | Needs |
 |---|---|---|---|
-| W1 | Latest TestFlight delivery and stack gate passed; run the full unit suite and remaining physical gates | Phase 1 step 5; local TestFlight receipt | External build volume / shared lock |
+| W1 | Latest TestFlight delivery, stack gate and full unit suite passed (`OVRN1221A1`: 13 Swift packages 1,007/1,007 + `TaptionTests` 9,716/9,718 plus 2/2 after stale-pin fixes); remaining: physical 2A gates | Phase 1 step 5; `ios/Reports/OVRN1221A1/result.md` | Physical iPad (passcode + 2A) |
 | W2 | See the Korean copy on the installed candidate | `RB-004` | Owner |
 | W3 | Confirm the Korean App Store description (keywords saved 2026-12-04, `STOREKO1204`) | `PV-004` | Owner |
 | W4 | Serve the public site and privacy page; support mailbox receives mail | `PV-004` | Owner / hosting |
@@ -753,7 +763,6 @@ nothing. Evidence goes to `ios/Reports/<ID>/`. Rules:
 | W7 | Privacy label and page for the next candidate (PostHog diagnostics and analytics, Cartesia if `D3`), PostHog "Anonymize IPs" | `PV-004` | Owner |
 | W9 | Relay deploy inputs (Apple root certificate, Team ID, bundle ID, environment, validation categories) and approval for D1, secrets incl. `CHALLENGE_SECRET`, deploy | `FEAT-031` | Owner |
 | W10 | BYOA real Claude key, iCloud Keychain on two devices | `FEAT-028`, `BUG-009` | Owner (key entry is the owner's) |
-| W12 | Default Pencil zigzag action | `D7` | Owner |
 
 ### 2. Physical-device tests
 

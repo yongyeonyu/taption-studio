@@ -2585,6 +2585,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "previewSelectedClip",
+      "source": "Preview selected clip",
+      "eng": "Preview selected clip",
+      "kor": "선택한 클립 미리보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "agentToolExportVideo",
       "source": "Export video with subtitles",
       "eng": "Export video with subtitles",

@@ -1149,8 +1149,8 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
         XCTAssertEqual(
             TimelineLiveSurfacePresentationPolicy.gpuResidentBaseSurfaceRoles,
-            ["waveform_panel", "waveform_clip_overlay", "subtitle_frame_track"],
-            "the three lanes that share one frame-to-X transform"
+            ["waveform_panel", "waveform_clip_overlay", "subtitle_frame_track", "emoticon_segment_row"],
+            "the four lanes that share one frame-to-X transform (incl. EMOSEG1213 emoticon_segment_row)"
         )
         XCTAssertTrue(
             TimelineLiveSurfacePresentationPolicy.clipLaneUsesRetainedPath,
