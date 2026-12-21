@@ -26,5 +26,9 @@ TestFlight delivery (`ios/Reports/TestFlight/00.03.92-400.json`). The full unit
 suite was not run. Authenticated product issuer, Pickle/Keyring approval and
 physical behavior are separate unverified gates.
 Build 401 is a packaging-only follow-up requested after 400 delivery. Its
-archive, IPA readback, Apple delivery verdict and device behavior must be
-recorded separately; the 400 evidence does not establish those 401 gates.
+preflight passed; the 896 KB Release stack gate executed the named UI test
+once with 0 failures. The archive and IPA readback both reported 00.03.92
+(401), and the archived app carried the production App Attest entitlement.
+Apple reported build and import status VALID; the delivery receipt is
+`ios/Reports/TestFlight/00.03.92-401.json`. No physical install, full unit
+suite, authenticated BYOA workflow or App Review submission was performed.

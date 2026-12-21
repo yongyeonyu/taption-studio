@@ -24,11 +24,11 @@ multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 - **TestFlight only, none submitted for review:** 00.03.80 (388), 00.03.81
   (389, 2026-12-10), 00.03.82 (390, 2026-12-11) and 00.03.85 (393,
   2026-12-14, PR #99 `8ef4f904d`), each VALID/VALID
-  (`ios/Reports/TestFlight/<version>-<build>.json`). The latest authorized
-  candidate was delivered with an Apple VALID verdict on 2026-12-20; see its
-  local TestFlight receipt: 00.03.92 (400) returned Apple VALID. The owner
-  requested a packaging-only follow-up, 00.03.92 (401); its delivery has not
-  yet been proved. Neither build was submitted for App Review.
+  (`ios/Reports/TestFlight/<version>-<build>.json`). 00.03.92 (400) returned
+  Apple VALID on 2026-12-20. The owner requested a packaging-only follow-up;
+  00.03.92 (401) was delivered on 2026-12-21 with Apple VALID/VALID and a
+  local receipt. Neither build was
+  submitted for App Review.
 - **Last physical-device read:** 00.03.85 (393) was confirmed via `devicectl`
   on 2026-12-15 (`00008112-000964980E45401E`). No device read was performed
   for the latest TestFlight candidate.
