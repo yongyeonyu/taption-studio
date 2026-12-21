@@ -15,7 +15,7 @@ closes a physical gate. **AGENT** = an agent can do and prove it alone.
 **OWNER** = only 대표님 can do or decide it; prepare everything, then ask as
 multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 
-## Current state (2026-12-20)
+## Current state (2026-12-21)
 
 - **On sale:** 00.03.79 (387), iPad-only, paid upfront (read 2026-12-04:
   KR 22,000원, US$14.99), no in-app purchase. App Store read 2026-12-08:
@@ -26,7 +26,9 @@ multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
   2026-12-14, PR #99 `8ef4f904d`), each VALID/VALID
   (`ios/Reports/TestFlight/<version>-<build>.json`). The latest authorized
   candidate was delivered with an Apple VALID verdict on 2026-12-20; see its
-  local TestFlight receipt. It has not been submitted for App Review.
+  local TestFlight receipt: 00.03.92 (400) returned Apple VALID. The owner
+  requested a packaging-only follow-up, 00.03.92 (401); its delivery has not
+  yet been proved. Neither build was submitted for App Review.
 - **Last physical-device read:** 00.03.85 (393) was confirmed via `devicectl`
   on 2026-12-15 (`00008112-000964980E45401E`). No device read was performed
   for the latest TestFlight candidate.

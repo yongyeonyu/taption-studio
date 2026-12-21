@@ -1,9 +1,9 @@
-# Taption 00.03.92 (400)
+# Taption 00.03.92 (401)
 
 - Release app version: `00.03.92`
 - Document version: `00.03.92-ios`
-- App build number: `400`
-- Candidate source: `bfba26fff` plus the app-target iOS distribution signing fix and version cut.
+- App build number: `401`
+- Candidate source: the delivered 400 source plus this packaging-only build-number cut and documentation update; no app feature change.
 
 ## FINALiER 변경 사항
 
@@ -25,3 +25,6 @@ failures). The archive and IPA readback passed, and Apple reported a VALID
 TestFlight delivery (`ios/Reports/TestFlight/00.03.92-400.json`). The full unit
 suite was not run. Authenticated product issuer, Pickle/Keyring approval and
 physical behavior are separate unverified gates.
+Build 401 is a packaging-only follow-up requested after 400 delivery. Its
+archive, IPA readback, Apple delivery verdict and device behavior must be
+recorded separately; the 400 evidence does not establish those 401 gates.
