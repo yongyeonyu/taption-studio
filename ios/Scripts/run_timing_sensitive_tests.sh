@@ -1,5 +1,6 @@
 #!/bin/zsh
-cd "/Users/u_mo_c/Documents/taption studio/ios"
+SCRIPT_DIR="${0:A:h}"
+cd "$SCRIPT_DIR/.."
 source Scripts/build_lock.sh
 taption_build_lock_acquire || exit 1
 sel=(

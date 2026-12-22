@@ -132,7 +132,18 @@ extension SubtitleFrameTrackView {
         return segmentHit.segment.id
     }
 
-    func segmentForLocation(
+    static func sweepTargetFrame(
+        atContentX contentX: CGFloat,
+        layout: TimelineViewportLayout,
+        totalFrames: Int
+    ) -> Int {
+        let clampedContentX = min(max(contentX, 0), max(layout.contentWidth, 1))
+        let viewportX = clampedContentX + layout.contentOffsetX
+        let targetFrame = layout.frame(atViewportX: viewportX, totalFrames: max(totalFrames, 1))
+        return FrameClockSync.clampedFrame(targetFrame, totalFrames: max(totalFrames, 1))
+    }
+
+    static func segmentForContentLocation(
         _ location: CGPoint,
         in blocks: [SegmentTimelineBlock],
         layout: TimelineViewportLayout,
@@ -147,9 +158,11 @@ extension SubtitleFrameTrackView {
         guard location.y >= segmentCenterYRange.lower && location.y <= segmentCenterYRange.upper else {
             return nil
         }
-        let clampedX = min(max(location.x, 0), max(layout.viewportWidth, 1))
-        let targetFrame = layout.frame(atViewportX: clampedX, totalFrames: max(totalFrames, 1))
-        let clampedFrame = FrameClockSync.clampedFrame(targetFrame, totalFrames: max(totalFrames, 1))
+        let clampedFrame = sweepTargetFrame(
+            atContentX: location.x,
+            layout: layout,
+            totalFrames: totalFrames
+        )
         let blockIndexLookup = TimelineSubtitleSegmentTouchSelectionPolicy.segmentIndexForFrame(
             clampedFrame,
             blockCount: blocks.count,
@@ -160,6 +173,24 @@ extension SubtitleFrameTrackView {
         guard let blockLookup = blockIndexLookup else { return nil }
 
         return (segment: blocks[blockLookup.index], isOnSegment: blockLookup.isInside)
+    }
+
+    func segmentForLocation(
+        _ location: CGPoint,
+        in blocks: [SegmentTimelineBlock],
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        segmentCenterY: CGFloat,
+        segmentBlockHeight: CGFloat
+    ) -> (segment: SegmentTimelineBlock, isOnSegment: Bool)? {
+        Self.segmentForContentLocation(
+            location,
+            in: blocks,
+            layout: layout,
+            totalFrames: totalFrames,
+            segmentCenterY: segmentCenterY,
+            segmentBlockHeight: segmentBlockHeight
+        )
     }
 
     func segmentIDForFrame(

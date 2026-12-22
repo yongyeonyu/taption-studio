@@ -376,6 +376,13 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         // destroys subtitle boundaries just by staying still.
         // Asked per touch rather than pinned via `allowedTouchTypes`, because the
         // policy can arm mid-session and a static array would not hear about it.
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer is UIPanGestureRecognizer {
+                return onPanBegan != nil || onPanChanged != nil || onPanEnded != nil
+            }
+            return true
+        }
+
         func gestureRecognizer(
             _ gestureRecognizer: UIGestureRecognizer,
             shouldReceive touch: UITouch

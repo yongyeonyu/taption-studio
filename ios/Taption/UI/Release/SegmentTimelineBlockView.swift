@@ -477,20 +477,19 @@ struct SegmentTimelineBlockView: View, Equatable {
                                 resetBodyMoveVisualOffset()
                                 onCancelLongPressMerge()
                             },
-                            onPanBegan: { localX in
-                                guard allowsSurfacePan else { return }
+                            onPanBegan: allowsSurfacePan ? { localX in
                                 isSurfacePanning = true
                                 onBeginSurfacePan(surfacePanLocation(localX: localX))
-                            },
-                            onPanChanged: { localX in
-                                guard allowsSurfacePan, isSurfacePanning else { return }
+                            } : nil,
+                            onPanChanged: allowsSurfacePan ? { localX in
+                                guard isSurfacePanning else { return }
                                 onUpdateSurfacePan(surfacePanLocation(localX: localX), false)
-                            },
-                            onPanEnded: { localX in
-                                guard allowsSurfacePan, isSurfacePanning else { return }
+                            } : nil,
+                            onPanEnded: allowsSurfacePan ? { localX in
+                                guard isSurfacePanning else { return }
                                 onUpdateSurfacePan(surfacePanLocation(localX: localX), true)
                                 isSurfacePanning = false
-                            }
+                            } : nil
                         )
                         .allowsHitTesting(true)
                     }

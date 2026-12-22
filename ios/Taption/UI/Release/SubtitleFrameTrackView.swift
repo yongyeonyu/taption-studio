@@ -823,12 +823,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                     upper: segmentCenterY + segmentBlockHeight / 2 + 2
                 )
                 guard value.location.y >= segmentCenterYRange.lower && value.location.y <= segmentCenterYRange.upper else { return }
-                let targetFrame = layout.frame(atViewportX: value.location.x, totalFrames: totalFrames)
-                let clampedTargetFrame =
-                    TaptionCoreEngine.FrameTimeQuantizer.clampedFrame(
-                        targetFrame,
-                        totalFrames: max(totalFrames, 1)
-                    )
+                let clampedTargetFrame = Self.sweepTargetFrame(
+                    atContentX: value.location.x,
+                    layout: layout,
+                    totalFrames: totalFrames
+                )
                 if !gestureManager.isDragSelectionActive {
                     guard let anchorSegmentID = segmentIDForLocation(
                         value.startLocation,

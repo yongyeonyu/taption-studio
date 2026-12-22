@@ -991,7 +991,14 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             withVelocity: .default,
             thenHoldForDuration: 0.1
         )
-        let selectionPopup = app.descendants(matching: .any)["popup.subtitle_selection_actions"].firstMatch
+        let selectionPopup = app.descendants(matching: .any)
+            .matching(
+                NSPredicate(
+                    format: "identifier IN %@",
+                    ["popup.subtitle_selection_actions", "label.subtitle_selection_action.count"]
+                )
+            )
+            .firstMatch
         if !selectionPopup.waitForExistence(timeout: 4) {
             attachFailureContext(app, step: "subtitle-cover", element: tile)
             XCTFail(

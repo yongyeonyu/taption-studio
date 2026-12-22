@@ -2,8 +2,9 @@
 # Throwaway-repo test for scripts/hooks/pre-commit. Never touches the real repo.
 set -uo pipefail
 
-HOOK_SRC="/Users/u_mo_c/Documents/taption studio/scripts/hooks/pre-commit"
-HOOK_LIB_SRC="/Users/u_mo_c/Documents/taption studio/scripts/hooks/lib/is_test_path.sh"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HOOK_SRC="$SCRIPT_DIR/pre-commit"
+HOOK_LIB_SRC="$SCRIPT_DIR/lib/is_test_path.sh"
 SANDBOX="$(mktemp -d /tmp/taption-hook-test.XXXXXX)"
 PASS=0
 FAIL=0

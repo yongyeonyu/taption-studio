@@ -1,4 +1,6 @@
+import CoreGraphics
 import Testing
+import UIKit
 @testable import Taption
 
 struct SubtitleSegmentSelectionActionStateTests {
@@ -309,5 +311,94 @@ struct SubtitleSegmentSelectionActionStateTests {
         let stepped = seed.steppingTarget(using: context, step: 1)
         #expect(stepped?.id == seed.id)
         #expect(stepped?.selectionCount == 2)
+    }
+
+    // MARK: - BUG-015 physical sweep selection coordinate space & pan arbitration
+
+    @Test func contentSpaceSweepResolvesCorrectAnchorAndTargetWhenScrolledBeyondViewportWidth() {
+        let totalFrames = 5_400
+        let contentWidth: CGFloat = 10_800 // 2 pt per frame
+        let viewportWidth: CGFloat = 1_366
+        let contentOffsetX: CGFloat = -4_000 // visible contentX = 4_000...5_366 (frames 2_000...2_683)
+        let layout = TimelineViewportLayout(
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            contentOffsetX: contentOffsetX,
+            playheadContentX: 4_500,
+            playheadScreenX: 500,
+            isPlayheadVisible: true
+        )
+        let first = SubtitleSegment(index: 1, start: 70.0, end: 74.0, text: "First")   // frames 2100...2220
+        let second = SubtitleSegment(index: 2, start: 74.0, end: 78.0, text: "Second") // frames 2220...2340
+        let third = SubtitleSegment(index: 3, start: 78.0, end: 82.0, text: "Third")   // frames 2340...2460
+        let blocks = [
+            SegmentTimelineBlock(id: first.id, segment: first, startFrame: 2_100, endFrame: 2_220),
+            SegmentTimelineBlock(id: second.id, segment: second, startFrame: 2_220, endFrame: 2_340),
+            SegmentTimelineBlock(id: third.id, segment: third, startFrame: 2_340, endFrame: 2_460)
+        ]
+
+        // Press center of `first` (frame 2160 -> contentX 4320) and sweep into `second` (frame 2280 -> contentX 4560).
+        let startContentX = layout.contentX(frame: 2_160, totalFrames: totalFrames)
+        let endContentX = layout.contentX(frame: 2_280, totalFrames: totalFrames)
+        #expect(startContentX > viewportWidth)
+
+        let anchorHit = SubtitleFrameTrackView.segmentForContentLocation(
+            CGPoint(x: startContentX, y: 32),
+            in: blocks,
+            layout: layout,
+            totalFrames: totalFrames,
+            segmentCenterY: 32,
+            segmentBlockHeight: 44
+        )
+        let targetFrame = SubtitleFrameTrackView.sweepTargetFrame(
+            atContentX: endContentX,
+            layout: layout,
+            totalFrames: totalFrames
+        )
+
+        #expect(anchorHit?.segment.id == first.id)
+        #expect(anchorHit?.isOnSegment == true)
+        #expect(targetFrame >= 2_220 && targetFrame < 2_340)
+
+        let context = SubtitleSegmentSelectionActionState.ResolutionContext(
+            from: [first, second, third],
+            fps: 30
+        )
+        let selection = SubtitleSegmentSelectionActionState.resolveSweep(
+            using: context,
+            anchorSegmentID: anchorHit?.segment.id ?? UUID(),
+            targetFrame: targetFrame
+        )
+        #expect(selection?.selectedSegmentIDs == [first.id, second.id])
+        #expect(selection?.allowsOverwrite == true)
+    }
+
+    @MainActor
+    @Test func tapRecognizerOverlayPanDeclinesWhenPanHandlersAreAbsent() {
+        let inactivePanOverlay = TimelineSegmentTapRecognizerOverlay(
+            onSingleTap: { _ in },
+            onDoubleTap: {},
+            onPanBegan: nil,
+            onPanChanged: nil,
+            onPanEnded: nil
+        )
+        let inactiveCoordinator = inactivePanOverlay.makeCoordinator()
+        let inactivePan = UIPanGestureRecognizer()
+        let inactiveShouldBegin = (inactiveCoordinator as UIGestureRecognizerDelegate)
+            .gestureRecognizerShouldBegin?(inactivePan) ?? true
+        #expect(inactiveShouldBegin == false)
+
+        let activePanOverlay = TimelineSegmentTapRecognizerOverlay(
+            onSingleTap: { _ in },
+            onDoubleTap: {},
+            onPanBegan: { _ in },
+            onPanChanged: { _ in },
+            onPanEnded: { _ in }
+        )
+        let activeCoordinator = activePanOverlay.makeCoordinator()
+        let activePan = UIPanGestureRecognizer()
+        let activeShouldBegin = (activeCoordinator as UIGestureRecognizerDelegate)
+            .gestureRecognizerShouldBegin?(activePan) ?? true
+        #expect(activeShouldBegin == true)
     }
 }

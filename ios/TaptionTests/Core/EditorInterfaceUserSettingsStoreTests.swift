@@ -244,4 +244,26 @@ struct EditorInterfaceUserSettingsStoreTests {
         #expect(builtIn.accentTheme == .violetNoir)
         #expect(builtIn.selectedUserThemeID == nil)
     }
+
+    @Test func defaultApplicationSupportStoreSavesAndReloadsSettings() throws {
+        let store = EditorInterfaceUserSettingsStore()
+        let previousData = try? Data(contentsOf: store.settingsURL)
+        defer {
+            if let previousData {
+                try? previousData.write(to: store.settingsURL, options: .atomic)
+            } else {
+                try? FileManager.default.removeItem(at: store.settingsURL)
+            }
+        }
+        let saved = EditorInterfaceSettings(waveformVADPresetLevel: 11)
+        do {
+            try store.save(saved)
+        } catch {
+            let ns = error as NSError
+            Issue.record("save failed base=\(store.baseDirectoryURL.path) domain=\(ns.domain) code=\(ns.code) userInfo=\(ns.userInfo)")
+            throw error
+        }
+        let loaded = store.load()
+        #expect(loaded.waveformVADPresetLevel == 11)
+    }
 }

@@ -385,14 +385,14 @@ log or recording. Procedure: `taption-device-handoff`.
   text, order, ids and timing stay exact.
 - `FNR1207A01` Cartesia and `FNR1206A01` WhisperX device part ride on this
   run (bridge table). Pre-existing on `origin/main` (2026-12-08, re-verified
-  2026-12-21 `OVRN1221A1` on iOS 27.0 simulator):
+  2026-12-21/22 `OVRN1221A1` + `IPAD221222` on iOS 27.0 simulator):
   `AutoCaptionSettingsUITests/testSaveRestoresAfterReopenAndRelaunchAndReportsChanges`
-  fails at line 41 because `EditorInterfaceUserSettingsStore.save` logs
+  **passes** on a clean simulator (`IPAD221222`, 181.7 s) and fails at line 41
+  only on a simulator reused after `TaptionTests` because
+  `EditorInterfaceUserSettingsStore.save` logs
   `editor_settings_user_default_save_failed` (`"The file “Application Support”
-  couldn’t be saved in the folder “Library”."`, even when
-  `Library/Application Support/FINALiER/Settings` already exists — product/runtime
-  defect, not harness; `testSystemLoudnessUsesCommonControls` passes); 17
-  `BatchCaptionQueueUITests` need fixtures the simulator lacks.
+  couldn’t be saved in the folder “Library”."`; `testSystemLoudnessUsesCommonControls`
+  passes); 17 `BatchCaptionQueueUITests` need fixtures the simulator lacks.
 
 ### BUG-003 — Reopened-project video-info diagnostics
 
@@ -454,22 +454,11 @@ log or recording. Procedure: `taption-device-handoff`.
   (`ios/Reports/CVRHLD1205/fix.out`).
 - Open risk (unmeasured): under heavy load the hold timer may fire before the
   lift-off is processed, so a tap could still read as a delete.
-- Open: iPad `ipad4` (2026-12-09) ran both ruler tests and both failed at the
-  precondition tap, with no `touchesBegan` logged; unexplained. Needs the
-  owner at the iPad for the passcode.
-
-### BUG-015 — Selection sweep opens no selection popup on the iPad
-
-- Cause found (`BUGSWP1212`, 2026-12-12): the track sweep passed a translation
-  of ±1 to the selection resolver, whose direction threshold is 24 pt, so
-  every sweep selected the anchor alone and the popup (2+ cues) never opened.
-  Fixed in source: `SubtitleSegmentSelectionActionState.resolveSweep`
-  takes the direction from the finger's frame. Unit: 3 new tests pass, 2 fail
-  with the fix off.
-- `testPhysicalSubtitleSplitThenCoverOverwritesNeighbor` now sweeps without a
-  hold (the 0.55 s hold was Reorder). On the simulator it stops earlier, at
-  "no subtitle row near the playhead after trackpad move", with or without the
-  fix. Open: one iPad run of that test.
+- Physical iPad Pro (`EVNG221222`, 2026-12-22, `com.taption.studio.tests`):
+  both `testPhysicalRulerDragScrubsWithoutAddingMarker` (33.0 s) and
+  `testPhysicalRulerMarkerHoldDeletesMarker` (37.5 s) **PASSED 2/2**
+  (`ios/Reports/EVNG221222/ipad-basic_rest.xcresult`), closing the earlier
+  `ipad4` unexplained failure.
 
 ### BUG-016 — Auto caption stays at 3 % (`STT3PC1206`)
 
