@@ -3,7 +3,7 @@
 - Release app version: `00.03.94`
 - Document version: `00.03.94-ios`
 - App build number: `403`
-- Candidate source: `main` (`7af2a299b`) plus uncommitted `CARTPR1223` (Cartesia direct-video consent & stage progress/logging) and `BGRESM1224` (100% background analysis, `-5` segment rollback resume, 100% background video encoding with CPU compositor fallback, and active-export cache-cleanup race fix).
+- Candidate source: `main` (`04381c696`, clean commit pushed to `upstream/main` and `origin/main`), combining `CARTPR1223` (Cartesia direct-video consent & stage progress/logging) and `BGRESM1224` (100% background analysis, `-5` segment rollback resume, 100% background video encoding with CPU compositor fallback, and active-export cache-cleanup race fix).
 
 ## FINALiER 변경 사항
 
@@ -19,4 +19,5 @@
 - 896 KB Release stack gate: `ios/Scripts/check_release_stack.sh` passed (`Release stack gate passed: 1 test(s) at 896 KB.`).
 - Physical iPad Pro (`00008112-000964980E45401E`) production install & readback: arm64 Debug `-O` build succeeded (`device-build.log`), over-installed cleanly (`com.taption.studio`), read back `00.03.94 (403)` (`apps-after-install.json`), and `Documents` count stayed `876 → 876` (0 missing).
 - Physical `TaptionPhysicalUITests`: `build-for-testing` succeeded (`ipad-phys-build.log`, `-O`), and 12s Korean speech fixture was staged into `com.taption.studio.tests/Documents/test/`. Live execution of `testPhysicalDeviceVideoExportContinuesAfterBackgrounding`, `testPhysicalDeviceVADContinuesAfterBackgrounding`, and `testPhysicalDeviceAutoTranslationContinuesAfterBackgrounding` is pending because the iPad Pro became `unavailable` before `test-without-building`.
-- Distribution: local uncommitted working tree only; not uploaded to TestFlight and not submitted to App Store Connect. See `ios/Reports/BGRESM1224/result.md`.
+- TestFlight pipeline (`TF4031224`, committed candidate `04381c696`, explicit `--authorized`): pre-flight passed 9/9 on a clean working tree. The 896 KB Release stack gate passed 1/1 on dedicated iOS 27.0 iPad Pro simulator `8541F37E-544A-4ECA-AB73-36BF1A2A7BBE`. Archive succeeded with manual App Attest App Store signing (`FINALiER App Attest App Store 20261219`; `com.apple.developer.devicecheck.appattest-environment = production`, `com.apple.developer.background-tasks.continued-processing.gpu = true`, `beta-reports-active = true`, `get-task-allow = false`), exported IPA read back `com.taption.studio 00.03.94 (403)`, and Apple reported `UPLOAD SUCCEEDED`, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: APP_STORE_ELIGIBLE` (`DELIVERY-UUID: d8d6f142-d197-4817-a370-74f2908cd2ea`, receipt `ios/Reports/TestFlight/00.03.94-403.json`).
+- Remaining unverified gates: physical background XCUITest 3-test run (`video_export`, `vad`, `translation`) and live Cartesia/export background switch check once iPad Pro reconnects; TestFlight internal-group visibility and TestFlight install/readback; App Store attach and App Review submission. See `ios/Reports/BGRESM1224/result.md` and `ios/Reports/TF4031224/result.md`.
