@@ -65,14 +65,28 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
     /// THM018: the child export loops pace themselves at `.critical`; this
     /// run is abandoned only after a sustained critical stretch.
     let thermalEscalation = ThermalCancelEscalation()
+    private let usesContinuationLease: Bool
+    private let continuationCoordinator: ContinuedAnalysisTaskCoordinator
 
-    init() {
-        for name in [Notification.Name.taptionContinuedAnalysisExpired,
-                     UIApplication.didReceiveMemoryWarningNotification] {
-            NotificationCenter.default.publisher(for: name).sink { [weak self] _ in
+    init(
+        usesContinuationLease: Bool = true,
+        continuationCoordinator: ContinuedAnalysisTaskCoordinator = .shared
+    ) {
+        self.usesContinuationLease = usesContinuationLease
+        self.continuationCoordinator = continuationCoordinator
+        NotificationCenter.default.publisher(for: .taptionContinuedAnalysisExpired)
+            .sink { [weak self] notification in
+                guard let self else { return }
+                if let sender = notification.object as? ContinuedAnalysisTaskCoordinator,
+                   sender !== self.continuationCoordinator {
+                    return
+                }
+                Task { @MainActor in self.cancel() }
+            }.store(in: &observers)
+        NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)
+            .sink { [weak self] _ in
                 Task { @MainActor in self?.cancel() }
             }.store(in: &observers)
-        }
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
             .sink { [weak self] _ in
                 Task { @MainActor in
@@ -83,7 +97,12 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .sink { [weak self] _ in
                 Task { @MainActor in
-                    if !ContinuedAnalysisTaskCoordinator.shared.allowsBackgroundGPU { self?.cancel() }
+                    // A4: continue queue output in background using CPU CIContext
+                    // fallback + VideoToolbox hardware encoding instead of cancelling.
+                    guard let self, self.isRunning else { return }
+                    self.continuationCoordinator.logBackgroundGPUState(
+                        context: "collection_queue_output_background_continuing"
+                    )
                 }
             }.store(in: &observers)
     }
@@ -122,6 +141,9 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
         // SUB018: resolve the authored 100% width now, while the scene that owns
         // the output button is still foreground-active (see `exportSizing`).
         let operationContainerBounds = ContentViewModel.subtitleExportActiveWindowBounds()
+        let continuationLease = usesContinuationLease
+            ? continuationCoordinator.begin(components: [.captionQueue], requiresGPU: false)
+            : nil
         task = Task { @MainActor [weak self] in
             guard let self else { return }
             var outcome: Result<Void, Error> = .success(())
@@ -134,6 +156,15 @@ final class CollectionQueueOutputCoordinator: ObservableObject {
             defer {
                 accessed.forEach { $0.stopAccessingSecurityScopedResource() }
                 queue.finishForegroundOpen(operationID)
+                let succeeded: Bool
+                if case .success = outcome { succeeded = true } else { succeeded = false }
+                if let continuationLease {
+                    self.continuationCoordinator.finish(
+                        .captionQueue,
+                        success: succeeded,
+                        lease: continuationLease
+                    )
+                }
                 self.task = nil
                 self.isRunning = false
                 self.activeOperationID = nil

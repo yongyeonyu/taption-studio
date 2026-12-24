@@ -117,6 +117,7 @@
 	<array>
 		<string>com.taption.studio.combined-analysis.*</string>
 		<string>com.taption.studio.burned-export</string>
+		<string>com.taption.studio.burned-export.*</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>FINALiER</string>

@@ -49,6 +49,9 @@ final class CartesiaInkRunGate {
     private(set) var pendingProjectID: UUID?
     /// STTUNI1213: the held start is the tab's own start, not a combined run.
     private(set) var pendingStartIsTabOnly = false
+    /// CARTPR1223: false for direct video sessions without a `.finalier` package,
+    /// so session confirmations never persist ephemeral IDs to `projectConsent.v1`.
+    private(set) var pendingPersistsProjectConsent = false
     /// STTUNI1213: whether the provider accepted the key.
     let connections: CloudSTTConnectionStore
 
@@ -107,15 +110,22 @@ final class CartesiaInkRunGate {
     func holdStart(
         _ start: @escaping @MainActor () -> Void,
         projectID: UUID,
-        isTabOnlyStart: Bool = false
+        isTabOnlyStart: Bool = false,
+        persistsProjectConsent: Bool = true
     ) {
         pendingStart = start
         pendingProjectID = projectID
         pendingStartIsTabOnly = isTabOnlyStart
+        pendingPersistsProjectConsent = persistsProjectConsent
     }
 
     func takePendingStart() -> (start: (@MainActor () -> Void)?, projectID: UUID?) {
-        defer { pendingStart = nil; pendingProjectID = nil; pendingStartIsTabOnly = false }
+        defer {
+            pendingStart = nil
+            pendingProjectID = nil
+            pendingStartIsTabOnly = false
+            pendingPersistsProjectConsent = false
+        }
         return (pendingStart, pendingProjectID)
     }
 
@@ -150,7 +160,8 @@ final class CartesiaInkRunGate {
         wavURL: URL,
         localeIdentifier: String,
         mediaDurationSeconds: TimeInterval,
-        provider: CloudSTTProvider = .cartesiaInk
+        provider: CloudSTTProvider = .cartesiaInk,
+        onProgress: CloudSTTProgressHandler? = nil
     ) async throws -> AppleSpeechTranscriberRecognitionOutput {
         let started = ProcessInfo.processInfo.systemUptime
         let key = credentialStores[provider]?.readKey()
@@ -159,19 +170,38 @@ final class CartesiaInkRunGate {
             connections.setVerified(false, provider: provider)
             throw CartesiaInkRecognitionError.missingKey
         }
+        onProgress?(CloudSTTProgressUpdate(
+            phase: .preparingWAV,
+            fraction: CloudSTTProgressCurve.wavStart
+        ))
         try await Task.detached(priority: .userInitiated) {
-            try CartesiaInkAudioPackager.writeWAV(from: extractedAudioURL, to: wavURL)
+            try CartesiaInkAudioPackager.writeWAV(
+                from: extractedAudioURL,
+                to: wavURL,
+                onProgress: { ratio in
+                    onProgress?(CloudSTTProgressUpdate(
+                        phase: .preparingWAV,
+                        fraction: CloudSTTProgressCurve.wavFraction(ratio)
+                    ))
+                }
+            )
         }.value
         let output: CartesiaInkRecognitionOutput
         do {
             switch provider {
             case .cartesiaInk:
                 output = try await runtime.transcribe(
-                    audioURL: wavURL, localeIdentifier: localeIdentifier, apiKey: key
+                    audioURL: wavURL,
+                    localeIdentifier: localeIdentifier,
+                    apiKey: key,
+                    onProgress: onProgress
                 )
             case .elevenLabsScribe:
                 output = try await elevenLabsRuntime.transcribe(
-                    audioURL: wavURL, localeIdentifier: localeIdentifier, apiKey: key
+                    audioURL: wavURL,
+                    localeIdentifier: localeIdentifier,
+                    apiKey: key,
+                    onProgress: onProgress
                 )
             }
         } catch CartesiaInkRecognitionError.unauthorized {
@@ -227,6 +257,34 @@ final class CartesiaInkRunGate {
 }
 
 extension ContentViewModel {
+    /// CARTPR1223: persistent project ID for `.finalier` packages, or an
+    /// ephemeral session ID (`metadataRequestID`) when a video is opened directly
+    /// so the user still gets the send prompt instead of a silent on-device fallback.
+    var autoCaptionCloudConsentScope: (id: UUID, persistsConsent: Bool)? {
+        if let projectURL = loadedAISSProjectURL {
+            return (FinalierProjectPaths.projectID(for: projectURL), true)
+        }
+        if selectedVideoURL != nil || currentWhisperMenuRecognitionSource() != nil {
+            return (metadataRequestID, false)
+        }
+        return nil
+    }
+
+    private func recordCloudRouteSkipped(
+        provider: CloudSTTProvider,
+        reason: String
+    ) {
+        logAutomation("cartesia_ink_route_skipped", fields: [
+            "provider": .string(provider.rawValue),
+            "reason": .string(reason),
+            "has_persistent_project": .bool(loadedAISSProjectURL != nil),
+            "status": .string("on_device")
+        ])
+        if reason == CartesiaInkRoutePolicy.OnDeviceReason.keyRequired.rawValue {
+            statusMessage = provider.copy.fallbackMissingKey
+        }
+    }
+
     /// The one entry the Auto Caption menu uses to start a combined run. When
     /// the user chose the cloud engine and has a key, it asks first; in every
     /// other case it starts the run exactly as before.
@@ -238,22 +296,37 @@ extension ContentViewModel {
         // CTR1208A03: every path below starts the run through this wrapper,
         // so the user's optional on-device engine is armed for it.
         let start = cohereTranscribeArmingStart(start, plansAutoCaption: plansAutoCaption)
-        let projectID = loadedAISSProjectURL.map(FinalierProjectPaths.projectID(for:))
         // STTUNI1213: a cloud model in STT1 names the provider for this run;
         // with Apple Speech or a Whisper model in STT1 the Settings choice
         // does, as before. The send prompt and project consent are unchanged.
         let provider = autoCaptionCloudProviderForRun
-        guard plansAutoCaption,
-              let projectID,
-              let provider,
-              case let .askBeforeSending(needsConsent) = cartesiaInkRunGate.route(
-                  projectID: projectID, sendConfirmed: false, provider: provider
-              ) else {
+        guard plansAutoCaption, let provider else {
             cartesiaInkRunGate.disarm()
             start()
             return
         }
-        cartesiaInkRunGate.holdStart(start, projectID: projectID)
+        guard let scope = autoCaptionCloudConsentScope else {
+            recordCloudRouteSkipped(provider: provider, reason: CartesiaInkRoutePolicy.OnDeviceReason.noProject.rawValue)
+            cartesiaInkRunGate.disarm()
+            start()
+            return
+        }
+        let decision = cartesiaInkRunGate.route(
+            projectID: scope.id, sendConfirmed: false, provider: provider
+        )
+        guard case let .askBeforeSending(needsConsent) = decision else {
+            if case let .onDevice(reason) = decision {
+                recordCloudRouteSkipped(provider: provider, reason: reason.rawValue)
+            }
+            cartesiaInkRunGate.disarm()
+            start()
+            return
+        }
+        cartesiaInkRunGate.holdStart(
+            start,
+            projectID: scope.id,
+            persistsProjectConsent: scope.persistsConsent
+        )
         cartesiaInkSendPrompt = CartesiaInkSendPrompt(
             audioDurationSeconds: max(0, videoState.duration),
             needsProjectConsent: needsConsent,
@@ -311,15 +384,29 @@ extension ContentViewModel {
             begin()
         case let .userKeyCloud(provider):
             cohereTranscribeRunGate.disarm()
-            guard let projectID = loadedAISSProjectURL.map(FinalierProjectPaths.projectID(for:)),
-                  case let .askBeforeSending(needsConsent) = cartesiaInkRunGate.route(
-                      projectID: projectID, sendConfirmed: false, provider: provider
-                  ) else {
+            guard let scope = autoCaptionCloudConsentScope else {
+                recordCloudRouteSkipped(provider: provider, reason: CartesiaInkRoutePolicy.OnDeviceReason.noProject.rawValue)
                 cartesiaInkRunGate.disarm()
                 begin()
                 return
             }
-            cartesiaInkRunGate.holdStart(begin, projectID: projectID, isTabOnlyStart: true)
+            let decision = cartesiaInkRunGate.route(
+                projectID: scope.id, sendConfirmed: false, provider: provider
+            )
+            guard case let .askBeforeSending(needsConsent) = decision else {
+                if case let .onDevice(reason) = decision {
+                    recordCloudRouteSkipped(provider: provider, reason: reason.rawValue)
+                }
+                cartesiaInkRunGate.disarm()
+                begin()
+                return
+            }
+            cartesiaInkRunGate.holdStart(
+                begin,
+                projectID: scope.id,
+                isTabOnlyStart: true,
+                persistsProjectConsent: scope.persistsConsent
+            )
             cartesiaInkSendPrompt = CartesiaInkSendPrompt(
                 audioDurationSeconds: max(0, videoState.duration),
                 needsProjectConsent: needsConsent,
@@ -340,6 +427,7 @@ extension ContentViewModel {
         let promptedProvider = cartesiaInkSendPrompt?.provider
         cartesiaInkSendPrompt = nil
         let isTabOnlyStart = cartesiaInkRunGate.pendingStartIsTabOnly
+        let persistsConsent = cartesiaInkRunGate.pendingPersistsProjectConsent
         let pending = cartesiaInkRunGate.takePendingStart()
         guard let start = pending.start, let projectID = pending.projectID else { return }
         // The consent and the armed run belong to the provider the prompt
@@ -348,7 +436,10 @@ extension ContentViewModel {
             start()
             return
         }
-        cartesiaInkRunGate.selections[provider]?.setConsent(true, projectID: projectID)
+        if persistsConsent {
+            cartesiaInkRunGate.selections[provider]?.setConsent(true, projectID: projectID)
+        }
+        analysisResumeCoordinator.recordConfirmedCloudConsent(for: currentAnalysisResumeFingerprint)
         guard cartesiaInkRunGate.route(
             projectID: projectID, sendConfirmed: true, provider: provider
         ) == .cloud else {

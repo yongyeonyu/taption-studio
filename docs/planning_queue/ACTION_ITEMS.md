@@ -15,23 +15,28 @@ closes a physical gate. **AGENT** = an agent can do and prove it alone.
 **OWNER** = only 대표님 can do or decide it; prepare everything, then ask as
 multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 
-## Current state (2026-12-21)
+## Current state (2026-12-23)
 
 - **On sale:** 00.03.79 (387), iPad-only, paid upfront (read 2026-12-04:
   KR 22,000원, US$14.99), no in-app purchase. App Store read 2026-12-08:
   READY_FOR_SALE (`ios/Reports/IPDXCU1201/result.md`, FREREL1205 section).
   No later App Store read; read it again before saying what is on sale.
 - **TestFlight only, none submitted for review:** 00.03.80 (388), 00.03.81
-  (389, 2026-12-10), 00.03.82 (390, 2026-12-11) and 00.03.85 (393,
-  2026-12-14, PR #99 `8ef4f904d`), each VALID/VALID
-  (`ios/Reports/TestFlight/<version>-<build>.json`). 00.03.92 (400) returned
-  Apple VALID on 2026-12-20. The owner requested a packaging-only follow-up;
-  00.03.92 (401) was delivered on 2026-12-21 with Apple VALID/VALID and a
-  local receipt. Neither build was
-  submitted for App Review.
-- **Last physical-device read:** 00.03.85 (393) was confirmed via `devicectl`
-  on 2026-12-15 (`00008112-000964980E45401E`). No device read was performed
-  for the latest TestFlight candidate.
+  (389, 2026-12-10), 00.03.82 (390, 2026-12-11), 00.03.85 (393,
+  2026-12-14, PR #99 `8ef4f904d`), 00.03.92 (400, 2026-12-20), 00.03.92
+  (401, 2026-12-21), and **00.03.93 (402, 2026-12-23, local commit
+  `7af2a299b`)**, each VALID/VALID (`ios/Reports/TestFlight/<version>-<build>.json`).
+  00.03.93 (402) returned `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
+  `BUILD-AUDIENCE-TYPE: APP_STORE_ELIGIBLE` (`DELIVERY-UUID: 8752550e-3c2d-42af-8a31-6f28dce989d0`,
+  `ios/Reports/TF4021223/result.md`). None of these builds was submitted
+  for App Review.
+- **Last physical-device read:** `FINALiER (com.taption.studio)` on iPad Pro
+  was 00.03.85 (393) on 2026-12-15 (`00008112-000964980E45401E`). On
+  2026-12-22, `Taption Tests (com.taption.studio.tests)` `00.03.93 (402)` was
+  installed and read back on iPhone 18 Pro Max (`00008160-000E195A1140000A`,
+  `ios/Reports/IPH18D1222/result.md`) while `FINALiER (com.taption.studio)`
+  remained at `00.03.62 (368)`. No TestFlight device install/readback has
+  been performed for `FINALiER` `00.03.93 (402)`.
 - **Current main version:** read `AppVersion.current` and the matching active
   note in `docs/release_notes/` for the candidate and its gates.
   Since 393 it adds the full-screen handwriting pad and clean-room ink engine
@@ -759,6 +764,8 @@ Prepare once per session: install, read back version/build, take the device
 queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 
 #### 2A. iPad
+
+- [ ] **BGRESM1224 / CARTPR1223 background analysis, `-5` resume & background encoding** (`00.03.94 / 403` installed on iPad Pro `00008112-000964980E45401E`, `Documents` `876 → 876`; `unit-tests` 160/160 + 896 KB stack gate + `TaptionPhysicalUITests` `-O` build passed; live XCUITest blocked because iPad went `unavailable` before `test-without-building`): reconnect iPad Pro and run `testPhysicalDeviceVideoExportContinuesAfterBackgrounding`, `testPhysicalDeviceVADContinuesAfterBackgrounding`, and `testPhysicalDeviceAutoTranslationContinuesAfterBackgrounding` + live Cartesia direct-video background switch check (`ios/Reports/BGRESM1224/result.md`).
 
 - [ ] KOVER1218B · Recheck Large 626MB AudioEncoder ANE compilation (-14), the CPU-only encoder retry and accuracy, timing and memory versus Turbo. On a future approved candidate verify AI key links and equal heights, Pickle and Keyring authentication, approval, actual edits, rejection and revocation.
 

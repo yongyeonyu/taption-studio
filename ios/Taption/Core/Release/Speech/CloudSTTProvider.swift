@@ -57,6 +57,7 @@ nonisolated enum CloudSTTProvider: String, CaseIterable, Equatable, Sendable {
                 fallbackTimedOut: AppUIStrings.cartesiaFallbackTimedOut,
                 fallbackServer: AppUIStrings.cartesiaFallbackServer,
                 sendingDetail: AppUIStrings.cartesiaSendingDetail,
+                transcribingDetail: AppUIStrings.cartesiaTranscribingDetail,
                 sendPromptTitle: AppUIStrings.cartesiaSendPromptTitle,
                 sendPromptMessage: AppUIStrings.cartesiaSendPromptMessage,
                 settingsKeyFieldTitle: AppUIStrings.cartesiaSettingsKeyFieldTitle,
@@ -74,6 +75,7 @@ nonisolated enum CloudSTTProvider: String, CaseIterable, Equatable, Sendable {
                 fallbackTimedOut: AppUIStrings.elevenLabsFallbackTimedOut,
                 fallbackServer: AppUIStrings.elevenLabsFallbackServer,
                 sendingDetail: AppUIStrings.elevenLabsSendingDetail,
+                transcribingDetail: AppUIStrings.elevenLabsTranscribingDetail,
                 sendPromptTitle: AppUIStrings.elevenLabsSendPromptTitle,
                 sendPromptMessage: AppUIStrings.elevenLabsSendPromptMessage,
                 settingsKeyFieldTitle: AppUIStrings.elevenLabsSettingsKeyFieldTitle,
@@ -95,6 +97,7 @@ nonisolated struct CloudSTTProviderCopy: Equatable, Sendable {
     let fallbackTimedOut: String
     let fallbackServer: String
     let sendingDetail: String
+    let transcribingDetail: String
     let sendPromptTitle: String
     let sendPromptMessage: String
     let settingsKeyFieldTitle: String

@@ -3308,6 +3308,8 @@
 "Cartesia could not process the audio. On-device recognition was used instead." = "Cartesia에서 음성을 처리하지 못해 기기 내 인식으로 진행했습니다.";
 "cartesiaSendingDetail" = "Cartesia로 오디오 전송 중";
 "Sending audio to Cartesia" = "Cartesia로 오디오 전송 중";
+"cartesiaTranscribingDetail" = "Cartesia에서 음성 인식 중";
+"Cartesia is transcribing" = "Cartesia에서 음성 인식 중";
 "cartesiaSendPromptTitle" = "오디오를 Cartesia로 보낼까요?";
 "Send audio to Cartesia?" = "오디오를 Cartesia로 보낼까요?";
 "cartesiaSendPromptMessage" = "이 영상에서 뽑은 약 {minutes}분 분량의 오디오를 내 Cartesia 키로 Cartesia 서버에 보내 인식합니다. 영상, 파일 이름, 프로젝트 이름은 보내지 않습니다. Cartesia 약관에 따라 Cartesia 계정에서 제외 요청을 하지 않았다면 오디오와 결과가 보관되고 모델 개선에 쓰일 수 있습니다. 보내기를 누르면 이 프로젝트의 클라우드 인식에도 동의하게 됩니다. 요청이 실패하면 기기 내 인식으로 진행합니다.";
@@ -3518,6 +3520,8 @@
 "ElevenLabs could not process the audio. On-device recognition was used instead." = "ElevenLabs에서 음성을 처리하지 못해 기기 내 인식으로 진행했습니다.";
 "elevenLabsSendingDetail" = "ElevenLabs로 오디오 전송 중";
 "Sending audio to ElevenLabs" = "ElevenLabs로 오디오 전송 중";
+"elevenLabsTranscribingDetail" = "ElevenLabs에서 음성 인식 중";
+"ElevenLabs is transcribing" = "ElevenLabs에서 음성 인식 중";
 "elevenLabsSendPromptTitle" = "오디오를 ElevenLabs로 보낼까요?";
 "Send audio to ElevenLabs?" = "오디오를 ElevenLabs로 보낼까요?";
 "elevenLabsSendPromptMessage" = "이 영상에서 뽑은 약 {minutes}분 분량의 오디오를 내 ElevenLabs 키로 ElevenLabs 서버에 보내 인식하며, 사용량은 내 ElevenLabs 계정에 청구됩니다. 영상, 파일 이름, 프로젝트 이름은 보내지 않습니다. ElevenLabs 약관에 따라 오디오와 결과가 보관될 수 있으며, 무보관은 ElevenLabs 엔터프라이즈 계정에만 제공됩니다. 보내기를 누르면 이 프로젝트의 클라우드 인식에도 동의하게 됩니다. 요청이 실패하면 기기 내 인식으로 진행합니다.";
@@ -4438,6 +4442,21 @@
 "Not connected" = "연결 안 됨";
 "settingsAISpeechAPIListDetail" = "연결된 음성 인식 API는 자동 자막 모델 목록의 클라우드 묶음에 표시됩니다.";
 "Connected speech APIs appear in the Cloud group of the Auto Caption model list." = "연결된 음성 인식 API는 자동 자막 모델 목록의 클라우드 묶음에 표시됩니다.";
+"videoExportContinuedTaskTitle" = "영상 내보내기";
+"Video Export" = "영상 내보내기";
+"analysisAutoResumedFromRollbackMessage" = "백그라운드 중단 지점 5개 전 구간부터 자동으로 이어서 진행합니다.";
+"Automatically resumed from 5 segments before the interruption." = "백그라운드 중단 지점 5개 전 구간부터 자동으로 이어서 진행합니다.";
+"analysisPausedForBackgroundLimitMessage" = "백그라운드 시간 제한으로 일시 대기 중입니다. 앱 복귀 시 5개 전 구간부터 자동 재개됩니다.";
+"Paused by background time limit. Will resume automatically from 5 segments back." = "백그라운드 시간 제한으로 일시 대기 중입니다. 앱 복귀 시 5개 전 구간부터 자동 재개됩니다.";
+"videoExportAutoResumedMessage" = "중단된 영상 인코딩을 자동으로 이어서 진행합니다.";
+"Resuming interrupted video export automatically." = "중단된 영상 인코딩을 자동으로 이어서 진행합니다.";
+"analysisResumeBannerTitle" = "이전에 중단된 분석 작업이 있습니다";
+"Interrupted analysis can be resumed" = "이전에 중단된 분석 작업이 있습니다";
+"analysisResumeBannerDetail" = "놓치는 구간이 없도록 중단 지점 5개 전 구간부터 이어서 진행합니다.";
+"Resumes from 5 segments before the stop point so no section is missed." = "놓치는 구간이 없도록 중단 지점 5개 전 구간부터 이어서 진행합니다.";
+"analysisResumeBannerConfirm" = "이어서 진행";
+"analysisResumeBannerDismiss" = "닫기";
+"Dismiss" = "닫기";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "군말·무음 정리";
@@ -4545,7 +4564,6 @@
 "Border Width" = "테두리 두께";
 "subtitleStyleCancelTitle" = "취소";
 "subtitleStyleFooterExportAccessibilityTitle" = "영상 내보내기";
-"Video Export" = "영상 내보내기";
 "subtitleStyleExportTransparentMOVTitle" = "자막 영상 내보내기";
 "subtitleStyleExportVideoTitle" = "전체 영상 내보내기(인코딩)";
 "Full Video Export (Encoded)" = "전체 영상 내보내기(인코딩)";
@@ -5198,7 +5216,6 @@
 "literal_wordcorrectionnoteeditorview_40_891e24ad" = "{value1} → {value2}";
 "{value1} → {value2}" = "{value1} → {value2}";
 "literal_wordcorrectionnoteeditorview_42_70afe9ef" = "무시";
-"Dismiss" = "무시";
 "literal_wordcorrectionnoteeditorview_43_70afe9ef" = "무시";
 "literal_wordcorrectionnoteeditorview_52_585c1f3a" = "인식된 텍스트 또는 잘못된 표기";
 "Recognized or incorrect text" = "인식된 텍스트 또는 잘못된 표기";

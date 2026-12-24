@@ -412,6 +412,7 @@ actor WhisperKitRecognitionRuntime {
         // default rate (A-1: "기본값 30fps 대체 금지"). Everything else in the
         // S2/S3 stage still runs.
         timelineFramesPerSecond: Double? = nil,
+        resumeStartTime: TimeInterval? = nil,
         resourceGovernorStateProvider: (@MainActor @Sendable () -> WhisperRecognitionResourceGovernorState)? = nil
     ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
         let reportActivity = capturedActivityReporter()
@@ -617,6 +618,7 @@ actor WhisperKitRecognitionRuntime {
                             resourceGovernorStateProvider: resourceGovernorStateProvider,
                             reportActivity: reportActivity,
                             costMeter: costMeter,
+                            resumeStartTime: resumeStartTime,
                             continuation: continuation
                         )
                         terminalStatus = "completed"
@@ -625,6 +627,12 @@ actor WhisperKitRecognitionRuntime {
                     }
 
                     var windowIndex = 0
+                    if let resumeStartTime, resumeStartTime > 0 {
+                        while windowIndex < plan.windows.count,
+                              plan.windows[windowIndex].timeRange.end <= resumeStartTime {
+                            windowIndex += 1
+                        }
+                    }
                     while windowIndex < plan.windows.count {
                         try await costMeter.checkpoint()
                         let batchGovernorState = await resourceGovernorStateProvider?() ?? .idle
@@ -1034,6 +1042,7 @@ actor WhisperKitRecognitionRuntime {
         resourceGovernorStateProvider: (@MainActor @Sendable () -> WhisperRecognitionResourceGovernorState)?,
         reportActivity: (@Sendable (WhisperRecognitionRuntimeActivity) -> Void)?,
         costMeter: WhisperRecognitionCostMeter,
+        resumeStartTime: TimeInterval? = nil,
         continuation: AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error>.Continuation
     ) async throws {
         let publisher = WhisperRecognitionAggregatedDecodePublisher(
@@ -1059,6 +1068,11 @@ actor WhisperKitRecognitionRuntime {
         let carriesPromptContext = WhisperRecognitionWindowStrategyID.productionCarriesPromptContext
         var carriedContextText: String?
         for (index, decodeWindow) in plan.decodeWindows.enumerated() {
+            if let resumeStartTime,
+               resumeStartTime > 0,
+               decodeWindow.decodeRange.end <= resumeStartTime {
+                continue
+            }
             try await costMeter.checkpoint()
             let isFinalDecodeWindow = index == plan.decodeWindows.count - 1
             // The resource governor is sampled once per decode window instead of

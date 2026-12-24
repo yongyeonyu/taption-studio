@@ -1447,6 +1447,9 @@ final class ContentViewModel: ObservableObject {
     var sttEngineConsentRequest: STTEngineConsentRequest?
     var sttEngineConsentContinuation: CheckedContinuation<Bool, Never>?
     var autoCaptionContinuedAnalysisLease: ContinuedAnalysisTaskLease?
+    var videoExportContinuedAnalysisLease: ContinuedAnalysisTaskLease?
+    var pendingVideoExportResumeAction: (@MainActor () -> Void)?
+    let analysisResumeCoordinator = AnalysisResumeCoordinator()
     var whisperModelDownloadTask: Task<Void, Never>?
     var whisperModelDownloadModelID: WhisperRecognitionModelID?
     var whisperModelDownloadRequestID: UUID?
@@ -3469,6 +3472,11 @@ final class ContentViewModel: ObservableObject {
         guard !isBatchCaptionQueueWorker, automaticCacheCleanupTask == nil else { return }
         let preservedEncodedMediaURL = selectedVideoURL
         let preservedPreviewProxyURL = activePreviewProxyURL
+        let hasActiveExportOrBackgroundTask =
+            BackgroundBurnedExportCoordinator.shared.hasActiveJob
+            || ContinuedAnalysisTaskCoordinator.shared.isActive
+            || isSubtitleVideoExportInProgress
+            || videoExportContinuedAnalysisLease != nil
         let downloadCacheCleanupAllowed = ContentViewModel.isModelDownloadCacheReclaimSafe(
             downloadTaskActive: whisperModelDownloadTask != nil,
             phaseDownloading: whisperRecognitionMenuState.phase == .downloading
@@ -3480,8 +3488,9 @@ final class ContentViewModel: ObservableObject {
 
         automaticCacheCleanupTask = Task { [weak self] in
             let result = await Task.detached(priority: .background) {
-                let temporary = (try? TaptionTemporaryWorkspace.clearRecreatableArtifacts())
-                    ?? .empty
+                let temporary = hasActiveExportOrBackgroundTask
+                    ? .empty
+                    : ((try? TaptionTemporaryWorkspace.clearRecreatableArtifacts()) ?? .empty)
                 let managed = (try? TaptionManagedCacheWorkspace.clearRecreatableMediaCaches(
                     preservingEncodedMediaURL: preservedEncodedMediaURL,
                     preservingPreviewProxyURL: preservedPreviewProxyURL

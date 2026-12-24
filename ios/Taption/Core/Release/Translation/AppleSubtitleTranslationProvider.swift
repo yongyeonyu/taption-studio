@@ -50,7 +50,7 @@ nonisolated enum SubtitleSourceLanguageResolver {
 
 @MainActor
 enum AppleSubtitleTranslationProvider {
-    static let maximumBatchSize = 64
+    static let maximumBatchSize = 32
 
     static func languageCandidates(
         sourceLanguageTag: String,
@@ -97,13 +97,31 @@ enum AppleSubtitleTranslationProvider {
     static func translate(
         session: TranslationSession,
         sourceSegments: [SubtitleSegment],
+        resumeItems: [AppleSubtitleTranslationBatchItem] = [],
+        onPartialItems: (([AppleSubtitleTranslationBatchItem]) -> Void)? = nil,
         progress: (Int, Int) -> Void
     ) async throws -> [AppleSubtitleTranslationBatchItem] {
         try await session.prepareTranslation()
-        var translatedByID: [String: String] = [:]
         let source = sourceSegments.filter { !$0.isGap }
         let sourceIdentifiers = Set(source.map { $0.id.uuidString })
+        var translatedByID: [String: String] = [:]
+        // Reuse completed prefix items up to 5 segments before the stop point.
+        let safePrefixCount = AnalysisSegmentRollbackPolicy.translationRollbackOffset(
+            completedCaptionCount: resumeItems.count
+        )
+        for item in resumeItems.prefix(safePrefixCount) {
+            guard sourceIdentifiers.contains(item.clientIdentifier),
+                  !item.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                continue
+            }
+            translatedByID[item.clientIdentifier] = item.translatedText
+        }
         var offset = 0
+        if safePrefixCount > 0 {
+            let firstMissing = source.firstIndex { translatedByID[$0.id.uuidString] == nil } ?? source.count
+            offset = firstMissing
+            progress(offset, source.count)
+        }
         while offset < source.count {
             try Task.checkCancellation()
             let end = min(source.count, offset + maximumBatchSize)
@@ -116,7 +134,6 @@ enum AppleSubtitleTranslationProvider {
             let responses = try await session.translations(from: batch)
             for response in responses {
                 guard let identifier = response.clientIdentifier,
-                      translatedByID[identifier] == nil,
                       sourceIdentifiers.contains(identifier),
                       !response.targetText.trimmingCharacters(
                           in: .whitespacesAndNewlines
@@ -124,6 +141,15 @@ enum AppleSubtitleTranslationProvider {
                 translatedByID[identifier] = response.targetText
             }
             offset = end
+            let partialItems = source.compactMap { segment in
+                translatedByID[segment.id.uuidString].map {
+                    AppleSubtitleTranslationBatchItem(
+                        clientIdentifier: segment.id.uuidString,
+                        translatedText: $0
+                    )
+                }
+            }
+            onPartialItems?(partialItems)
             progress(offset, source.count)
         }
         guard translatedByID.count == source.count else {

@@ -126,6 +126,11 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
     private var interruptionReason: AutoCaptionTranslationError?
     private let continuedAnalysisCoordinator: ContinuedAnalysisTaskCoordinator
     private var continuedAnalysisRun: ContinuedAnalysisRun?
+    private var activeRequest: SubtitleTranslationRunRequest?
+    private var completedTracksSnapshot: [SubtitleTranslationTrack] = []
+    private var activeTargetPartialItemsByLanguage: [String: [AppleSubtitleTranslationBatchItem]] = [:]
+    private var pendingResumeCheckpoint: AnalysisResumeTranslationCheckpoint?
+    var onCheckpointUpdated: ((AnalysisResumeTranslationCheckpoint) -> Void)?
 
     init(
         continuedAnalysisCoordinator: ContinuedAnalysisTaskCoordinator = .shared
@@ -164,10 +169,30 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
         }
     }
 
-    func run(_ request: SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult {
+    func run(
+        _ request: SubtitleTranslationRunRequest,
+        resumeCheckpoint: AnalysisResumeTranslationCheckpoint? = nil
+    ) async -> SubtitleTranslationRunResult {
         cancel(reason: .cancelled)
         interruptedGenerationID = nil
         interruptionReason = nil
+        activeRequest = request
+        pendingResumeCheckpoint = resumeCheckpoint
+        completedTracksSnapshot = resumeCheckpoint.flatMap { cp in
+            cp.sourceRevision == request.sourceRevision ? cp.completedTargetTracks : nil
+        } ?? []
+        activeTargetPartialItemsByLanguage = [:]
+        if let cp = resumeCheckpoint,
+           cp.sourceRevision == request.sourceRevision,
+           let activeTag = cp.activeTargetLanguageTag,
+           !cp.activeTargetItems.isEmpty {
+            activeTargetPartialItemsByLanguage[activeTag] = cp.activeTargetItems.map {
+                AppleSubtitleTranslationBatchItem(
+                    clientIdentifier: $0.clientIdentifier,
+                    translatedText: $0.translatedText
+                )
+            }
+        }
         let generationID = UUID()
         if let error = request.validationError() {
             presentation = AutoCaptionTranslationPresentation(
@@ -226,9 +251,18 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
             ]
         )
 
-        var tracks: [SubtitleTranslationTrack] = []
+        var tracks: [SubtitleTranslationTrack] = completedTracksSnapshot
         var failures: [String: AutoCaptionTranslationError] = [:]
+        let alreadyCompletedTags = Set(tracks.map { $0.targetLanguageTag.lowercased() })
         for target in request.targetLanguageTags {
+            if alreadyCompletedTags.contains(target.lowercased()) {
+                finishProgress(
+                    targetLanguageTag: target,
+                    failure: nil,
+                    generationID: generationID
+                )
+                continue
+            }
             guard !Task.isCancelled,
                   presentation.generationID == generationID else {
                 failures[target] = interruptionError(for: generationID)
@@ -255,6 +289,11 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
                     responses: items
                 ) {
                     tracks.append(track)
+                    completedTracksSnapshot = tracks
+                    activeTargetPartialItemsByLanguage[target] = nil
+                    if let snapshot = buildResumeCheckpoint() {
+                        onCheckpointUpdated?(snapshot)
+                    }
                     finishProgress(
                         targetLanguageTag: target,
                         failure: nil,
@@ -331,9 +370,19 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
             return
         }
         do {
+            let resumeItems = activeTargetPartialItemsByLanguage[pendingTarget.languageTag] ?? []
             let items = try await AppleSubtitleTranslationProvider.translate(
                 session: session,
-                sourceSegments: pendingTarget.request.normalizedSourceSegments
+                sourceSegments: pendingTarget.request.normalizedSourceSegments,
+                resumeItems: resumeItems,
+                onPartialItems: { [weak self] partial in
+                    guard let self,
+                          self.presentation.generationID == pendingTarget.generationID else { return }
+                    self.activeTargetPartialItemsByLanguage[pendingTarget.languageTag] = partial
+                    if let snapshot = self.buildResumeCheckpoint() {
+                        self.onCheckpointUpdated?(snapshot)
+                    }
+                }
             ) { [weak self] completed, total in
                 self?.updateProgress(
                     targetLanguageTag: pendingTarget.languageTag,
@@ -353,6 +402,32 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
                 generationID: pendingTarget.generationID
             )
         }
+    }
+
+    func buildResumeCheckpoint() -> AnalysisResumeTranslationCheckpoint? {
+        guard let request = activeRequest else { return pendingResumeCheckpoint }
+        let activeTag = pendingTarget?.languageTag
+        let partialItems = activeTag.flatMap { activeTargetPartialItemsByLanguage[$0] } ?? []
+        return AnalysisResumeTranslationCheckpoint(
+            sourceRevision: request.sourceRevision,
+            sourceLanguageTag: request.sourceLanguage.languageTag,
+            targetLanguageTags: request.targetLanguageTags,
+            completedTargetTracks: completedTracksSnapshot,
+            activeTargetLanguageTag: activeTag,
+            activeTargetItems: partialItems.map {
+                AnalysisResumeTranslationPartialItem(
+                    clientIdentifier: $0.clientIdentifier,
+                    translatedText: $0.translatedText
+                )
+            }
+        )
+    }
+
+    /// Pauses the active translation run while keeping completed tracks and
+    /// partial caption items intact so foreground return resumes 5 captions back.
+    func pauseForBackgroundResume() {
+        pendingResumeCheckpoint = buildResumeCheckpoint()
+        cancel(reason: .cancelled)
     }
 
     func cancel(reason: AutoCaptionTranslationError = .cancelled) {

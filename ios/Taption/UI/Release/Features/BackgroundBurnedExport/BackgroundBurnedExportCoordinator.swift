@@ -1,6 +1,7 @@
 import BackgroundTasks
 import Combine
 import Foundation
+import os
 import Photos
 import UIKit
 import UserNotifications
@@ -53,6 +54,18 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     UNUserNotificationCenterDelegate {
     static let shared = BackgroundBurnedExportCoordinator()
     static let taskIdentifier = "com.taption.studio.burned-export"
+    private static let dynamicTaskIdentifierPrefix = "com.taption.studio.burned-export"
+
+    /// Thread-safe flag read by `HardwareVideoCompositor` and the AV1 frame
+    /// pump off the main actor. When `false` while in `.background`, rendering
+    /// automatically switches to the CPU `CIContext` + hardware VideoToolbox (`A4`).
+    private static let backgroundGPUFlag = OSAllocatedUnfairLock(initialState: false)
+    nonisolated static var allowsBackgroundGPUExecution: Bool {
+        backgroundGPUFlag.withLock { $0 }
+    }
+    private static func setAllowsBackgroundGPUExecution(_ allowed: Bool) {
+        backgroundGPUFlag.withLock { $0 = allowed }
+    }
 
     typealias ProgressHandler = @Sendable (BackgroundBurnedExportJob) async -> Void
     typealias Runner = @Sendable (
@@ -98,6 +111,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     private var finiteBackgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var continuedTaskIdentifier: String?
     private var requestedBackgroundGPU = false
+    private var needsContinuedTaskRenewal = false
     private var didRegisterContinuedTask = false
     private var didAttemptContinuedTaskRegistration = false
     private var didAttemptRecovery = false
@@ -507,31 +521,52 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     }
 
     func applicationDidEnterBackground() async {
-        guard hasActiveJob, !requestedBackgroundGPU else {
+        guard hasActiveJob else {
             return
         }
-        // Only a job that is actually running is stopped for backgrounding. A
-        // user pause, failure, recovery or confirmation state must keep its
-        // own reason: rewriting it would auto-resume on return and could save
-        // an uncertain delivery to Photos a second time.
+        // Only a job that is actually running needs background protection. A
+        // user pause, failure, recovery or confirmation state keeps its own
+        // reason so returning never rewrites it or double-saves to Photos.
         switch job?.phase {
         case .paused, .recoveryRequired, .needsUserAction, .failed:
             return
         default:
             break
         }
-        if backgroundExecutionAdmissionPending {
-            backgroundedDuringAdmission = true
-            return
+        // A4 (owner 2026-12-24): Never stop burned export just because
+        // background GPU access was denied or unavailable. Switch the Core
+        // Image compositor to CPU and keep hardware VideoToolbox encoding alive.
+        let gpuAllowed = requestedBackgroundGPU && continuedTask != nil
+        Self.setAllowsBackgroundGPUExecution(gpuAllowed)
+        if !gpuAllowed {
+            if let jobID = job?.snapshot.jobID {
+                beginFiniteBackgroundTask(jobID: jobID)
+            }
+            AutomationLogger.shared.log(
+                "background_burned_export_cpu_fallback_active",
+                fields: [
+                    "job_id": .string(job?.snapshot.jobID.uuidString ?? ""),
+                    "requested_gpu": .bool(requestedBackgroundGPU),
+                    "handler_attached": .bool(continuedTask != nil),
+                    "status": .string("continuing_cpu_compositor_hw_encoder")
+                ]
+            )
         }
-        await requestStop(reason: .backgroundExecutionUnavailable)
     }
 
     func applicationWillEnterForeground() async {
         backgroundedDuringAdmission = false
+        if hasActiveJob && needsContinuedTaskRenewal {
+            #if os(iOS) && !targetEnvironment(macCatalyst)
+            if #available(iOS 26.0, *), let current = job {
+                renewContinuedExportTask(for: current)
+            }
+            #endif
+        }
         guard let current = job,
               current.phase == .paused,
-              current.stopReason == .backgroundExecutionUnavailable else {
+              current.stopReason == .backgroundExecutionUnavailable
+                || current.stopReason == .systemExpiration else {
             return
         }
         await resume(jobID: current.snapshot.jobID)
@@ -579,12 +614,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             guard let self else { return }
             await self.acquireBackgroundExecution(for: executionJob)
             self.backgroundExecutionAdmissionPending = false
-            if self.backgroundedDuringAdmission && !self.requestedBackgroundGPU {
-                self.backgroundedDuringAdmission = false
-                await self.requestStop(reason: .backgroundExecutionUnavailable)
-            } else {
-                self.backgroundedDuringAdmission = false
-            }
+            self.backgroundedDuringAdmission = false
             guard self.owns(executionJob.snapshot.jobID, generation: generation) else { return }
             do {
                 let finished = try await self.runner(executionJob, self.store) { updated in
@@ -938,39 +968,111 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     private func acquireBackgroundExecution(for job: BackgroundBurnedExportJob) async {
         #if os(iOS)
         #if !targetEnvironment(macCatalyst)
-        if #available(iOS 26.0, *), Self.supportsBackgroundGPU, didRegisterContinuedTask {
-            let identifier = Self.taskIdentifier
-            let request = BGContinuedProcessingTaskRequest(
-                identifier: identifier,
-                title: AppUIStrings.backgroundBurnedExportTaskTitle,
-                subtitle: job.snapshot.projectDisplayName
-            )
-            request.strategy = .fail
-            request.requiredResources = .gpu
-            do {
-                try BGTaskScheduler.shared.submit(request)
-                continuedTaskIdentifier = identifier
-                requestedBackgroundGPU = true
-                return
-            } catch {
-                requestedBackgroundGPU = false
-                AutomationLogger.shared.log(
-                    "background_burned_export_task_submission_failed",
-                    fields: [
-                        "job_id": .string(job.snapshot.jobID.uuidString),
-                        "reason": .string(error.localizedDescription),
-                        "status": .string("foreground_only")
-                    ]
+        if #available(iOS 26.0, *) {
+            // Submit a unique wildcard identifier so multiple exports and
+            // foreground renewals always receive a fresh OS time budget.
+            let identifier = "\(Self.dynamicTaskIdentifierPrefix).\(UUID().uuidString.lowercased())"
+            let didRegister = BGTaskScheduler.shared.register(
+                forTaskWithIdentifier: identifier,
+                using: nil
+            ) { [weak self] task in
+                Task { @MainActor in
+                    self?.attachContinuedTask(task, identifier: identifier)
+                }
+            }
+            if didRegister {
+                let wantsGPU = Self.supportsBackgroundGPU
+                let request = BGContinuedProcessingTaskRequest(
+                    identifier: identifier,
+                    title: AppUIStrings.backgroundBurnedExportTaskTitle,
+                    subtitle: job.snapshot.projectDisplayName
                 )
+                request.strategy = .fail
+                request.requiredResources = wantsGPU ? .gpu : []
+                do {
+                    try BGTaskScheduler.shared.submit(request)
+                    continuedTaskIdentifier = identifier
+                    requestedBackgroundGPU = wantsGPU
+                    needsContinuedTaskRenewal = false
+                    Self.setAllowsBackgroundGPUExecution(wantsGPU)
+                    beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
+                    return
+                } catch {
+                    // Retry without GPU requirement before falling back to CPU assertion.
+                    if wantsGPU {
+                        let cpuRequest = BGContinuedProcessingTaskRequest(
+                            identifier: identifier,
+                            title: AppUIStrings.backgroundBurnedExportTaskTitle,
+                            subtitle: job.snapshot.projectDisplayName
+                        )
+                        cpuRequest.strategy = .fail
+                        cpuRequest.requiredResources = []
+                        if (try? BGTaskScheduler.shared.submit(cpuRequest)) != nil {
+                            continuedTaskIdentifier = identifier
+                            requestedBackgroundGPU = false
+                            needsContinuedTaskRenewal = false
+                            Self.setAllowsBackgroundGPUExecution(false)
+                            beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
+                            return
+                        }
+                    }
+                    requestedBackgroundGPU = false
+                    Self.setAllowsBackgroundGPUExecution(false)
+                    AutomationLogger.shared.log(
+                        "background_burned_export_task_submission_failed",
+                        fields: [
+                            "job_id": .string(job.snapshot.jobID.uuidString),
+                            "reason": .string(error.localizedDescription),
+                            "status": .string("cpu_fallback_assertion")
+                        ]
+                    )
+                }
             }
         }
         #endif
+        Self.setAllowsBackgroundGPUExecution(false)
         beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
 #endif
 }
 
     #if os(iOS)
     #if !targetEnvironment(macCatalyst)
+    @available(iOS 26.0, *)
+    private func renewContinuedExportTask(for job: BackgroundBurnedExportJob) {
+        let identifier = "\(Self.dynamicTaskIdentifierPrefix).\(UUID().uuidString.lowercased())"
+        let didRegister = BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: identifier,
+            using: nil
+        ) { [weak self] task in
+            Task { @MainActor in
+                self?.attachContinuedTask(task, identifier: identifier)
+            }
+        }
+        guard didRegister else { return }
+        let wantsGPU = Self.supportsBackgroundGPU
+        let request = BGContinuedProcessingTaskRequest(
+            identifier: identifier,
+            title: AppUIStrings.backgroundBurnedExportTaskTitle,
+            subtitle: job.snapshot.projectDisplayName
+        )
+        request.strategy = .fail
+        request.requiredResources = wantsGPU ? .gpu : []
+        if let old = continuedTask as? BGContinuedProcessingTask {
+            old.setTaskCompleted(success: true)
+            continuedTask = nil
+        }
+        continuedTaskIdentifier = identifier
+        requestedBackgroundGPU = wantsGPU
+        do {
+            try BGTaskScheduler.shared.submit(request)
+            needsContinuedTaskRenewal = false
+            Self.setAllowsBackgroundGPUExecution(wantsGPU)
+        } catch {
+            requestedBackgroundGPU = false
+            Self.setAllowsBackgroundGPUExecution(false)
+        }
+    }
+
     @available(iOS 26.0, *)
     private func attachContinuedTask(_ task: BGTask, identifier: String) {
         guard let task = task as? BGContinuedProcessingTask,
@@ -981,6 +1083,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             return
         }
         continuedTask = task
+        Self.setAllowsBackgroundGPUExecution(requestedBackgroundGPU)
         task.progress.totalUnitCount = 1_000
         task.progress.completedUnitCount = Int64((job.progress * 1_000).rounded())
         task.expirationHandler = { [weak self, weak task] in
@@ -992,7 +1095,26 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                     task?.setTaskCompleted(success: true)
                     return
                 }
-                await self.handleAmbiguousSystemExpiration(jobID: job.snapshot.jobID)
+                self.continuedTask = nil
+                let isBackground = UIApplication.shared.applicationState == .background
+                if !isBackground {
+                    // Never stop an active foreground export when an earlier
+                    // OS continuation budget expires; renew on next active turn.
+                    self.needsContinuedTaskRenewal = true
+                    task.setTaskCompleted(success: false)
+                    if UIApplication.shared.applicationState == .active {
+                        self.renewContinuedExportTask(for: job)
+                    } else {
+                        self.beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
+                    }
+                    return
+                }
+                Self.setAllowsBackgroundGPUExecution(false)
+                self.beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
+                task.setTaskCompleted(success: false)
+                if self.finiteBackgroundTask == .invalid {
+                    await self.handleAmbiguousSystemExpiration(jobID: job.snapshot.jobID)
+                }
             }
         }
     }
@@ -1004,7 +1126,17 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             withName: "FINALiER subtitle export"
         ) { [weak self] in
             Task { @MainActor in
-                await self?.handleAmbiguousSystemExpiration(jobID: jobID)
+                guard let self else { return }
+                let isBackground = UIApplication.shared.applicationState == .background
+                if self.finiteBackgroundTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(self.finiteBackgroundTask)
+                    self.finiteBackgroundTask = .invalid
+                }
+                guard isBackground, self.continuedTask == nil else {
+                    self.needsContinuedTaskRenewal = true
+                    return
+                }
+                await self.handleAmbiguousSystemExpiration(jobID: jobID)
             }
         }
     }
@@ -1032,6 +1164,8 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         #endif
         continuedTaskIdentifier = nil
         requestedBackgroundGPU = false
+        needsContinuedTaskRenewal = false
+        Self.setAllowsBackgroundGPUExecution(false)
         if finiteBackgroundTask != .invalid {
             UIApplication.shared.endBackgroundTask(finiteBackgroundTask)
             finiteBackgroundTask = .invalid

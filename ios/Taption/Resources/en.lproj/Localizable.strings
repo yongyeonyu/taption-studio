@@ -3308,6 +3308,8 @@
 "Cartesia could not process the audio. On-device recognition was used instead." = "Cartesia could not process the audio. On-device recognition was used instead.";
 "cartesiaSendingDetail" = "Sending audio to Cartesia";
 "Sending audio to Cartesia" = "Sending audio to Cartesia";
+"cartesiaTranscribingDetail" = "Cartesia is transcribing";
+"Cartesia is transcribing" = "Cartesia is transcribing";
 "cartesiaSendPromptTitle" = "Send audio to Cartesia?";
 "Send audio to Cartesia?" = "Send audio to Cartesia?";
 "cartesiaSendPromptMessage" = "About {minutes} min of audio taken from this video will be sent to Cartesia's servers for recognition with your Cartesia key. The video, file names and the project name are not sent. Under Cartesia's terms the audio and the result may be kept and used to improve its models unless your Cartesia account has opted out. Choosing Send also allows cloud recognition for this project. If the request fails, on-device recognition is used.";
@@ -3518,6 +3520,8 @@
 "ElevenLabs could not process the audio. On-device recognition was used instead." = "ElevenLabs could not process the audio. On-device recognition was used instead.";
 "elevenLabsSendingDetail" = "Sending audio to ElevenLabs";
 "Sending audio to ElevenLabs" = "Sending audio to ElevenLabs";
+"elevenLabsTranscribingDetail" = "ElevenLabs is transcribing";
+"ElevenLabs is transcribing" = "ElevenLabs is transcribing";
 "elevenLabsSendPromptTitle" = "Send audio to ElevenLabs?";
 "Send audio to ElevenLabs?" = "Send audio to ElevenLabs?";
 "elevenLabsSendPromptMessage" = "About {minutes} min of audio taken from this video will be sent to ElevenLabs' servers for recognition with your ElevenLabs key, and the use is charged to your ElevenLabs account. The video, file names and the project name are not sent. ElevenLabs may keep the audio and the result under its terms; zero retention is offered to ElevenLabs enterprise accounts only. Choosing Send also allows cloud recognition for this project. If the request fails, on-device recognition is used.";
@@ -4438,6 +4442,21 @@
 "Not connected" = "Not connected";
 "settingsAISpeechAPIListDetail" = "Connected speech APIs appear in the Cloud group of the Auto Caption model list.";
 "Connected speech APIs appear in the Cloud group of the Auto Caption model list." = "Connected speech APIs appear in the Cloud group of the Auto Caption model list.";
+"videoExportContinuedTaskTitle" = "Video Export";
+"Video Export" = "Video Export";
+"analysisAutoResumedFromRollbackMessage" = "Automatically resumed from 5 segments before the interruption.";
+"Automatically resumed from 5 segments before the interruption." = "Automatically resumed from 5 segments before the interruption.";
+"analysisPausedForBackgroundLimitMessage" = "Paused by background time limit. Will resume automatically from 5 segments back.";
+"Paused by background time limit. Will resume automatically from 5 segments back." = "Paused by background time limit. Will resume automatically from 5 segments back.";
+"videoExportAutoResumedMessage" = "Resuming interrupted video export automatically.";
+"Resuming interrupted video export automatically." = "Resuming interrupted video export automatically.";
+"analysisResumeBannerTitle" = "Interrupted analysis can be resumed";
+"Interrupted analysis can be resumed" = "Interrupted analysis can be resumed";
+"analysisResumeBannerDetail" = "Resumes from 5 segments before the stop point so no section is missed.";
+"Resumes from 5 segments before the stop point so no section is missed." = "Resumes from 5 segments before the stop point so no section is missed.";
+"analysisResumeBannerConfirm" = "Resume";
+"analysisResumeBannerDismiss" = "Dismiss";
+"Dismiss" = "Dismiss";
 
 /* Screen: speech_cleanup */
 "projectMenuSpeechCleanup" = "Fillers and Silences";
@@ -4545,7 +4564,6 @@
 "Border Width" = "Border Width";
 "subtitleStyleCancelTitle" = "Cancel";
 "subtitleStyleFooterExportAccessibilityTitle" = "Video Export";
-"Video Export" = "Video Export";
 "subtitleStyleExportTransparentMOVTitle" = "Subtitle Video Export";
 "subtitleStyleExportVideoTitle" = "Full Video Export (Encoded)";
 "Full Video Export (Encoded)" = "Full Video Export (Encoded)";
@@ -5198,7 +5216,6 @@
 "literal_wordcorrectionnoteeditorview_40_891e24ad" = "{value1} → {value2}";
 "{value1} → {value2}" = "{value1} → {value2}";
 "literal_wordcorrectionnoteeditorview_42_70afe9ef" = "Dismiss";
-"Dismiss" = "Dismiss";
 "literal_wordcorrectionnoteeditorview_43_70afe9ef" = "Dismiss";
 "literal_wordcorrectionnoteeditorview_52_585c1f3a" = "Recognized or incorrect text";
 "Recognized or incorrect text" = "Recognized or incorrect text";

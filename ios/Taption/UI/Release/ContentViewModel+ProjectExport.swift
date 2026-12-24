@@ -41,6 +41,18 @@ extension ContentViewModel {
 
         taptionProjectExportTask = Task { [weak self] in
             guard let self else { return }
+            let lease = ContinuedAnalysisTaskCoordinator.shared.begin(
+                components: [.videoExport],
+                requiresGPU: false
+            )
+            var succeeded = false
+            defer {
+                ContinuedAnalysisTaskCoordinator.shared.finish(
+                    .videoExport,
+                    success: succeeded,
+                    lease: lease
+                )
+            }
             guard await self.saveCurrentProjectAsFCPXMLForSaveAction(
                 reason: "native_project_export"
             ), let projectURL = self.loadedAISSProjectURL else {
@@ -74,6 +86,7 @@ extension ContentViewModel {
                 self.taptionProjectExportPreparedDirectoryURL = prepared.temporaryDirectoryURL
                 self.taptionProjectExportPreparedURL = prepared.packageURL
                 self.isTaptionProjectExportPickerPresented = true
+                succeeded = true
                 self.statusMessage = AppUIStrings.taptionProjectExportReadyMessage(
                     prepared.packageURL.lastPathComponent
                 )

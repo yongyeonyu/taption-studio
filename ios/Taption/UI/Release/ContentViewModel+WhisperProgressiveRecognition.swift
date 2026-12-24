@@ -970,10 +970,21 @@ extension ContentViewModel {
         // decode boundary.
         let selectedModelID = whisperRecognitionMenuState.selectedModelID
         let isAppleEngine = selectedModelID == .appleSpeechTranscriber
+        let probeModelID: String
+        if !isAppleEngine, selectedModelID.isOptionalEngine, packet.plannedWindowCount > 0,
+           let fallbackModelID = SpeechRecognitionInstalledModelResolution.onDeviceExecutionModelID(
+               order: whisperRecognitionMenuState.modelSelectionOrder,
+               installedModelIDs: whisperRecognitionMenuState.installedModelIDs,
+               appleSpeechEnabled: AppleSpeechTranscriberModelAvailability.isEnabledOnCurrentDevice
+           ) {
+            probeModelID = fallbackModelID.rawValue
+        } else {
+            probeModelID = selectedModelID.rawValue
+        }
         probe.record(
             jobID: packet.jobID,
             engine: isAppleEngine ? .apple : .whisper,
-            modelID: selectedModelID.rawValue,
+            modelID: probeModelID,
             windowStrategy: packet.windowStrategyID.rawValue,
             windowSource: isAppleEngine ? .measurementGrid : .engineWindow,
             windowDurationSeconds: packet.effectiveWindowDuration,

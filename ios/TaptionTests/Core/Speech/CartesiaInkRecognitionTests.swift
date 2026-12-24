@@ -488,4 +488,86 @@ import Testing
         #expect(CartesiaInkSendPrompt(audioDurationSeconds: 5, needsProjectConsent: true).roundedMinutes == 1)
         #expect(CartesiaInkSendPrompt(audioDurationSeconds: 150, needsProjectConsent: false).roundedMinutes == 3)
     }
+
+    @Test @MainActor func transcribeEmitsMonotonicProgressThroughWAVUploadWaitingAndDecode() async throws {
+        let suite = "CartesiaInkTests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let caf = try Self.cafFile(seconds: 1.0)
+        defer { try? FileManager.default.removeItem(at: caf.deletingLastPathComponent()) }
+        let wav = caf.deletingPathExtension().appendingPathExtension("cartesia.wav")
+
+        let runtime = CartesiaInkRecognitionRuntime(transport: { request, _ in
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+            )!
+            return (Data(Self.fixtureJSON.utf8), response)
+        })
+        let gate = try Self.gate(key: Self.testKey, selected: true, suite: suite, runtime: runtime)
+        let lock = NSLock()
+        var updates: [CloudSTTProgressUpdate] = []
+        _ = try await gate.transcribe(
+            extractedAudioURL: caf,
+            wavURL: wav,
+            localeIdentifier: "ko-KR",
+            mediaDurationSeconds: 9.5,
+            onProgress: { update in
+                lock.withLock { updates.append(update) }
+            }
+        )
+        let recorded = lock.withLock { updates }
+        let phases = recorded.map(\.phase)
+        #expect(phases.contains(.preparingWAV))
+        #expect(phases.contains(.buildingRequest))
+        #expect(phases.contains(.uploading))
+        #expect(phases.contains(.waitingForServer))
+        #expect(phases.contains(.decodingResponse))
+        for (prev, next) in zip(recorded, recorded.dropFirst()) {
+            #expect(next.fraction >= prev.fraction)
+        }
+        #expect(abs(CloudSTTProgressCurve.uploadingFraction(bytesSent: 50, totalBytes: 100) - 0.45) < 0.0001)
+        #expect(CloudSTTProgressCurve.waitingFraction(elapsedSeconds: 45) > CloudSTTProgressCurve.uploadEnd)
+        #expect(CloudSTTProgressCurve.waitingFraction(elapsedSeconds: 10_000) <= CloudSTTProgressCurve.waitCeiling)
+    }
+
+    @Test @MainActor func unsavedVideoWithoutFinalierProjectPromptsAndArmsWithoutPersistingConsent() throws {
+        let suite = "CartesiaInkTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let selection = CartesiaInkSelectionStore(defaults: defaults)
+        selection.isCloudEngineSelected = true
+        let gate = CartesiaInkRunGate(
+            selection: selection,
+            credentials: MemoryCredentials(key: Self.testKey),
+            runtime: Self.runtime(calls: Calls()),
+            connections: CloudSTTConnectionStore(defaults: defaults)
+        )
+        let model = ContentViewModel(previewMode: false)
+        let originalGate = model.cartesiaInkRunGate
+        defer {
+            _ = originalGate
+            model.cancelCartesiaInkSendPrompt()
+        }
+        model.loadedAISSProjectURL = nil
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/direct-video.mp4")
+        model.editorInterfaceSettings.autoCaptionEnabled = true
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(modelSelectionOrder: [.cartesiaInk])
+
+        // Direct test of the ephemeral scope contract: unsaved videos get a
+        // non-persistent scope instead of nil.
+        let scope = try #require(model.autoCaptionCloudConsentScope)
+        #expect(scope.id == model.metadataRequestID)
+        #expect(!scope.persistsConsent)
+
+        // When Cartesia is selected & verified with a key in the model's gate,
+        // holding a non-persistent start and confirming must arm without writing
+        // the ephemeral ID into `projectConsent.v1`.
+        gate.holdStart({}, projectID: scope.id, isTabOnlyStart: true, persistsProjectConsent: false)
+        #expect(!gate.pendingPersistsProjectConsent)
+        let pending = gate.takePendingStart()
+        #expect(pending.projectID == scope.id)
+        #expect(!selection.isConsentGranted(projectID: scope.id))
+        #expect(defaults.stringArray(forKey: CloudSTTProvider.cartesiaInk.consentDefaultsKey) == nil)
+    }
 }

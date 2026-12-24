@@ -11,6 +11,7 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
     case videoCutAnalysis = "video_cut_analysis"
     case speakerDiarization = "speaker_diarization"
     case translation = "translation"
+    case videoExport = "video_export"
 
     var displayTitle: String {
         displayTitle(using: .english)
@@ -30,6 +31,8 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
             return "Speaker Recognition"
         case .translation:
             return localization.text(AppUIStrings.autoTranslationTitle)
+        case .videoExport:
+            return localization.text(AppUIStrings.videoExportContinuedTaskTitle)
         }
     }
 
@@ -47,6 +50,8 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
             return 3
         case .translation:
             return 4
+        case .videoExport:
+            return 5
         }
     }
 
@@ -131,6 +136,11 @@ final class ContinuedAnalysisTaskCoordinator {
     /// progress, resumes on foreground) instead of being cancelled. Survives
     /// the session teardown so the observer can read it; a new session resets.
     private(set) var hasExpiredLegacyBackgroundTime = false
+    /// Set when a continued-processing task expired while the app was still
+    /// foreground/inactive (`preserveForegroundRuntime`). Never poisons
+    /// `hasExpiredBackgroundContinuation`; instead triggers renewal on active
+    /// return and ensures a fallback background assertion covers transition.
+    private(set) var needsContinuationRenewal = false
     private var requestedGPU = false
 
     var allowsBackgroundGPU: Bool {
@@ -201,6 +211,16 @@ final class ContinuedAnalysisTaskCoordinator {
             for component in normalized {
                 progressByOwnerByComponent[component, default: [:]][lease.ownerID] = 0
             }
+            if requiresGPU && !requestedGPU {
+                #if os(iOS) && !targetEnvironment(macCatalyst)
+                if #available(iOS 26.0, *),
+                   UIApplication.shared.applicationState != .background,
+                   BGTaskScheduler.supportedResources.contains(.gpu) {
+                    needsContinuationRenewal = true
+                    renewContinuedProcessingTaskIfNeeded(upgradeToGPU: true)
+                }
+                #endif
+            }
             logBackgroundGPUState(context: "session_reused", fields: [
                 "operation_requires_gpu": .bool(requiresGPU)
             ])
@@ -215,6 +235,7 @@ final class ContinuedAnalysisTaskCoordinator {
         componentFailures = []
         hasExpiredBackgroundContinuation = false
         hasExpiredLegacyBackgroundTime = false
+        needsContinuationRenewal = false
         let identifier = "\(Self.submittedIdentifierPrefix).\(UUID().uuidString.lowercased())"
         sessionIdentifier = identifier
         AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(true)
@@ -396,7 +417,8 @@ final class ContinuedAnalysisTaskCoordinator {
                 let disposition = ContinuedAnalysisExpirationDisposition.resolve(
                     applicationIsBackgrounded: applicationState == .background
                 )
-                coordinator.hasExpiredBackgroundContinuation = true
+                let expiredDuringForeground = disposition == .preserveForegroundRuntime
+                let hasActiveFallback = coordinator.fallbackTaskIdentifier != .invalid
                 AutomationLogger.shared.log(
                     "continued_analysis_expired",
                     fields: [
@@ -406,19 +428,41 @@ final class ContinuedAnalysisTaskCoordinator {
                         ),
                         "application_state": .string(String(describing: applicationState)),
                         "runtime_disposition": .string(
-                            disposition == .cancelBackgroundRuntime
-                                ? "cancel_background_runtime"
-                                : "preserve_foreground_runtime"
+                            expiredDuringForeground
+                                ? "preserve_foreground_runtime"
+                                : (hasActiveFallback
+                                    ? "fallback_assertion_covering"
+                                    : "cancel_background_runtime")
                         ),
                         "status": .string("expired")
                     ]
                 )
-                guard disposition == .cancelBackgroundRuntime else {
-                    coordinator.continuedTask = nil
+                coordinator.continuedTask = nil
+                guard !expiredDuringForeground else {
+                    // Never poison `hasExpiredBackgroundContinuation` when the
+                    // OS expires a task while the app is active/inactive.
+                    coordinator.needsContinuationRenewal = true
+                    task.setTaskCompleted(success: false)
+                    if applicationState == .active {
+                        coordinator.renewContinuedProcessingTaskIfNeeded()
+                    } else {
+                        coordinator.beginFallbackBackgroundTask(identifier: task.identifier)
+                    }
+                    return
+                }
+                // In background, let a live or freshly acquired finite assertion
+                // finish the current work before signalling terminal expiration.
+                if !hasActiveFallback {
+                    coordinator.beginFallbackBackgroundTask(identifier: task.identifier)
+                }
+                if coordinator.fallbackTaskIdentifier != .invalid {
+                    coordinator.needsContinuationRenewal = true
                     task.setTaskCompleted(success: false)
                     return
                 }
-                NotificationCenter.default.post(name: .taptionContinuedAnalysisExpired, object: nil)
+                coordinator.hasExpiredBackgroundContinuation = true
+                task.setTaskCompleted(success: false)
+                NotificationCenter.default.post(name: .taptionContinuedAnalysisExpired, object: self)
                 coordinator.completeSession(success: false)
             }
         }
@@ -447,8 +491,8 @@ final class ContinuedAnalysisTaskCoordinator {
                 let disposition = ContinuedAnalysisExpirationDisposition.resolve(
                     applicationIsBackgrounded: applicationState == .background
                 )
-                self.hasExpiredBackgroundContinuation = true
                 self.hasExpiredLegacyBackgroundTime = true
+                let hasContinuedTask = self.continuedTask != nil
                 AutomationLogger.shared.log(
                     "continued_analysis_expired",
                     fields: [
@@ -458,7 +502,9 @@ final class ContinuedAnalysisTaskCoordinator {
                         "application_state": .string(String(describing: applicationState)),
                         "runtime_disposition": .string(
                             disposition == .cancelBackgroundRuntime
-                                ? "cancel_background_runtime"
+                                ? (hasContinuedTask
+                                    ? "continued_task_covering"
+                                    : "cancel_background_runtime")
                                 : "preserve_foreground_runtime"
                         ),
                         "status": .string("expired")
@@ -468,8 +514,15 @@ final class ContinuedAnalysisTaskCoordinator {
                     UIApplication.shared.endBackgroundTask(self.fallbackTaskIdentifier)
                     self.fallbackTaskIdentifier = .invalid
                 }
-                guard disposition == .cancelBackgroundRuntime else { return }
-                NotificationCenter.default.post(name: .taptionContinuedAnalysisExpired, object: nil)
+                guard disposition == .cancelBackgroundRuntime else {
+                    self.needsContinuationRenewal = true
+                    return
+                }
+                guard !hasContinuedTask else {
+                    return
+                }
+                self.hasExpiredBackgroundContinuation = true
+                NotificationCenter.default.post(name: .taptionContinuedAnalysisExpired, object: self)
                 self.completeSession(success: false)
             }
         }
@@ -485,6 +538,113 @@ final class ContinuedAnalysisTaskCoordinator {
         guard hasExpiredBackgroundContinuation, sessionIdentifier != nil else { return }
         completeSession(success: false)
     }
+
+    /// Pure decision helper so unit tests can reproduce the exact iPad sequence
+    /// (`inactive` -> task expired -> `active` -> `background`) without needing
+    /// UIKit's real `BGTaskScheduler`.
+    nonisolated static func shouldPoisonExpirationFlag(
+        applicationIsBackgrounded: Bool,
+        hasAlternativeProtection: Bool
+    ) -> Bool {
+        applicationIsBackgrounded && !hasAlternativeProtection
+    }
+
+    func handleScenePhaseChanged(isActive: Bool, isBackground: Bool) {
+        if isActive {
+            hasExpiredBackgroundContinuation = false
+            #if os(iOS)
+            if isActiveSessionNeedingRenewal {
+                renewContinuedProcessingTaskIfNeeded()
+            }
+            #endif
+            return
+        }
+        guard self.isActive else { return }
+        #if os(iOS)
+        // Synchronously acquire finite background assertion during inactive/
+        // background transitions so iOS cannot suspend the process before a
+        // continued-processing handler attaches or after an earlier expiry.
+        if let identifier = sessionIdentifier {
+            beginFallbackBackgroundTask(identifier: identifier)
+        }
+        #if !targetEnvironment(macCatalyst)
+        if !isBackground && isActiveSessionNeedingRenewal {
+            renewContinuedProcessingTaskIfNeeded()
+        }
+        #endif
+        #endif
+    }
+
+    #if os(iOS)
+    private var isActiveSessionNeedingRenewal: Bool {
+        guard isActive else { return false }
+        if needsContinuationRenewal { return true }
+        #if !targetEnvironment(macCatalyst)
+        if #available(iOS 26.0, *) {
+            return continuedTask == nil
+        }
+        #endif
+        return false
+    }
+
+    private func renewContinuedProcessingTaskIfNeeded(upgradeToGPU: Bool = false) {
+        guard isActive else { return }
+        #if !targetEnvironment(macCatalyst)
+        if #available(iOS 26.0, *) {
+            let newIdentifier = "\(Self.submittedIdentifierPrefix).\(UUID().uuidString.lowercased())"
+            let displayTitle = activeDisplayTitle
+            let wantsGPU = (requestedGPU || upgradeToGPU)
+                && BGTaskScheduler.supportedResources.contains(.gpu)
+            let didRegister = BGTaskScheduler.shared.register(
+                forTaskWithIdentifier: newIdentifier,
+                using: nil
+            ) { task in
+                Task { @MainActor in
+                    ContinuedAnalysisTaskCoordinator.shared.attach(task)
+                }
+            }
+            guard didRegister else {
+                beginFallbackBackgroundTask(identifier: newIdentifier)
+                return
+            }
+            if let oldTask = continuedTask as? BGContinuedProcessingTask {
+                oldTask.setTaskCompleted(success: true)
+                continuedTask = nil
+            }
+            let previousIdentifier = sessionIdentifier
+            sessionIdentifier = newIdentifier
+            let renewalRequest = BGContinuedProcessingTaskRequest(
+                identifier: newIdentifier,
+                title: displayTitle,
+                subtitle: "Resuming protection"
+            )
+            renewalRequest.strategy = .fail
+            requestedGPU = wantsGPU
+            renewalRequest.requiredResources = wantsGPU ? .gpu : []
+            do {
+                try BGTaskScheduler.shared.submit(renewalRequest)
+                needsContinuationRenewal = false
+                logSubmission(
+                    identifier: newIdentifier,
+                    route: "continued_processing_renewed",
+                    status: "submitted"
+                )
+            } catch {
+                if let previousIdentifier {
+                    sessionIdentifier = previousIdentifier
+                }
+                beginFallbackBackgroundTask(identifier: newIdentifier)
+                logSubmission(
+                    identifier: newIdentifier,
+                    route: "continued_processing_renewed",
+                    status: "fallback",
+                    error: error
+                )
+            }
+        }
+        #endif
+    }
+    #endif
 
     private func publishProgress() {
         let componentProgress: [Double] = progressByOwnerByComponent.values.compactMap {
@@ -562,6 +722,7 @@ final class ContinuedAnalysisTaskCoordinator {
         progressByOwnerByComponent = [:]
         componentFailures = []
         hasExpiredBackgroundContinuation = false
+        needsContinuationRenewal = false
         AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(false)
     }
 

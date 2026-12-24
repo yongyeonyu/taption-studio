@@ -18,6 +18,25 @@ nonisolated struct VideoCutAnalysisInspectionPlan: Equatable, Sendable {
         }
         return low < ranges.count && ranges[low].contains(frame)
     }
+
+    /// Returns a tail plan starting at `startFrame` (clamped inside `0..<totalFrames`)
+    /// so a resumed cut-analysis run skips already-confirmed leading windows (`BGRESM1224`).
+    func scoped(startingAtFrame startFrame: Int) -> VideoCutAnalysisInspectionPlan {
+        let clamped = max(0, min(totalFrames, startFrame))
+        guard clamped > 0, totalFrames > 0 else { return self }
+        let tailRanges = ranges.compactMap { range -> Range<Int>? in
+            guard range.upperBound > clamped else { return nil }
+            let lower = max(range.lowerBound, clamped)
+            return lower < range.upperBound ? lower..<range.upperBound : nil
+        }
+        guard !tailRanges.isEmpty else {
+            return VideoCutAnalysisInspectionPlan(
+                totalFrames: totalFrames,
+                ranges: clamped < totalFrames ? [clamped..<totalFrames] : ranges
+            )
+        }
+        return VideoCutAnalysisInspectionPlan(totalFrames: totalFrames, ranges: tailRanges)
+    }
 }
 
 nonisolated enum VideoCutAnalysisInspectionPolicy {

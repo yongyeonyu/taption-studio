@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TaptionSpeechPolicy
 
 #if DEBUG
@@ -62,6 +63,185 @@ extension ContentViewModel {
         provenanceFields["status"] = .string(mediaSHA256 == nil ? "failed" : "ok")
         logAutomation("beta_device_test_media_provenance", fields: provenanceFields)
         proofLogger.log("beta_device_test_media_provenance", fields: provenanceFields)
+
+        if ProcessInfo.processInfo.environment[
+            "TAPTION_BACKGROUND_ANALYSIS_COMPONENT"
+        ] == "video_export" {
+            let exportSubtitles: [SubtitleSegment] = subtitles.isEmpty
+                ? [
+                    SubtitleSegment(index: 1, start: 0.2, end: 1.8, text: "FINALiER BG Export 1"),
+                    SubtitleSegment(index: 2, start: 2.0, end: 3.6, text: "FINALiER BG Export 2")
+                ]
+                : Array(subtitles.prefix(4))
+            let exportDuration = min(max(mediaMetadata.duration, 1.0), 4.0)
+            let exportFPS = max(mediaMetadata.sourceFPS, 24.0)
+            let exportFrames = max(Int((exportDuration * exportFPS).rounded()), 24)
+            let sourceAsset = AVURLAsset(url: configuration.mediaURL)
+            let videoTracks = (try? await sourceAsset.loadTracks(withMediaType: .video)) ?? []
+            let rawSize: CGSize?
+            if let firstTrack = videoTracks.first,
+               let nat = try? await firstTrack.load(.naturalSize),
+               let pref = try? await firstTrack.load(.preferredTransform) {
+                rawSize = nat.applying(pref)
+            } else {
+                rawSize = nil
+            }
+            let sourceWidth = max(Int(abs(rawSize?.width ?? 1280).rounded()), 640)
+            let sourceHeight = max(Int(abs(rawSize?.height ?? 720).rounded()), 360)
+            let cappedScale = min(1.0, 1280.0 / Double(max(sourceWidth, sourceHeight)))
+            let targetWidth = max(2, (Int((Double(sourceWidth) * cappedScale).rounded()) / 2) * 2)
+            let targetHeight = max(2, (Int((Double(sourceHeight) * cappedScale).rounded()) / 2) * 2)
+            let canvas = VideoCanvasDisplaySettings(
+                resolutionPreset: .custom,
+                aspectRatioPreset: .custom,
+                customWidth: targetWidth,
+                customHeight: targetHeight,
+                customAspectWidth: targetWidth,
+                customAspectHeight: targetHeight
+            )
+            let lease = ContinuedAnalysisTaskCoordinator.shared.begin(
+                components: [.videoExport],
+                requiresGPU: false
+            )
+            betaDeviceTestAccessibilityStatus = "video_export_background_started"
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+
+            var observedBackground = AppForegroundState.shared.isBackground
+            let backgroundFlag = OSAllocatedUnfairLock(initialState: observedBackground)
+            var transparentURL: URL?
+            var burnedURL: URL?
+            var transparentBytes: Int64 = 0
+            var burnedBytes: Int64 = 0
+            var transparentHasVideo = false
+            var burnedHasVideo = false
+            var errorDescription = ""
+
+            do {
+                let overlayPlan = try SubtitleVideoExportRenderer.makePlan(
+                    subtitles: exportSubtitles,
+                    settings: subtitleStyleSettings,
+                    outputFormat: .mov,
+                    widthMode: .matchLoadedVideo,
+                    customWidth: nil,
+                    loadedVideoWidth: targetWidth,
+                    loadedVideoHeight: targetHeight,
+                    loadedVideoDuration: exportDuration,
+                    canvasSettings: canvas,
+                    sourceDisplayName: configuration.mediaURL.lastPathComponent,
+                    fallbackBaseName: "bg-proof-subtitle",
+                    fps: exportFPS
+                )
+                let overlayURL = try await SubtitleVideoExportRenderer.renderSync(
+                    plan: overlayPlan,
+                    subtitles: exportSubtitles,
+                    settings: subtitleStyleSettings,
+                    reportProgress: { _ in
+                        if AppForegroundState.shared.isBackground {
+                            backgroundFlag.withLock { $0 = true }
+                        }
+                    },
+                    forceActualRenderInTests: true
+                )
+                transparentURL = overlayURL
+                let overlayAttrs = try FileManager.default.attributesOfItem(atPath: overlayURL.path)
+                transparentBytes = (overlayAttrs[.size] as? NSNumber)?.int64Value ?? 0
+                let overlayTracks = try await AVURLAsset(url: overlayURL).loadTracks(withMediaType: .video)
+                transparentHasVideo = !overlayTracks.isEmpty
+
+                let composition = AVMutableComposition()
+                let trimRange = CMTimeRange(
+                    start: .zero,
+                    duration: CMTime(seconds: exportDuration, preferredTimescale: 600)
+                )
+                if let srcVideo = videoTracks.first,
+                   let dstVideo = composition.addMutableTrack(
+                       withMediaType: .video,
+                       preferredTrackID: kCMPersistentTrackID_Invalid
+                   ) {
+                    try dstVideo.insertTimeRange(trimRange, of: srcVideo, at: .zero)
+                    dstVideo.preferredTransform = try await srcVideo.load(.preferredTransform)
+                }
+                if let srcAudio = (try? await sourceAsset.loadTracks(withMediaType: .audio))?.first,
+                   let dstAudio = composition.addMutableTrack(
+                       withMediaType: .audio,
+                       preferredTrackID: kCMPersistentTrackID_Invalid
+                   ) {
+                    try? dstAudio.insertTimeRange(trimRange, of: srcAudio, at: .zero)
+                }
+                let runtimeAsset = BurnedSubtitleVideoExportRuntimeAsset(
+                    sourceID: "bg-proof-burned",
+                    displayName: configuration.mediaURL.lastPathComponent,
+                    asset: composition,
+                    qualitySourceAssets: [sourceAsset]
+                )
+                let (renderedBurnedURL, _) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+                    source: .runtimeAsset(runtimeAsset),
+                    subtitles: exportSubtitles,
+                    settings: subtitleStyleSettings,
+                    outputFormat: .mov,
+                    fallbackBaseName: "bg-proof-burned",
+                    fps: exportFPS,
+                    canvasSettings: canvas,
+                    reportProgress: { _ in
+                        if AppForegroundState.shared.isBackground {
+                            backgroundFlag.withLock { $0 = true }
+                        }
+                    }
+                )
+                burnedURL = renderedBurnedURL
+                let burnedAttrs = try FileManager.default.attributesOfItem(atPath: renderedBurnedURL.path)
+                burnedBytes = (burnedAttrs[.size] as? NSNumber)?.int64Value ?? 0
+                let burnedTracks = try await AVURLAsset(url: renderedBurnedURL).loadTracks(withMediaType: .video)
+                burnedHasVideo = !burnedTracks.isEmpty
+            } catch {
+                errorDescription = error.localizedDescription
+            }
+
+            if AppForegroundState.shared.isBackground {
+                backgroundFlag.withLock { $0 = true }
+            }
+            observedBackground = backgroundFlag.withLock { $0 }
+            if let transparentURL { try? FileManager.default.removeItem(at: transparentURL.deletingLastPathComponent()) }
+            if let burnedURL { try? FileManager.default.removeItem(at: burnedURL.deletingLastPathComponent()) }
+
+            let passed = transparentBytes > 0
+                && transparentHasVideo
+                && burnedBytes > 0
+                && burnedHasVideo
+                && errorDescription.isEmpty
+            ContinuedAnalysisTaskCoordinator.shared.finish(.videoExport, success: passed, lease: lease)
+
+            record(
+                "video_export_background_proof",
+                passed: passed,
+                fields: [
+                    "observed_background": .bool(observedBackground),
+                    "transparent_mov_bytes": .int(Int(transparentBytes)),
+                    "transparent_has_video": .bool(transparentHasVideo),
+                    "burned_mov_bytes": .int(Int(burnedBytes)),
+                    "burned_has_video": .bool(burnedHasVideo),
+                    "export_frames": .int(exportFrames),
+                    "background_gpu_allowed": .bool(BackgroundBurnedExportCoordinator.allowsBackgroundGPUExecution),
+                    "continuation_expired": .bool(ContinuedAnalysisTaskCoordinator.shared.hasExpiredBackgroundContinuation),
+                    "error": .string(errorDescription)
+                ]
+            )
+            betaDeviceTestAccessibilityStatus = passed
+                ? "video_export_background_completed"
+                : "video_export_background_failed"
+            var completedFields = betaDeviceTestFields(configuration: configuration)
+            completedFields["workflow"] = .string("video_export_background")
+            completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+            completedFields["observed_background"] = .bool(observedBackground)
+            completedFields["transparent_mov_bytes"] = .int(Int(transparentBytes))
+            completedFields["burned_mov_bytes"] = .int(Int(burnedBytes))
+            completedFields["background_gpu_allowed"] = .bool(BackgroundBurnedExportCoordinator.allowsBackgroundGPUExecution)
+            completedFields["continuation_expired"] = .bool(ContinuedAnalysisTaskCoordinator.shared.hasExpiredBackgroundContinuation)
+            completedFields["status"] = .string(passed ? "ok" : "failed")
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+            return
+        }
 
         // CUTGAP1112: time the decoder alone, with the reader settings the
         // sealed cut analysis uses, to separate decode from feature cost.

@@ -3,23 +3,49 @@ import CoreImage
 import CoreVideo
 import Foundation
 import Metal
+import os
 
-/// Core Image compositor backed by Metal when available. The app supplies the
-/// already transformed source and overlay image; the package owns output-buffer
-/// rendering and canonical color attachments.
+/// Core Image compositor backed by Metal when available, with an automatic
+/// software `CIContext` fallback when background GPU access is unavailable
+/// (`BGRESM1224`, `A4`). VideoToolbox encoding still runs on the Media Engine.
 public nonisolated final class HardwareVideoCompositor: @unchecked Sendable {
     private static let space709 = CGColorSpace(name: CGColorSpace.itur_709)
     private static let space2020 = CGColorSpace(name: CGColorSpace.itur_2020)
-    private let context: CIContext
+    private let gpuContext: CIContext?
+    private let softwareContextLock = OSAllocatedUnfairLock<CIContext?>(initialState: nil)
+    private let prefersSoftwareRenderer: (@Sendable () -> Bool)?
     public let backend: String
 
-    public init() {
+    public convenience init() {
+        self.init(prefersSoftwareRenderer: nil)
+    }
+
+    public init(prefersSoftwareRenderer: (@Sendable () -> Bool)?) {
+        self.prefersSoftwareRenderer = prefersSoftwareRenderer
         if let device = MTLCreateSystemDefaultDevice() {
-            context = CIContext(mtlDevice: device, options: [.cacheIntermediates: false])
+            gpuContext = CIContext(mtlDevice: device, options: [.cacheIntermediates: false])
             backend = "CoreImage/Metal"
         } else {
-            context = CIContext(options: [.cacheIntermediates: false])
+            gpuContext = nil
             backend = "CoreImage/CPU"
+        }
+    }
+
+    /// Exposed for diagnostics/tests so callers can verify which renderer path
+    /// handles the next frame without allocating a GPU command buffer.
+    public var usesSoftwareRendererForNextFrame: Bool {
+        gpuContext == nil || prefersSoftwareRenderer?() == true
+    }
+
+    private func softwareContext() -> CIContext {
+        softwareContextLock.withLock { cached in
+            if let cached { return cached }
+            let created = CIContext(options: [
+                .useSoftwareRenderer: true,
+                .cacheIntermediates: false
+            ])
+            cached = created
+            return created
         }
     }
 
@@ -30,7 +56,10 @@ public nonisolated final class HardwareVideoCompositor: @unchecked Sendable {
         colorSpace: HEVCEncodeParameters.ColorSpace
     ) {
         Self.applyColorAttachments(to: pixelBuffer, colorSpace: colorSpace)
-        context.render(
+        let activeContext = usesSoftwareRendererForNextFrame
+            ? softwareContext()
+            : (gpuContext ?? softwareContext())
+        activeContext.render(
             image,
             to: pixelBuffer,
             bounds: bounds,

@@ -751,17 +751,18 @@ struct WaveformVADRunPopupView: View {
                     .lineLimit(3)
                     .accessibilityIdentifier("text.auto_caption_menu.run_failures")
             }
-            if shouldShowOverallProgress {
-                if isAnalyzing {
-                    ProgressView(uiText(AppUIStrings.cutAnalysisAnalyzingTitle))
-                        .tint(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                        .accessibilityIdentifier("progress.auto_caption_menu.cut_indeterminate")
-                } else {
-                    combinedRunProgressRow(
-                        title: uiText(AppUIStrings.autoCaptionOverallProgressTitle),
-                        progress: overallRunProgress
-                    )
-                }
+            switch overallProgressDisplay {
+            case .hidden:
+                EmptyView()
+            case .indeterminateCut:
+                ProgressView(uiText(AppUIStrings.cutAnalysisAnalyzingTitle))
+                    .tint(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                    .accessibilityIdentifier("progress.auto_caption_menu.cut_indeterminate")
+            case .determinate(let progress):
+                combinedRunProgressRow(
+                    title: uiText(AppUIStrings.autoCaptionOverallProgressTitle),
+                    progress: progress
+                )
             }
             if autoCaptionMenuRunState.isRunning {
                 combinedRunTimingRow
@@ -864,10 +865,73 @@ struct WaveformVADRunPopupView: View {
         )
     }
 
+    enum OverallProgressDisplay: Equatable {
+        case hidden
+        case indeterminateCut
+        case determinate(Double)
+    }
+
+    static func overallProgressDisplay(
+        runState: AutoCaptionMenuRunState,
+        activeStageProgress: Double?,
+        isAnalyzing: Bool,
+        isRecognitionRunning: Bool,
+        recognitionProgress: Double,
+        isVADLoading: Bool,
+        vadProgress: Double?,
+        speakerProgress: Double?,
+        isTranslationRunning: Bool,
+        translationProgress: Double
+    ) -> OverallProgressDisplay {
+        if runState.isRunning
+            || !runState.completedStages.isEmpty
+            || !runState.failures.isEmpty {
+            if isAnalyzing && !isRecognitionRunning && runState.activeStage == .cutAnalysis {
+                return .indeterminateCut
+            }
+            return .determinate(runState.overallProgress(activeStageProgress: activeStageProgress))
+        }
+        if isRecognitionRunning {
+            return .determinate(min(1, max(0, recognitionProgress)))
+        }
+        if isVADLoading {
+            return .determinate(min(1, max(0, vadProgress ?? 0)))
+        }
+        if let speakerProgress {
+            return .determinate(min(1, max(0, speakerProgress)))
+        }
+        if isTranslationRunning {
+            return .determinate(min(1, max(0, translationProgress)))
+        }
+        if isAnalyzing {
+            return .indeterminateCut
+        }
+        return .hidden
+    }
+
+    private var overallProgressDisplay: OverallProgressDisplay {
+        let vadProgress: Double?
+        if case .loading(_, let progress) = loadState {
+            vadProgress = progress
+        } else {
+            vadProgress = nil
+        }
+        return Self.overallProgressDisplay(
+            runState: autoCaptionMenuRunState,
+            activeStageProgress: activeStageProgress,
+            isAnalyzing: isAnalyzing,
+            isRecognitionRunning: whisperRecognitionMenuState.isRecognitionRunning,
+            recognitionProgress: whisperRecognitionMenuState.progressFraction,
+            isVADLoading: isLoading,
+            vadProgress: vadProgress,
+            speakerProgress: speakerDiarizationProgress,
+            isTranslationRunning: subtitleTranslationPresentation.isRunning,
+            translationProgress: subtitleTranslationPresentation.overallProgress
+        )
+    }
+
     private var shouldShowOverallProgress: Bool {
-        autoCaptionMenuRunState.isRunning
-            || !autoCaptionMenuRunState.completedStages.isEmpty
-            || !autoCaptionMenuRunState.failures.isEmpty
+        overallProgressDisplay != .hidden
     }
 
     private var detailedLogStages: [AutoCaptionMenuRunStage] {

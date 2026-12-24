@@ -146,21 +146,33 @@ nonisolated enum ElevenLabsScribeWordMapper {
 
 actor ElevenLabsScribeRecognitionRuntime {
     private let transport: CartesiaInkTransport
+    private let usesDefaultURLSessionTransport: Bool
 
-    init(transport: @escaping CartesiaInkTransport = CartesiaInkRecognitionRuntime.urlSessionTransport) {
+    init() {
+        self.transport = CartesiaInkRecognitionRuntime.urlSessionTransport
+        self.usesDefaultURLSessionTransport = true
+    }
+
+    init(transport: @escaping CartesiaInkTransport) {
         self.transport = transport
+        self.usesDefaultURLSessionTransport = false
     }
 
     /// `apiKey` nil or blank throws `.missingKey` before anything is read or sent.
     func transcribe(
         audioURL: URL,
         localeIdentifier: String?,
-        apiKey: String?
+        apiKey: String?,
+        onProgress: CloudSTTProgressHandler? = nil
     ) async throws -> CartesiaInkRecognitionOutput {
         guard let key = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
             throw CartesiaInkRecognitionError.missingKey
         }
         try Task.checkCancellation()
+        onProgress?(CloudSTTProgressUpdate(
+            phase: .buildingRequest,
+            fraction: CloudSTTProgressCurve.buildingRequestFraction
+        ))
         let boundary = "finalier-\(UUID().uuidString)"
         let bodyURL = audioURL.deletingLastPathComponent()
             .appendingPathComponent("elevenlabs-body-\(UUID().uuidString).bin")
@@ -176,7 +188,13 @@ actor ElevenLabsScribeRecognitionRuntime {
         let data: Data
         let response: HTTPURLResponse
         do {
-            (data, response) = try await transport(request, bodyURL)
+            (data, response) = try await CloudSTTUploadExecution.perform(
+                request: request,
+                bodyURL: bodyURL,
+                transport: transport,
+                usesDefaultURLSessionTransport: usesDefaultURLSessionTransport,
+                onProgress: onProgress
+            )
         } catch is CancellationError {
             throw CancellationError()
         } catch let urlError as URLError where urlError.code == .cancelled {
@@ -188,6 +206,10 @@ actor ElevenLabsScribeRecognitionRuntime {
         if let failure = CartesiaInkRecognitionError.from(status: response.statusCode) {
             throw failure
         }
+        onProgress?(CloudSTTProgressUpdate(
+            phase: .decodingResponse,
+            fraction: CloudSTTProgressCurve.decodingFraction
+        ))
         guard let decoded = try? JSONDecoder().decode(ElevenLabsScribeResponse.self, from: data) else {
             throw CartesiaInkRecognitionError.unreadableResponse
         }

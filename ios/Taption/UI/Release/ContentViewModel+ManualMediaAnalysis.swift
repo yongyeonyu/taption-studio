@@ -597,7 +597,9 @@ extension ContentViewModel {
                 )
                 return
             }
-            waveformSpeechRanges = []
+            if analysisResumeCoordinator.activeResumeVADStartTime == nil {
+                waveformSpeechRanges = []
+            }
             guard editorInterfaceSettings.waveformVADEnabled || allowsDisplayOnlyRun else {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)
                 finishWaveformVADContinuedAnalysis(success: false)
@@ -831,10 +833,14 @@ extension ContentViewModel {
             } else {
                 hasCompletedVAD = false
             }
-            let inspection = VideoCutAnalysisInspectionPolicy.plan(
+            let baseInspection = VideoCutAnalysisInspectionPolicy.plan(
                 totalFrames: totalFrames, fps: fps, precisionStep: precisionStep,
                 speechRanges: speechRanges, hasCompletedVAD: hasCompletedVAD
             )
+            let resumeCutStartFrame = analysisResumeCoordinator.consumeCutResumeStartFrame()
+            let inspection = resumeCutStartFrame.map {
+                baseInspection.scoped(startingAtFrame: $0)
+            } ?? baseInspection
             let cutWindowContextFrames = VideoCutAnalysisWindow.contextFrames(for: inspection)
             let usesWindowedAnalysis = inspection.skippedFrameCount > 0
                 || VideoCutAnalysisWindow.requiresWindowing(
@@ -1738,6 +1744,12 @@ extension ContentViewModel {
                         self.cutBoundaryDetectionLastTerminalRequestID = detectionRequestID
                         self.cutBoundaryDetectionLastSampleCount = result.decodedFrameCount
                             + (zeroCandidateRecovery?.sampleCount ?? 0)
+                        if intent == .automaticConcurrent {
+                            self.analysisResumeCoordinator.markConcurrentCutAnalysisCompleted()
+                            self.persistPeriodicAnalysisCheckpoint()
+                        } else if !self.autoCaptionMenuRunState.isRunning {
+                            self.clearActiveAnalysisResumeCheckpoint(reason: "cut_analysis_completed")
+                        }
                         let completionMessage = confirmedFrames.isEmpty
                             ? AppUIStrings.clipAnalysisNoCutsFoundMessage
                             : AppUIStrings.clipAnalysisCutsFoundMessage(

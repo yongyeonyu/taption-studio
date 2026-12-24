@@ -436,6 +436,9 @@ extension ContentViewModel {
                 "status": .string("cancelled")
             ]
         )
+        if reason != "background_pause_checkpoint", !autoCaptionMenuRunState.isRunning {
+            clearActiveAnalysisResumeCheckpoint(reason: "speaker_diarization_cancelled")
+        }
         finishSpeakerDiarizationContinuedAnalysis(success: false)
     }
 
@@ -659,6 +662,9 @@ extension ContentViewModel {
         }
         logAutomation("speaker_diarization_completed", fields: fields)
         persistSpeakerRecognitionSidecar(result: result)
+        if !autoCaptionMenuRunState.isRunning {
+            clearActiveAnalysisResumeCheckpoint(reason: "speaker_diarization_completed")
+        }
         finishSpeakerDiarizationContinuedAnalysis(success: true)
     }
 

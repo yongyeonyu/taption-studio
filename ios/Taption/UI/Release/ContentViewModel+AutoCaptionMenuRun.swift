@@ -516,7 +516,10 @@ extension ContentViewModel {
                 switch outcome {
                 case .completed(let terminal):
                     stageTerminalUptime = terminal.terminalUptime
-                    self.autoCaptionMenuRunState.completedStages.append(stage)
+                    if !self.autoCaptionMenuRunState.completedStages.contains(stage) {
+                        self.autoCaptionMenuRunState.completedStages.append(stage)
+                    }
+                    self.persistPeriodicAnalysisCheckpoint()
                     self.logAutomation(
                         "auto_caption_menu_stage_completed",
                         fields: [
@@ -598,6 +601,9 @@ extension ContentViewModel {
             self.flushPendingCutAnalysisPlayerRebuild(reason: "auto_caption_run_completed")
             self.combinedAutoCaptionTranslationProgressProvider = nil
             self.combinedAutoCaptionTranslationCancellationHandler = nil
+            if self.autoCaptionMenuRunState.failures.isEmpty {
+                self.clearActiveAnalysisResumeCheckpoint(reason: "combined_run_completed")
+            }
             if self.autoCaptionMenuRunState.failures.isEmpty,
                self.autoCaptionMenuRunState.completedStages.contains(.autoCaption) {
                 self.statusMessage = AppUIStrings.autoCaptionComplete(
@@ -668,6 +674,9 @@ extension ContentViewModel {
         }
         resetCombinedAutoCaptionConcurrentCutAnalysisState()
         autoCaptionMenuRunState = .idle
+        if reason == "menu_stop" {
+            clearActiveAnalysisResumeCheckpoint(reason: "explicit_user_stop")
+        }
         // PLY921A001: the run was stopped — apply any deferred cut-analysis
         // player rebuild (resumes playback if still playing).
         flushPendingCutAnalysisPlayerRebuild(reason: "auto_caption_run_stopped")

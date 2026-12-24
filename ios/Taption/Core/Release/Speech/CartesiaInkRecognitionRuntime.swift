@@ -275,11 +275,211 @@ nonisolated enum CartesiaInkChunkMapper {
 typealias CartesiaInkTransport =
     @Sendable (_ request: URLRequest, _ bodyFileURL: URL) async throws -> (Data, HTTPURLResponse)
 
+/// Ordered stages emitted while a cloud STT request runs.
+nonisolated enum CloudSTTProgressPhase: String, Equatable, Sendable {
+    case preparingWAV = "preparing_wav"
+    case buildingRequest = "building_request"
+    case uploading = "uploading"
+    case waitingForServer = "waiting_for_server"
+    case decodingResponse = "decoding_response"
+}
+
+/// Privacy-safe progress snapshot for a cloud STT request.
+nonisolated struct CloudSTTProgressUpdate: Equatable, Sendable {
+    let phase: CloudSTTProgressPhase
+    let fraction: Double
+    let bytesSent: Int64?
+    let totalBytes: Int64?
+    let elapsedSeconds: TimeInterval?
+
+    init(
+        phase: CloudSTTProgressPhase,
+        fraction: Double,
+        bytesSent: Int64? = nil,
+        totalBytes: Int64? = nil,
+        elapsedSeconds: TimeInterval? = nil
+    ) {
+        self.phase = phase
+        self.fraction = min(1, max(0, fraction.isFinite ? fraction : 0))
+        self.bytesSent = bytesSent
+        self.totalBytes = totalBytes
+        self.elapsedSeconds = elapsedSeconds
+    }
+}
+
+typealias CloudSTTProgressHandler = @Sendable (CloudSTTProgressUpdate) -> Void
+
+/// Maps upload byte ratios and server-wait elapsed seconds onto a smooth,
+/// strictly bounded `0...1` curve for cloud STT requests.
+nonisolated enum CloudSTTProgressCurve {
+    static let wavStart: Double = 0.0
+    static let wavEnd: Double = 0.15
+    static let buildingRequestFraction: Double = 0.16
+    static let uploadStart: Double = 0.20
+    static let uploadEnd: Double = 0.70
+    static let waitCeiling: Double = 0.92
+    static let waitingTimeConstant: TimeInterval = 45
+    static let decodingFraction: Double = 0.95
+
+    static func wavFraction(_ ratio: Double) -> Double {
+        let clamped = min(1, max(0, ratio.isFinite ? ratio : 0))
+        return wavStart + (wavEnd - wavStart) * clamped
+    }
+
+    static func uploadingFraction(bytesSent: Int64, totalBytes: Int64) -> Double {
+        guard totalBytes > 0 else { return uploadStart }
+        let ratio = min(1, max(0, Double(bytesSent) / Double(totalBytes)))
+        return uploadStart + (uploadEnd - uploadStart) * ratio
+    }
+
+    static func waitingFraction(elapsedSeconds: TimeInterval) -> Double {
+        guard elapsedSeconds.isFinite, elapsedSeconds > 0 else { return uploadEnd }
+        let share = 1 - exp(-elapsedSeconds / waitingTimeConstant)
+        return min(waitCeiling, uploadEnd + (waitCeiling - uploadEnd) * share)
+    }
+}
+
+nonisolated private final class CloudSTTUploadProgressDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let onBytesSent: @Sendable (Int64, Int64) -> Void
+
+    init(onBytesSent: @escaping @Sendable (Int64, Int64) -> Void) {
+        self.onBytesSent = onBytesSent
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didSendBodyData bytesSent: Int64,
+        totalBytesSent: Int64,
+        totalBytesExpectedToSend: Int64
+    ) {
+        onBytesSent(totalBytesSent, totalBytesExpectedToSend)
+    }
+}
+
+nonisolated private final class CloudSTTWaitState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waitStartUptime: TimeInterval?
+
+    func beginWaitingIfNeeded(at uptime: TimeInterval) -> TimeInterval? {
+        lock.withLock {
+            if waitStartUptime != nil { return nil }
+            waitStartUptime = uptime
+            return uptime
+        }
+    }
+
+    func elapsedSinceWaitStart(at uptime: TimeInterval) -> TimeInterval? {
+        lock.withLock {
+            guard let waitStartUptime else { return nil }
+            return max(0, uptime - waitStartUptime)
+        }
+    }
+}
+
+nonisolated enum CloudSTTUploadExecution {
+    static func perform(
+        request: URLRequest,
+        bodyURL: URL,
+        transport: CartesiaInkTransport,
+        usesDefaultURLSessionTransport: Bool,
+        onProgress: CloudSTTProgressHandler?
+    ) async throws -> (Data, HTTPURLResponse) {
+        let totalBytes = (try? FileManager.default.attributesOfItem(atPath: bodyURL.path)[.size] as? NSNumber)?.int64Value
+        onProgress?(CloudSTTProgressUpdate(
+            phase: .uploading,
+            fraction: CloudSTTProgressCurve.uploadStart,
+            bytesSent: 0,
+            totalBytes: totalBytes
+        ))
+        let waitState = CloudSTTWaitState()
+        let heartbeatTask: Task<Void, Never>?
+        if let onProgress {
+            heartbeatTask = Task.detached(priority: .utility) {
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    let now = ProcessInfo.processInfo.systemUptime
+                    guard let elapsed = waitState.elapsedSinceWaitStart(at: now) else { continue }
+                    onProgress(CloudSTTProgressUpdate(
+                        phase: .waitingForServer,
+                        fraction: CloudSTTProgressCurve.waitingFraction(elapsedSeconds: elapsed),
+                        bytesSent: totalBytes,
+                        totalBytes: totalBytes,
+                        elapsedSeconds: elapsed
+                    ))
+                }
+            }
+        } else {
+            heartbeatTask = nil
+        }
+        defer { heartbeatTask?.cancel() }
+
+        if usesDefaultURLSessionTransport, let onProgress {
+            let delegate = CloudSTTUploadProgressDelegate { sent, expected in
+                let resolvedTotal = expected > 0 ? expected : (totalBytes ?? expected)
+                if resolvedTotal > 0, sent >= resolvedTotal {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    if waitState.beginWaitingIfNeeded(at: now) != nil {
+                        onProgress(CloudSTTProgressUpdate(
+                            phase: .waitingForServer,
+                            fraction: CloudSTTProgressCurve.uploadEnd,
+                            bytesSent: sent,
+                            totalBytes: resolvedTotal,
+                            elapsedSeconds: 0
+                        ))
+                    }
+                } else {
+                    onProgress(CloudSTTProgressUpdate(
+                        phase: .uploading,
+                        fraction: CloudSTTProgressCurve.uploadingFraction(
+                            bytesSent: sent,
+                            totalBytes: resolvedTotal
+                        ),
+                        bytesSent: sent,
+                        totalBytes: resolvedTotal > 0 ? resolvedTotal : nil
+                    ))
+                }
+            }
+            let (data, response) = try await URLSession.shared.upload(
+                for: request,
+                fromFile: bodyURL,
+                delegate: delegate
+            )
+            guard let http = response as? HTTPURLResponse else {
+                throw CartesiaInkRecognitionError.unreadableResponse
+            }
+            return (data, http)
+        } else {
+            if let onProgress {
+                let now = ProcessInfo.processInfo.systemUptime
+                if waitState.beginWaitingIfNeeded(at: now) != nil {
+                    onProgress(CloudSTTProgressUpdate(
+                        phase: .waitingForServer,
+                        fraction: CloudSTTProgressCurve.uploadEnd,
+                        bytesSent: totalBytes,
+                        totalBytes: totalBytes,
+                        elapsedSeconds: 0
+                    ))
+                }
+            }
+            return try await transport(request, bodyURL)
+        }
+    }
+}
+
 actor CartesiaInkRecognitionRuntime {
     private let transport: CartesiaInkTransport
+    private let usesDefaultURLSessionTransport: Bool
 
-    init(transport: @escaping CartesiaInkTransport = CartesiaInkRecognitionRuntime.urlSessionTransport) {
+    init() {
+        self.transport = CartesiaInkRecognitionRuntime.urlSessionTransport
+        self.usesDefaultURLSessionTransport = true
+    }
+
+    init(transport: @escaping CartesiaInkTransport) {
         self.transport = transport
+        self.usesDefaultURLSessionTransport = false
     }
 
     static let urlSessionTransport: CartesiaInkTransport = { request, bodyFileURL in
@@ -294,12 +494,17 @@ actor CartesiaInkRecognitionRuntime {
     func transcribe(
         audioURL: URL,
         localeIdentifier: String?,
-        apiKey: String?
+        apiKey: String?,
+        onProgress: CloudSTTProgressHandler? = nil
     ) async throws -> CartesiaInkRecognitionOutput {
         guard let key = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
             throw CartesiaInkRecognitionError.missingKey
         }
         try Task.checkCancellation()
+        onProgress?(CloudSTTProgressUpdate(
+            phase: .buildingRequest,
+            fraction: CloudSTTProgressCurve.buildingRequestFraction
+        ))
         let boundary = "finalier-\(UUID().uuidString)"
         let bodyURL = audioURL.deletingLastPathComponent()
             .appendingPathComponent("cartesia-body-\(UUID().uuidString).bin")
@@ -315,7 +520,13 @@ actor CartesiaInkRecognitionRuntime {
         let data: Data
         let response: HTTPURLResponse
         do {
-            (data, response) = try await transport(request, bodyURL)
+            (data, response) = try await CloudSTTUploadExecution.perform(
+                request: request,
+                bodyURL: bodyURL,
+                transport: transport,
+                usesDefaultURLSessionTransport: usesDefaultURLSessionTransport,
+                onProgress: onProgress
+            )
         } catch is CancellationError {
             throw CancellationError()
         } catch let urlError as URLError where urlError.code == .cancelled {
@@ -327,6 +538,10 @@ actor CartesiaInkRecognitionRuntime {
         if let failure = CartesiaInkRecognitionError.from(status: response.statusCode) {
             throw failure
         }
+        onProgress?(CloudSTTProgressUpdate(
+            phase: .decodingResponse,
+            fraction: CloudSTTProgressCurve.decodingFraction
+        ))
         guard let decoded = try? JSONDecoder().decode(CartesiaInkResponse.self, from: data) else {
             throw CartesiaInkRecognitionError.unreadableResponse
         }
@@ -349,7 +564,11 @@ actor CartesiaInkRecognitionRuntime {
 /// list. This rewrites it as 16-bit PCM WAV at the same rate and channels:
 /// audio only, nothing from the video.
 nonisolated enum CartesiaInkAudioPackager {
-    static func writeWAV(from sourceURL: URL, to outputURL: URL) throws {
+    static func writeWAV(
+        from sourceURL: URL,
+        to outputURL: URL,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) throws {
         let input = try AVAudioFile(forReading: sourceURL)
         let format = input.processingFormat
         let settings: [String: Any] = [
@@ -369,11 +588,23 @@ nonisolated enum CartesiaInkAudioPackager {
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 32_768) else {
             throw CartesiaInkRecognitionError.unreadableResponse
         }
+        let totalFrames = max(1, input.length)
+        var lastReported: Double = -1
         while input.framePosition < input.length {
             try Task.checkCancellation()
             try input.read(into: buffer)
             guard buffer.frameLength > 0 else { break }
             try output.write(from: buffer)
+            if let onProgress {
+                let ratio = min(1, max(0, Double(input.framePosition) / Double(totalFrames)))
+                if lastReported < 0 || ratio - lastReported >= 0.02 || ratio >= 1 {
+                    lastReported = ratio
+                    onProgress(ratio)
+                }
+            }
+        }
+        if let onProgress, lastReported < 1 {
+            onProgress(1)
         }
     }
 }

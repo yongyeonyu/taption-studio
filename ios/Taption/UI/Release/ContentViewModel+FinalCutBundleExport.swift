@@ -67,6 +67,18 @@ extension ContentViewModel {
         statusMessage = AppUIStrings.fcpxmlExportPreparingMessage
 
         subtitleVideoExportTask = Task { [weak self] in
+            let lease = ContinuedAnalysisTaskCoordinator.shared.begin(
+                components: [.videoExport],
+                requiresGPU: false
+            )
+            var succeeded = false
+            defer {
+                ContinuedAnalysisTaskCoordinator.shared.finish(
+                    .videoExport,
+                    success: succeeded,
+                    lease: lease
+                )
+            }
             do {
                 let zipURL = try await Self.buildFinalCutBundle(
                     video: video,
@@ -85,6 +97,7 @@ extension ContentViewModel {
                 )
                 await MainActor.run {
                     guard let self else { return }
+                    succeeded = true
                     self.finishFinalCutBundleExport()
                     self.presentFinalCutBundleShare(zipURL: zipURL)
                 }

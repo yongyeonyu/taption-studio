@@ -157,9 +157,21 @@ extension ContentViewModel {
             startedUptime: startedUptime
         )
 
+        let startedModelID: String = if let cloudRun {
+            cloudRun.provider == .cartesiaInk
+                ? WhisperRecognitionModelID.cartesiaInk.rawValue
+                : WhisperRecognitionModelID.elevenLabsScribe.rawValue
+        } else {
+            modelID.rawValue
+        }
+        let startedRuntimeVariant: String = if let cloudRun {
+            "cloud_stt_\(cloudRun.provider.rawValue)"
+        } else {
+            "apple_speechtranscriber_ios26"
+        }
         var fields: [String: AutomationLogValue] = [
-            "model_id": .string(modelID.rawValue),
-            "runtime_variant": .string("apple_speechtranscriber_ios26"),
+            "model_id": .string(startedModelID),
+            "runtime_variant": .string(startedRuntimeVariant),
             "availability": .string(
                 AppleSpeechTranscriberModelAvailability.currentStatus.rawValue
             ),
@@ -197,6 +209,11 @@ extension ContentViewModel {
             whisperMenuModelAvailabilityFields(modelID),
             uniquingKeysWith: { _, new in new }
         )
+        if let cloudRun {
+            fields["requested_engine"] = .string(cloudRun.provider.rawValue)
+            fields["effective_engine"] = .string(cloudRun.provider.rawValue)
+            fields["provider"] = .string(cloudRun.provider.rawValue)
+        }
         logAutomation("apple_speechtranscriber_recognition_started", fields: fields)
 
         let requestID = beginWhisperRecognitionRequest()
@@ -375,13 +392,65 @@ extension ContentViewModel {
                     .deletingPathExtension()
                     .appendingPathExtension(cloudRun.provider.temporaryAudioExtension)
                 temporaryAudioURLs.append(wavURL)
+                var lastLoggedPhase: CloudSTTProgressPhase?
                 output = try await cartesiaInkRunGate.transcribe(
                     extractedAudioURL: extractionResult.audioURL,
                     wavURL: wavURL,
                     localeIdentifier: localeIdentifier,
                     mediaDurationSeconds: duration,
-                    provider: cloudRun.provider
+                    provider: cloudRun.provider,
+                    onProgress: { [weak self] update in
+                        Task { @MainActor [weak self] in
+                            guard let self,
+                                  self.isCurrentWhisperRecognitionRequest(requestID),
+                                  self.whisperRecognitionMenuState.phase == .recognizing else { return }
+                            let mapped = 0.20 + 0.70 * min(1, max(0, update.fraction))
+                            let progress = max(mapped, self.whisperRecognitionMenuState.progressFraction)
+                            let detail: String
+                            switch update.phase {
+                            case .preparingWAV:
+                                detail = "Preparing audio"
+                            case .buildingRequest, .uploading:
+                                detail = cloudRun.provider.copy.sendingDetail
+                            case .waitingForServer, .decodingResponse:
+                                detail = cloudRun.provider.copy.transcribingDetail
+                            }
+                            self.updateWhisperRecognitionMenuState(
+                                phase: .recognizing,
+                                progressFraction: progress,
+                                detailText: detail
+                            )
+                            self.updateAutoCaptionContinuedAnalysis(.autoCaption, progress: progress)
+                            if update.phase != lastLoggedPhase {
+                                lastLoggedPhase = update.phase
+                                self.logAutomation("cloud_stt_stage_progress", fields: [
+                                    "provider": .string(cloudRun.provider.rawValue),
+                                    "phase": .string(update.phase.rawValue),
+                                    "progress_fraction": .double(progress),
+                                    "audio_duration_sec": .double(duration),
+                                    "bytes_sent": .int(Int(update.bytesSent ?? -1)),
+                                    "total_bytes": .int(Int(update.totalBytes ?? -1)),
+                                    "status": .string("running")
+                                ])
+                            }
+                        }
+                    }
                 )
+                try checkWhisperRecognitionRequest(requestID)
+                let postCloudProgress = max(0.92, whisperRecognitionMenuState.progressFraction)
+                updateWhisperRecognitionMenuState(
+                    phase: .recognizing,
+                    progressFraction: postCloudProgress,
+                    detailText: cloudRun.provider.copy.transcribingDetail
+                )
+                updateAutoCaptionContinuedAnalysis(.autoCaption, progress: postCloudProgress)
+                logAutomation("cloud_stt_request_completed", fields: [
+                    "provider": .string(cloudRun.provider.rawValue),
+                    "chunk_count": .int(output.chunks.count),
+                    "elapsed_sec": .double(output.elapsed),
+                    "resolved_locale": .string(output.resolvedLocaleIdentifier),
+                    "status": .string("ok")
+                ])
             } else {
                 output = try await appleSpeechTranscriberRecognitionRuntime.transcribe(
                     audioURL: extractionResult.audioURL,
@@ -637,6 +706,15 @@ extension ContentViewModel {
                 Self.whisperRecognitionVADFields(vadPlan),
                 uniquingKeysWith: { current, _ in current }
             )
+            if let cloudRun {
+                let cloudModelID = cloudRun.provider == .cartesiaInk
+                    ? WhisperRecognitionModelID.cartesiaInk.rawValue
+                    : WhisperRecognitionModelID.elevenLabsScribe.rawValue
+                fields["model_id"] = .string(cloudModelID)
+                fields["requested_engine"] = .string(cloudRun.provider.rawValue)
+                fields["effective_engine"] = .string(cloudRun.provider.rawValue)
+                fields["provider"] = .string(cloudRun.provider.rawValue)
+            }
             if let cohereRun, let cohereDiagnostics {
                 fields["requested_engine"] = .string("cohere_transcribe")
                 fields["effective_engine"] = .string("cohere_transcribe")
@@ -717,6 +795,11 @@ extension ContentViewModel {
                case let .runOnDevice(notice, reason) = CartesiaInkFallbackPolicy.decision(
                    for: error, provider: cloudRun.provider
                ) {
+                logAutomation("cloud_stt_request_failed", fields: [
+                    "provider": .string(cloudRun.provider.rawValue),
+                    "error_token": .string(CartesiaInkRecognitionError.from(transportError: error).logToken),
+                    "status": .string("failed")
+                ])
                 statusMessage = notice
                 logAutomation("cartesia_ink_fallback_on_device", fields: [
                     "provider": .string(cloudRun.provider.rawValue),

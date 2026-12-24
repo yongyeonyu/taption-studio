@@ -16,6 +16,7 @@ enum PublishedKeyPathPrewarm {
     static func run() {
         var all: [AnyKeyPath] = []
         all += AITranslationProviderCoordinator.publishedKeyPathsForPrewarm()
+        all += AnalysisResumeCoordinator.publishedKeyPathsForPrewarm()
         all += AudioEnhancementFeatureCoordinator.publishedKeyPathsForPrewarm()
         all += AutoCaptionTranslationCoordinator.publishedKeyPathsForPrewarm()
         all += BackgroundBurnedExportCoordinator.publishedKeyPathsForPrewarm()

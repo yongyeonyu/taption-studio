@@ -9967,6 +9967,40 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhysicalDeviceVideoExportContinuesAfterBackgrounding() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "TAPTION_BACKGROUND_ANALYSIS_PROOF": "1",
+                "TAPTION_BACKGROUND_ANALYSIS_COMPONENT": "video_export",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "video_analysis",
+                "TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":
+                    "beta-device-test-video-export-background.jsonl"
+            ]
+        )
+        XCTAssertNotNil(
+            waitForBetaDeviceStatus(
+                app,
+                expected: "video_export_background_started",
+                timeout: 60
+            ),
+            "Video export proof did not enter its running state"
+        )
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(30))
+        app.activate()
+        let status = app.descendants(matching: .any)["status.beta_device_test"].firstMatch
+        XCTAssertEqual(
+            status.value as? String,
+            "video_export_background_completed",
+            "Video export had not completed before foreground return"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 15)
+        )
+    }
+
+    @MainActor
     func testPhysicalDeviceVideoAnalysisMenuAndStorageAudit() throws {
         let app = launchAppWithStagedTrackpadFixture(
             extraEnvironment: [

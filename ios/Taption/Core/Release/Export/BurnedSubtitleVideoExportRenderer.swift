@@ -603,6 +603,7 @@ enum BurnedSubtitleVideoExportRenderer {
         private let sourcePreferredTransform: CGAffineTransform
         private let gridFrameRange: BurnedSubtitleVideoFrameRange?
         private let context: CIContext
+        private let softwareContext: CIContext
         private let reportProgress: @Sendable (Double) async -> Void
 
         init(
@@ -631,6 +632,10 @@ enum BurnedSubtitleVideoExportRenderer {
             self.sourcePreferredTransform = sourcePreferredTransform
             self.gridFrameRange = gridFrameRange
             self.context = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
+            self.softwareContext = CIContext(options: [
+                CIContextOption.useSoftwareRenderer: true,
+                CIContextOption.cacheIntermediates: false
+            ])
             self.reportProgress = reportProgress
         }
 
@@ -728,7 +733,11 @@ enum BurnedSubtitleVideoExportRenderer {
                         "The AV1 output pixel buffer could not be allocated."
                     )
                 }
-                context.render(
+                let activeContext = (AppForegroundState.shared.isBackground
+                    && !BackgroundBurnedExportCoordinator.allowsBackgroundGPUExecution)
+                    ? softwareContext
+                    : context
+                activeContext.render(
                     composited,
                     to: destination,
                     bounds: timeline.renderRect,
@@ -1910,7 +1919,10 @@ enum BurnedSubtitleVideoExportRenderer {
         let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
         try? FileManager.default.removeItem(at: outputURL)
 
-        let compositor = HardwareVideoCompositor()
+        let compositor = HardwareVideoCompositor(prefersSoftwareRenderer: {
+            AppForegroundState.shared.isBackground
+                && !BackgroundBurnedExportCoordinator.allowsBackgroundGPUExecution
+        })
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: outputFileType)
         guard let formatDescription = directEncoder.formatDescription else {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)

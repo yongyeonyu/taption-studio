@@ -74,16 +74,25 @@ final class CollectionCutExportCoordinator: ObservableObject {
         self.continuationCoordinator = continuationCoordinator
         self.recoveryRootURL = recoveryRootURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("CollectionCutExportReceipts", isDirectory: true)
-        for name in [Notification.Name.taptionContinuedAnalysisExpired,
-                     UIApplication.didReceiveMemoryWarningNotification] {
-            NotificationCenter.default.publisher(for: name).sink { [weak self] _ in
-                Task { @MainActor in self?.cancel() }
-            }.store(in: &observers)
-        }
+        NotificationCenter.default.publisher(for: .taptionContinuedAnalysisExpired).sink { [weak self] notification in
+            guard let self else { return }
+            if let sender = notification.object as? ContinuedAnalysisTaskCoordinator,
+               sender !== self.continuationCoordinator {
+                return
+            }
+            Task { @MainActor in self.cancel() }
+        }.store(in: &observers)
+        NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification).sink { [weak self] _ in
+            Task { @MainActor in self?.cancel() }
+        }.store(in: &observers)
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in
             Task { @MainActor in
-                guard let self else { return }
-                if !self.continuationCoordinator.allowsBackgroundGPU { self.cancel() }
+                // A4: cut exports (SmartCut passthrough + CPU compositor fallback)
+                // keep running in background without requiring background GPU.
+                guard let self, self.isRunning else { return }
+                self.continuationCoordinator.logBackgroundGPUState(
+                    context: "collection_cut_export_background_continuing"
+                )
             }
         }.store(in: &observers)
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification).sink { [weak self] _ in
@@ -146,7 +155,7 @@ final class CollectionCutExportCoordinator: ObservableObject {
         activeOperationID = id
         thermalEscalation.armForNewRun(AdaptiveResourceGovernor.shared.currentThermalState)
         let lease = usesContinuationLease
-            ? continuationCoordinator.begin(components: [.captionQueue], requiresGPU: true) : nil
+            ? continuationCoordinator.begin(components: [.captionQueue], requiresGPU: false) : nil
         activeContinuationLease = lease
         task = Task { @MainActor [weak self] in
             guard let self else { return }

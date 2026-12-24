@@ -143,7 +143,18 @@ extension ContentViewModel {
                 [result.extraction.provenance],
                 clearingAnalysis: true
             )
-            waveformSpeechRanges = snapAndMergeSpeechRanges(from: rawRanges, fps: videoState.normalizedFPS)
+            let snappedRanges = snapAndMergeSpeechRanges(from: rawRanges, fps: videoState.normalizedFPS)
+            if let vadResumeAnchor = analysisResumeCoordinator.consumeVADResumeStartTime(),
+               vadResumeAnchor > 0,
+               !waveformSpeechRanges.isEmpty {
+                waveformSpeechRanges = AnalysisSegmentRollbackPolicy.mergeVADRanges(
+                    existing: waveformSpeechRanges,
+                    freshTail: snappedRanges,
+                    anchorTime: vadResumeAnchor
+                )
+            } else {
+                waveformSpeechRanges = snappedRanges
+            }
             waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
                 ? .empty(requestID: result.requestID, detectorLabel: result.extraction.detectorLabel)
                 : .loaded(
@@ -184,6 +195,9 @@ extension ContentViewModel {
                 uniquingKeysWith: { _, new in new }
             )
             logAutomation("waveform_speech_region_loaded", fields: fields)
+            if !autoCaptionMenuRunState.isRunning {
+                clearActiveAnalysisResumeCheckpoint(reason: "vad_completed")
+            }
             finishWaveformVADContinuedAnalysis(success: true)
         }
 

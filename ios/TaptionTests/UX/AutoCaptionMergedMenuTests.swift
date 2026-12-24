@@ -48,6 +48,78 @@ struct AutoCaptionMergedMenuTests {
         #expect(model.autoCaptionMenuRunState.timing.estimatedRemainingSeconds == nil)
     }
 
+    @Test func overallProgressStaysDeterminateDuringConcurrentCutAndShowsForTabOnlyRecognition() {
+        let activeAutoCaption = AutoCaptionMenuRunState(
+            plannedStages: [.autoCaption, .cutAnalysis],
+            completedStages: [],
+            activeStage: .autoCaption
+        )
+        #expect(
+            WaveformVADRunPopupView.overallProgressDisplay(
+                runState: activeAutoCaption,
+                activeStageProgress: 0.44,
+                isAnalyzing: true,
+                isRecognitionRunning: true,
+                recognitionProgress: 0.44,
+                isVADLoading: false,
+                vadProgress: nil,
+                speakerProgress: nil,
+                isTranslationRunning: false,
+                translationProgress: 0
+            ) == .determinate(activeAutoCaption.overallProgress(activeStageProgress: 0.44))
+        )
+
+        let activeCutOnly = AutoCaptionMenuRunState(
+            plannedStages: [.cutAnalysis],
+            completedStages: [],
+            activeStage: .cutAnalysis
+        )
+        #expect(
+            WaveformVADRunPopupView.overallProgressDisplay(
+                runState: activeCutOnly,
+                activeStageProgress: 0.2,
+                isAnalyzing: true,
+                isRecognitionRunning: false,
+                recognitionProgress: 0,
+                isVADLoading: false,
+                vadProgress: nil,
+                speakerProgress: nil,
+                isTranslationRunning: false,
+                translationProgress: 0
+            ) == .indeterminateCut
+        )
+
+        #expect(
+            WaveformVADRunPopupView.overallProgressDisplay(
+                runState: .idle,
+                activeStageProgress: nil,
+                isAnalyzing: false,
+                isRecognitionRunning: true,
+                recognitionProgress: 0.57,
+                isVADLoading: false,
+                vadProgress: nil,
+                speakerProgress: nil,
+                isTranslationRunning: false,
+                translationProgress: 0
+            ) == .determinate(0.57)
+        )
+
+        #expect(
+            WaveformVADRunPopupView.overallProgressDisplay(
+                runState: .idle,
+                activeStageProgress: nil,
+                isAnalyzing: false,
+                isRecognitionRunning: false,
+                recognitionProgress: 0,
+                isVADLoading: false,
+                vadProgress: nil,
+                speakerProgress: nil,
+                isTranslationRunning: false,
+                translationProgress: 0
+            ) == .hidden
+        )
+    }
+
     private static let menuPath = "Taption/UI/Release/WaveformVADRunPopupView.swift"
     private static let canvasPopupsPath = "Taption/UI/Release/EditorCanvasView+Popups.swift"
 

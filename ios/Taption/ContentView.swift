@@ -980,6 +980,9 @@ struct ContentView: View {
         removeStaleSubtitleTranslationSRTExports()
         model.onAppear()
         model.recoverInterruptedHelpPracticeIfNeeded()
+        subtitleTranslationCoordinator.onCheckpointUpdated = { [weak model] translationCheckpoint in
+            model?.persistPeriodicAnalysisCheckpoint(translationCheckpoint: translationCheckpoint)
+        }
         if !model.previewMode {
             Task { await backgroundBurnedExportCoordinator.recoverPendingJob() }
         }
@@ -1027,6 +1030,24 @@ struct ContentView: View {
                             }
                         )
                         .padding(TaptionDesignMetrics.compactSpacing)
+                    }
+                }
+                .overlay(alignment: .top) {
+                    if !model.previewMode && !model.isHomeScreen {
+                        AnalysisResumeBannerView(
+                            coordinator: model.analysisResumeCoordinator,
+                            onResume: { checkpoint in
+                                model.resumeFromColdRecoveryBanner(
+                                    checkpoint,
+                                    translationCoordinator: subtitleTranslationCoordinator
+                                )
+                            },
+                            onDismiss: {
+                                model.dismissAnalysisResumeBanner()
+                            }
+                        )
+                        .padding(.top, TaptionDesignMetrics.compactSpacing)
+                        .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
                     }
                 }
                 .overlay(alignment: .topLeading) { betaDeviceTestAccessibilityOverlay }
@@ -1953,6 +1974,9 @@ struct ContentView: View {
                 .onAppear {
                     handleOnAppear()
                 }
+                .onChange(of: model.metadataRequestID) { _, _ in
+                    model.inspectAnalysisResumeCheckpointForLoadedMedia()
+                }
                 .onChange(of: model.editorInterfaceSettings.voiceInputLocaleIdentifier) { _, _ in
                     applyAppUILanguage(currentAppLanguage)
                 }
@@ -1985,6 +2009,15 @@ struct ContentView: View {
                         cancelNLEClipReorderModeIfNeeded()
                     }
                     let continuedAnalysisCoordinator = ContinuedAnalysisTaskCoordinator.shared
+                    continuedAnalysisCoordinator.handleScenePhaseChanged(
+                        isActive: nextPhase == .active,
+                        isBackground: nextPhase == .background
+                    )
+                    if nextPhase == .active {
+                        model.handleForegroundReturnAutoResumeIfNeeded(
+                            translationCoordinator: subtitleTranslationCoordinator
+                        )
+                    }
                     if ProcessInfo.processInfo.environment[
                         "TAPTION_BACKGROUND_ANALYSIS_PROOF"
                     ] == "1"
@@ -2005,8 +2038,9 @@ struct ContentView: View {
                     }
                     guard nextPhase == .background else { return }
                     if continuedAnalysisCoordinator.hasExpiredBackgroundContinuation {
-                        subtitleTranslationCoordinator.cancel(reason: .cancelled)
-                        model.handleContinuedAnalysisExpiration()
+                        model.handleContinuedAnalysisBackgroundPause(
+                            translationCoordinator: subtitleTranslationCoordinator
+                        )
                     }
                     InteractionDiagnosticsLogger.shared.flush()
                     model.prepareForBackgroundEnergySaving()
@@ -2085,8 +2119,9 @@ struct ContentView: View {
                         for: .taptionContinuedAnalysisExpired
                     )
                 ) { _ in
-                    subtitleTranslationCoordinator.cancel(reason: .cancelled)
-                    model.handleContinuedAnalysisExpiration()
+                    model.handleContinuedAnalysisBackgroundPause(
+                        translationCoordinator: subtitleTranslationCoordinator
+                    )
                 }
                 // Owner (07-26): the subtitle editor row's speaker badge picker
                 // publishes its selection over a typed notification (the row

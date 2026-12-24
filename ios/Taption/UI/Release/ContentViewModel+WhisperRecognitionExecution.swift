@@ -815,6 +815,7 @@ extension ContentViewModel {
         }
         finishAutoCaptionContinuedAnalysis(success: false)
         let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "stop")
+        clearActiveAnalysisResumeCheckpoint(reason: "explicit_whisper_stop")
         pendingSpeechAutoCaptionReplacement = nil
         guard let task = whisperUserRecognitionTask else {
             updateWhisperRecognitionMenuState(
@@ -1464,6 +1465,9 @@ extension ContentViewModel {
                     || vadPlan.runtimeStatus == "empty"
             )
             autoCaptionContinuedAnalysisLease = nil
+            if !combinedAutoCaptionMenuOwnsAutoCaptionStage {
+                clearActiveAnalysisResumeCheckpoint(reason: "whisper_recognition_completed")
+            }
             updateWhisperRecognitionMenuState(
                 phase: .installed,
                 progressFraction: 1,
@@ -1747,6 +1751,34 @@ extension ContentViewModel {
     ) async throws -> WhisperMenuSTT1ProgressiveResult {
         try checkWhisperRecognitionRequest(requestID)
         let languageResolution = whisperRecognitionLanguageResolution()
+        let resumeStartTime = analysisResumeCoordinator.consumeSubtitleResumeStartTime()
+        let preservedPrefixSubtitles: [SubtitleSegment]
+        let preservedProtectedIDs: Set<UUID>
+        let preservedDraftRows: [WhisperRecognitionDraftRow]
+        if let resumeStartTime, resumeStartTime > 0 {
+            preservedPrefixSubtitles = subtitles.filter {
+                !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            preservedProtectedIDs = Set(whisperProgressiveProtectedRanges.keys)
+            preservedDraftRows = preservedPrefixSubtitles.compactMap { seg in
+                let isProtected = preservedProtectedIDs.contains(seg.id)
+                guard isProtected || seg.start < resumeStartTime - 0.000_1 else { return nil }
+                return WhisperRecognitionDraftRow(
+                    id: seg.id,
+                    start: seg.start,
+                    end: seg.end,
+                    text: seg.text,
+                    speakerID: seg.speaker,
+                    confidence: nil,
+                    state: isProtected ? .userEdited : .stableDraft,
+                    sourceWindowID: nil
+                )
+            }
+        } else {
+            preservedPrefixSubtitles = []
+            preservedProtectedIDs = []
+            preservedDraftRows = []
+        }
         let stream = await whisperRecognitionRuntime.transcribeSmallModelMediaProgressively(
             mediaURL: mediaURL,
             modelFolder: modelURL,
@@ -1783,6 +1815,7 @@ extension ContentViewModel {
                 : nil,
             // A-1: no 30fps substitution — an unknown rate skips quantization.
             timelineFramesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
+            resumeStartTime: resumeStartTime,
             resourceGovernorStateProvider: { [weak self] in
                 self?.whisperRecognitionResourceGovernorState() ?? .idle
             }
@@ -1790,9 +1823,42 @@ extension ContentViewModel {
         var snapshotCount = 0
         var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
         var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
-        for try await packet in stream {
+        for try await rawPacket in stream {
             try checkWhisperRecognitionRequest(requestID)
             snapshotCount += 1
+            let packet: WhisperRecognitionProgressiveSnapshotPacket
+            if let resumeStartTime, resumeStartTime > 0, !preservedDraftRows.isEmpty {
+                let protectedDrafts = preservedDraftRows.filter { $0.state == .userEdited }
+                var splicedRows = preservedDraftRows
+                for candidate in rawPacket.snapshot.rows {
+                    guard candidate.end > resumeStartTime else { continue }
+                    let collidesWithProtected = protectedDrafts.contains {
+                        min($0.end, candidate.end) > max($0.start, candidate.start)
+                    }
+                    guard !collidesWithProtected else { continue }
+                    let collidesWithPrefix = preservedDraftRows.contains {
+                        $0.state != .userEdited
+                            && $0.start < resumeStartTime
+                            && min($0.end, candidate.end) > max($0.start, candidate.start)
+                    }
+                    if collidesWithPrefix && candidate.start < resumeStartTime {
+                        continue
+                    }
+                    splicedRows.append(candidate)
+                }
+                splicedRows.sort { lhs, rhs in
+                    if lhs.start != rhs.start { return lhs.start < rhs.start }
+                    if lhs.end != rhs.end { return lhs.end < rhs.end }
+                    return lhs.id.uuidString < rhs.id.uuidString
+                }
+                packet = Self.whisperPacket(
+                    rawPacket,
+                    replacingRows: splicedRows,
+                    isFinal: rawPacket.isFinal
+                )
+            } else {
+                packet = rawPacket
+            }
             lastPacket = packet
             lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
             let publishedPacket = packet.isFinal
@@ -1806,6 +1872,9 @@ extension ContentViewModel {
                 publishedPacket,
                 recognitionRequestID: requestID
             )
+            if snapshotCount.isMultiple(of: 5) {
+                persistPeriodicAnalysisCheckpoint()
+            }
             try checkWhisperRecognitionRequest(requestID)
             let displayProgress = Self.whisperMenuRecognitionDisplayProgress(
                 reported: packet.progress.fraction,

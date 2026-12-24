@@ -283,8 +283,35 @@ extension ContentViewModel {
             statusMessage = AppUIStrings.fcpxmlExportCancelledMessage
             return
         }
+        if let lease = videoExportContinuedAnalysisLease {
+            ContinuedAnalysisTaskCoordinator.shared.finish(.videoExport, success: false, lease: lease)
+            videoExportContinuedAnalysisLease = nil
+        }
+        pendingVideoExportResumeAction = nil
         clearPreparedSubtitleVideoExport(removeFile: true)
         statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+    }
+
+    private func beginVideoExportContinuedTask() {
+        if let lease = videoExportContinuedAnalysisLease {
+            ContinuedAnalysisTaskCoordinator.shared.finish(.videoExport, success: false, lease: lease)
+            videoExportContinuedAnalysisLease = nil
+        }
+        videoExportContinuedAnalysisLease = ContinuedAnalysisTaskCoordinator.shared.begin(
+            components: [.videoExport],
+            requiresGPU: false
+        )
+    }
+
+    private func updateVideoExportContinuedTask(progress: Double) {
+        guard let lease = videoExportContinuedAnalysisLease else { return }
+        ContinuedAnalysisTaskCoordinator.shared.update(.videoExport, progress: progress, lease: lease)
+    }
+
+    private func finishVideoExportContinuedTask(success: Bool) {
+        guard let lease = videoExportContinuedAnalysisLease else { return }
+        ContinuedAnalysisTaskCoordinator.shared.finish(.videoExport, success: success, lease: lease)
+        videoExportContinuedAnalysisLease = nil
     }
 
     func requestSubtitleVideoExport(
@@ -357,6 +384,14 @@ extension ContentViewModel {
         subtitleVideoExportOperation = .subtitleOnly
         subtitleVideoExportProgress = 0
         statusMessage = AppUIStrings.subtitleVideoExportPreparingMessage
+        pendingVideoExportResumeAction = { [weak self] in
+            self?.requestSubtitleVideoExport(
+                styleSettings: normalizedSettings,
+                widthMode: widthMode,
+                customWidth: customWidth
+            )
+        }
+        beginVideoExportContinuedTask()
         let executionPlan = BackgroundMediaExecutionPolicy.plan(
             for: .subtitleOnlyExport,
             budget: AdaptiveResourceGovernor.shared.currentBudget
@@ -385,6 +420,7 @@ extension ContentViewModel {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                     guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
                     self.subtitleVideoExportProgress = progress
+                    self.updateVideoExportContinuedTask(progress: progress)
                     // The 0…1 tick reached the bar but never the status log,
                     // so a multi-minute burn-in read as "preparing" and then
                     // nothing. Bucketed + coalesced onto one row.
@@ -469,6 +505,8 @@ extension ContentViewModel {
                     self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportProgress = 0
+                    self.pendingVideoExportResumeAction = nil
+                    self.finishVideoExportContinuedTask(success: false)
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
                     switch error {
                     case .cancelled:
@@ -514,6 +552,8 @@ extension ContentViewModel {
                     self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false
                     self.subtitleVideoExportProgress = 0
+                    self.pendingVideoExportResumeAction = nil
+                    self.finishVideoExportContinuedTask(success: false)
                     self.clearPreparedSubtitleVideoExport(removeFile: true)
                     self.isSubtitleVideoExportPickerPresented = true
                     self.statusMessage = AppUIStrings.subtitleVideoExportFailed(error.localizedDescription)
@@ -820,6 +860,10 @@ extension ContentViewModel {
         statusMessage = canvasNotApplied
             ? AppUIStrings.smartCutExportCanvasNotAppliedMessage
             : AppUIStrings.smartCutExportPreparingMessage
+        pendingVideoExportResumeAction = { [weak self] in
+            self?.requestSmartCutVideoExport()
+        }
+        beginVideoExportContinuedTask()
         logAutomation(
             "smart_cut_export_requested",
             fields: [
@@ -895,6 +939,7 @@ extension ContentViewModel {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                     guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
                     self.subtitleVideoExportProgress = progress
+                    self.updateVideoExportContinuedTask(progress: progress)
                 }
                 let startedUptime = ProcessInfo.processInfo.systemUptime
                 let diagnostics = try await SmartCutVideoExporter.export(
@@ -945,6 +990,8 @@ extension ContentViewModel {
                     self.subtitleVideoExportTask = nil
                     self.invalidateSubtitleVideoExportSession()
                     self.isSubtitleVideoExportInProgress = false
+                    self.pendingVideoExportResumeAction = nil
+                    self.finishVideoExportContinuedTask(success: false)
                     self.clearPreparedSubtitleVideoExport(removeFile: false)
                     let reason = (error as? SmartCutVideoExportError)?.diagnosticReason
                         ?? error.localizedDescription
@@ -1090,6 +1137,7 @@ extension ContentViewModel {
         completedFilename: String,
         sessionID: UUID
     ) {
+        pendingVideoExportResumeAction = nil
         subtitleVideoExportTask = Task { [weak self] in
             guard let self,
                   self.ownsSubtitleVideoExportSession(sessionID) else {
@@ -1111,6 +1159,7 @@ extension ContentViewModel {
                     self.subtitleVideoExportPreparedURL = nil
                     self.subtitleVideoExportOperation = nil
                     self.subtitleVideoExportProgress = 0
+                    self.finishVideoExportContinuedTask(success: true)
                     let savedMessage: String
                     switch operation {
                     case .videoWithSubtitles:
@@ -1140,6 +1189,7 @@ extension ContentViewModel {
                     }
                     self.subtitleVideoExportTask = nil
                     self.isSubtitleVideoExportInProgress = false
+                    self.finishVideoExportContinuedTask(success: false)
                     EditorExportReceipt.bind(self, "video")
                     self.subtitleVideoExportPreparedURL = outputURL
                     self.subtitleVideoExportOperation = operation
