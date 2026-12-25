@@ -947,6 +947,11 @@ extension ContentViewModel {
                         progressFraction: next,
                         detailText: self.whisperRecognitionMenuState.detailText
                     )
+                    self.reportAutoCaptionProgress(
+                        requestID: requestID,
+                        fraction: next,
+                        stageTemplate: AppUIStrings.autoCaptionStatusProgressTemplate
+                    )
                 }
             }
             defer { preparationProgressTask.cancel() }
@@ -1103,6 +1108,7 @@ extension ContentViewModel {
                 progressFraction: whisperRecognitionMenuState.progressFraction,
                 detailText: BatchCaptionQueueStrings.activityLoadingModel
             )
+            reportAutoCaptionModelLoading(requestID: requestID)
             let whisperKitPrepare = try await prepareWhisperMenuModelForRecognition(
                 modelID: modelID,
                 modelURL: modelURL,
@@ -1894,6 +1900,11 @@ extension ContentViewModel {
                 .autoCaption,
                 progress: displayProgress
             )
+            reportAutoCaptionProgress(
+                requestID: requestID,
+                fraction: displayProgress,
+                stageTemplate: AppUIStrings.autoCaptionStatusProgressTemplate
+            )
         }
         // R2 — silence-hallucination filter. Keep this as a diagnostic on the
         // STT1 baseline: VAD can miss real speech (for example when the audio
@@ -2182,6 +2193,11 @@ extension ContentViewModel {
                 stt2: .running,
                 vad: Self.whisperRecognitionVADLaneStatus(vadPlan.runtimeStatus)
             )
+        )
+        reportAutoCaptionProgress(
+            requestID: requestID,
+            fraction: max(whisperRecognitionMenuState.progressFraction, 0.96),
+            stageTemplate: AppUIStrings.autoCaptionStatusProgressTemplate
         )
         logAutomation("whisper_menu_stt2_postpass_started", fields: fields)
 

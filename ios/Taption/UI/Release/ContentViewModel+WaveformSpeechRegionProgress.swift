@@ -12,6 +12,7 @@ extension ContentViewModel {
             )
             waveformSpeechRegionDisplayProgress = measuredProgress
             updateWaveformVADContinuedAnalysis(progress: measuredProgress)
+            reportVADProgress(requestID: requestID, fraction: measuredProgress)
         }
 
         func beginWaveformSpeechRegionDisplayProgress(requestID: UUID) {
@@ -23,6 +24,7 @@ extension ContentViewModel {
                 return
             }
             waveformSpeechRegionDisplayProgress = min(1, max(0, measuredProgress))
+            reportVADStarted(requestID: requestID)
         }
 
         func finishWaveformSpeechRegionDisplayProgress() {

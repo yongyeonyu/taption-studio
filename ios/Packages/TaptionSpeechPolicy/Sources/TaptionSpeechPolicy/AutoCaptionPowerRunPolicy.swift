@@ -30,7 +30,11 @@ public struct AutoCaptionPowerRunAuthorization: Equatable, Sendable {
     }
 
     public var allowsCutAnalysis: Bool {
-        route == .externalPower
+        true
+    }
+
+    public var warnsBatteryModeForCutAnalysis: Bool {
+        route != .externalPower
     }
 
     public var cutAnalysisBlockReason: String? {
@@ -39,9 +43,10 @@ public struct AutoCaptionPowerRunAuthorization: Equatable, Sendable {
 }
 
 public enum AutoCaptionPowerRunPolicy {
-    /// Recognition, including STT2, is independent of battery state. Cut
-    /// Analysis consumes `allowsCutAnalysis` at its own start boundary and is
-    /// admitted only on external power. The stored precision is never changed.
+    /// Recognition (including STT2) and Cut Analysis both run regardless of
+    /// battery state so unreliable charger-state reporting never blocks work.
+    /// Callers may show a non-blocking battery notice using
+    /// `warnsBatteryModeForCutAnalysis`. The stored precision is never changed.
     public static func authorization(
         route: AutoCaptionPowerRoute,
         requestedCutPrecisionStep: Int

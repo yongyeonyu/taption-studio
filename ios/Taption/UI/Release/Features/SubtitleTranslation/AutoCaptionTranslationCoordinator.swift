@@ -130,6 +130,9 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
     private var completedTracksSnapshot: [SubtitleTranslationTrack] = []
     private var activeTargetPartialItemsByLanguage: [String: [AppleSubtitleTranslationBatchItem]] = [:]
     private var pendingResumeCheckpoint: AnalysisResumeTranslationCheckpoint?
+    private var lastStatusLogGenerationID: UUID?
+    private var lastStatusLogBucket: Int?
+    private var lastStatusLogUptime: TimeInterval = 0
     var onCheckpointUpdated: ((AnalysisResumeTranslationCheckpoint) -> Void)?
 
     init(
@@ -239,6 +242,10 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
             generationID: generationID,
             lease: continuedAnalysisCoordinator.begin(components: [.translation])
         )
+        lastStatusLogGenerationID = generationID
+        lastStatusLogBucket = nil
+        lastStatusLogUptime = startedAt
+        EditorStatusEventCenter.post(AppUIStrings.translationStartingStatusMessage)
         AutomationLogger.shared.log(
             "subtitle_translation_started",
             fields: [
@@ -343,9 +350,21 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
                   tracks.count == request.targetLanguageTags.count {
             terminalEvent = "subtitle_translation_completed"
             terminalStatus = "ok"
+            EditorStatusEventCenter.post(
+                AppUIStrings.translationCompletedStatusTemplate,
+                replacements: ["{count}": String(tracks.count)]
+            )
         } else {
             terminalEvent = "subtitle_translation_failed"
             terminalStatus = "failed"
+            if tracks.isEmpty {
+                EditorStatusEventCenter.post(AppUIStrings.translationFailedStatusMessage)
+            } else {
+                EditorStatusEventCenter.post(
+                    AppUIStrings.translationCompletedStatusTemplate,
+                    replacements: ["{count}": String(tracks.count)]
+                )
+            }
         }
         AutomationLogger.shared.log(
             terminalEvent,
@@ -527,6 +546,26 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
             max(0, total)
         )
         updateContinuedAnalysisProgress(generationID: generationID)
+        reportTranslationStatusLogProgress(generationID: generationID)
+    }
+
+    private func reportTranslationStatusLogProgress(generationID: UUID) {
+        let fraction = presentation.overallProgress
+        guard fraction.isFinite else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let percent = min(100, max(0, Int((fraction * 100).rounded(.down))))
+        let bucket = percent / 5
+        let isNewGeneration = lastStatusLogGenerationID != generationID
+        let bucketChanged = lastStatusLogBucket != bucket
+        let heartbeatDue = (now - lastStatusLogUptime) >= 5.0 && percent < 100
+        guard isNewGeneration || bucketChanged || heartbeatDue else { return }
+        lastStatusLogGenerationID = generationID
+        lastStatusLogBucket = bucket
+        lastStatusLogUptime = now
+        EditorStatusEventCenter.post(
+            AppUIStrings.translationProgressTemplate,
+            replacements: ["{percent}": String(bucketChanged && !heartbeatDue ? bucket * 5 : percent)]
+        )
     }
 
     private func finishProgress(

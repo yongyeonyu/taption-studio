@@ -301,6 +301,11 @@ extension ContentViewModel {
                 .autoCaption,
                 progress: 0.12
             )
+            reportAutoCaptionProgress(
+                requestID: requestID,
+                fraction: 0.12,
+                stageTemplate: AppUIStrings.autoCaptionPreparingAudioProgressTemplate
+            )
 
             let scratchURL = TaptionTemporaryWorkspace
                 .voiceDirectory(fileManager: .default)
@@ -380,6 +385,11 @@ extension ContentViewModel {
                                 detailText: AppUIStrings.cohereRecognizingDetail
                             )
                             self.updateAutoCaptionContinuedAnalysis(.autoCaption, progress: progress)
+                            self.reportAutoCaptionProgress(
+                                requestID: requestID,
+                                fraction: progress,
+                                stageTemplate: AppUIStrings.autoCaptionStatusProgressTemplate
+                            )
                         }
                     }
                 )
@@ -421,6 +431,20 @@ extension ContentViewModel {
                                 detailText: detail
                             )
                             self.updateAutoCaptionContinuedAnalysis(.autoCaption, progress: progress)
+                            let stageTemplate: String
+                            switch update.phase {
+                            case .preparingWAV:
+                                stageTemplate = AppUIStrings.autoCaptionPreparingAudioProgressTemplate
+                            case .buildingRequest, .uploading:
+                                stageTemplate = AppUIStrings.autoCaptionUploadingProgressTemplate
+                            case .waitingForServer, .decodingResponse:
+                                stageTemplate = AppUIStrings.autoCaptionWaitingServerProgressTemplate
+                            }
+                            self.reportAutoCaptionProgress(
+                                requestID: requestID,
+                                fraction: progress,
+                                stageTemplate: stageTemplate
+                            )
                             if update.phase != lastLoggedPhase {
                                 lastLoggedPhase = update.phase
                                 self.logAutomation("cloud_stt_stage_progress", fields: [
@@ -444,6 +468,11 @@ extension ContentViewModel {
                     detailText: cloudRun.provider.copy.transcribingDetail
                 )
                 updateAutoCaptionContinuedAnalysis(.autoCaption, progress: postCloudProgress)
+                reportAutoCaptionProgress(
+                    requestID: requestID,
+                    fraction: postCloudProgress,
+                    stageTemplate: AppUIStrings.autoCaptionWaitingServerProgressTemplate
+                )
                 logAutomation("cloud_stt_request_completed", fields: [
                     "provider": .string(cloudRun.provider.rawValue),
                     "chunk_count": .int(output.chunks.count),

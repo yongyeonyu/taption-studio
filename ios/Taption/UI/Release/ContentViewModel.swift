@@ -604,6 +604,9 @@ final class ContentViewModel: ObservableObject {
     /// vars — throttle bookkeeping, never render state.
     var statusLogProgressBucketByOperation: [String: Int] = [:]
     var statusLogProgressRequestIDByOperation: [String: UUID] = [:]
+    var statusLogProgressLastPostedUptimeByOperation: [String: TimeInterval] = [:]
+    var statusLogProgressLastStageByOperation: [String: String] = [:]
+    var statusLogProgressLastDetailCountByOperation: [String: Int] = [:]
     @Published var isSRTExportPresented = false
     @Published var isWebVTTExportPresented = false
     /// Transcript / QC report delivery (see `ContentViewModel+TextReportExport`).

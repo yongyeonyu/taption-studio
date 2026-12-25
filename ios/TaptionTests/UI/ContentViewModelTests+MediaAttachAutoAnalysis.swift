@@ -299,12 +299,24 @@ struct MediaAttachAutoAnalysisTests {
         model.cancelWaveformLoad(resetState: true)
     }
 
-    @Test func cutAnalysisPowerRefusalStartsNoJobAndPreservesExistingState() {
+    @Test func cutAnalysisOnUnknownOrBatteryPowerEmitsNoticeWithoutPowerRefusal() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,
             automationLogger: { event, fields in recorder.append(event, fields: fields) }
         )
+        var posted: [String] = []
+        let token = NotificationCenter.default.addObserver(
+            forName: .taptionEditorStatusEvent,
+            object: nil,
+            queue: .main
+        ) { notification in
+            if let message = notification.userInfo?[EditorStatusEventCenter.messageKey] as? String {
+                posted.append(message)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
         model.timelineCutBoundaryCandidates = .exact(frames: [12, 42], totalFrames: 60)
         model.clipAnalysisProgress = 0.5
 
@@ -315,12 +327,14 @@ struct MediaAttachAutoAnalysisTests {
 
         #expect(!started)
         #expect(model.cutBoundaryDetectionTask == nil)
-        #expect(model.clipAnalysisProgress == 0.5)
-        #expect(model.timelineCutBoundaryCandidates.exactFrames == [12, 42])
-        #expect(model.statusMessage == AppUIStrings.cutAnalysisExternalPowerRequiredMessage)
+        #expect(model.cutBoundaryDetectionLastStatus == "clip_analysis_skipped")
+        #expect(model.statusMessage != AppUIStrings.cutAnalysisExternalPowerRequiredMessage)
+        #expect(posted.contains(AppUIStrings.cutAnalysisContinuingOnBatteryMessage))
         let refusal = recorder.events.last { $0.0 == "clip_analysis_scan_refused" }
-        #expect(refusal?.1["reason"] == .string("external_power_required"))
-        #expect(refusal?.1["status"] == .string("not_started"))
+        #expect(refusal == nil)
+        let batteryNotice = recorder.events.last { $0.0 == "clip_analysis_battery_notice" }
+        #expect(batteryNotice?.1["status"] == .string("continuing_on_battery"))
+        #expect(batteryNotice?.1["power_route"] == .string("unknown"))
     }
 
     @Test func backgroundCutPrescanMissingAssetFailsClosedAndLogsSkip() {

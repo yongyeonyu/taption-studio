@@ -1,4 +1,7 @@
+import Combine
 import QuartzCore
+import SwiftUI
+import UIKit
 import XCTest
 @testable import Taption
 
@@ -4829,7 +4832,470 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    /// Behavior test (`CUTSYN1225`): all three production timeline canvases
+    /// pass `showsPlayheadLine: false`, so `spinePlayheadHost` never mounts.
+    /// Progressive cut analysis advances `videoState.currentFrame` while paused
+    /// without sending on `playTimePublisher`. Every lane (`waveform_panel`,
+    /// `waveform_clip_overlay`, `clip_segment_vector_geometry`,
+    /// `subtitle_frame_track`, `emoticon_segment_row`) must still move to each
+    /// new split frame and share one fixed-center `contentOffsetX`.
+    @MainActor
+    func testHiddenPlayheadLineCanvasesSyncAllFourLanesOnIdleCurrentFrameAdvance() throws {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        ledger.reset()
+        defer { ledger.reset() }
+
+        let totalFrames = 9_000
+        let fps = 30.0
+        let duration = Double(totalFrames) / fps
+        let viewportWidth: CGFloat = 1_366
+        let zoomScale = 16.0
+        let contentWidth = viewportWidth * zoomScale
+        let expectedOffset: (Int) -> CGFloat = { frame in
+            viewportWidth / 2 - (CGFloat(frame) / CGFloat(totalFrames)) * contentWidth
+        }
+
+        let harness = ProgressiveCutSyncTestModel(
+            videoState: VideoPresentationState(
+                currentTime: 0,
+                duration: duration,
+                currentFrame: 0,
+                totalFrames: totalFrames,
+                fps: fps,
+                resolution: CGSize(width: 1_920, height: 1_080),
+                sourceName: "cut_sync_fixture.mov"
+            ),
+            zoomState: TimelineZoomState(scale: zoomScale),
+            clips: [
+                TimelineSnapshot.Clip(
+                    id: "clip_0",
+                    startFrame: 0,
+                    endFrame: totalFrames,
+                    title: "clip_0"
+                )
+            ],
+            segments: [
+                TimelineSnapshot.Segment(
+                    id: UUID(),
+                    startFrame: 0,
+                    endFrame: 300,
+                    isGap: false,
+                    text: "Intro"
+                ),
+                TimelineSnapshot.Segment(
+                    id: UUID(),
+                    startFrame: 1_500,
+                    endFrame: 1_800,
+                    isGap: false,
+                    text: "Cut 1"
+                ),
+                TimelineSnapshot.Segment(
+                    id: UUID(),
+                    startFrame: 3_600,
+                    endFrame: 3_900,
+                    isGap: false,
+                    text: "Cut 2"
+                )
+            ]
+        )
+
+        let rootView = ProgressiveCutSyncTestContainer(model: harness)
+        let host = UIHostingController(rootView: rootView)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: viewportWidth, height: 420))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        func pumpRunLoop(seconds: TimeInterval = 0.15) {
+            let deadline = Date().addingTimeInterval(seconds)
+            repeat {
+                host.view.layoutIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            } while Date() < deadline
+        }
+
+        pumpRunLoop(seconds: 0.15)
+        // Match production: all three clocks already hold a time anchor at frame 0.
+        harness.playTimePublisher.send((currentTime: 0, currentFrame: 0))
+        pumpRunLoop(seconds: 0.15)
+
+        let trackedRoles = [
+            "waveform_panel",
+            "waveform_clip_overlay",
+            TimelineClipSurfaceHostUIView.laneRole,
+            "subtitle_frame_track",
+            "emoticon_segment_row"
+        ]
+
+        #if DEBUG
+        let initialSamples = Dictionary(
+            uniqueKeysWithValues: ledger.laneSamplesForTesting.map { ($0.role, $0) }
+        )
+        for role in trackedRoles {
+            let sample = try XCTUnwrap(
+                initialSamples[role],
+                "expected lane \(role) to be mounted and recorded at frame 0"
+            )
+            XCTAssertEqual(sample.projectFrame, 0, "lane \(role) should start at frame 0")
+            XCTAssertEqual(
+                sample.contentOffsetX,
+                expectedOffset(0),
+                accuracy: 1.0,
+                "lane \(role) should start at frame 0 offset"
+            )
+        }
+
+        // First progressive cut at frame 1500 — NO playTimePublisher.send.
+        harness.applyCut(atFrame: 1_500, fps: fps, totalFrames: totalFrames)
+        pumpRunLoop(seconds: 0.2)
+
+        let afterCut1 = Dictionary(
+            uniqueKeysWithValues: ledger.laneSamplesForTesting.map { ($0.role, $0) }
+        )
+        for role in trackedRoles {
+            let sample = try XCTUnwrap(afterCut1[role], "missing sample for \(role) after cut 1")
+            XCTAssertEqual(
+                sample.projectFrame,
+                1_500,
+                "lane \(role) must follow progressive cut frame 1500"
+            )
+            XCTAssertEqual(
+                sample.contentOffsetX,
+                expectedOffset(1_500),
+                accuracy: 1.0,
+                "lane \(role) must match fixed-center offset for frame 1500"
+            )
+        }
+        let cut1Tracked = trackedRoles.compactMap { afterCut1[$0] }
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(cut1Tracked),
+            "all lanes must remain synchronized after cut 1"
+        )
+
+        // Second progressive cut at frame 3600 — NO playTimePublisher.send.
+        harness.applyCut(atFrame: 3_600, fps: fps, totalFrames: totalFrames)
+        pumpRunLoop(seconds: 0.2)
+
+        let afterCut2 = Dictionary(
+            uniqueKeysWithValues: ledger.laneSamplesForTesting.map { ($0.role, $0) }
+        )
+        for role in trackedRoles {
+            let sample = try XCTUnwrap(afterCut2[role], "missing sample for \(role) after cut 2")
+            XCTAssertEqual(
+                sample.projectFrame,
+                3_600,
+                "lane \(role) must follow progressive cut frame 3600"
+            )
+            XCTAssertEqual(
+                sample.contentOffsetX,
+                expectedOffset(3_600),
+                accuracy: 1.0,
+                "lane \(role) must match fixed-center offset for frame 3600"
+            )
+        }
+        let cut2Tracked = trackedRoles.compactMap { afterCut2[$0] }
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(cut2Tracked),
+            "all lanes must remain synchronized after cut 2"
+        )
+        #endif
+    }
+
+    /// Regression guard (`CUTSYN1225` / Build 660): syncing idle snapshots on
+    /// `showsPlayheadLine: false` canvases must never rewind the live time
+    /// anchor to a stale committed `videoState.currentFrame` while an active
+    /// interaction gesture owns the viewport.
+    @MainActor
+    func testHiddenPlayheadLineCanvasIdleDocumentSyncDoesNotRewindDuringActiveInteraction() throws {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        ledger.reset()
+        defer { ledger.reset() }
+
+        let totalFrames = 9_000
+        let fps = 30.0
+        let duration = Double(totalFrames) / fps
+        let viewportWidth: CGFloat = 1_366
+        let zoomScale = 16.0
+        let interactionSource = "cutsyn1225_active_gesture_test"
+
+        let harness = ProgressiveCutSyncTestModel(
+            videoState: VideoPresentationState(
+                currentTime: 0,
+                duration: duration,
+                currentFrame: 0,
+                totalFrames: totalFrames,
+                fps: fps,
+                resolution: CGSize(width: 1_920, height: 1_080),
+                sourceName: "cut_sync_interaction_fixture.mov"
+            ),
+            zoomState: TimelineZoomState(scale: zoomScale),
+            clips: [
+                TimelineSnapshot.Clip(
+                    id: "clip_0",
+                    startFrame: 0,
+                    endFrame: totalFrames,
+                    title: "clip_0"
+                )
+            ],
+            segments: [
+                TimelineSnapshot.Segment(
+                    id: UUID(),
+                    startFrame: 0,
+                    endFrame: 300,
+                    isGap: false,
+                    text: "Intro"
+                ),
+                TimelineSnapshot.Segment(
+                    id: UUID(),
+                    startFrame: 2_300,
+                    endFrame: 2_600,
+                    isGap: false,
+                    text: "Mid"
+                )
+            ]
+        )
+
+        let rootView = ProgressiveCutSyncTestContainer(model: harness)
+        let host = UIHostingController(rootView: rootView)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: viewportWidth, height: 420))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            BackgroundAnalysisInteractionGate.shared.setActive(
+                false,
+                for: .scrub,
+                source: interactionSource
+            )
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        func pumpRunLoop(seconds: TimeInterval = 0.15) {
+            let deadline = Date().addingTimeInterval(seconds)
+            repeat {
+                host.view.layoutIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            } while Date() < deadline
+        }
+
+        pumpRunLoop(seconds: 0.15)
+        BackgroundAnalysisInteractionGate.shared.setActive(
+            true,
+            for: .scrub,
+            source: interactionSource
+        )
+        // Preview-only drag moves the live bus to frame 2400 while committed
+        // videoState.currentFrame stays at 0.
+        harness.playTimePublisher.send((currentTime: 2_400.0 / fps, currentFrame: 2_400))
+        pumpRunLoop(seconds: 0.15)
+
+        // Mutate document version while gesture is active; clocks must keep 2400.
+        harness.spineDocumentVersion &+= 1
+        harness.videoState.currentFrame = 0
+        harness.videoState.currentTime = 0
+        pumpRunLoop(seconds: 0.15)
+
+        #if DEBUG
+        let samples = Dictionary(
+            uniqueKeysWithValues: ledger.laneSamplesForTesting.map { ($0.role, $0) }
+        )
+        for role in [
+            "waveform_panel",
+            "waveform_clip_overlay",
+            TimelineClipSurfaceHostUIView.laneRole,
+            "subtitle_frame_track",
+            "emoticon_segment_row"
+        ] {
+            let sample = try XCTUnwrap(samples[role], "missing sample for \(role)")
+            XCTAssertEqual(
+                sample.projectFrame,
+                2_400,
+                "lane \(role) must stay on live drag frame 2400 instead of rewinding to 0"
+            )
+        }
+        #endif
+    }
+
     private func sourceText(_ path: String) throws -> String {
         try EditorSourceContractReader.read(path)
+    }
+}
+
+@MainActor
+private final class ProgressiveCutSyncTestModel: ObservableObject {
+    @Published var videoState: VideoPresentationState
+    @Published var zoomState: TimelineZoomState
+    @Published var viewportState = TimelineViewportState()
+    @Published var clips: [TimelineSnapshot.Clip]
+    @Published var segments: [TimelineSnapshot.Segment]
+    @Published var spineDocumentVersion: UInt64 = 1
+    let playTimePublisher = PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()
+
+    init(
+        videoState: VideoPresentationState,
+        zoomState: TimelineZoomState,
+        clips: [TimelineSnapshot.Clip],
+        segments: [TimelineSnapshot.Segment]
+    ) {
+        self.videoState = videoState
+        self.zoomState = zoomState
+        self.clips = clips
+        self.segments = segments
+    }
+
+    func applyCut(atFrame frame: Int, fps: Double, totalFrames: Int) {
+        if let index = clips.firstIndex(where: { $0.startFrame < frame && frame < $0.endFrame }) {
+            let existing = clips[index]
+            let left = TimelineSnapshot.Clip(
+                id: "\(existing.id)_L",
+                startFrame: existing.startFrame,
+                endFrame: frame,
+                title: existing.title
+            )
+            let right = TimelineSnapshot.Clip(
+                id: "\(existing.id)_R",
+                startFrame: frame,
+                endFrame: existing.endFrame,
+                title: existing.title
+            )
+            clips.replaceSubrange(index...index, with: [left, right])
+        }
+        spineDocumentVersion &+= 1
+        var updated = videoState
+        updated.currentFrame = frame
+        updated.currentTime = Double(frame) / fps
+        updated.totalFrames = totalFrames
+        videoState = updated
+    }
+}
+
+private struct ProgressiveCutSyncTestContainer: View {
+    @ObservedObject var model: ProgressiveCutSyncTestModel
+
+    private var clipSurfaceConfig: TimelineClipSurfaceLayerConfig {
+        TimelineClipSurfaceLayerConfig(
+            topY: 10,
+            height: 60,
+            regularFillColor: .darkGray,
+            selectedFillColor: .systemYellow,
+            regularStrokeColor: .gray,
+            selectedStrokeColor: .yellow,
+            textColor: .white,
+            arrowFillColor: .white,
+            arrowStrokeColor: .black,
+            deleteFillColor: .systemRed,
+            deleteStrokeColor: .white,
+            fontSize: 9,
+            arrowWidth: 24,
+            arrowHeight: 18,
+            arrowInset: 3,
+            displayScale: 2,
+            isPlaying: false,
+            hidesTrimArrowsDuringPreview: false,
+            suppressedClipID: nil,
+            protectedLeadingClipIDs: [],
+            protectedTrailingClipIDs: [],
+            midlineMarkers: []
+        )
+    }
+
+    private var segmentSurfaceConfig: TimelineSegmentSurfaceLayerConfig {
+        TimelineSegmentSurfaceLayerConfig(
+            topY: 10,
+            height: 44,
+            gapFillColor: .darkGray,
+            subtitleFillColor: .gray,
+            selectedFillColor: .systemBlue,
+            selectedGapFillColor: .systemPurple,
+            inactiveStrokeColor: .gray,
+            gapInactiveStrokeColor: .black,
+            selectedStrokeColor: .cyan,
+            textColor: .white,
+            warningTextColor: .systemYellow,
+            recognizedVoiceTextColor: .systemGreen,
+            arrowFillColor: .systemYellow,
+            arrowIdleFillColor: .lightGray,
+            arrowStrokeColor: .black,
+            fontSize: 13,
+            arrowWidth: 24,
+            arrowHeight: 18,
+            arrowInset: 3,
+            displayScale: 2,
+            sourceName: model.videoState.sourceName
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TimelineViewportCanvas(
+                videoState: model.videoState,
+                totalFrames: model.videoState.totalFrames,
+                zoomState: $model.zoomState,
+                viewportState: $model.viewportState,
+                followsPlaybackCentered: false,
+                isActuallyPlaying: false,
+                allowsPan: false,
+                allowsPinch: false,
+                showsPlayheadMarker: false,
+                showsPlayheadLine: false,
+                diagnosticSurfaceRole: "waveform_panel",
+                canonicalLaneViewportWidth: 1_366,
+                retainedOverlaySurfaceRole: "waveform_clip_overlay",
+                retainedOverlayContentInvalidationID: AnyHashable(model.spineDocumentVersion),
+                retainedOverlayContent: { _, _ in AnyView(Color.clear) },
+                playTimePublisher: model.playTimePublisher,
+                spineClips: model.clips,
+                spineDocumentVersion: model.spineDocumentVersion,
+                spineClipSurface: clipSurfaceConfig
+            ) { _, _ in
+                Color.clear
+            }
+            .frame(height: 120)
+
+            TimelineViewportCanvas(
+                videoState: model.videoState,
+                totalFrames: model.videoState.totalFrames,
+                zoomState: $model.zoomState,
+                viewportState: $model.viewportState,
+                followsPlaybackCentered: false,
+                isActuallyPlaying: false,
+                allowsPan: false,
+                allowsPinch: false,
+                showsPlayheadMarker: false,
+                showsPlayheadLine: false,
+                diagnosticSurfaceRole: "subtitle_frame_track",
+                canonicalLaneViewportWidth: 1_366,
+                playTimePublisher: model.playTimePublisher,
+                spineSegments: model.segments,
+                spineDocumentVersion: model.spineDocumentVersion,
+                spineSegmentSurface: segmentSurfaceConfig
+            ) { _, _ in
+                Color.clear
+            }
+            .frame(height: 120)
+
+            TimelineViewportCanvas(
+                videoState: model.videoState,
+                totalFrames: model.videoState.totalFrames,
+                zoomState: $model.zoomState,
+                viewportState: $model.viewportState,
+                followsPlaybackCentered: false,
+                isActuallyPlaying: false,
+                allowsPan: false,
+                allowsPinch: false,
+                showsPlayheadMarker: false,
+                showsPlayheadLine: false,
+                diagnosticSurfaceRole: "emoticon_segment_row",
+                canonicalLaneViewportWidth: 1_366,
+                playTimePublisher: model.playTimePublisher
+            ) { _, _ in
+                Color.clear
+            }
+            .frame(height: 80)
+        }
+        .frame(width: 1_366, height: 320)
     }
 }

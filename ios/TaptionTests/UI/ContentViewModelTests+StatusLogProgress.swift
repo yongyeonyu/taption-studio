@@ -107,4 +107,134 @@ struct ContentViewModelStatusLogProgressTests {
         model.reportWaveformExtractionProgress(requestID: liveRequestID, fraction: 0.5)
         #expect(posted == [AppUIStrings.loadingWaveformProgressMessage])
     }
+
+    @Test func cutAnalysisAutoCaptionVADAndCloudStagesPostLocalizedStatusEvents() {
+        let model = ContentViewModel(previewMode: false)
+        var events: [(String, [String: String])] = []
+        let token = NotificationCenter.default.addObserver(
+            forName: .taptionEditorStatusEvent,
+            object: nil,
+            queue: .main
+        ) { notification in
+            guard let message = notification.userInfo?[EditorStatusEventCenter.messageKey] as? String else {
+                return
+            }
+            let replacements = notification.userInfo?[EditorStatusEventCenter.replacementsKey] as? [String: String] ?? [:]
+            events.append((message, replacements))
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let cutID = UUID()
+        model.reportCutAnalysisStarted(requestID: cutID)
+        model.reportCutAnalysisProgress(requestID: cutID, fraction: 0.12, detectedCutCount: 0, now: 100)
+        // Same 5% bucket and <5s elapsed -> throttled.
+        model.reportCutAnalysisProgress(requestID: cutID, fraction: 0.13, detectedCutCount: 0, now: 102)
+        // Heartbeat at >=5s refreshes status log so the 8s dwell never blanks out.
+        model.reportCutAnalysisProgress(requestID: cutID, fraction: 0.14, detectedCutCount: 3, now: 106)
+        // Distinct stage change immediately posts.
+        let sttID = UUID()
+        model.reportAutoCaptionModelLoading(requestID: sttID)
+        model.reportAutoCaptionProgress(
+            requestID: sttID,
+            fraction: 0.25,
+            stageTemplate: AppUIStrings.autoCaptionPreparingAudioProgressTemplate,
+            now: 200
+        )
+        model.reportAutoCaptionProgress(
+            requestID: sttID,
+            fraction: 0.26,
+            stageTemplate: AppUIStrings.autoCaptionUploadingProgressTemplate,
+            now: 201
+        )
+        model.reportAutoCaptionProgress(
+            requestID: sttID,
+            fraction: 0.27,
+            stageTemplate: AppUIStrings.autoCaptionWaitingServerProgressTemplate,
+            now: 202
+        )
+        let vadID = UUID()
+        model.reportVADStarted(requestID: vadID)
+        model.reportVADProgress(requestID: vadID, fraction: 0.50, now: 300)
+        model.reportVADCompleted(speechRangeCount: 7)
+        model.reportVADCompleted(speechRangeCount: 0)
+        model.reportVADFailed()
+
+        #expect(events.map(\.0) == [
+            AppUIStrings.cutAnalysisStartingStatusMessage,
+            AppUIStrings.cutAnalysisProgressTemplate,
+            AppUIStrings.cutAnalysisProgressWithCountTemplate,
+            AppUIStrings.autoCaptionModelLoadingStatusMessage,
+            AppUIStrings.autoCaptionPreparingAudioProgressTemplate,
+            AppUIStrings.autoCaptionUploadingProgressTemplate,
+            AppUIStrings.autoCaptionWaitingServerProgressTemplate,
+            AppUIStrings.vadStartingStatusMessage,
+            AppUIStrings.vadProgressTemplate,
+            AppUIStrings.vadCompletedStatusTemplate,
+            AppUIStrings.vadCompletedEmptyStatusMessage,
+            AppUIStrings.vadFailedStatusMessage
+        ])
+        #expect(events[1].1["{percent}"] == "12")
+        #expect(events[2].1["{percent}"] == "14")
+        #expect(events[2].1["{count}"] == "3")
+        #expect(events[9].1["{count}"] == "7")
+
+        let korean = AppUILocalization(language: .korean)
+        let templates = [
+            AppUIStrings.cutAnalysisContinuingOnBatteryMessage,
+            AppUIStrings.cutAnalysisStartingStatusMessage,
+            AppUIStrings.cutAnalysisProgressTemplate,
+            AppUIStrings.cutAnalysisProgressWithCountTemplate,
+            AppUIStrings.vadStartingStatusMessage,
+            AppUIStrings.vadProgressTemplate,
+            AppUIStrings.vadCompletedStatusTemplate,
+            AppUIStrings.vadCompletedEmptyStatusMessage,
+            AppUIStrings.vadFailedStatusMessage,
+            AppUIStrings.autoCaptionStatusProgressTemplate,
+            AppUIStrings.autoCaptionPreparingAudioProgressTemplate,
+            AppUIStrings.autoCaptionUploadingProgressTemplate,
+            AppUIStrings.autoCaptionWaitingServerProgressTemplate,
+            AppUIStrings.autoCaptionModelLoadingStatusMessage,
+            AppUIStrings.translationStartingStatusMessage,
+            AppUIStrings.translationProgressTemplate,
+            AppUIStrings.translationCompletedStatusTemplate,
+            AppUIStrings.translationFailedStatusMessage
+        ]
+        for template in templates {
+            let localized = korean.text(template, replacements: ["{percent}": "40", "{count}": "5"])
+            #expect(!localized.isEmpty)
+            #expect(localized != "N/A")
+            #expect(localized != template)
+            #expect(!localized.contains("{percent}"))
+            #expect(!localized.contains("{count}"))
+        }
+        #expect(BottomMenuStatusPresentation.severity(for: AppUIStrings.cutAnalysisProgressTemplate) == .progress)
+        #expect(BottomMenuStatusPresentation.severity(for: AppUIStrings.vadFailedStatusMessage) == .failure)
+        #expect(BottomMenuStatusPresentation.severity(for: AppUIStrings.translationFailedStatusMessage) == .failure)
+    }
+
+    @Test func batchCaptionQueueWorkerSuppressesForegroundEditorStatusLogEvents() {
+        let worker = ContentViewModel(previewMode: false, batchCaptionQueueWorker: true)
+        var events: [String] = []
+        let token = NotificationCenter.default.addObserver(
+            forName: .taptionEditorStatusEvent,
+            object: nil,
+            queue: .main
+        ) { notification in
+            if let message = notification.userInfo?[EditorStatusEventCenter.messageKey] as? String {
+                events.append(message)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let id = UUID()
+        worker.reportCutAnalysisStarted(requestID: id)
+        worker.reportCutAnalysisProgress(requestID: id, fraction: 0.2, detectedCutCount: 2, now: 10)
+        worker.reportAutoCaptionModelLoading(requestID: id)
+        worker.reportAutoCaptionProgress(requestID: id, fraction: 0.3, now: 10)
+        worker.reportVADStarted(requestID: id)
+        worker.reportVADProgress(requestID: id, fraction: 0.4, now: 10)
+        worker.reportVADCompleted(speechRangeCount: 3)
+        worker.reportVADFailed()
+        #expect(events.isEmpty)
+    }
 }

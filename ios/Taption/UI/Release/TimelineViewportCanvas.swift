@@ -1360,6 +1360,20 @@ struct TimelineViewportCanvas<Content: View>: View {
         }
     }
 
+    /// Pushes updated clip/subtitle snapshots into the spine clock when the
+    /// canvas runs with `showsPlayheadLine: false` (all production lanes) without
+    /// touching the clock's live time anchor.
+    private func syncSpineIdleDocumentSnapshot(
+        isRetainedTranslationActive: Bool
+    ) {
+        guard TimelineRenderSpinePolicy.isEnabled else { return }
+        spineRenderClock.updateSceneSnapshot(
+            makeSpineSceneSnapshot()
+        )
+        guard !isRetainedTranslationActive else { return }
+        spineRenderClock.requestSettlingTick()
+    }
+
     /// Withdraws the clock's playing claim the moment playback stops.
     ///
     /// The clock only parks its display link when a caller hands it
@@ -1976,6 +1990,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
+                syncSpineIdleState(
+                    layout: layout,
+                    currentTime: videoState.currentTime,
+                    isRetainedTranslationActive: isRetainedSpineClockActive
+                )
                 _ = syncSelectionFocusIfNeeded(layout)
             }
             .onChange(of: followsPlaybackCentered) { _, _ in
@@ -2032,6 +2051,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
+                syncSpineIdleState(
+                    layout: layout,
+                    currentTime: videoState.currentTime,
+                    isRetainedTranslationActive: isRetainedSpineClockActive
+                )
                 _ = syncSelectionFocusIfNeeded(layout)
             }
             .onChange(of: laneViewportWidth) { _, newWidth in
@@ -2043,6 +2067,11 @@ struct TimelineViewportCanvas<Content: View>: View {
             .onChange(of: totalFrames) { _, _ in
                 contentWindowRefreshAnchorFrame = videoState.currentFrame
                 configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
+                syncSpineIdleState(
+                    layout: layout,
+                    currentTime: videoState.currentTime,
+                    isRetainedTranslationActive: isRetainedSpineClockActive
+                )
             }
             .onChange(of: videoState.sourceName) { _, newName in
                 guard !newName.isEmpty else { return }
@@ -2063,6 +2092,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     viewportWidth: layout.viewportWidth,
                     contentWidth: layout.contentWidth
+                )
+            }
+            .onChange(of: spineDocumentVersion) { _, _ in
+                syncSpineIdleDocumentSnapshot(
+                    isRetainedTranslationActive: isRetainedSpineClockActive
                 )
             }
             .onDisappear {

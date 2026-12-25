@@ -744,10 +744,10 @@ extension ContentViewModel {
                     "lifecycle": .string("requested")
                 ]
             )
-            guard powerAuthorization.allowsCutAnalysis || isBatchCaptionQueueWorker else {
-                statusMessage = AppUIStrings.cutAnalysisExternalPowerRequiredMessage
+            if powerAuthorization.warnsBatteryModeForCutAnalysis && !isBatchCaptionQueueWorker {
+                EditorStatusEventCenter.post(AppUIStrings.cutAnalysisContinuingOnBatteryMessage)
                 logAutomation(
-                    "clip_analysis_scan_refused",
+                    "clip_analysis_battery_notice",
                     fields: [
                         "source": .string(detectionSource),
                         "run_id": .string(analysisRunID.uuidString),
@@ -755,15 +755,9 @@ extension ContentViewModel {
                         "effective_route": .string(effectiveRoute),
                         "source_revision": .string(sourceRevision),
                         "power_route": .string(resolvedPowerRoute.rawValue),
-                        "reason": .string(
-                            powerAuthorization.cutAnalysisBlockReason
-                                ?? "external_power_required"
-                        ),
-                        "status": .string("not_started"),
-                        "lifecycle": .string("refused")
+                        "status": .string("continuing_on_battery")
                     ]
                 )
-                return false
             }
             if hadActiveScan && !restartActiveScan {
                 logAutomation(
@@ -815,6 +809,7 @@ extension ContentViewModel {
                 precisionStep: precisionStep,
                 totalFrames: totalFrames
             )
+            reportCutAnalysisStarted(requestID: analysisRunID)
 
             // clip-analysis-fresh-rerun: re-running is a "detect from scratch" action,
             // so collapse any existing cut splits first. Resolve the source before
@@ -954,6 +949,11 @@ extension ContentViewModel {
                                 )
                             self.updateVideoCutContinuedAnalysis(
                                 progress: monotonicFraction
+                            )
+                            self.reportCutAnalysisProgress(
+                                requestID: detectionRequestID,
+                                fraction: monotonicFraction,
+                                detectedCutCount: max(0, self.nleTimelineClips.count - 1)
                             )
                         }
                     }
@@ -1100,6 +1100,11 @@ extension ContentViewModel {
                                                 overallFraction: fraction
                                             )
                                         self.updateVideoCutContinuedAnalysis(progress: fraction)
+                                        self.reportCutAnalysisProgress(
+                                            requestID: detectionRequestID,
+                                            fraction: fraction,
+                                            detectedCutCount: max(0, self.nleTimelineClips.count - 1)
+                                        )
                                     }
                                 },
                                 windowMeasured: { cost in
@@ -1246,6 +1251,11 @@ extension ContentViewModel {
                                     )
                                 self.updateVideoCutContinuedAnalysis(
                                     progress: diagnosticFraction
+                                )
+                                self.reportCutAnalysisProgress(
+                                    requestID: detectionRequestID,
+                                    fraction: diagnosticFraction,
+                                    detectedCutCount: max(0, self.nleTimelineClips.count - 1)
                                 )
                             }
                         }
@@ -1477,6 +1487,11 @@ extension ContentViewModel {
                                             )
                                         self.updateVideoCutContinuedAnalysis(
                                             progress: monotonicFraction
+                                        )
+                                        self.reportCutAnalysisProgress(
+                                            requestID: detectionRequestID,
+                                            fraction: monotonicFraction,
+                                            detectedCutCount: max(0, self.nleTimelineClips.count - 1)
                                         )
                                     }
                                 },

@@ -1,5 +1,4 @@
 import Foundation
-import TaptionCoreEngine
 
 extension ContentViewModel {
     var currentAnalysisResumeFingerprint: String {

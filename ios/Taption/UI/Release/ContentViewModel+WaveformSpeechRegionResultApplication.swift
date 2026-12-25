@@ -135,6 +135,7 @@ extension ContentViewModel {
                     ]
                 )
                 finishWaveformVADContinuedAnalysis(success: false)
+                reportVADFailed()
                 return
             }
 
@@ -195,6 +196,7 @@ extension ContentViewModel {
                 uniquingKeysWith: { _, new in new }
             )
             logAutomation("waveform_speech_region_loaded", fields: fields)
+            reportVADCompleted(speechRangeCount: waveformSpeechRanges.count)
             if !autoCaptionMenuRunState.isRunning {
                 clearActiveAnalysisResumeCheckpoint(reason: "vad_completed")
             }

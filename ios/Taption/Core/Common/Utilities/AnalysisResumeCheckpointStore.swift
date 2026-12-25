@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import TaptionCoreEngine
 
 /// Pure `-5 segment` rollback policy shared by in-process background auto-resume
 /// and cold-relaunch checkpoint recovery (`BGRESM1224`).

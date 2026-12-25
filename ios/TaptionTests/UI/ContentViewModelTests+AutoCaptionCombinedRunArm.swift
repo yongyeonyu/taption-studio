@@ -71,7 +71,8 @@ struct AutoCaptionCombinedRunLifecycleTests {
         #expect(worker.cutBoundaryDetectionLastStatus == "clip_analysis_skipped")
         let foreground = ContentViewModel(previewMode: false)
         #expect(!foreground.startVideoClipAnalysisDetection(intent: .standaloneManual, powerRoute: .battery))
-        #expect(foreground.statusMessage == AppUIStrings.cutAnalysisExternalPowerRequiredMessage)
+        #expect(foreground.cutBoundaryDetectionLastStatus == "clip_analysis_skipped")
+        #expect(foreground.statusMessage != AppUIStrings.cutAnalysisExternalPowerRequiredMessage)
     }
 
     @Test func missingQueueMediaOnBatteryIsNotReportedAsExternalPowerFailure() async {
@@ -191,7 +192,7 @@ struct AutoCaptionCombinedRunLifecycleTests {
         )
         #expect(
             model.autoCaptionMenuRunState.failures.first { $0.stage == .cutAnalysis }?.reason
-                == .externalPowerRequired
+                != .externalPowerRequired
         )
         let failedStages = recorder.events
             .filter { $0.0 == "auto_caption_menu_stage_failed" }

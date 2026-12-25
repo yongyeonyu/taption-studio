@@ -23,40 +23,80 @@ extension ContentViewModel {
         case waveformExtraction = "waveform_extraction"
         case burnedVideoExport = "burned_video_export"
         case speakerDiarization = "speaker_diarization"
+        case autoCaption = "auto_caption"
+        case cutAnalysis = "cut_analysis"
+        case vad = "vad"
+        case translation = "translation"
 
         /// Percent step that must be crossed before the log is updated again.
         var reportingStepPercent: Int {
             switch self {
-            case .waveformExtraction:
+            case .waveformExtraction, .burnedVideoExport, .speakerDiarization:
                 // ~24.7s cold decode: 10% steps land roughly every 2.5s, which
                 // is inside the 8s dwell so the row is never blank mid-run.
                 return 10
-            case .burnedVideoExport, .speakerDiarization:
-                return 10
+            case .autoCaption, .cutAnalysis, .vad, .translation:
+                return 5
             }
         }
     }
 
     /// Returns the whole-percent value to report, or nil when this tick does not
-    /// cross a new bucket. Resets automatically when the operation restarts
-    /// under a new request ID.
+    /// cross a new bucket, stage, or heartbeat interval. Resets automatically
+    /// when the operation restarts under a new request ID.
     func statusLogProgressPercentToReport(
         operation: StatusLogProgressOperation,
         fraction: Double,
-        requestID: UUID?
+        requestID: UUID?,
+        stageKey: String? = nil,
+        detailCount: Int? = nil,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime,
+        heartbeatInterval: TimeInterval? = nil
     ) -> Int? {
         guard fraction.isFinite else { return nil }
         let key = operation.rawValue
-        if let requestID, statusLogProgressRequestIDByOperation[key] != requestID {
+        let requestChanged = requestID != nil && statusLogProgressRequestIDByOperation[key] != requestID
+        if let requestID, requestChanged {
             statusLogProgressRequestIDByOperation[key] = requestID
             statusLogProgressBucketByOperation[key] = nil
+            statusLogProgressLastPostedUptimeByOperation[key] = nil
+            statusLogProgressLastStageByOperation[key] = nil
+            statusLogProgressLastDetailCountByOperation[key] = nil
         }
+        let stageChanged = stageKey != nil && statusLogProgressLastStageByOperation[key] != stageKey
+        let detailChanged = detailCount != nil && statusLogProgressLastDetailCountByOperation[key] != detailCount
         let percent = min(100, max(0, Int((fraction * 100).rounded(.down))))
         let step = operation.reportingStepPercent
         let bucket = percent / step
-        guard statusLogProgressBucketByOperation[key] != bucket else { return nil }
+        let bucketChanged = statusLogProgressBucketByOperation[key] != bucket
+        let heartbeatDue: Bool
+        if let heartbeatInterval, heartbeatInterval > 0 {
+            let lastPosted = statusLogProgressLastPostedUptimeByOperation[key]
+            heartbeatDue = lastPosted == nil || (now - (lastPosted ?? 0)) >= heartbeatInterval
+        } else {
+            heartbeatDue = false
+        }
+        guard requestChanged || stageChanged || bucketChanged || (heartbeatDue && (detailChanged || percent < 100)) else {
+            return nil
+        }
         statusLogProgressBucketByOperation[key] = bucket
-        return bucket * step
+        statusLogProgressLastPostedUptimeByOperation[key] = now
+        if let stageKey {
+            statusLogProgressLastStageByOperation[key] = stageKey
+        }
+        if let detailCount {
+            statusLogProgressLastDetailCountByOperation[key] = detailCount
+        }
+        return bucketChanged && !stageChanged && !heartbeatDue ? bucket * step : percent
+    }
+
+    private func resetStatusLogProgressState(for operation: StatusLogProgressOperation, requestID: UUID?) {
+        let key = operation.rawValue
+        statusLogProgressRequestIDByOperation[key] = requestID
+        statusLogProgressBucketByOperation[key] = nil
+        statusLogProgressLastPostedUptimeByOperation[key] = nil
+        statusLogProgressLastStageByOperation[key] = nil
+        statusLogProgressLastDetailCountByOperation[key] = nil
     }
 
     // MARK: - Waveform extraction
@@ -109,5 +149,129 @@ extension ContentViewModel {
             AppUIStrings.speakerRecognitionProgressTemplate,
             replacements: ["{percent}": String(percent)]
         )
+    }
+
+    // MARK: - Cut analysis
+
+    func reportCutAnalysisStarted(requestID: UUID) {
+        guard !isBatchCaptionQueueWorker else { return }
+        resetStatusLogProgressState(for: .cutAnalysis, requestID: requestID)
+        EditorStatusEventCenter.post(AppUIStrings.cutAnalysisStartingStatusMessage)
+    }
+
+    func reportCutAnalysisProgress(
+        requestID: UUID,
+        fraction: Double,
+        detectedCutCount: Int,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
+        guard !isBatchCaptionQueueWorker else { return }
+        let safeCount = max(0, detectedCutCount)
+        let stageKey = safeCount > 0 ? "with_count" : "percent_only"
+        guard let percent = statusLogProgressPercentToReport(
+            operation: .cutAnalysis,
+            fraction: fraction,
+            requestID: requestID,
+            stageKey: stageKey,
+            detailCount: safeCount,
+            now: now,
+            heartbeatInterval: 5.0
+        ) else {
+            return
+        }
+        if safeCount > 0 {
+            EditorStatusEventCenter.post(
+                AppUIStrings.cutAnalysisProgressWithCountTemplate,
+                replacements: [
+                    "{percent}": String(percent),
+                    "{count}": String(safeCount)
+                ]
+            )
+        } else {
+            EditorStatusEventCenter.post(
+                AppUIStrings.cutAnalysisProgressTemplate,
+                replacements: ["{percent}": String(percent)]
+            )
+        }
+    }
+
+    // MARK: - Auto Caption (Whisper / Apple Speech / Cohere / Cartesia / ElevenLabs)
+
+    func reportAutoCaptionModelLoading(requestID: UUID) {
+        guard !isBatchCaptionQueueWorker else { return }
+        EditorStatusEventCenter.post(AppUIStrings.autoCaptionModelLoadingStatusMessage)
+        statusLogProgressLastStageByOperation[StatusLogProgressOperation.autoCaption.rawValue] = "model_loading"
+        statusLogProgressRequestIDByOperation[StatusLogProgressOperation.autoCaption.rawValue] = requestID
+        statusLogProgressLastPostedUptimeByOperation[StatusLogProgressOperation.autoCaption.rawValue] =
+            ProcessInfo.processInfo.systemUptime
+    }
+
+    func reportAutoCaptionProgress(
+        requestID: UUID,
+        fraction: Double,
+        stageTemplate: String = AppUIStrings.autoCaptionStatusProgressTemplate,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
+        guard !isBatchCaptionQueueWorker else { return }
+        guard let percent = statusLogProgressPercentToReport(
+            operation: .autoCaption,
+            fraction: fraction,
+            requestID: requestID,
+            stageKey: stageTemplate,
+            now: now,
+            heartbeatInterval: 5.0
+        ) else {
+            return
+        }
+        EditorStatusEventCenter.post(
+            stageTemplate,
+            replacements: ["{percent}": String(percent)]
+        )
+    }
+
+    // MARK: - Voice regions (VAD)
+
+    func reportVADStarted(requestID: UUID) {
+        guard !isBatchCaptionQueueWorker else { return }
+        resetStatusLogProgressState(for: .vad, requestID: requestID)
+        EditorStatusEventCenter.post(AppUIStrings.vadStartingStatusMessage)
+    }
+
+    func reportVADProgress(
+        requestID: UUID,
+        fraction: Double,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
+        guard !isBatchCaptionQueueWorker else { return }
+        guard let percent = statusLogProgressPercentToReport(
+            operation: .vad,
+            fraction: fraction,
+            requestID: requestID,
+            now: now,
+            heartbeatInterval: 5.0
+        ) else {
+            return
+        }
+        EditorStatusEventCenter.post(
+            AppUIStrings.vadProgressTemplate,
+            replacements: ["{percent}": String(percent)]
+        )
+    }
+
+    func reportVADCompleted(speechRangeCount: Int) {
+        guard !isBatchCaptionQueueWorker else { return }
+        if speechRangeCount > 0 {
+            EditorStatusEventCenter.post(
+                AppUIStrings.vadCompletedStatusTemplate,
+                replacements: ["{count}": String(speechRangeCount)]
+            )
+        } else {
+            EditorStatusEventCenter.post(AppUIStrings.vadCompletedEmptyStatusMessage)
+        }
+    }
+
+    func reportVADFailed() {
+        guard !isBatchCaptionQueueWorker else { return }
+        EditorStatusEventCenter.post(AppUIStrings.vadFailedStatusMessage)
     }
 }
