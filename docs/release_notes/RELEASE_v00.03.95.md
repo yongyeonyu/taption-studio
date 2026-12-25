@@ -3,7 +3,7 @@
 - Release app version: `00.03.95`
 - Document version: `00.03.95-ios`
 - App build number: `404`
-- Candidate source: `main` (clean release commit cutting `00.03.95 / 404`, combining `CUTCHG1225`, `CUTSYN1225`, and `ARCFIX1225`).
+- Candidate source: `main` (`dead3cf09`, clean commit pushed to `upstream/main` and `origin/main`), combining `CUTCHG1225` (cut analysis battery unblocking & localized bottom status logs), `CUTSYN1225` (4-lane progressive cut sync), and `ARCFIX1225` (`TaptionArchitectureBoundaryTests` cleanup).
 
 ## FINALiER 변경 사항
 
@@ -22,4 +22,5 @@
   - Safe over-install succeeded (`INSTALL_RC=0`, `A52BBBC7-F99D-4EDC-985C-D9C3026A8166`).
   - Post-install readback confirmed `com.taption.studio` updated `00.03.94 (403)` → `00.03.95 (404)`, and `Documents` count stayed `925 → 925` (`missing=0, added=0`).
   - Launch succeeded (`LAUNCH_RC=0`, `PID 30648`), screenshot captured cleanly (`ios/Reports/DEV4041225/launch.png`, `2732x2048`), showing intact recent projects.
-- Remaining unverified gates: TestFlight pipeline (`TF4041225`) in progress; owner confirmed physical iPad Pro (`00.03.95 / 404`) verification OK and authorized commit/push + TestFlight build-up. TestFlight internal-group visibility, TestFlight install/readback, App Store attach, and App Review submission remain pending. See `ios/Reports/DEV4041225/result.md` and `ios/Reports/ARCFIX1225/result.md`.
+- TestFlight pipeline (`TF4041225`, committed candidate `dead3cf09`, explicit `--authorized`): pre-flight passed 9/9 on a clean working tree (`com.taption.studio`, team `4FWG8XXYM7`, `00.03.95 / 404`, PostHog key present, learning model table OK, Apple auth OK with 15 apps visible). The 896 KB Release stack gate passed 1/1 on dedicated iOS 27.0 iPad Pro simulator `15441DD2-669D-4048-858D-1AC1DE0378DD`. Archive succeeded with manual App Attest App Store signing (`FINALiER App Attest App Store 20261219`; `application-identifier = 4FWG8XXYM7.com.taption.studio`, `beta-reports-active = true`, `com.apple.developer.background-tasks.continued-processing.gpu = true`, `com.apple.developer.devicecheck.appattest-environment = production`, `get-task-allow = false`), exported IPA read back `com.taption.studio 00.03.95 (404)`, and Apple reported `UPLOAD SUCCEEDED with no errors`, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: APP_STORE_ELIGIBLE` (`DELIVERY-UUID: ff8632e6-702a-4281-8695-b697c3df716c`, receipt `ios/Reports/TestFlight/00.03.95-404.json`).
+- Remaining unverified gates: owner confirmed physical iPad Pro (`00.03.95 / 404`) verification OK before committing; TestFlight internal-group visibility, TestFlight app install/readback, App Store version attach, and App Review submission have not been performed. See `ios/Reports/DEV4041225/result.md`, `ios/Reports/ARCFIX1225/result.md`, and `ios/Reports/TF4041225/result.md`.
