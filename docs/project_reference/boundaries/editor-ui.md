@@ -338,6 +338,13 @@ Help, keyboard, project browser, popups, proofreading, find/replace, style prese
 
 ## Subtitle proofreading boundary
 
+- `SubtitleDocumentDeduplicationPolicy` trims repeated text during recognition
+  assembly only. `SubtitleLintEngine+Subtitles` checks each caption against
+  its previous and next text captions separately, skipping silence and blanks.
+  An ordered match of at least half the current caption's letters and digits
+  produces one red warning. `ContentViewModel+WordCorrection` publishes
+  revision-checked findings to `EditorSubtitleLintStore`. This scan never
+  rewrites a project or stores warnings in subtitle text.
 - `Packages/TaptionSubtitlePolicy` `SubtitleProofreadingPolicy.swift` (app adapter
   in `Core/Engine/Policy/`) owns Unicode-safe word range validation and
   replacement. It never estimates a character from row

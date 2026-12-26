@@ -8,6 +8,7 @@ struct SubtitleDocumentDeduplicationPolicyTests {
         start: TimeInterval,
         end: TimeInterval,
         text: String,
+        speaker: String? = nil,
         confidence: Double? = 0.85,
         state: WhisperRecognitionDraftState = .stableDraft,
         windowID: UUID? = UUID()
@@ -17,11 +18,43 @@ struct SubtitleDocumentDeduplicationPolicyTests {
             start: start,
             end: end,
             text: text,
-            speakerID: nil,
+            speakerID: speaker,
             confidence: confidence,
             state: state,
             sourceWindowID: windowID
         )
+    }
+
+    @Test func trimsShortWholeWordEchoAcrossWindowsButKeepsDifferentSpeakers() {
+        let a = row(start: 0, end: 2, text: "바로 지금", speaker: "A")
+        let b = row(start: 2, end: 4, text: "지금 출발", speaker: "A")
+        let other = row(start: 2, end: 4, text: "지금 출발", speaker: "B")
+        #expect(SubtitleDocumentDeduplicationPolicy.deduplicated([a, b]).rows.last?.text == "출발")
+        #expect(SubtitleDocumentDeduplicationPolicy.deduplicated([a, other]).rows == [a, other])
+    }
+
+    @Test func doesNotTrimInsideEnglishWords() {
+        let a = row(start: 0, end: 2, text: "use overdrive")
+        let b = row(start: 2, end: 4, text: "drive away")
+        #expect(SubtitleDocumentDeduplicationPolicy.deduplicated([a, b]).rows == [a, b])
+    }
+
+    @Test func trimsRepeatedBoundaryDespiteDifferentSpacingAndKeepsNewText() {
+        let a = row(start: 0, end: 2, text: "이 차의 주행 성능")
+        let b = row(start: 2, end: 4, text: "주행성능, 좋습니다!")
+        let result = SubtitleDocumentDeduplicationPolicy.deduplicated([a, b])
+        #expect(result.rows.map(\.text) == [a.text, "좋습니다!"])
+        #expect(result.rows.last?.id == b.id)
+        #expect(result.rows.last?.start == b.start)
+        #expect(result.rows.last?.end == b.end)
+    }
+
+    @Test func preservesSimilarSentencesAndBothEditedDuplicates() {
+        let a = row(start: 0, end: 2, text: "오늘은 차가 좋습니다")
+        let b = row(start: 2, end: 4, text: "오늘은 차가 다릅니다")
+        let c = row(start: 4, end: 6, text: "확인", state: .userEdited)
+        let d = row(start: 6, end: 8, text: "확인", state: .userEdited)
+        #expect(SubtitleDocumentDeduplicationPolicy.deduplicated([a,b,c,d]).rows == [a,b,c,d])
     }
 
     @Test func deduplicatesExactMatchesAcrossDifferentWindowsAndCutBoundaries() {

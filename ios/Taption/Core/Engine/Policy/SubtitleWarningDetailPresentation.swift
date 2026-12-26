@@ -7,17 +7,20 @@ import TaptionSubtitlePolicy
 /// Title and detail remain separate catalog sources so every presentation can
 /// preserve the same semantic hierarchy without parsing localized text.
 nonisolated struct SubtitleWarningDetail: Equatable, Sendable {
+    let isAdjacentDuplicate: Bool
     let titleSource: String
     let titleReplacements: [String: String]
     let detailSource: String
     let detailReplacements: [String: String]
 
     init(
+        isAdjacentDuplicate: Bool = false,
         titleSource: String,
         titleReplacements: [String: String] = [:],
         detailSource: String,
         detailReplacements: [String: String] = [:]
     ) {
+        self.isAdjacentDuplicate = isAdjacentDuplicate
         self.titleSource = titleSource
         self.titleReplacements = titleReplacements
         self.detailSource = detailSource
@@ -139,6 +142,7 @@ nonisolated enum SubtitleWarningDetailFactory {
             )
         case .adjacentDuplicate:
             return SubtitleWarningDetail(
+                isAdjacentDuplicate: true,
                 titleSource: AppUIStrings.subtitleWarningAdjacentDuplicateTitle,
                 detailSource: AppUIStrings.subtitleWarningDetailAdjacentDuplicateTemplate
             )

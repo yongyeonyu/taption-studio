@@ -869,7 +869,8 @@ extension SubtitleEditorRowView {
 
     var subtitleWarningTriangleColor: Color {
         SubtitleEditorRowWarningPresentation.severity(
-            isTimingOverlapping: isTimingOverlapping
+            isTimingOverlapping: isTimingOverlapping,
+            details: warningDetails
         ) == .critical
             ? overlapAccent
             : editorInterfaceSettings.palette.clipEmphasisAccent

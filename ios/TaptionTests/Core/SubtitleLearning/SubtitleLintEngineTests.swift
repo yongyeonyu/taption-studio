@@ -50,7 +50,7 @@ struct SubtitleLintEngineTests {
         let segments = [
             SubtitleSegment(index: 1, start: 0, end: 2, text: String(repeating: "가", count: 18)), // clean
             SubtitleSegment(index: 2, start: 2, end: 3, text: "", isGap: true),                    // gap
-            SubtitleSegment(index: 3, start: 3, end: 4, text: String(repeating: "가", count: 30))   // too long+fast
+            SubtitleSegment(index: 3, start: 3, end: 4, text: String(repeating: "나", count: 30))   // too long+fast, distinct from row 1
         ]
         let report = SubtitleLintEngine.lintDocument(segments, policy: policy)
         #expect(report.count == 1)
@@ -64,6 +64,48 @@ struct SubtitleLintEngineTests {
             policy: policy
         )
         #expect(findings.contains { $0.kind == .repeatedPhrase })
+    }
+
+    @Test func adjacentOverlapUsesEachCaptionAsDenominatorAndSkipsSilence() {
+        let rows = [
+            SubtitleSegment(index: 1, start: 0, end: 2, text: "오늘은 B-M"),
+            SubtitleSegment(index: 2, start: 2, end: 3, text: "", isGap: true),
+            SubtitleSegment(index: 3, start: 3, end: 5, text: "bm 시승"),
+            SubtitleSegment(index: 4, start: 5, end: 7, text: "시승 후기입니다")
+        ]
+        let findings = SubtitleLintEngine.lintDocument(rows, policy: policy)
+        let flagged = rows.filter { row in
+            findings[row.id]?.contains { $0.kind == .adjacentDuplicate } == true
+        }
+        #expect(flagged.map(\.index) == [3])
+        #expect(findings[rows[2].id]?.filter { $0.kind == .adjacentDuplicate }.count == 1)
+    }
+
+    @Test func orderedMatchesDoNotReuseLettersOrCombineNeighbours() {
+        let rows = ["갑을병정", "갑가병나", "나나나나", "...."].enumerated().map {
+            SubtitleSegment(index: $0.offset, start: 0, end: 3, text: $0.element)
+        }
+        let findings = SubtitleLintEngine.lintDocument(rows, policy: policy)
+        #expect(rows.map { row in
+            findings[row.id]?.contains { $0.kind == .adjacentDuplicate } == true
+        } == [true, true, false, false])
+    }
+
+    @Test func editingAwayOverlapClearsWarningsAndSeparateSidesDoNotAddUp() {
+        var rows = ["가사아자", "가나다라", "라바차카"].enumerated().map {
+            SubtitleSegment(index: $0.offset, start: 0, end: 3, text: $0.element)
+        }
+        func warnings() -> [Int] {
+            let findings = SubtitleLintEngine.lintDocument(rows, policy: policy)
+            return rows.filter { row in
+                findings[row.id]?.contains { $0.kind == .adjacentDuplicate } == true
+            }.map(\.index)
+        }
+        #expect(warnings().isEmpty)
+        rows[1] = SubtitleSegment(index: 1, start: 0, end: 3, text: "다라바차")
+        #expect(warnings() == [1, 2])
+        rows[1] = SubtitleSegment(index: 1, start: 0, end: 3, text: "마파타하")
+        #expect(warnings().isEmpty)
     }
 
     @Test func adjacentDuplicateCaptionsAreBothFlagged() {

@@ -288,6 +288,11 @@ nonisolated enum SubtitleDocumentDeduplicationPolicy {
                 kept.append(current)
                 continue
             }
+            if (previous.state == .userEdited && current.state == .userEdited)
+                || (previous.speakerID != nil && current.speakerID != nil && previous.speakerID != current.speakerID) {
+                kept.append(current)
+                continue
+            }
             let gap = current.start - previous.end
 
             // 1. Exact / normalized duplicate
@@ -337,20 +342,34 @@ nonisolated enum SubtitleDocumentDeduplicationPolicy {
                current.state != .userEdited {
                 let prevRawTokens = previous.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
                 let currRawTokens = current.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-                let overlapTokens = tailHeadMatchTokenCount(
-                    previousTokens: prevRawTokens.map(normalizedComparisonKey),
-                    nextTokens: currRawTokens.map(normalizedComparisonKey)
+                let previousTokens = prevRawTokens.map(normalizedComparisonKey)
+                let nextTokens = currRawTokens.map(normalizedComparisonKey)
+                var overlapTokens = tailHeadMatchTokenCount(
+                    previousTokens: previousTokens, nextTokens: nextTokens
                 )
-                if overlapTokens > 0 {
-                    let remainingTokens = Array(currRawTokens.dropFirst(overlapTokens))
-                    if remainingTokens.isEmpty {
+                // Short Korean words need both a window seam and a whole-word
+                // match. Repetitions within one utterance are review-only.
+                if overlapTokens == 0, previous.sourceWindowID != nil,
+                   current.sourceWindowID != nil, previous.sourceWindowID != current.sourceWindowID,
+                   let word = nextTokens.first, word == previousTokens.last,
+                   word.count >= 2, word.count * 2 >= currKey.count,
+                   word.unicodeScalars.allSatisfy({ (0xAC00...0xD7A3).contains($0.value) }) {
+                    overlapTokens = 1
+                }
+                // A decoder may insert different spaces at the same seam.
+                // Trim only a literal suffix/prefix, never a fuzzy lint match.
+                let remainder = boundaryRemainder(
+                    previous: previous.text, previousKey: prevKey, current: currKey, original: current.text
+                )
+                if overlapTokens > 0 || remainder != nil {
+                    let nextText = remainder ?? currRawTokens.dropFirst(overlapTokens).joined(separator: " ")
+                    guard let firstToken = nextText.split(whereSeparator: { $0.isWhitespace }).first else {
                         metrics.exactDuplicateRemovedCount += 1
                         continue
                     }
-                    let nextText = remainingTokens.joined(separator: " ")
                     var nextStart = current.start
                     if current.start < previous.end {
-                        let firstKeptKey = normalizedComparisonKey(remainingTokens[0])
+                        let firstKeptKey = normalizedComparisonKey(String(firstToken))
                         if let wordMatch = sortedWords.first(where: { word in
                             word.start >= current.start - 0.05
                                 && word.start < current.end - 0.1
@@ -371,6 +390,40 @@ nonisolated enum SubtitleDocumentDeduplicationPolicy {
 
         metrics.outputRowCount = kept.count
         return SubtitleDocumentDeduplicationResult(rows: kept, metrics: metrics)
+    }
+
+    private static func boundaryRemainder(
+        previous: String, previousKey: String, current: String, original: String
+    ) -> String? {
+        let count = current.count
+        let minimum = max(minimumContainmentKeyLength, (count + 1) / 2)
+        let maximum = min(previousKey.count, count - 1)
+        guard maximum >= minimum else { return nil }
+        for length in stride(from: maximum, through: minimum, by: -1)
+            where previousKey.suffix(length).elementsEqual(current.prefix(length)) {
+            // Do not match "drive" inside "overdrive" at the left edge.
+            if current.first?.isASCII == true,
+               let start = previous.indices.reversed().lazy.filter({
+                   previous[$0].isLetter || previous[$0].isNumber
+               }).dropFirst(length - 1).first, start != previous.startIndex {
+                let before = previous[previous.index(before: start)]
+                if before.isASCII && (before.isLetter || before.isNumber) { return nil }
+            }
+            var matched = 0
+            for index in original.indices {
+                let character = original[index]
+                guard character.isLetter || character.isNumber else { continue }
+                matched += 1
+                guard matched == length else { continue }
+                let tail = original[original.index(after: index)...]
+                // Avoid cutting an English word in two ("drive" / "driver").
+                if let next = tail.first, next.isLetter || next.isNumber,
+                   character.isASCII && next.isASCII { return nil }
+                let remainder = tail.drop { $0.isWhitespace || ",.?!，。！？、…".contains($0) }
+                return String(remainder)
+            }
+        }
+        return nil
     }
 
     private static func shouldPreferCandidateOverPrevious(

@@ -37,8 +37,11 @@ nonisolated enum SubtitleEditorRowWarningPresentation {
         EditorTextScaleMetrics.editorFontSize(for: settings) - 2
     }
 
-    static func severity(isTimingOverlapping: Bool) -> Severity {
-        isTimingOverlapping ? .critical : .warning
+    static func severity(
+        isTimingOverlapping: Bool,
+        details: [SubtitleWarningDetail] = []
+    ) -> Severity {
+        isTimingOverlapping || details.contains(where: \.isAdjacentDuplicate) ? .critical : .warning
     }
 
     static func statusMessage(
@@ -458,7 +461,8 @@ struct SubtitleEditorRowView: View, Equatable {
             SubtitleEditorRowWarningPopover(
                 warningDetails: warningDetails,
                 severity: SubtitleEditorRowWarningPresentation.severity(
-                    isTimingOverlapping: isTimingOverlapping
+                    isTimingOverlapping: isTimingOverlapping,
+                    details: warningDetails
                 )
             )
             .presentationCompactAdaptation(.popover)

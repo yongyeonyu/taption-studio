@@ -42,6 +42,17 @@ struct SubtitleEditorRowColorPolicyTests {
         #expect(SubtitleEditorRowWarningPresentation.maximumPopoverWidth == 340)
     }
 
+    @Test func duplicateWarningIsCriticalWithoutTimingOverlap() {
+        let duplicate = SubtitleLintFinding(kind: .adjacentDuplicate, observed: 0.5, limit: 0.5)
+        let length = SubtitleLintFinding(kind: .tooLong, observed: 30, limit: 24)
+        #expect(SubtitleEditorRowWarningPresentation.severity(
+            isTimingOverlapping: false, details: [length.warningDetail, duplicate.warningDetail]
+        ) == .critical)
+        #expect(SubtitleEditorRowWarningPresentation.severity(
+            isTimingOverlapping: false, details: [length.warningDetail]
+        ) == .warning)
+    }
+
     @Test func overlapWarningUsesCriticalPresentation() {
         #expect(
             SubtitleEditorRowWarningPresentation.severity(

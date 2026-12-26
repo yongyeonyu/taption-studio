@@ -175,7 +175,22 @@ extension ContentViewModel {
                   self.subtitleSourceRevision == revision else {
                 return
             }
+            // A debounced edit may supersede another edit anywhere in the
+            // document. Recheck the latest snapshot off-main, independently
+            // of packaging availability and potentially slow semantic review.
+            let duplicates = await Task.detached(priority: .utility) {
+                SubtitleLintEngine.adjacentDuplicates(in: SubtitleLintEngine.inputs(for: after))
+            }.value
+            guard !Task.isCancelled, self.subtitleSourceRevision == revision else { return }
+            var updated = self.subtitleLintFindings
+            for (id, values) in updated where values.contains(where: { $0.kind == .adjacentDuplicate }) {
+                let remaining = values.filter { $0.kind != .adjacentDuplicate }
+                updated[id] = remaining.isEmpty ? nil : remaining
+            }
+            for (id, finding) in duplicates { updated[id, default: []].append(finding) }
+            if self.subtitleLintFindings != updated { self.subtitleLintFindings = updated }
             self.performSubtitleLintRefresh(
+                duplicates: duplicates,
                 before: before,
                 after: after,
                 includeSemanticReview: includeSemanticReview,
@@ -189,6 +204,7 @@ extension ContentViewModel {
     /// projection and canvas layout preparation never occupy the edit-release
     /// frame. The expensive lint scan itself remains on the utility executor.
     private func performSubtitleLintRefresh(
+        duplicates: [UUID: SubtitleLintFinding],
         before: [SubtitleSegment],
         after: [SubtitleSegment],
         includeSemanticReview: Bool,
@@ -202,7 +218,7 @@ extension ContentViewModel {
             for: language,
             directory: Self.wordCorrectionNoteDirectory()
         ) else {
-            subtitleLintFindings = [:]
+            subtitleLintFindings = duplicates.mapValues { [$0] }
             return
         }
 
@@ -276,7 +292,9 @@ extension ContentViewModel {
         subtitleLintRefreshTask = Task { @MainActor [weak self] in
             guard !Task.isCancelled else { return }
             var findings = await Task.detached(priority: .utility) {
-                var result = SubtitleLintEngine.lintDocument(inputs, policy: policy)
+                var result = SubtitleLintEngine.lintDocument(
+                    inputs, policy: policy, includeAdjacentDuplicates: false
+                )
                 for segment in lintSegments where !segment.isGap {
                     let physicalLines = SubtitleVideoExportRenderer.renderedLineCount(
                         for: segment,
@@ -350,6 +368,9 @@ extension ContentViewModel {
             )
             guard !Task.isCancelled, let self, self.subtitleSourceRevision == revision else {
                 return
+            }
+            for (id, finding) in duplicates where replacesWholeSnapshot || affectedIDs.contains(id) {
+                findings[id, default: []].append(finding)
             }
             if replacesWholeSnapshot {
                 if self.subtitleLintFindings != findings {

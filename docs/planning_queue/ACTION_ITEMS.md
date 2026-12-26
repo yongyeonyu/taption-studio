@@ -988,6 +988,8 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   392 over the app (backup taken, `DEVALL1213/backup`), read back, then the
   unit suite in chunks; the UI-test lane already runs
   (`/Volumes/TaptionScratch2/DEVALL1213/uitest.sh`).
+- [ ] **DUPCAP1226** — 수정 빌드에서 iPad 최근 프로젝트를 열어 원문 보존, 앞뒤 각각 50% 이상 일치하는 행의 빨간 삼각형과 경고 내용, 스크럽·수정·실행 취소 후 갱신을 확인한다. 별도 복제본으로 자동 자막을 생성해 인식 경계의 반복 제거와 다른 화자·고유 문구 보존을 원음과 대조한다.
+
 - [ ] **ENDGAP1226 / 2026-12-25–26 iPad Pro checks** (installed build):
   - `ENDGAP1226`: open `BMW 740.finalier`, scrub playhead to the trailing
     silent subtitle (and jump with `>>`) → focus stays on the trailing silent

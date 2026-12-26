@@ -41,6 +41,7 @@ extension SubtitleLintEngine {
     nonisolated static func lintDocument(
         _ inputs: [SubtitleLintInput],
         policy: FittedPackagingPolicy,
+        includeAdjacentDuplicates: Bool = true,
         linguisticRules: Set<SubtitleLinguisticWarningPolicy.Rule> =
             SubtitleLinguisticWarningPolicy.Rule.defaultEnabled
     ) -> [UUID: [SubtitleLintFinding]] {
@@ -69,24 +70,53 @@ extension SubtitleLintEngine {
             }
             if !findings.isEmpty { result[input.id] = findings }
         }
-        guard inputs.count >= 2 else { return result }
-        for index in 1..<inputs.count {
-            let previous = inputs[index - 1]
-            let current = inputs[index]
-            guard !previous.isGap,
-                  !current.isGap,
-                  !previous.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  normalizedComparisonText(previous.text) == normalizedComparisonText(current.text) else {
-                continue
+        if includeAdjacentDuplicates {
+            for (id, finding) in adjacentDuplicates(in: inputs) {
+                result[id, default: []].append(finding)
             }
-            let finding = SubtitleLintFinding(
-                kind: .adjacentDuplicate,
-                observed: 1,
-                limit: 0
-            )
-            result[previous.id, default: []].append(finding)
-            result[current.id, default: []].append(finding)
         }
         return result
+    }
+
+    /// Compare each pair once. A short caption can match half its own text
+    /// without matching half of its longer neighbour. Never sum both sides.
+    nonisolated static func adjacentDuplicates(
+        in inputs: [SubtitleLintInput]
+    ) -> [UUID: SubtitleLintFinding] {
+        var result: [UUID: SubtitleLintFinding] = [:]
+        var previous: (id: UUID, key: [Character])?
+        for input in inputs where !input.isGap && !isTextArt(input.text) {
+            let key = Array(SubtitleDocumentDeduplicationPolicy.normalizedComparisonKey(input.text))
+            guard !key.isEmpty else { continue }
+            if let previous {
+                let matched = orderedMatchCount(previous.key, key)
+                for (id, count) in [(previous.id, previous.key.count), (input.id, key.count)]
+                    where matched * 2 >= count {
+                    let ratio = Double(matched) / Double(count)
+                    if ratio > (result[id]?.observed ?? 0) {
+                        result[id] = SubtitleLintFinding(
+                            kind: .adjacentDuplicate, observed: ratio, limit: 0.5
+                        )
+                    }
+                }
+            }
+            previous = (input.id, key)
+        }
+        return result
+    }
+
+    /// Longest common subsequence. Each occurrence may be matched only once.
+    private nonisolated static func orderedMatchCount(_ a: [Character], _ b: [Character]) -> Int {
+        if a == b { return a.count }
+        var lengths = Array(repeating: 0, count: b.count + 1)
+        for character in a {
+            var diagonal = 0
+            for j in b.indices {
+                let above = lengths[j + 1]
+                lengths[j + 1] = character == b[j] ? diagonal + 1 : max(above, lengths[j])
+                diagonal = above
+            }
+        }
+        return lengths[b.count]
     }
 }

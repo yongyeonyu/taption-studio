@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "72e8776b2f4a91707f458d87",
+  "signature": "2cf91713398f66ab0e941422",
   "languageFields": [
     "eng",
     "kor",
@@ -9324,9 +9324,9 @@
     },
     {
       "variable": "helpVideoEditorSlide3",
-      "source": "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback.",
-      "eng": "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback.",
-      "kor": "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다.",
+      "source": "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Auto Caption trims clear repeats at caption boundaries. A red triangle warns when at least half of a caption matches the previous or next one in order.",
+      "eng": "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Auto Caption trims clear repeats at caption boundaries. A red triangle warns when at least half of a caption matches the previous or next one in order.",
+      "kor": "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다. 자동 자막은 경계에서 뚜렷하게 반복된 내용을 정리합니다. 한 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나오면 빨간 삼각형이 표시됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -44862,9 +44862,9 @@
     },
     {
       "variable": "subtitleWarningAdjacentDuplicateTitle",
-      "source": "Duplicates the caption next to it",
-      "eng": "Duplicates the caption next to it",
-      "kor": "옆 자막과 내용이 같습니다",
+      "source": "Possible duplicate in adjacent captions",
+      "eng": "Possible duplicate in adjacent captions",
+      "kor": "앞뒤 자막과 중복 의심",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -45184,9 +45184,9 @@
     },
     {
       "variable": "subtitleWarningDetailAdjacentDuplicateTemplate",
-      "source": "Ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio.",
-      "eng": "Ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio.",
-      "kor": "대소문자·문장부호·띄어쓰기를 무시하면 두 자막이 완전히 같습니다. 둘 중 하나를 지우거나 해당 구간을 다시 인식하세요.",
+      "source": "At least half of this caption matches the previous or next caption in order, ignoring case, punctuation and spacing. Check the audio before editing.",
+      "eng": "At least half of this caption matches the previous or next caption in order, ignoring case, punctuation and spacing. Check the audio before editing.",
+      "kor": "이 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나옵니다. 대소문자, 문장 부호, 띄어쓰기는 무시합니다. 음성을 듣고 반복된 부분을 확인하세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

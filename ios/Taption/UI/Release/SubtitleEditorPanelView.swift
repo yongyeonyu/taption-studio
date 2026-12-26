@@ -1096,6 +1096,7 @@ struct SubtitleEditorPanelView: View, Equatable {
             hasUnsavedTextChange:
                 unsavedSubtitleChanges.hasTextChange(for: segment.id),
             hasLintFindings: subtitleLintFindings[segment.id]?.isEmpty == false,
+            hasAdjacentDuplicate: subtitleLintFindings[segment.id]?.contains { $0.kind == .adjacentDuplicate } == true,
             hasTypingEffect: subtitleTypingEffect.contains(segment.id)
         )
     }
@@ -1373,7 +1374,10 @@ struct SubtitleEditorPanelView: View, Equatable {
             warningColor: segment.isGap || warningDetails.isEmpty
                 ? nil
                 : UIColor(
-                    isOverlapping
+                    SubtitleEditorRowWarningPresentation.severity(
+                        isTimingOverlapping: isOverlapping,
+                        details: warningDetails
+                    ) == .critical
                         ? editorInterfaceSettings.palette.destructiveAccent
                         : editorInterfaceSettings.palette.clipEmphasisAccent
                 ),
@@ -1935,9 +1939,10 @@ struct SubtitleEditorPanelView: View, Equatable {
             SubtitleEditorMarkerPreviewPopupView(
                 marker: marker,
                 warningDetails: warningDetails,
-                isCriticalWarning: activeID.map {
-                    overlappingSubtitleIDs.contains($0)
-                } ?? false,
+                isCriticalWarning: SubtitleEditorRowWarningPresentation.severity(
+                    isTimingOverlapping: activeID.map { overlappingSubtitleIDs.contains($0) } ?? false,
+                    details: warningDetails
+                ) == .critical,
                 maximumContentHeight: max(
                     0,
                     scrollViewportHeight

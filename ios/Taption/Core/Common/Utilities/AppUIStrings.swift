@@ -44,9 +44,9 @@ enum AppUIStrings {
     static let subtitleWarningRepeatedPhraseTitle = "Repeated phrase"
     static let subtitleWarningDetailRepeatedPhraseTemplate =
         "The same run of words (3 or more) or characters (8 or more) appears twice in a row inside this caption. That is normally a recognition stutter; delete the repeat."
-    static let subtitleWarningAdjacentDuplicateTitle = "Duplicates the caption next to it"
+    static let subtitleWarningAdjacentDuplicateTitle = "Possible duplicate in adjacent captions"
     static let subtitleWarningDetailAdjacentDuplicateTemplate =
-        "Ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio."
+        "At least half of this caption matches the previous or next caption in order, ignoring case, punctuation and spacing. Check the audio before editing."
     static let subtitleWarningBracketUsageTitle = "Contains a bracket"
     static let subtitleWarningDetailBracketUsageTemplate =
         "This caption includes a round, square or curly bracket. Recognition often writes sound tags such as (laughs) that are not meant to be burned in; remove it unless the bracket is intentional."

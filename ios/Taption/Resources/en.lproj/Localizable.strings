@@ -1008,8 +1008,8 @@
 "Video player — tap the video to play or pause. The source name sits in its top-right corner next to the x, which deletes the current clip when the project holds more than one and closes the video when it holds one. Canvas resolution, aspect, fit/fill, scale, and position changes are undoable as one complete setting per button tap or gesture release." = "Video player — tap the video to play or pause. The source name sits in its top-right corner next to the x, which deletes the current clip when the project holds more than one and closes the video when it holds one. Canvas resolution, aspect, fit/fill, scale, and position changes are undoable as one complete setting per button tap or gesture release.";
 "helpVideoEditorSlide2" = "Top menu — the row above the video opens files, projects, speech recognition, video analysis, style and export.";
 "Top menu — the row above the video opens files, projects, speech recognition, video analysis, style and export." = "Top menu — the row above the video opens files, projects, speech recognition, video analysis, style and export.";
-"helpVideoEditorSlide3" = "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback.";
-"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback." = "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback.";
+"helpVideoEditorSlide3" = "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Auto Caption trims clear repeats at caption boundaries. A red triangle warns when at least half of a caption matches the previous or next one in order.";
+"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Auto Caption trims clear repeats at caption boundaries. A red triangle warns when at least half of a caption matches the previous or next one in order." = "Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Auto Caption trims clear repeats at caption boundaries. A red triangle warns when at least half of a caption matches the previous or next one in order.";
 "helpVideoEditorSummary" = "The top band of the screen: the video image, the menu row above it, and the subtitle editor list.";
 "The top band of the screen: the video image, the menu row above it, and the subtitle editor list." = "The top band of the screen: the video image, the menu row above it, and the subtitle editor list.";
 "helpVideoEditorTitle" = "Video Player, Top Menu and Subtitle Editor";
@@ -5399,8 +5399,8 @@
 "Subtitle edit undone." = "Subtitle edit undone.";
 "subtitleUndoUnavailableMessage" = "No subtitle edit to undo.";
 "No subtitle edit to undo." = "No subtitle edit to undo.";
-"subtitleWarningAdjacentDuplicateTitle" = "Duplicates the caption next to it";
-"Duplicates the caption next to it" = "Duplicates the caption next to it";
+"subtitleWarningAdjacentDuplicateTitle" = "Possible duplicate in adjacent captions";
+"Possible duplicate in adjacent captions" = "Possible duplicate in adjacent captions";
 "subtitleWarningAnomalousWordBrokenSyllableTitle" = "Broken syllable";
 "Broken syllable" = "Broken syllable";
 "subtitleWarningAnomalousWordMixedScriptTitle" = "Mixed alphabets";
@@ -5444,8 +5444,8 @@
 "Cut off mid-word" = "Cut off mid-word";
 "subtitleWarningWrapsOnCanvasTitle" = "Wraps on the video";
 "Wraps on the video" = "Wraps on the video";
-"subtitleWarningDetailAdjacentDuplicateTemplate" = "Ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio.";
-"Ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio." = "Ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio.";
+"subtitleWarningDetailAdjacentDuplicateTemplate" = "At least half of this caption matches the previous or next caption in order, ignoring case, punctuation and spacing. Check the audio before editing.";
+"At least half of this caption matches the previous or next caption in order, ignoring case, punctuation and spacing. Check the audio before editing." = "At least half of this caption matches the previous or next caption in order, ignoring case, punctuation and spacing. Check the audio before editing.";
 "subtitleWarningDetailAnomalousWordBrokenSyllableTemplate" = "{detail} contains a stray Hangul letter that never formed a complete syllable. Retype the word, or re-recognize this stretch of audio.";
 "{detail} contains a stray Hangul letter that never formed a complete syllable. Retype the word, or re-recognize this stretch of audio." = "{detail} contains a stray Hangul letter that never formed a complete syllable. Retype the word, or re-recognize this stretch of audio.";
 "subtitleWarningDetailAnomalousWordMixedScriptTemplate" = "{detail} combines writing systems that do not occur together inside one word. Check it against the audio.";

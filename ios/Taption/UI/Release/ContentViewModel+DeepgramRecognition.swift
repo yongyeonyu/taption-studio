@@ -358,7 +358,7 @@ extension ContentViewModel {
                     vad: Self.whisperRecognitionVADLaneStatus(vadPlan.runtimeStatus)
                 )
             )
-            statusMessage = AppUIStrings.autoCaptionComplete(rowCount: segments.count)
+            statusMessage = AppUIStrings.autoCaptionComplete(rowCount: packet.snapshot.rows.count)
             refreshSubtitleLintForCurrentDocument(includeSemanticReview: true)
             logAutomation(
                 "deepgram_recognition_completed",
@@ -372,7 +372,7 @@ extension ContentViewModel {
                     "provider_media_duration_sec": .double(transcription.mediaDuration),
                     "provider_word_count": .int(transcription.wordCount),
                     "detected_languages": .string(transcription.detectedLanguages.joined(separator: ",")),
-                    "subtitle_count": .int(segments.count),
+                    "subtitle_count": .int(packet.snapshot.rows.count),
                     "stt2_lane_status": .string(deepgramSTT1LaneSTT2Status.rawValue),
                     "combined_run_speaker_started": .bool(false),
                     "status": .string("ok")
@@ -539,7 +539,7 @@ extension ContentViewModel {
             windowID: windowID,
             windowRange: RecognitionTimeRange(start: 0, end: clampedDuration),
             snapshot: WhisperRecognitionDraftTimelineSnapshot(
-                rows: rows,
+                rows: SubtitleDocumentDeduplicationPolicy.deduplicated(rows).rows,
                 dirtyRanges: [
                     WhisperRecognitionDirtyRange(start: 0, end: clampedDuration)
                 ],

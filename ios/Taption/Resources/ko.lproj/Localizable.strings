@@ -1008,8 +1008,8 @@
 "Video player — tap the video to play or pause. The source name sits in its top-right corner next to the x, which deletes the current clip when the project holds more than one and closes the video when it holds one. Canvas resolution, aspect, fit/fill, scale, and position changes are undoable as one complete setting per button tap or gesture release." = "영상 플레이어 — 화면을 탭하면 재생·일시 정지됩니다. 오른쪽 위에는 소스 이름과 x가 있고, x는 클립이 여러 개면 현재 클립을 삭제하고 하나뿐이면 영상을 닫습니다. 캔버스의 해상도·비율·맞춤/채움·배율·위치 변경은 버튼을 탭하거나 제스처에서 손을 뗄 때마다 설정 전체가 한 단계로 묶여 실행 취소할 수 있습니다.";
 "helpVideoEditorSlide2" = "상단 메뉴 — 영상 위의 줄에서 파일과 프로젝트 열기, 음성 인식, 영상 분석, 스타일, 내보내기를 실행합니다.";
 "Top menu — the row above the video opens files, projects, speech recognition, video analysis, style and export." = "상단 메뉴 — 영상 위의 줄에서 파일과 프로젝트 열기, 음성 인식, 영상 분석, 스타일, 내보내기를 실행합니다.";
-"helpVideoEditorSlide3" = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다.";
-"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback." = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다.";
+"helpVideoEditorSlide3" = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다. 자동 자막은 경계에서 뚜렷하게 반복된 내용을 정리합니다. 한 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나오면 빨간 삼각형이 표시됩니다.";
+"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Auto Caption trims clear repeats at caption boundaries. A red triangle warns when at least half of a caption matches the previous or next one in order." = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다. 자동 자막은 경계에서 뚜렷하게 반복된 내용을 정리합니다. 한 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나오면 빨간 삼각형이 표시됩니다.";
 "helpVideoEditorSummary" = "화면 위쪽 띠입니다. 영상 화면, 그 위의 메뉴 줄, 그리고 자막 편집기 목록이 여기에 있습니다.";
 "The top band of the screen: the video image, the menu row above it, and the subtitle editor list." = "화면 위쪽 띠입니다. 영상 화면, 그 위의 메뉴 줄, 그리고 자막 편집기 목록이 여기에 있습니다.";
 "helpVideoEditorTitle" = "영상 플레이어·상단 메뉴·자막 편집기";
@@ -5399,8 +5399,8 @@
 "Subtitle edit undone." = "자막 편집을 실행 취소했습니다.";
 "subtitleUndoUnavailableMessage" = "실행 취소할 자막 편집이 없습니다.";
 "No subtitle edit to undo." = "실행 취소할 자막 편집이 없습니다.";
-"subtitleWarningAdjacentDuplicateTitle" = "옆 자막과 내용이 같습니다";
-"Duplicates the caption next to it" = "옆 자막과 내용이 같습니다";
+"subtitleWarningAdjacentDuplicateTitle" = "앞뒤 자막과 중복 의심";
+"Possible duplicate in adjacent captions" = "앞뒤 자막과 중복 의심";
 "subtitleWarningAnomalousWordBrokenSyllableTitle" = "음절이 깨졌습니다";
 "Broken syllable" = "음절이 깨졌습니다";
 "subtitleWarningAnomalousWordMixedScriptTitle" = "문자 체계가 섞였습니다";
@@ -5444,8 +5444,8 @@
 "Cut off mid-word" = "단어 중간에서 잘렸습니다";
 "subtitleWarningWrapsOnCanvasTitle" = "영상에서 줄바꿈됩니다";
 "Wraps on the video" = "영상에서 줄바꿈됩니다";
-"subtitleWarningDetailAdjacentDuplicateTemplate" = "대소문자·문장부호·띄어쓰기를 무시하면 두 자막이 완전히 같습니다. 둘 중 하나를 지우거나 해당 구간을 다시 인식하세요.";
-"Ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio." = "대소문자·문장부호·띄어쓰기를 무시하면 두 자막이 완전히 같습니다. 둘 중 하나를 지우거나 해당 구간을 다시 인식하세요.";
+"subtitleWarningDetailAdjacentDuplicateTemplate" = "이 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나옵니다. 대소문자, 문장 부호, 띄어쓰기는 무시합니다. 음성을 듣고 반복된 부분을 확인하세요.";
+"At least half of this caption matches the previous or next caption in order, ignoring case, punctuation and spacing. Check the audio before editing." = "이 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나옵니다. 대소문자, 문장 부호, 띄어쓰기는 무시합니다. 음성을 듣고 반복된 부분을 확인하세요.";
 "subtitleWarningDetailAnomalousWordBrokenSyllableTemplate" = "{detail} 안에 음절을 이루지 못한 낱자가 있습니다. 단어를 다시 입력하거나 해당 구간을 다시 인식하세요.";
 "{detail} contains a stray Hangul letter that never formed a complete syllable. Retype the word, or re-recognize this stretch of audio." = "{detail} 안에 음절을 이루지 못한 낱자가 있습니다. 단어를 다시 입력하거나 해당 구간을 다시 인식하세요.";
 "subtitleWarningDetailAnomalousWordMixedScriptTemplate" = "{detail}은(는) 한 단어에 함께 쓰이지 않는 문자 체계를 섞어 씁니다. 음성과 대조해 확인하세요.";
