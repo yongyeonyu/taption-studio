@@ -42,6 +42,13 @@ struct DecorEmoticonCanvasView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var drag: DragSession?
+    @State private var overlap: Overlap?
+
+    private struct Overlap: Identifiable {
+        let id = UUID()
+        let bars: [DecorEmoticonCanvasLayout.Bar]
+        let point: CGPoint
+    }
 
     private struct DragSession {
         let startLocation: CGPoint
@@ -81,6 +88,16 @@ struct DecorEmoticonCanvasView: View {
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .contentShape(DecorEmoticonBarHitShape(rects: bars.map(Self.hitRect(for:))))
             .gesture(barGesture(bars: bars))
+            .popover(
+                item: $overlap,
+                attachmentAnchor: .point(UnitPoint(
+                    x: (overlap?.point.x ?? 0) / max(1, proxy.size.width),
+                    y: 0.5
+                ))
+            ) { selection in
+                overlapMenu(selection)
+                    .presentationCompactAdaptation(.popover)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(text(AppUIStrings.decorEmoticonCanvasTitle))
@@ -99,6 +116,7 @@ struct DecorEmoticonCanvasView: View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         let showsTrimHandles = DecorEmoticonCanvasLayout.showsTrimHandles(for: bar)
         let arrowSize = DecorEmoticonCanvasLayout.trimArrowSize(for: bar.rect.height)
+        let extensionWidth = max(0, (DecorEmoticonCanvasLayout.minimumHitWidth - bar.rect.width) / 2)
         let arrowFill = isSelected
             ? palette.menuSelectionAccent
             : palette.globalCanvasBackground.opacity(0.88)
@@ -142,7 +160,7 @@ struct DecorEmoticonCanvasView: View {
                                 ))
                         )
                         .frame(width: arrowSize.width, height: arrowSize.height)
-                        .padding(.leading, 2)
+                        .offset(x: 2 - extensionWidth)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -160,7 +178,7 @@ struct DecorEmoticonCanvasView: View {
                                 ))
                         )
                         .frame(width: arrowSize.width, height: arrowSize.height)
-                        .padding(.trailing, 2)
+                        .offset(x: extensionWidth - 2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -220,12 +238,24 @@ struct DecorEmoticonCanvasView: View {
                 drag = nil
                 guard let hit = session?.hit else { return }
                 guard session?.didMove == true, let origin = session?.origin else {
-                    decor.selectedItemID = hit.id
+                    let ids = DecorEmoticonCanvasLayout.itemsAt(
+                        x: value.startLocation.x, bars: bars, xForFrame: xForFrame
+                    )
+                    if ids.count > 1 {
+                        let matches = Set(ids)
+                        overlap = Overlap(
+                            bars: bars.reversed().filter { matches.contains($0.id) },
+                            point: value.startLocation
+                        )
+                    } else {
+                        decor.selectedItemID = ids.first ?? hit.id
+                    }
                     return
                 }
                 // REV389: editing may have been locked (an export started)
                 // while the finger was down; drop the preview, commit nothing.
-                guard isEditable else {
+                guard isEditable, origin.isLocked == false, origin.attachment == nil,
+                      decor.document.items.first(where: { $0.id == hit.id }) == origin else {
                     decor.cancelPreview()
                     return
                 }
@@ -243,6 +273,60 @@ struct DecorEmoticonCanvasView: View {
     static func startsNewDragSession(previousStart: CGPoint?, start: CGPoint, translation: CGSize) -> Bool {
         guard let previousStart else { return true }
         return previousStart != start || translation == .zero
+    }
+
+    private func overlapMenu(_ selection: Overlap) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(text(AppUIStrings.decorOverlapPickerTitle))
+                .font(.headline)
+                .padding(.horizontal, 12)
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(selection.bars.enumerated()), id: \.element.id) { index, bar in
+                        if let item = decor.document.items.first(where: { $0.id == bar.id }) {
+                            Button {
+                                overlap = nil
+                                decor.selectedItemID = item.id
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if let image = DecorThumbnailCache.image(for: DecorTemplate(
+                                        id: selection.id.uuidString + item.id,
+                                        category: DecorLibraryStore.category, content: item.content
+                                    )) {
+                                        Image(uiImage: image)
+                                            .resizable().scaledToFit()
+                                            .frame(width: 64, height: 40)
+                                    } else {
+                                        Image(systemName: DecorEmoticonCanvasLayout.symbolName(for: bar.kind))
+                                            .frame(width: 64, height: 40)
+                                    }
+                                    VStack(alignment: .leading) {
+                                        Text(verbatim: "\(index + 1). " + text(kindTitle(bar.kind)))
+                                            .font(.subheadline.bold())
+                                        Text(timeRangeText(bar)).font(.caption.monospacedDigit())
+                                            .foregroundStyle(palette.secondaryText)
+                                    }
+                                    Spacer()
+                                    if bar.isLocked { Image(systemName: "lock.fill") }
+                                    if decor.selectedItemID == item.id { Image(systemName: "checkmark") }
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 52)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("decor.overlap.\(index)")
+                        }
+                    }
+                }
+            }
+            .frame(height: min(270, CGFloat(selection.bars.count) * 54))
+        }
+        .padding(.vertical, 12)
+        .frame(width: 288)
+        .foregroundStyle(palette.primaryText)
+        .background(palette.globalCanvasBackground)
+        .accessibilityIdentifier("decor.overlap")
     }
 
     private func color(for kind: DecorEmoticonCanvasLayout.Kind) -> Color {

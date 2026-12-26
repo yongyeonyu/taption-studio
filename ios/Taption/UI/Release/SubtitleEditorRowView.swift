@@ -44,6 +44,13 @@ nonisolated enum SubtitleEditorRowWarningPresentation {
         isTimingOverlapping || details.contains(where: \.isAdjacentDuplicate) ? .critical : .warning
     }
 
+    enum Advice { case timing, general, none }
+
+    static func advice(isTimingOverlapping: Bool, hasDuplicate: Bool) -> Advice {
+        if isTimingOverlapping { return .timing }
+        return hasDuplicate ? .none : .general
+    }
+
     static func statusMessage(
         displayIndex: Int,
         warningMessages: [String]
@@ -460,6 +467,7 @@ struct SubtitleEditorRowView: View, Equatable {
         ) {
             SubtitleEditorRowWarningPopover(
                 warningDetails: warningDetails,
+                isTimingOverlapping: isTimingOverlapping,
                 severity: SubtitleEditorRowWarningPresentation.severity(
                     isTimingOverlapping: isTimingOverlapping,
                     details: warningDetails

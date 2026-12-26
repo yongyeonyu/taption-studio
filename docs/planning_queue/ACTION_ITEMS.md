@@ -988,7 +988,8 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   392 over the app (backup taken, `DEVALL1213/backup`), read back, then the
   unit suite in chunks; the UI-test lane already runs
   (`/Volumes/TaptionScratch2/DEVALL1213/uitest.sh`).
-- [ ] **DUPCAP1226** — 수정 빌드에서 iPad 최근 프로젝트를 열어 원문 보존, 앞뒤 각각 50% 이상 일치하는 행의 빨간 삼각형과 경고 내용, 스크럽·수정·실행 취소 후 갱신을 확인한다. 별도 복제본으로 자동 자막을 생성해 인식 경계의 반복 제거와 다른 화자·고유 문구 보존을 원음과 대조한다.
+- [ ] **EMOTRM1227** — iPad에서 별도 프로젝트로 짧은 이모티콘 양끝 길이 조절, 겹친 위치 팝업에서 뒤쪽 항목 선택·편집, 실행 취소와 저장 후 복원을 확인한다.
+- [ ] **DUPCAP1226 / DUPUI1226A / EMOTRM1227** — 중복만 있는 팝업에서 타이밍 겹침 해결 안내가 나오지 않도록 구분하고 BMW 740의 22:10.31 행에서 재확인한다. 정확히 50%인 행과 완전 일치 행, 원문 보존, 스크럽·수정·실행 취소 후 갱신을 확인한다. 별도 복제본으로 자동 자막을 생성해 인식 경계의 반복 제거와 다른 화자·고유 문구 보존을 원음과 대조한다.
 
 - [ ] **ENDGAP1226 / 2026-12-25–26 iPad Pro checks** (installed build):
   - `ENDGAP1226`: open `BMW 740.finalier`, scrub playhead to the trailing

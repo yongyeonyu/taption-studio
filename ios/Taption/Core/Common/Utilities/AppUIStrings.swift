@@ -1248,6 +1248,7 @@ enum AppUIStrings {
     static let decorEntranceTypewriterTitle = "Typewriter"
     static let decorEntranceWriteOnTitle = "Write On"
     // EMOCNV1209: the Emoticon Canvas row and its menus.
+    static let decorOverlapPickerTitle = "Choose an overlapping item"
     static let decorEmoticonCanvasTitle = "Emoticon Canvas"
     static let decorEmoticonCanvasAddAccessibilityTitle = "Add to Emoticon Canvas"
     static let decorEmoticonCanvasBackAccessibilityTitle = "Back to Subtitle List"

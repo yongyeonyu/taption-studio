@@ -3892,6 +3892,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "decorOverlapPickerTitle",
+      "source": "Choose an overlapping item",
+      "eng": "Choose an overlapping item",
+      "kor": "겹친 이모티콘 선택",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "decorEmoticonCanvasTitle",
       "source": "Emoticon Canvas",
       "eng": "Emoticon Canvas",

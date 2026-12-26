@@ -1601,6 +1601,7 @@ extension SubtitleEditorRowView {
 /// only, so the popup follows the dark/white theme without a literal.
 struct SubtitleEditorRowWarningPopover: View {
     let warningDetails: [SubtitleWarningDetail]
+    let isTimingOverlapping: Bool
     let severity: SubtitleEditorRowWarningPresentation.Severity
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -1679,7 +1680,7 @@ struct SubtitleEditorRowWarningPopover: View {
             // still terminates on the trailing edge.
             HStack(spacing: 6) {
                 Text(appUILocalization.text(
-                    severity == .critical
+                    isTimingOverlapping
                         ? AppUIStrings.subtitleErrorTitle
                         : AppUIStrings.subtitleWarningTitle
                 ))
@@ -1690,15 +1691,19 @@ struct SubtitleEditorRowWarningPopover: View {
             }
             .fixedSize(horizontal: hugsTextWidth, vertical: true)
 
-            Text(appUILocalization.text(
-                severity == .critical
-                    ? AppUIStrings.subtitleErrorReviewDetail
-                    : AppUIStrings.subtitleWarningReviewDetail
-            ))
+            let advice = SubtitleEditorRowWarningPresentation.advice(
+                isTimingOverlapping: isTimingOverlapping,
+                hasDuplicate: warningDetails.contains(where: \.isAdjacentDuplicate)
+            )
+            if advice != .none {
+                Text(appUILocalization.text(
+                    advice == .timing ? AppUIStrings.subtitleErrorReviewDetail : AppUIStrings.subtitleWarningReviewDetail
+                ))
                 .font(.system(size: messageFontSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .multilineTextAlignment(textAlignment)
                 .fixedSize(horizontal: hugsTextWidth, vertical: true)
+            }
 
             // The reason list is the part that can grow. The owner allows a
             // tall popup but it must stay on one screen, so the list is

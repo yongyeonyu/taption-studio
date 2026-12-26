@@ -1008,8 +1008,8 @@
 "Video player — tap the video to play or pause. The source name sits in its top-right corner next to the x, which deletes the current clip when the project holds more than one and closes the video when it holds one. Canvas resolution, aspect, fit/fill, scale, and position changes are undoable as one complete setting per button tap or gesture release." = "영상 플레이어 — 화면을 탭하면 재생·일시 정지됩니다. 오른쪽 위에는 소스 이름과 x가 있고, x는 클립이 여러 개면 현재 클립을 삭제하고 하나뿐이면 영상을 닫습니다. 캔버스의 해상도·비율·맞춤/채움·배율·위치 변경은 버튼을 탭하거나 제스처에서 손을 뗄 때마다 설정 전체가 한 단계로 묶여 실행 취소할 수 있습니다.";
 "helpVideoEditorSlide2" = "상단 메뉴 — 영상 위의 줄에서 파일과 프로젝트 열기, 음성 인식, 영상 분석, 스타일, 내보내기를 실행합니다.";
 "Top menu — the row above the video opens files, projects, speech recognition, video analysis, style and export." = "상단 메뉴 — 영상 위의 줄에서 파일과 프로젝트 열기, 음성 인식, 영상 분석, 스타일, 내보내기를 실행합니다.";
-"helpVideoEditorSlide3" = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다. 자동 자막은 경계에서 뚜렷하게 반복된 내용을 정리합니다. 한 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나오면 빨간 삼각형이 표시됩니다.";
-"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Auto Caption trims clear repeats at caption boundaries. A red triangle warns when at least half of a caption matches the previous or next one in order." = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다. 자동 자막은 경계에서 뚜렷하게 반복된 내용을 정리합니다. 한 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나오면 빨간 삼각형이 표시됩니다.";
+"helpVideoEditorSlide3" = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다. 자동 자막은 경계에서 뚜렷하게 반복된 내용을 정리합니다. 한 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나오면 빨간 삼각형이 표시됩니다. 이모티콘 막대 양끝을 끌면 길이가 바뀝니다. 짧은 막대는 먼저 선택하면 손잡이가 나타납니다. 겹친 부분을 탭하면 편집할 이모티콘을 고를 수 있습니다.";
+"Subtitle editor — the subtitle list. Tap a row to select it and edit its text; the row under the playhead follows playback. Auto Caption trims clear repeats at caption boundaries. A red triangle warns when at least half of a caption matches the previous or next one in order. Drag either end of an emoticon bar to change its length. Select a short bar to reveal its handles. Tap an overlap to choose which item to edit." = "자막 편집기 — 자막 목록입니다. 행을 탭하면 선택되어 내용을 고칠 수 있고, 재생 중에는 플레이헤드가 놓인 행이 따라 움직입니다. 자동 자막은 경계에서 뚜렷하게 반복된 내용을 정리합니다. 한 자막의 글자 중 50% 이상이 앞이나 뒤 자막에 같은 순서로 나오면 빨간 삼각형이 표시됩니다. 이모티콘 막대 양끝을 끌면 길이가 바뀝니다. 짧은 막대는 먼저 선택하면 손잡이가 나타납니다. 겹친 부분을 탭하면 편집할 이모티콘을 고를 수 있습니다.";
 "helpVideoEditorSummary" = "화면 위쪽 띠입니다. 영상 화면, 그 위의 메뉴 줄, 그리고 자막 편집기 목록이 여기에 있습니다.";
 "The top band of the screen: the video image, the menu row above it, and the subtitle editor list." = "화면 위쪽 띠입니다. 영상 화면, 그 위의 메뉴 줄, 그리고 자막 편집기 목록이 여기에 있습니다.";
 "helpVideoEditorTitle" = "영상 플레이어·상단 메뉴·자막 편집기";
@@ -5067,6 +5067,8 @@
 "Objects" = "사물";
 "decorEmojiCategorySymbolsTitle" = "기호와 화살표";
 "Symbols and Arrows" = "기호와 화살표";
+"decorOverlapPickerTitle" = "겹친 이모티콘 선택";
+"Choose an overlapping item" = "겹친 이모티콘 선택";
 "decorEmoticonCanvasTitle" = "이모티콘 캔버스";
 "Emoticon Canvas" = "이모티콘 캔버스";
 "decorEmoticonCanvasAddAccessibilityTitle" = "이모티콘 캔버스에 추가";

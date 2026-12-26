@@ -27,6 +27,30 @@ struct DecorEmoticonCanvasLayoutTests {
 
     private let size = CGSize(width: 1000, height: 44)
 
+    @Test func arrowInsetAndSelectedShortBarTrimRatherThanMove() throws {
+        let document = DecorDocument(items: [item("wide", 100..<200), item("short", 300..<305)])
+        let bars = Layout.bars(for: document, size: size, totalFrames: 1000, selectedID: "short")
+        let short = try #require(bars.last)
+        #expect(Layout.zone(atX: 115, in: bars[0]) == .start)
+        #expect(Layout.showsTrimHandles(for: short))
+        #expect(Layout.zone(atX: short.rect.midX, in: short) == .body)
+        #expect(Layout.zone(atX: short.rect.midX - 18, in: short) == .start)
+        let end = try #require(Layout.hit(at: CGPoint(x: short.rect.midX + 18, y: 20), bars: bars))
+        let result = Layout.dragged(document.items[1], zone: end.zone, translationX: 15,
+                                    pointsPerFrame: 1, totalFrames: 1000)
+        #expect(result.startFrame == 300 && result.endFrameExclusive == 320)
+    }
+
+    @Test func overlapChoicesUseActualFrameSpansInFrontToBackOrder() {
+        let document = DecorDocument(items: [
+            item("a", 100..<200), item("b", 150..<200), item("c", 199..<200), item("d", 200..<201)
+        ])
+        let bars = Layout.bars(for: document, size: size, totalFrames: 1000, selectedID: "a")
+        #expect(Layout.itemsAt(x: 199.5, bars: bars, xForFrame: { CGFloat($0) }) == ["a","c","b"])
+        #expect(Layout.itemsAt(x: 200, bars: bars, xForFrame: { CGFloat($0) }) == ["d"])
+        #expect(Layout.itemsAt(x: 202, bars: bars, xForFrame: { CGFloat($0) }).isEmpty)
+    }
+
     @Test func overlappingItemsShareTheOneRowAtFullHeight() {
         let bars = Layout.bars(
             for: DecorDocument(items: [

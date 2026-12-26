@@ -8,7 +8,7 @@ import Foundation
 /// EMOSEG1213 (owner 2026-12-13): every item sits in ONE row. Items that
 /// overlap in time are drawn on top of each other in stacking order (larger
 /// `layer` in front, then document order; the selected item on top), and a
-/// touch picks the front-most bar under the finger. The same bars are drawn
+/// drag picks the front-most bar. Taps list every item at that frame. The same bars are drawn
 /// twice: in the zoomed emoticon row under the subtitle segments (the zoomed
 /// timeline's frame-to-x mapping) and as a thin lane inside the global
 /// canvas box (`SubtitleGlobalCanvasFrameGeometry.unitPosition`). Values in,
@@ -19,12 +19,12 @@ nonisolated enum DecorEmoticonCanvasLayout {
     /// A touch reaches a thin bar as if it were this wide.
     static let minimumHitWidth: CGFloat = 44
     /// Width of the trim zone at each end of a bar.
-    static let edgeZoneWidth: CGFloat = 14
-    /// A bar narrower than this is moved as a whole; it has no trim zones.
+    static let edgeZoneWidth: CGFloat = 16
+    /// Narrow bars gain outside trim handles once selected.
     static let minimumWidthForEdgeZones: CGFloat = 44
     /// EMOHW1226: left/right trim arrow handles appear on every trimmable bar.
     static func showsTrimHandles(for bar: Bar) -> Bool {
-        bar.canChangeTime && bar.rect.width >= minimumWidthForEdgeZones
+        bar.canChangeTime && (bar.isSelected || bar.rect.width >= minimumWidthForEdgeZones)
     }
 
     static func trimArrowSize(for rowHeight: CGFloat) -> CGSize {
@@ -48,6 +48,7 @@ nonisolated enum DecorEmoticonCanvasLayout {
         let isLocked: Bool
         let isHidden: Bool
         let isAttached: Bool
+        var isSelected = false
 
         /// Locked items and items that follow a subtitle stay where they are.
         var canChangeTime: Bool { !isLocked && !isAttached }
@@ -128,8 +129,17 @@ nonisolated enum DecorEmoticonCanvasLayout {
                 endFrameExclusive: layerBar.endFrameExclusive,
                 isLocked: layerBar.isLocked,
                 isHidden: layerBar.isHidden,
-                isAttached: layerBar.isAttached
+                isAttached: layerBar.isAttached,
+                isSelected: item.id == selectedID
             )
+        }
+    }
+
+    /// Tap choices use the true half-open time span. Neither a widened
+    /// touch target nor the three-point minimum drawing creates an overlap.
+    static func itemsAt(x: CGFloat, bars: [Bar], xForFrame: (Int) -> CGFloat) -> [String] {
+        bars.reversed().compactMap { bar in
+            x >= xForFrame(bar.startFrame) && x < xForFrame(bar.endFrameExclusive) ? bar.id : nil
         }
     }
 
@@ -141,6 +151,9 @@ nonisolated enum DecorEmoticonCanvasLayout {
         for bar in bars {
             let reach = max(0, (minimumHitWidth - bar.rect.width) / 2)
             guard point.x >= bar.rect.minX - reach, point.x <= bar.rect.maxX + reach else { continue }
+            if bar.isSelected && showsTrimHandles(for: bar) {
+                return Hit(id: bar.id, zone: zone(atX: point.x, in: bar))
+            }
             let dx = max(0, max(bar.rect.minX - point.x, point.x - bar.rect.maxX))
             let dy = max(0, max(bar.rect.minY - point.y, point.y - bar.rect.maxY))
             let distance = dx + dy
@@ -152,9 +165,10 @@ nonisolated enum DecorEmoticonCanvasLayout {
     }
 
     static func zone(atX x: CGFloat, in bar: Bar) -> Zone {
-        guard bar.canChangeTime, bar.rect.width >= minimumWidthForEdgeZones else { return .body }
-        if x <= bar.rect.minX + edgeZoneWidth { return .start }
-        if x >= bar.rect.maxX - edgeZoneWidth { return .end }
+        guard showsTrimHandles(for: bar) else { return .body }
+        let reach = max(0, (minimumHitWidth - bar.rect.width) / 2)
+        if x <= bar.rect.minX - reach + edgeZoneWidth { return .start }
+        if x >= bar.rect.maxX + reach - edgeZoneWidth { return .end }
         return .body
     }
 

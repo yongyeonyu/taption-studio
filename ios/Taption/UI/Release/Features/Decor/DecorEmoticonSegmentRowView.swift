@@ -82,7 +82,10 @@ struct DecorEmoticonSegmentRowView: View {
             onUserNavigationStarted: onUserNavigationStarted,
             diagnosticSurfaceRole: "emoticon_segment_row",
             canonicalLaneViewportWidth: canonicalLaneViewportWidth,
-            contentInvalidationID: AnyHashable(identity),
+            // A changing contentInvalidationID becomes SwiftUI .id and tears
+            // down the active drag on selection or first preview. Refresh the
+            // retained host without replacing the gesture-owning view.
+            contentInvalidationID: nil,
             retainedContentIdentity: AnyHashable(identity),
             playTimePublisher: playTimePublisher
         ) { layout, size in
