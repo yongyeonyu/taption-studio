@@ -241,6 +241,32 @@ extension ContentViewModelTests {
         #expect(model.subtitleEditHistory.undoCount == 1)
     }
 
+    @Test func captionBubbleAndRippleShareTheEditorUndoStack() throws {
+        let model = decorModel()
+        let original = model.subtitles
+        let id = try #require(model.addDecorStickerFromSubtitleAtPlayhead(asBubble: true))
+        let created = model.decor.document
+        let item = try #require(created.items.first)
+        #expect(item.id == id)
+        guard case .text(let bubble) = item.content else {
+            Issue.record("Expected a caption bubble")
+            return
+        }
+        #expect(bubble.captionBubble?.speaker == original.first?.speaker)
+        #expect(bubble.text == original.first?.text)
+        #expect(model.subtitles == original)
+        let history = model.subtitleEditHistory.undoCount
+        model.registerNLETimelineEdit(
+            before: model.currentNLETimelineEditSnapshot(), decorTimeEdit: .cut([0..<3]))
+        #expect(model.subtitleEditHistory.undoCount == history + 1)
+        #expect(model.decor.document.items.first?.endFrameExclusive == item.endFrameExclusive - 3)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.decor.document == created)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.decor.document.items.first?.endFrameExclusive == item.endFrameExclusive - 3)
+        #expect(model.subtitles == original)
+    }
+
     @Test func myStickersKeepOneCopyAndSurviveARelaunch() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("DecorLibrary-\(UUID().uuidString)", isDirectory: true)

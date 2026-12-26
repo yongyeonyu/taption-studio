@@ -26,6 +26,35 @@ struct WaveformPeaksTests {
         #expect(result[1] == 1)
     }
 
+    @Test func unevenDownsampleIncludesTheLastSample() {
+        let result = WaveformPeaks.downsample(
+            [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+            sampleRate: 10,
+            pointsPerSecond: 6,
+            duration: 1
+        )
+
+        #expect(result.waveform.count == 6)
+        #expect(result.waveform.first == 0.5)
+        #expect(result.waveform.last == 1)
+    }
+
+    @Test func invalidOrHugeDurationDoesNotTrap() {
+        let fallback = WaveformPeaks.downsample(
+            [0.5, 1], sampleRate: 2, pointsPerSecond: 2, duration: .infinity
+        )
+        #expect(fallback.duration == 1)
+        #expect(fallback.waveform == [0.5, 1])
+
+        let huge = WaveformPeaks.downsample(
+            [0.5, 1],
+            sampleRate: 2,
+            pointsPerSecond: 2,
+            duration: .greatestFiniteMagnitude
+        )
+        #expect(huge.waveform == [0.5, 1])
+    }
+
     @Test func invalidInputFailsClosed() {
         let result = WaveformPeaks.downsample([0], sampleRate: 4, pointsPerSecond: 2)
 

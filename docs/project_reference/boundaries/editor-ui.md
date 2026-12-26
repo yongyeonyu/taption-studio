@@ -508,6 +508,13 @@ Help, keyboard, project browser, popups, proofreading, find/replace, style prese
   fullscreen controls resolve contrast from the upper-surface appearance,
   including inverse-polarity split themes. `ios/Scripts/audit_theme_contrast.py`
   exports the rendered-role matrix to `ios/Reports/UXD015H/contrast/`.
+- `THEMEQ1227` keeps labels paired with their visible surface. Use the
+  popup ink for a colour value and the overlap menu, recessed ink for
+  handwriting, and control-island ink for transport on split themes. Opaque
+  marker counts and the rotation glyph use `EditorThemeSemanticColors.opaqueFillInk`
+  through `EditorChromePalette`. The badge fill is the contrast reference.
+  Selected grid, adjustment and chapter controls use the on-accent ink.
+  These rules apply to editor chrome only and leave authored content intact.
 - `EditorThemePreviewScene.swift` is a read-only preview environment. Draft
   colors may update its visible palette synchronously, but preview state must
   not reach global settings, the project, Undo or persistence. The scene's

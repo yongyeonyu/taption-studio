@@ -8,14 +8,70 @@ import Foundation
 final class DecorHandwritingSoundPlayer {
     static let shared = DecorHandwritingSoundPlayer()
     static let defaultVolume: Float = DecorHandwritingStrokeAudioEngine.defaultVolume
-    private static let maximumDriftSeconds: TimeInterval = 0.09
+    private typealias Foley = DecorHandwritingStrokeAudioEngine
+    @MainActor
+    private final class Playback {
+        let item: DecorItem
+        let fps: Double
+        let bundle: Bundle
+        var render: Task<Data?, Never>?
+        private var frame: Int
+        private var player: AVAudioPlayer?
+
+        init(item: DecorItem, fps: Double, bundle: Bundle, frame: Int) {
+            self.item = item
+            self.fps = fps
+            self.bundle = bundle
+            self.frame = frame
+        }
+
+        func load(_ data: Data) {
+            guard let player = try? AVAudioPlayer(data: data) else { return }
+            player.volume = Foley.defaultVolume
+            player.prepareToPlay()
+            self.player = player
+            sync(frame: frame)
+        }
+
+        func sync(frame: Int) {
+            self.frame = frame
+            guard let player else { return }
+            let elapsed = Double(frame - item.startFrame) / fps
+            guard elapsed >= 0, elapsed < player.duration else {
+                if player.isPlaying { player.stop() }
+                return
+            }
+            if !player.isPlaying || abs(player.currentTime - elapsed) > max(1.25 / fps, 0.032) {
+                player.currentTime = elapsed
+                if !player.isPlaying { player.play() }
+            }
+        }
+
+        func stop() {
+            render?.cancel()
+            player?.stop()
+        }
+    }
 
     private var previewPlayer: AVAudioPlayer?
-    private var playbackPlayer: AVAudioPlayer?
-    private var activeCueKey: String?
-    private var wavCache: [String: Data] = [:]
+    private var playing: [String: Playback] = [:]
+    private let wavCache = NSCache<NSString, NSData>()
 
-    private init() {}
+    private init() {
+        wavCache.totalCostLimit = 12 * 1_024 * 1_024
+        wavCache.countLimit = 24
+    }
+
+    /// Include every simultaneous drawing. Skip hidden and silent items.
+    nonisolated static func audibleItems(frame: Int, items: [DecorItem], lookahead: Int = 0) -> [DecorItem] {
+        items.filter {
+            guard $0.startFrame <= frame + lookahead, $0.isActive(atFrame: max(frame, $0.startFrame)),
+                  $0.opacity > 0.001,
+                  case .drawing(let ink) = $0.content else { return false }
+            return (ink.playback != .none || $0.animation.entrance == .writeOn)
+                && DecorHandwritingSoundCatalog.preset(for: ink.soundEffectID) != nil
+        }
+    }
 
     /// Pure cue lookup used by both live playback and unit tests.
     nonisolated static func activeSoundCue(
@@ -25,7 +81,7 @@ final class DecorHandwritingSoundPlayer {
     ) -> (item: DecorItem, soundEffectID: String, spans: [DecorHandwritingStrokeAudioEngine.StrokeAudioSpan], elapsedSeconds: Double)? {
         let rate = max(1, fps)
         for item in DecorTimeline.activeItems(in: DecorDocument(items: items), atFrame: frame).reversed() {
-            guard !item.isHidden, case .drawing(let drawing) = item.content else { continue }
+            guard !item.isHidden, item.opacity > 0.001, case .drawing(let drawing) = item.content else { continue }
             guard let preset = DecorHandwritingSoundCatalog.preset(for: drawing.soundEffectID) else { continue }
             let spans = DecorHandwritingStrokeAudioEngine.strokeSpans(for: item, fps: rate)
             let totalDuration = DecorHandwritingStrokeAudioEngine.totalDuration(of: spans)
@@ -63,50 +119,52 @@ final class DecorHandwritingSoundPlayer {
         items: [DecorItem],
         bundle: Bundle = .main
     ) {
-        guard isPlaying, let cue = Self.activeSoundCue(atFrame: frame, fps: fps, items: items) else {
-            stopPlayback()
+        guard isPlaying else { stopPlayback(); return }
+        let rate = max(1, fps)
+        let active = Self.audibleItems(frame: frame, items: items, lookahead: Int(ceil(rate * 0.4)))
+        for (id, cue) in playing where !active.contains(where: { $0.id == id }) {
+            cue.stop()
+            playing.removeValue(forKey: id)
+        }
+        for item in active {
+            if let cue = playing[item.id], cue.item == item, cue.fps == rate, cue.bundle === bundle {
+                cue.sync(frame: frame)
+                continue
+            }
+            playing[item.id]?.stop()
+            let cue = Playback(item: item, fps: rate, bundle: bundle, frame: frame)
+            playing[item.id] = cue
+            prepare(cue)
+        }
+    }
+
+    /// Decode and render off the playhead callback. Discard completions after
+    /// a stop, seek outside the item, sound change or project switch.
+    private func prepare(_ cue: Playback) {
+        let item = cue.item
+        let rate = cue.fps
+        let bundle = cue.bundle
+        guard case .drawing(let ink) = item.content,
+              let id = DecorHandwritingSoundCatalog.preset(for: ink.soundEffectID)?.id else { return }
+        let key = (bundle.bundleURL.path + "|" + Foley.cacheKey(
+            item: item, soundEffectID: id, fps: rate)) as NSString
+        if let cached = wavCache.object(forKey: key) {
+            cue.load(cached as Data)
             return
         }
-        let key = DecorHandwritingStrokeAudioEngine.cacheKey(
-            item: cue.item,
-            soundEffectID: cue.soundEffectID,
-            fps: fps
-        )
-        if activeCueKey == key, let player = playbackPlayer {
-            if abs(player.currentTime - cue.elapsedSeconds) > Self.maximumDriftSeconds {
-                player.currentTime = min(max(0, cue.elapsedSeconds), max(0, player.duration - 0.005))
-            }
-            if !player.isPlaying {
-                player.play()
-            }
-            return
+        let task = Task.detached(priority: .userInitiated) {
+            guard !Task.isCancelled, let sound = Self.activeSoundCue(
+                atFrame: item.startFrame, fps: rate, items: [item]) else { return nil as Data? }
+            return Foley.renderStrokeSyncedWAV(spans: sound.spans, soundEffectID: id, bundle: bundle)
         }
-        stopPlayback()
-        let wavData: Data?
-        if let cached = wavCache[key] {
-            wavData = cached
-        } else {
-            wavData = DecorHandwritingStrokeAudioEngine.renderStrokeSyncedWAV(
-                spans: cue.spans,
-                soundEffectID: cue.soundEffectID,
-                bundle: bundle
-            )
-            if let wavData {
-                if wavCache.count >= 24 { wavCache.removeAll() }
-                wavCache[key] = wavData
-            }
+        cue.render = task
+        Task { [weak self, weak cue] in
+            guard let wave = await task.value, let self, let cue,
+                  playing[item.id] === cue else { return }
+            cue.render = nil
+            wavCache.setObject(wave as NSData, forKey: key, cost: wave.count)
+            cue.load(wave)
         }
-        guard let wavData,
-              let player = try? AVAudioPlayer(data: wavData) else {
-            return
-        }
-        player.volume = Self.defaultVolume
-        player.numberOfLoops = 0
-        player.prepareToPlay()
-        player.currentTime = min(max(0, cue.elapsedSeconds), max(0, player.duration - 0.005))
-        player.play()
-        playbackPlayer = player
-        activeCueKey = key
     }
 
     func stopPreview() {
@@ -115,9 +173,8 @@ final class DecorHandwritingSoundPlayer {
     }
 
     func stopPlayback() {
-        playbackPlayer?.stop()
-        playbackPlayer = nil
-        activeCueKey = nil
+        for cue in playing.values { cue.stop() }
+        playing.removeAll(keepingCapacity: true)
     }
 
     func stopAll() {

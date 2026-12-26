@@ -27,6 +27,29 @@ struct DecorEmoticonCanvasLayoutTests {
 
     private let size = CGSize(width: 1000, height: 44)
 
+    @Test func overlapUsesFiveLevelsAndPreservesChangesBeyondFive() {
+        let items = (0..<6).map { item(String($0), $0..<(12 - $0)) }
+        let document = DecorDocument(items: items.reversed())
+        let bars = Layout.bars(for: document, size: size, totalFrames: 12, selectedID: "3")
+        let bands = Layout.depthBands(for: bars)
+        #expect(bands.map(\.level) == [1, 2, 3, 4, 5, 5, 5, 4, 3, 2, 1])
+        #expect(bands.contains(Layout.DepthBand(frames: 5..<7, depth: 6)))
+        #expect(Layout.depthBands(for: bars.reversed()) == bands)
+    }
+
+    @Test func depthUsesVisibleFramesEvenWhenBarsAreWidened() {
+        var hidden = item("hidden", 0..<15)
+        hidden.isHidden = true
+        let document = DecorDocument(items: [
+            item("a", 1..<3), item("b", 3..<5), item("c", 2..<4), hidden, item("d", 8..<9)
+        ])
+        let bars = Layout.bars(for: document, size: CGSize(width: 10, height: 20), totalFrames: 100)
+        #expect(Layout.depthBands(for: bars) == [
+            .init(frames: 1..<2, depth: 1), .init(frames: 2..<3, depth: 2),
+            .init(frames: 3..<4, depth: 2), .init(frames: 4..<5, depth: 1), .init(frames: 8..<9, depth: 1)
+        ])
+    }
+
     @Test func arrowInsetAndSelectedShortBarTrimRatherThanMove() throws {
         let document = DecorDocument(items: [item("wide", 100..<200), item("short", 300..<305)])
         let bars = Layout.bars(for: document, size: size, totalFrames: 1000, selectedID: "short")

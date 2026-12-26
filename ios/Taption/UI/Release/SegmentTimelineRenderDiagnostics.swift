@@ -722,17 +722,6 @@ nonisolated enum SegmentTimelineGPUResidentPagePolicy {
         )
     }
 
-    static func resolvedPaddingViewportCount(
-        renderSpineEnabled: Bool,
-        retainedPresentationProven: Bool,
-        residentViewportCount: CGFloat =
-            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount()
-    ) -> CGFloat {
-        renderSpineEnabled && retainedPresentationProven
-            ? paddingViewportCount(residentViewportCount: residentViewportCount)
-            : 0
-    }
-
     static func canReuse(
         layerOriginX: CGFloat,
         layerWidth: CGFloat,

@@ -1693,19 +1693,13 @@ struct VideoTransportButton: View {
                 ? inactiveIconColor
                 : inactiveIconColor.opacity(0.38)
         }
-        if editorInterfaceSettings.palette.usesLightControlAppearance {
-            return isEnabled
-                ? editorInterfaceSettings.palette.primaryText
-                : editorInterfaceSettings.palette.mutedText.opacity(0.55)
-        }
-        return isEnabled ? Color.white : Color.white.opacity(0.38)
+        let palette = editorInterfaceSettings.palette
+        return isEnabled ? palette.controlIslandPrimaryText : palette.controlIslandMutedText
     }
 
     private var strokeColor: Color {
-        if editorInterfaceSettings.palette.usesLightControlAppearance {
-            return editorInterfaceSettings.palette.border.opacity(isEnabled ? 0.82 : 0.48)
-        }
-        return Color.white.opacity(isEnabled ? 0.16 : 0.08)
+        let stroke = editorInterfaceSettings.palette.controlIslandSubtleStroke
+        return isEnabled ? stroke : stroke.opacity(0.5)
     }
 }
 

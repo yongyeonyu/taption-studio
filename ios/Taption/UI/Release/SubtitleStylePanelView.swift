@@ -1055,7 +1055,9 @@ struct SubtitleStylePopupView: View {
                         weight: .semibold,
                         design: .monospaced
                     ))
-                    .foregroundStyle(SpeakerPalette.color(hex: selection.wrappedValue))
+                    // The swatch previews the chosen colour. The value stays readable
+                    // even when that colour matches the popup.
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .frame(width: 70, alignment: .leading)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

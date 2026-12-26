@@ -1,226 +1,220 @@
 #!/usr/bin/env python3
-"""Build 7 curated real CC0 writing sound-effect banks (.caf) for FINALiER.
+"""Rebuild FINALiER's seven mono 44.1 kHz PCM banks with ffmpeg and afconvert.
 
-Every preset is extracted from a verified CC0 1.0 Public Domain studio or field
-recording, filtered to remove low-frequency mic/desk rumble, stripped of dead
-air and clipped bursts, stitched with equal-power crossfades into a seamless
-3.2-second continuous texture bank (44.1 kHz, mono, 16-bit PCM .caf), and
-loudness-normalized to a consistent RMS level.
-
-At runtime, DecorHandwritingStrokeAudioEngine slices each real foley bank to
-match the user's exact strokes, velocity, pressure, and pen-lift silence gaps.
-
-Sources & licenses (verified CC0 1.0 Public Domain):
-  pencil            : BigSoundBank s0221 Pencil #1 (UPLOAD/bwf-en/0221.wav) — CC0
-  pencil_soft       : BigSoundBank s3233 Pencil #2 (UPLOAD/bwf-en/3233.wav) — CC0
-  ballpoint_pen     : Wikimedia Commons File:292934-152_Writing-pen-paper-various_marks_and_lines.wav — CC0
-  felt_pen          : BigSoundBank s1426 Felt coloring (UPLOAD/bwf-en/1426.wav) — CC0
-  marker            : BigSoundBank s0220 Marker (indelible) (UPLOAD/bwf-en/0220.wav) — CC0
-  whiteboard_marker : BigSoundBank s0807 Whiteboard marker (UPLOAD/bwf-en/0807.wav) — CC0
-  chalk             : Wikimedia Commons File:Chalkboard-writing.ogg — CC0
+Each bank contains six 80 ms tip contacts, then two seamless two-second
+friction loops (light / firm). Offsets are shared with the Swift audio engine.
+All recordings below are CC0 1.0. Use only these exact files. Re-audition and
+recheck the original license if a provider replaces a file. Times in ms refer
+to the decoded audio, not to an arbitrary version of the original recording.
 """
 
 from __future__ import annotations
 
-import json
+import argparse
+import hashlib
 import math
-import shutil
 import struct
 import subprocess
 import tempfile
 import urllib.request
 import wave
-from dataclasses import dataclass
 from pathlib import Path
 
 SAMPLE_RATE = 44_100
-TARGET_SECONDS = 3.2
-TARGET_SAMPLES = int(SAMPLE_RATE * TARGET_SECONDS)
-WINDOW_SAMPLES = int(SAMPLE_RATE * 0.025)
-XFADE_SAMPLES = int(SAMPLE_RATE * 0.025)
-EDGE_FADE_SAMPLES = int(SAMPLE_RATE * 0.020)
-TARGET_RMS = 0.16
-PEAK_LIMIT = 0.85
 OUTPUT_DIR = Path(__file__).resolve().parents[1] / "Taption" / "Resources" / "HandwritingSFX"
-USER_AGENT = "FINALiER-AudioBuilder/1.0"
+
+# Recording ID: (CC0 license page and author, audio, SHA-256)
+SOURCES = {
+    264944: (
+        "https://freesound.org/people/fattirewhitey/sounds/264944/",
+        "https://cdn.freesound.org/previews/264/264944_4838185-hq.mp3",
+        "40c599b956f5dd41a7708116252850de55f4aaf01cbbe16c65fabc465025ffb4",
+    ),
+    178433: (
+        "https://freesound.org/people/digitale.de/sounds/178433/",
+        "https://cdn.freesound.org/previews/178/178433_3075141-hq.mp3",
+        "763f56c010e233f083cd7311e3d6cbf63d22615d9d7dccc8605bcde83bb326a1",
+    ),
+    465256: (
+        "https://freesound.org/people/P_Chester/sounds/465256/",
+        "https://cdn.freesound.org/previews/465/465256_1829455-hq.mp3",
+        "e0b3da93757299c81e35a39ba3097a440b67b635d6dab277b8b4a8f8270376de",
+    ),
+    266841: (
+        "https://freesound.org/people/DeanHopkins/sounds/266841/",
+        "https://cdn.freesound.org/previews/266/266841_2031130-hq.mp3",
+        "7dd640dbff30546fe693cb80836072f57c112fd694fbb7334b9ec15bc1ecde99",
+    ),
+    483299: (
+        "https://freesound.org/people/stephanyoliveira/sounds/483299/",
+        "https://cdn.freesound.org/previews/483/483299_10352950-hq.mp3",
+        "ad89f5a1a29162a2faf4abda4190962426d586a4d28fdc66421012ea2e16e50d",
+    ),
+    387926: (
+        "https://freesound.org/people/rylandbrooks/sounds/387926/",
+        "https://cdn.freesound.org/previews/387/387926_1939831-hq.mp3",
+        "9202e101e8f619e36e51524dc34eddf5824abb46442f417921e70ac3e328a66c",
+    ),
+    395611: (
+        "https://freesound.org/people/BeeProductive/sounds/395611/",
+        "https://cdn.freesound.org/previews/395/395611_4298084-hq.mp3",
+        "02a7808e0a4fe195c5338bd655366f60ea359ca911d8a00c4ce84c3dbe873478",
+    ),
+    499189: (
+        "https://freesound.org/people/16F_Panska_TisonD/sounds/499189/",
+        "https://cdn.freesound.org/previews/499/499189_10822186-hq.mp3",
+        "220c0c3d99e92f48ddc1a5c2bca773494e41402c35a18b961e2b57e169c42780",
+    ),
+    565206: (
+        "https://freesound.org/people/khenshom/sounds/565206/",
+        "https://cdn.freesound.org/previews/565/565206_6652872-hq.mp3",
+        "f28f16e168a4ee14e769e79c571b60376f333dd1674725227482a966ac9f7cda",
+    ),
+    321136: (
+        "https://freesound.org/people/elliott.klein/sounds/321136/",
+        "https://cdn.freesound.org/previews/321/321136_2816253-hq.mp3",
+        "7131a62167e1e691702331fc6c695db5e0872248aa9184bd523dde46d1b96e65",
+    ),
+    351145: (
+        "https://freesound.org/people/MBPiM/sounds/351145/",
+        "https://cdn.freesound.org/previews/351/351145_3778224-hq.mp3",
+        "4962faea0e64254da643b0ba6f6889e5ccb9ba15ab868e4becc315a2a8f079ed",
+    ),
+    832494: (
+        "https://freesound.org/people/Mania_/sounds/832494/",
+        "https://cdn.freesound.org/previews/832/832494_18099166-hq.mp3",
+        "0cb8a1ef36190fcd6176ffa245c725859daf5bc7f9506ccea442dfda195b24f0",
+    ),
+    # Joseph SARDIN
+    807: (
+        "https://bigsoundbank.com/whiteboard-marker-s0807.html",
+        "https://bigsoundbank.com/UPLOAD/bwf-en/0807.wav",
+        "efb158108cc04873f4794053997e83a2f59e17644a13794bb352dab8612e6151",
+    ),
+}
+
+# Each entry: six (recording, contact search start) pairs, and two lists of
+# (recording, in, out) ranges. Keep other pen drops, breaths and room tone out
+# of the sustained layers. No synthesized noise or unrelated impacts.
+CUTS = {
+    "chalk": (
+        [(465256, 2050), (264944, 1910), (178433, 3170), (465256, 6250), (264944, 2995), (465256, 1210)],
+        [(178433, 8160, 8580), (483299, 4850, 5550), (178433, 5570, 5950),
+         (483299, 7070, 7680), (178433, 9400, 9750)],
+        [(264944, 4520, 4930), (266841, 2570, 2870), (264944, 11370, 11640),
+         (178433, 4390, 4620), (264944, 6920, 7230), (266841, 6650, 6970),
+         (264944, 7950, 8330), (178433, 6910, 7200), (266841, 10150, 10520)],
+    ),
+    "pencil": (
+        [(395611, 1300), (387926, 1930), (395611, 1970), (387926, 4420), (395611, 3470), (387926, 2510)],
+        [(387926, 1970, 3050), (387926, 4100, 4830), (387926, 6080, 7100)],
+        [(395611, 1350, 1830), (395611, 2010, 2340), (395611, 2480, 2750),
+         (395611, 8770, 9540), (387926, 8980, 9950)],
+    ),
+    "pencil_soft": (
+        [(387926, 2210), (387926, 4070), (395611, 2350), (387926, 6160), (387926, 6600), (395611, 5680)],
+        [(387926, 6400, 7160), (387926, 7560, 8220), (387926, 9820, 11010)],
+        [(387926, 2120, 2990), (395611, 9010, 9510), (387926, 3940, 4840), (387926, 11140, 11560)],
+    ),
+    "ballpoint_pen": (
+        [(499189, 2190), (499189, 2680), (499189, 2930), (499189, 4110), (499189, 5180), (499189, 7280)],
+        [(565206, 610, 1610), (499189, 2400, 2610), (565206, 3960, 4440), (565206, 4640, 5090)],
+        [(499189, 3590, 3810), (565206, 1160, 2170), (499189, 7820, 7980),
+         (565206, 4590, 4950), (499189, 6610, 6780)],
+    ),
+    "felt_pen": (
+        [(321136, 40), (321136, 770), (321136, 990), (351145, 20), (351145, 1340), (351145, 1900)],
+        [(321136, 85, 380), (351145, 510, 989), (321136, 1030, 1120), (321136, 145, 340)],
+        [(351145, 70, 960), (351145, 1420, 1620), (351145, 1960, 2110), (321136, 110, 390)],
+    ),
+    "marker": (
+        [(832494, 540), (832494, 912), (832494, 2130), (832494, 2560), (832494, 3010), (351145, 2430)],
+        [(351145, 460, 940), (351145, 2460, 2670), (832494, 4320, 4460), (351145, 3580, 3760)],
+        [(832494, 1190, 1520), (351145, 2980, 3170), (832494, 4380, 4960),
+         (351145, 100, 440), (832494, 950, 1030)],
+    ),
+    "whiteboard_marker": (
+        [(807, 41), (807, 185), (807, 1100), (807, 1730), (807, 2910), (807, 5060)],
+        [(807, 2010, 2370), (807, 2460, 2700), (807, 6620, 7080), (807, 4940, 5250)],
+        [(807, 380, 530), (807, 4090, 4260), (807, 5130, 5370), (807, 5520, 5750),
+         (807, 640, 760), (807, 4900, 5050)],
+    ),
+}
 
 
-@dataclass(frozen=True)
-class SourcePreset:
-    name: str
-    kind: str  # "url" or "wikimedia"
-    source: str
-    license_label: str
-    highpass_hz: int = 110
+def frames(ms: int) -> int:
+    return round(ms * SAMPLE_RATE / 1000)
 
 
-PRESETS: tuple[SourcePreset, ...] = (
-    SourcePreset("pencil",            "url",       "https://bigsoundbank.com/UPLOAD/bwf-en/0221.wav", "CC0 BigSoundBank s0221", 120),
-    SourcePreset("pencil_soft",       "url",       "https://bigsoundbank.com/UPLOAD/bwf-en/3233.wav", "CC0 BigSoundBank s3233", 120),
-    SourcePreset("ballpoint_pen",     "wikimedia", "File:292934-152_Writing-pen-paper-various_marks_and_lines.wav", "CC0 Wikimedia Commons", 140),
-    SourcePreset("felt_pen",          "url",       "https://bigsoundbank.com/UPLOAD/bwf-en/1426.wav", "CC0 BigSoundBank s1426", 110),
-    SourcePreset("marker",            "url",       "https://bigsoundbank.com/UPLOAD/bwf-en/0220.wav", "CC0 BigSoundBank s0220", 110),
-    SourcePreset("whiteboard_marker", "url",       "https://bigsoundbank.com/UPLOAD/bwf-en/0807.wav", "CC0 BigSoundBank s0807", 110),
-    SourcePreset("chalk",             "wikimedia", "File:Chalkboard-writing.ogg", "CC0 Wikimedia Commons", 120),
-)
+def read_recording(key: int, folder: Path) -> list[float]:
+    page, url, expected = SOURCES[key]
+    path = folder / (f"{key:04d}" + Path(url).suffix)
+    if not path.exists():
+        req = urllib.request.Request(url, headers={"User-Agent": "FINALiER-AudioBuilder/2"})
+        with urllib.request.urlopen(req, timeout=120) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f"Recording changed: check {page}")
+        path.write_bytes(data)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        raise ValueError(f"Wrong source file for {page}")
+    # Decode only the section containing selected cuts.
+    raw = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-i", str(path), "-t", "12", "-ac", "1", "-ar", str(SAMPLE_RATE),
+        "-af", "highpass=f=155:poles=2,lowpass=f=14700:poles=2", "-f", "f32le", "-",
+    ])
+    return list(struct.unpack(f"<{len(raw)//4}f", raw))
 
 
-def resolve_wikimedia_urls(titles: list[str]) -> dict[str, str]:
-    api_url = (
-        "https://commons.wikimedia.org/w/api.php?action=query&titles="
-        + "|".join(titles)
-        + "&prop=imageinfo&iiprop=url&format=json"
-    )
-    req = urllib.request.Request(api_url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        data = json.loads(resp.read())
-    resolved: dict[str, str] = {}
-    for page in data.get("query", {}).get("pages", {}).values():
-        infos = page.get("imageinfo") or []
-        if infos and "url" in infos[0]:
-            resolved[page["title"].replace(" ", "_")] = infos[0]["url"]
-    return resolved
+def contact(samples: list[float], ms: int) -> list[float]:
+    # Align the first appreciable transient, not the loudest later reflection.
+    start = frames(ms)
+    region = samples[start:start + frames(70)]
+    threshold = max(map(abs, region)) * 0.29
+    onset = next(i for i, v in enumerate(region) if abs(v) >= threshold)
+    start += max(0, onset - frames(1))
+    chunk = samples[start:start + frames(80)]
+    scale = 0.82 / max(map(abs, chunk))
+    return [v * scale * min(1, i / 18) * (1 - i / (len(chunk) - 1)) ** 1.6
+            for i, v in enumerate(chunk)]
 
 
-def download_file(url: str, destination: Path) -> None:
-    req = urllib.request.Request(url, headers={"User-Agent": f"Mozilla/5.0 {USER_AGENT}"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        destination.write_bytes(resp.read())
-
-
-def convert_to_pcm_samples(raw_path: Path, wav_path: Path, highpass_hz: int) -> list[float]:
-    if shutil.which("ffmpeg"):
-        subprocess.run(
-            [
-                "ffmpeg", "-y", "-v", "error",
-                "-i", str(raw_path),
-                "-af", f"highpass=f={highpass_hz}:poles=2",
-                "-ac", "1", "-ar", str(SAMPLE_RATE),
-                "-sample_fmt", "s16",
-                str(wav_path),
-            ],
-            check=True,
-        )
-    else:
-        subprocess.run(
-            ["afconvert", "-f", "WAVE", "-d", f"LEI16@{SAMPLE_RATE}", "-c", "1", str(raw_path), str(wav_path)],
-            check=True,
-        )
-    with wave.open(str(wav_path), "rb") as wf:
-        n = wf.getnframes()
-        raw_int = struct.unpack(f"<{n}h", wf.readframes(n))
-    return [s / 32768.0 for s in raw_int]
-
-
-def extract_continuous_texture(samples: list[float]) -> tuple[list[float], float, float, float]:
-    win_rms: list[float] = []
-    win_peak: list[float] = []
-    for start in range(0, len(samples) - WINDOW_SAMPLES, WINDOW_SAMPLES):
-        seg = samples[start : start + WINDOW_SAMPLES]
-        rms = math.sqrt(sum(x * x for x in seg) / WINDOW_SAMPLES)
-        peak = max(abs(x) for x in seg)
-        win_rms.append(rms)
-        win_peak.append(peak)
-    if not win_rms:
-        raise RuntimeError("Audio too short to analyze")
-
-    rms_sorted = sorted(win_rms)
-    p10 = rms_sorted[max(0, int(len(rms_sorted) * 0.10))]
-    p90 = rms_sorted[min(len(rms_sorted) - 1, int(len(rms_sorted) * 0.90))]
-    thresh = max(p10 * 3.5, p90 * 0.35, 1e-4)
-
-    # Group contiguous non-clipped active windows into runs (prefer longest natural runs).
-    runs: list[tuple[int, int]] = []
-    run_start: int | None = None
-    for idx, (rms, peak) in enumerate(zip(win_rms, win_peak)):
-        active = rms >= thresh and peak < 0.985
-        if active and run_start is None:
-            run_start = idx
-        elif not active and run_start is not None:
-            if idx - run_start >= 6:  # >= 150 ms clean writing
-                runs.append((run_start * WINDOW_SAMPLES, idx * WINDOW_SAMPLES))
-            run_start = None
-    if run_start is not None and len(win_rms) - run_start >= 6:
-        runs.append((run_start * WINDOW_SAMPLES, len(win_rms) * WINDOW_SAMPLES))
-
-    # Fallback if strict clipping check left too little
-    if sum(end - start for start, end in runs) < SAMPLE_RATE:
-        runs = []
-        run_start = None
-        for idx, rms in enumerate(win_rms):
-            active = rms >= thresh * 0.75
-            if active and run_start is None:
-                run_start = idx
-            elif not active and run_start is not None:
-                if idx - run_start >= 4:
-                    runs.append((run_start * WINDOW_SAMPLES, idx * WINDOW_SAMPLES))
-                run_start = None
-        if run_start is not None and len(win_rms) - run_start >= 4:
-            runs.append((run_start * WINDOW_SAMPLES, len(win_rms) * WINDOW_SAMPLES))
-
-    if not runs:
-        raise RuntimeError("No active writing segments detected")
-
-    # Sort longest runs first so we preserve authentic continuous strokes.
-    runs.sort(key=lambda pair: pair[1] - pair[0], reverse=True)
-    # Trim 25 ms off both ends of each run to avoid breath/onset clicks.
-    margin = WINDOW_SAMPLES
-    trimmed_runs = [
-        (s + margin, e - margin)
-        for s, e in runs
-        if (e - s) > 2 * margin + XFADE_SAMPLES * 2
-    ] or runs
-
-    stitched: list[float] = []
-    run_cursor = 0
-    while len(stitched) < TARGET_SAMPLES + XFADE_SAMPLES:
-        s, e = trimmed_runs[run_cursor % len(trimmed_runs)]
-        chunk = samples[s:e]
-        run_cursor += 1
-        if not stitched:
-            stitched.extend(chunk)
+def friction(parts: list[list[float]], target: float) -> list[float]:
+    fade = frames(18)
+    length = SAMPLE_RATE * 2
+    bed = []
+    index = 0
+    while len(bed) < length + fade:
+        part = parts[index % len(parts)]
+        index += 1
+        if len(part) < fade * 2:
+            raise ValueError("Missing or too short friction cut")
+        # Smooth the recorded writer's rhythm so the user's motion controls it.
+        energy = [0.0]
+        for x in part:
+            energy.append(energy[-1] + x * x)
+        floor = 0.09 * energy[-1] / len(part)
+        window = frames(12)
+        scaled = []
+        for i, x in enumerate(part):
+            a, b = max(0, i - window), min(len(part), i + window)
+            power = (energy[b] - energy[a]) / (b - a)
+            scaled.append(x * target / math.sqrt(max(floor, power, 1e-10)))
+        if not bed:
+            bed.extend(scaled)
         else:
-            xfade = min(XFADE_SAMPLES, len(stitched), len(chunk))
-            for i in range(xfade):
-                t = i / xfade
-                g_out = math.cos(t * math.pi * 0.5)
-                g_in = math.sin(t * math.pi * 0.5)
-                stitched[-xfade + i] = stitched[-xfade + i] * g_out + chunk[i] * g_in
-            stitched.extend(chunk[xfade:])
+            crossfade(bed, len(bed) - fade, scaled, fade)
+            bed.extend(scaled[fade:])
+    # Blend the continuation past the loop end into its start, not into silence.
+    crossfade(bed, 0, bed[:fade], fade, source=length)
+    return [0.78 * math.tanh(x / 0.78) for x in bed[:length]]
 
-    out = stitched[:TARGET_SAMPLES]
 
-    # Remove DC offset
-    mean = sum(out) / len(out)
-    out = [x - mean for x in out]
-
-    # Reject isolated transient spikes (> 6x median window RMS) and tighten continuity.
-    cur_rms = math.sqrt(sum(x * x for x in out) / len(out))
-    gain = TARGET_RMS / max(cur_rms, 1e-6)
-    # Soft-knee limiter (tanh) prevents a single click/squeak spike from dragging
-    # the perceived loudness of the whole real recording down.
-    out = [PEAK_LIMIT * math.tanh((x * gain) / PEAK_LIMIT) for x in out]
-    # Second-pass trim to land perceived RMS cleanly near TARGET_RMS.
-    rms2 = math.sqrt(sum(x * x for x in out) / len(out))
-    if rms2 > 1e-6 and rms2 < TARGET_RMS * 0.9:
-        boost = min(2.2, TARGET_RMS / rms2)
-        out = [PEAK_LIMIT * math.tanh((x * boost) / PEAK_LIMIT) for x in out]
-
-    # Edge fades for clean looping if ever needed
-    for i in range(EDGE_FADE_SAMPLES):
-        env = i / EDGE_FADE_SAMPLES
-        out[i] *= env
-        out[-1 - i] *= env
-
-    final_rms = math.sqrt(sum(x * x for x in out) / len(out))
-    final_peak = max(abs(x) for x in out)
-    # Compute active ratio over 25 ms windows
-    out_win_rms = [
-        math.sqrt(sum(x * x for x in out[i : i + WINDOW_SAMPLES]) / WINDOW_SAMPLES)
-        for i in range(0, len(out) - WINDOW_SAMPLES, WINDOW_SAMPLES)
-    ]
-    active_ratio = sum(1 for r in out_win_rms if r >= final_rms * 0.25) / max(1, len(out_win_rms))
-    return out, final_rms, final_peak, active_ratio
+def crossfade(bed, offset, incoming, count, source=None):
+    start = offset if source is None else source
+    for i in range(count):
+        angle = math.pi * 0.5 * i / (count - 1)
+        bed[offset+i] = bed[start+i] * math.cos(angle) + incoming[i] * math.sin(angle)
 
 
 def write_caf(samples: list[float], tmp_wav: Path, out_caf: Path) -> None:
@@ -239,29 +233,32 @@ def write_caf(samples: list[float], tmp_wav: Path, out_caf: Path) -> None:
 
 
 def main() -> None:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    wm_titles = [p.source for p in PRESETS if p.kind == "wikimedia"]
-    wm_urls = resolve_wikimedia_urls(wm_titles) if wm_titles else {}
-
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_dir = Path(tmp)
-        for preset in PRESETS:
-            url = preset.source if preset.kind == "url" else wm_urls[preset.source]
-            ext = Path(url.split("?")[0]).suffix or ".bin"
-            raw_path = tmp_dir / f"{preset.name}{ext}"
-            clean_wav = tmp_dir / f"{preset.name}_clean.wav"
-            out_wav = tmp_dir / f"{preset.name}_out.wav"
-            out_caf = OUTPUT_DIR / f"{preset.name}.caf"
-
-            download_file(url, raw_path)
-            raw_samples = convert_to_pcm_samples(raw_path, clean_wav, preset.highpass_hz)
-            bank, rms, peak, active_ratio = extract_continuous_texture(raw_samples)
-            write_caf(bank, out_wav, out_caf)
-            size = out_caf.stat().st_size
-            print(
-                f"OK {out_caf.name:22s} | {size:6d} B | dur={len(bank)/SAMPLE_RATE:.2f}s "
-                f"| active={active_ratio*100:5.1f}% | rms={rms:.3f} | peak={peak:.2f} | {preset.license_label}"
-            )
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source-dir", type=Path, help="Optional cache of verified CC0 downloads")
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    args = parser.parse_args()
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        cache = args.source_dir or tmp
+        cache.mkdir(parents=True, exist_ok=True)
+        for name, (hits, light, firm) in CUTS.items():
+            keys = {cut[0] for cut in hits + light + firm}
+            raw = {k: read_recording(k, cache) for k in keys}
+            samples = []
+            for key, ms in hits:
+                samples.extend(contact(raw[key], ms))
+            for ranges in [light, firm]:
+                parts = [raw[key][frames(a):frames(b)] for key, a, b in ranges]
+                if name == "pencil_soft":
+                    for part in parts:
+                        for i in range(1, len(part)):
+                            part[i] = 0.52 * part[i] + 0.48 * part[i-1]
+                samples.extend(friction(parts, 0.12 if name == "whiteboard_marker" else 0.16))
+            if len(samples) != frames(4480):
+                raise ValueError(f"Invalid bank layout: {name}")
+            write_caf(samples, tmp / f"{name}.wav", args.output_dir / f"{name}.caf")
+            print(f"{name}: {len(samples)} frames, CC0 {sorted(keys)}")
 
 
 if __name__ == "__main__":

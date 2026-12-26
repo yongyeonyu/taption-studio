@@ -270,7 +270,16 @@ nonisolated enum DecorHandwritingInkEngine {
             let a = samples[start]
             let b = samples[end]
             for i in (start + 1)..<end {
-                let d = perpendicularDistance(point: samples[i], lineStart: a, lineEnd: b)
+                // A straight line can still have a stop, acceleration or a change
+                // of pressure. Keep knots the replay cannot reconstruct in time.
+                let point = samples[i]
+                var d = perpendicularDistance(point: point, lineStart: a, lineEnd: b)
+                if b.time > a.time {
+                    let t = (point.time - a.time) / (b.time - a.time)
+                    let drift = hypot(point.x - a.x - t * (b.x - a.x), point.y - a.y - t * (b.y - a.y))
+                    let pressureError = abs(point.force - a.force - t * (b.force - a.force))
+                    d = max(d, epsilon * drift / 1.5, epsilon * pressureError / 0.08)
+                }
                 if d > maxDist {
                     maxDist = d
                     maxIndex = i

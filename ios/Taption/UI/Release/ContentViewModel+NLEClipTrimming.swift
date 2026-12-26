@@ -573,6 +573,7 @@ extension ContentViewModel {
 
         let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
+        let decorClipsBefore = decor.document.items.isEmpty ? [] : nleTimelineDrawnClips
         let previousSubtitles = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
@@ -687,7 +688,9 @@ extension ContentViewModel {
         // This one call also re-projects source subtitles and refreshes every
         // unsaved-changes axis (including the NLE axis) via
         // `refreshSubtitleUnsavedChanges()`, so no separate refresh follows.
-        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: previousSubtitles)
+        let decorEdit = decorTrimEdit(clipID: result.clipID, before: decorClipsBefore, leading: edge == .leading)
+        registerNLETimelineEdit(
+            before: editSnapshotBefore, beforeSubtitles: previousSubtitles, decorTimeEdit: decorEdit)
         let undoRegisteredAt = ProcessInfo.processInfo.systemUptime
         let focusedFrame = drawnNLEFocusFrame(
             withinStoredStart: result.timelineStartFrame,
@@ -908,24 +911,6 @@ extension ContentViewModel {
             cutCandidates: timelineMagneticCutBoundaryCandidates()
         )
     }
-
-    func nleTimelineFrameCount(
-        sourceFrameCount: Int,
-        sourceFPS: Double,
-        timelineFPS: Double
-    ) -> Int {
-        let sourceDuration = FrameClockSync.time(
-            for: max(0, sourceFrameCount),
-            fps: FrameClockSync.normalizeFPS(sourceFPS)
-        )
-        return max(
-            0,
-            FrameClockSync.frameCount(
-                duration: sourceDuration,
-                fps: FrameClockSync.normalizeFPS(timelineFPS)
-            )
-        )
-    }
 }
 
 extension NLEClipTrimLivePreviewStore {
@@ -1002,5 +987,24 @@ extension ContentViewModel {
     func applyAgentClipPreview(_ approved: AgentClipPreview) -> Bool {
         guard approved.issue == nil, approved == agentClipPreview() else { return false }
         return adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: approved.delta)
+    }
+}
+
+extension ContentViewModel {
+    private func decorTrimEdit(
+        clipID: String, before: [AISSProjectMappedClip], leading: Bool
+    ) -> DecorStudioPolicy.TimeEdit? {
+        guard let prior = before.first(where: { $0.id == clipID }) else { return nil }
+        let after = nleTimelineDrawnClips
+        guard let current = after.first(where: { $0.id == clipID }) else { return nil }
+        let next = before.lazy.filter {
+            $0.timelineTrackID == prior.timelineTrackID && $0.timelineTrackType == prior.timelineTrackType
+                && $0.timelineTrackOrder == prior.timelineTrackOrder && $0.timelineStartFrame >= prior.timelineEndFrame
+        }.min { $0.timelineStartFrame < $1.timelineStartFrame }
+        let moved = next.flatMap { neighbor in after.first { $0.id == neighbor.id } }
+        return .trim(
+            original: prior.timelineStartFrame..<prior.timelineEndFrame,
+            updated: current.timelineStartFrame..<current.timelineEndFrame, leading: leading,
+            nextStart: next?.timelineStartFrame, updatedNextStart: moved?.timelineStartFrame)
     }
 }

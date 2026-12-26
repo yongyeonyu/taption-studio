@@ -342,7 +342,8 @@ extension ContentViewModel {
             sourceTimecode: videoState.sourceTimecode,
             cutCandidatesOverride: updatedCutCandidates
         )
-        registerNLETimelineEdit(before: beforeTimeline, beforeSubtitles: beforeSubtitles)
+        registerNLETimelineEdit(
+            before: beforeTimeline, beforeSubtitles: beforeSubtitles, decorTimeEdit: .cut(drawnRemovedRanges))
         refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
         refreshNLETimelineUnsavedChanges()
         scheduleNLEMultisourcePlayerRebuild(

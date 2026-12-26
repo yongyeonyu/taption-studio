@@ -54,6 +54,33 @@ nonisolated enum DecorEmoticonCanvasLayout {
         var canChangeTime: Bool { !isLocked && !isAttached }
     }
 
+    struct DepthBand: Equatable, Identifiable {
+        let frames: Range<Int>
+        let depth: Int
+        var id: Int { frames.lowerBound }
+        var level: Int { min(5, depth) }
+    }
+
+    /// Count visible layers in frame space, independent of z order, touch
+    /// padding and minimum display width. Keep a seam when two items swap
+    /// at the same frame even though the net change in depth is zero.
+    static func depthBands(for bars: [Bar]) -> [DepthBand] {
+        var changes: [Int: Int] = [:]
+        for bar in bars where !bar.isHidden && bar.startFrame < bar.endFrameExclusive {
+            changes[bar.startFrame, default: 0] += 1
+            changes[bar.endFrameExclusive, default: 0] -= 1
+        }
+        var bands: [DepthBand] = []
+        var depth = 0
+        var start = 0
+        for frame in changes.keys.sorted() {
+            if depth > 0 { bands.append(DepthBand(frames: start..<frame, depth: depth)) }
+            depth += changes[frame, default: 0]
+            start = frame
+        }
+        return bands
+    }
+
     enum Zone: Equatable, Sendable { case body, start, end }
 
     struct Hit: Equatable, Sendable {

@@ -87,26 +87,15 @@ extension ContentViewModel {
         }
 
         let resolver = ActiveAudioSourceResolver(projectURL: projectURL)
-        let persistedMetadata: AudioEnhancementDerivativeMetadata? = {
-            guard case .restored(let restored) = AudioEnhancementAssetStore.restoreMatchingSource(
-                projectURL: projectURL,
-                sourceMediaURL: originalURL
-            ) else {
-                return nil
-            }
-            return restored.manifest.derivativeMetadata
-        }()
-        let persistedEngine = persistedMetadata.map {
-            AudioEnhancementRequestedEngineID(runtimeID: $0.engineID)
-        } ?? .webRTCAudioProcessing
         let resolved = resolver.consumeResolvedURL(originalURL: originalURL) {
-            enhancedURL -> (asset: AVAsset?, derivativeID: String) in
+            enhancedURL, metadata -> (asset: AVAsset?, derivativeID: String, metadata: AudioEnhancementDerivativeMetadata?) in
             guard enhancedURL.standardizedFileURL != originalURL.standardizedFileURL else {
-                return (nil, "")
+                return (nil, "", nil)
             }
             return (
                 compositionBuilder(originalAsset, enhancedURL),
-                enhancedURL.lastPathComponent
+                enhancedURL.lastPathComponent,
+                metadata
             )
         }
 
@@ -132,10 +121,12 @@ extension ContentViewModel {
                 )
             }
             audioEnhancementSessionOwner.featureCoordinator.restorePersistedSelection(
-                engine: persistedEngine,
+                engine: enhanced.metadata.map {
+                    AudioEnhancementRequestedEngineID(runtimeID: $0.engineID)
+                } ?? .webRTCAudioProcessing,
                 selection: .enhanced,
                 derivativeID: enhanced.derivativeID,
-                metadata: persistedMetadata
+                metadata: enhanced.metadata
             )
             logAudioEnhancementPlaybackRoute(
                 resolution: .enhanced,

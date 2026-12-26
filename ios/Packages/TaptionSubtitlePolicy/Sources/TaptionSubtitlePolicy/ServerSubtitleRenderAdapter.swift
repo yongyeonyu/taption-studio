@@ -32,7 +32,9 @@ public struct ServerSubtitleFrameRange: Equatable, Sendable {
 
     public init(startFrame: Int, endFrameExclusive: Int) {
         self.startFrame = max(0, startFrame)
-        self.endFrameExclusive = max(self.startFrame + 1, endFrameExclusive)
+        // Int.max has no representable successor, so this range is empty.
+        self.endFrameExclusive = self.startFrame == Int.max
+            ? Int.max : max(self.startFrame + 1, endFrameExclusive)
     }
 
     public func contains(_ frame: Int) -> Bool {
@@ -51,16 +53,16 @@ public enum ServerSubtitleRenderAdapter {
         guard cue.startSeconds.isFinite, cue.endSeconds.isFinite else { return nil }
         let safeFPS = fps.isFinite && fps > 0 ? min(fps, 240) : 30
         let startTime = max(0, cue.startSeconds)
-        let startFrame = max(0, cue.startFrame ?? Int(floor(startTime * safeFPS)))
         let minimumEndTime = startTime + (1 / safeFPS)
         let endTime = max(startTime, cue.endSeconds, minimumEndTime)
-        let endFrame = max(
-            startFrame + 1,
-            cue.endFrameExclusive ?? Int(ceil(endTime * safeFPS))
-        )
+        // Explicit frame coordinates are authoritative. Convert a timestamp
+        // only for a missing coordinate, without trapping on oversized input.
+        guard let start = cue.startFrame ?? Int(exactly: floor(startTime * safeFPS)),
+              let end = cue.endFrameExclusive ?? Int(exactly: ceil(endTime * safeFPS)),
+              start < Int.max else { return nil }
         return ServerSubtitleFrameRange(
-            startFrame: startFrame,
-            endFrameExclusive: endFrame
+            startFrame: start,
+            endFrameExclusive: end
         )
     }
 

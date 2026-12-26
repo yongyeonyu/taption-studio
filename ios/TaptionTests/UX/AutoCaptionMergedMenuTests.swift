@@ -228,7 +228,13 @@ struct AutoCaptionMergedMenuTests {
         #expect(menu.contains("whisperRecognitionMenuState.detailText"))
         #expect(menu.contains("whisperRecognitionMenuState.isRecognitionRunning"))
         #expect(menu.contains("clipAnalysisProgressDetail"))
-        #expect(menu.contains("cutAnalysisRemainingTimeText("))
+        let cutProgress = try sourceSlice(
+            menu,
+            from: "private func cutAnalysisProgressText(",
+            to: "private func cutAnalysisStageTitle("
+        )
+        #expect(cutProgress.contains("detail.currentElapsedSeconds()"))
+        #expect(cutProgress.contains("AppUIStrings.autoCaptionElapsedTimeTemplate"))
         #expect(menu.contains("if shouldShowDetailedRunLog"))
         #expect(menu.contains("text.clip_analysis.estimated_remaining"))
         // Detailed progress is status metadata only; no generated subtitle row
@@ -240,6 +246,13 @@ struct AutoCaptionMergedMenuTests {
         )
         #expect(!detail.contains("activeSubtitleText"))
         #expect(!detail.contains("timelineSubtitles"))
+    }
+
+    @Test func cutProgressAdvancesElapsedTimeWhileWaitingForAnEstimate() {
+        let progress = VideoClipAnalysisProgressEstimator.initial(precisionStep: 0, totalFrames: 90)
+        #expect(!progress.hasEstimatedRemainingRange)
+        #expect(progress.currentElapsedSeconds(uptime: progress.observedUptime - 1) == 0)
+        #expect(progress.currentElapsedSeconds(uptime: progress.observedUptime + 3) == 3)
     }
 
     @Test func combinedRunTimingUsesMonotonicUptimeAndLocalizedCompactCopy() throws {

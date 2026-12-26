@@ -11,23 +11,139 @@ import Foundation
 nonisolated enum DecorHandwritingStrokeAudioEngine {
     static let sampleRate = 44_100
     static let defaultVolume: Float = 0.85
-    static let minimumDotDurationSeconds = 0.055
-    static let attackFadeSeconds = 0.008
-    static let releaseFadeSeconds = 0.018
+    // generate_handwriting_sfx.py stores six tip contacts followed by two
+    // circular beds of real light and firm writing. All offsets are PCM frames.
+    static let contactFrames = 3_528
+    static let bedFrames = 88_200
+    static let bedStart = 6 * contactFrames
+    static let bankFrames = bedStart + 2 * bedFrames
+
+    nonisolated struct Motion: Equatable, Sendable {
+        var level: Double
+        var blend: Double
+        var rate: Double
+        var tangentX = 0.0
+        var tangentY = 0.0
+
+        static let still = Motion(level: 0, blend: 0, rate: 1)
+
+        // dx and dy are fractions of the full canvas width, independent of
+        // how tightly the finished drawing was cropped.
+        static func writing(dx: Double, dy: Double, seconds: Double, force: Double) -> Motion {
+            let distance = hypot(dx, dy)
+            let speed = distance / max(0.001, seconds)
+            guard speed > 0.002 else { return .still }
+            let v = speed / (speed + 0.38)
+            let p = min(1, max(0, force))
+            let direction = (dy + 0.45 * dx) / distance
+            return Motion(
+                level: min(1, speed / 0.035) * (0.28 + 0.82 * v) * (0.5 + 0.5 * p),
+                blend: max(0, min(1, 0.66 * p + 0.32 * v + 0.15 * direction - 0.17)),
+                rate: 0.79 + 0.43 * v + 0.06 * direction - 0.04 * p,
+                tangentX: dx / distance, tangentY: dy / distance
+            )
+        }
+    }
 
     nonisolated struct VelocitySample: Equatable, Sendable {
-        let fraction: Double
-        let gain: Float
+        let untilSeconds: Double
+        let motion: Motion
     }
 
     nonisolated struct StrokeAudioSpan: Equatable, Sendable {
         let strokeIndex: Int
         let startSeconds: Double
         let endSeconds: Double
+        let contactForce: Double
         let velocityProfile: [VelocitySample]
+    }
 
-        var durationSeconds: Double {
-            max(0, endSeconds - startSeconds)
+    nonisolated struct Bank: Sendable {
+        let pcm: [Int16]
+        let impact: Double
+        let dragGain: Double
+
+        init?(id: String, bundle: Bundle = .main) {
+            guard let preset = DecorHandwritingSoundCatalog.preset(for: id),
+                  let samples = PCMBankCache.shared.samples(for: preset.id, bundle: bundle),
+                  samples.count == bankFrames else { return nil }
+            pcm = samples
+            dragGain = preset.id == "chalk" ? 0.75 : 0.90
+            switch preset.id {
+            case "chalk": impact = 0.97
+            case "ballpoint_pen", "whiteboard_marker": impact = 0.50
+            case "pencil_soft": impact = 0.22
+            default: impact = 0.32
+            }
+        }
+    }
+
+    /// Shared by the live pen monitor and the offline timeline renderer.
+    /// No file I/O, random numbers or per-sample searches in the render path.
+    nonisolated struct Voice {
+        private let contact: Int
+        private let hitGain: Double
+        private var age = 0
+        private var previous = Motion.still
+        private var turn = 0.0
+        private var soft: Double
+        private var firm: Double
+        private var current = Motion.still
+        private let variation: Double
+
+        init(index: Int, force: Double) {
+            contact = (index % 6) * contactFrames
+            hitGain = 0.45 + 0.55 * force
+            soft = Double(index * 33_689 % bedFrames)
+            firm = Double(index * 19_123 % bedFrames)
+            variation = 0.976 + 0.008 * Double((index * 5 + 3) % 7)
+        }
+
+        private func texture(_ samples: [Int16], _ base: Int, _ phase: Double) -> Double {
+            let i = Int(phase)
+            let a = Double(samples[base + i])
+            let b = Double(samples[base + (i + 1 == bedFrames ? 0 : i + 1)])
+            return a + (b - a) * (phase - Double(i))
+        }
+
+        mutating func next(bank: Bank, motion: Motion) -> Double {
+            // Smooth velocity, surface and pitch over a few milliseconds.
+            // Snap the last fraction of a fade to zero during a held pen.
+            if previous.tangentX != motion.tangentX || previous.tangentY != motion.tangentY {
+                if previous.level > 0 && motion.level > 0 {
+                    let dot = previous.tangentX * motion.tangentX + previous.tangentY * motion.tangentY
+                    turn = max(turn, min(1, max(0, (1 - dot) * 0.72)))
+                }
+                previous = motion
+            }
+            // The tip briefly slows on a corner before sweeping out again.
+            let target = motion.level * (1 - 0.68 * turn)
+            current.level += (target - current.level) * (target < current.level ? 0.009 : 0.0032)
+            turn *= 0.9986
+            current.blend += (motion.blend - current.blend) * 0.005
+            current.rate += (motion.rate - current.rate) * 0.005
+            var sample = 0.0
+            if age < contactFrames {
+                sample = Double(bank.pcm[contact + age]) * hitGain * bank.impact
+            }
+            if current.level > 0.0001 {
+                let a = texture(bank.pcm, bedStart, soft)
+                let b = texture(bank.pcm, bedStart + bedFrames, firm)
+                let mix = current.blend
+                let power = 1 + 1.55 * mix * (1 - mix)
+                let onset = min(1, Double(age) / 950)
+                sample += (a + (b - a) * mix) * current.level * power * bank.dragGain * onset
+                soft += current.rate * variation
+                firm += current.rate * (2.026 - variation)
+                if soft >= Double(bedFrames) { soft -= Double(bedFrames) }
+                if firm >= Double(bedFrames) { firm -= Double(bedFrames) }
+            }
+            if age < contactFrames { age += 1 }
+            // Leave ordinary samples untouched. Round only overlapping peaks.
+            let excess = abs(sample) - 24_000
+            if excess <= 0 { return sample }
+            let limited = 24_000 + 8_000 * excess / (8_000 + excess)
+            return sample < 0 ? -limited : limited
         }
     }
 
@@ -53,6 +169,8 @@ nonisolated enum DecorHandwritingStrokeAudioEngine {
                 return nil
             }
             let format = file.processingFormat
+            guard file.length == AVAudioFramePosition(bankFrames),
+                  format.sampleRate == Double(sampleRate), format.channelCount == 1 else { return nil }
             let frameCount = AVAudioFrameCount(file.length)
             guard frameCount > 0,
                   let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else {
@@ -86,267 +204,170 @@ nonisolated enum DecorHandwritingStrokeAudioEngine {
         }
     }
 
-    /// Computes exact per-stroke audio spans aligned 1-to-1 with
-    /// `DecorDrawingPlayback.inkTimes(_:)` and `DecorInkDrawing.draw(...)`.
-    /// Pen-lift pauses between strokes are left strictly absent (pure silence).
+    /// Reuse the drawing's shortened inter-stroke pauses and the same clock
+    /// that DecorInkDrawing uses for each replay mode.
     static func strokeSpans(for item: DecorItem, fps: Double) -> [StrokeAudioSpan] {
-        guard !item.isHidden,
-              item.frameCount > 0,
-              case .drawing(let rawDrawing) = item.content else {
-            return []
-        }
-        let drawing = rawDrawing.normalized()
-        guard !drawing.strokes.isEmpty else { return [] }
+        guard !item.isHidden, item.opacity > 0.001, item.frameCount > 0, case .drawing(let ink) = item.content else { return [] }
+        let drawing = ink.normalized()
         let rate = max(1, fps)
-        let itemDurationSeconds = Double(item.frameCount) / rate
+        let limit = Double(item.frameCount) / rate
         let (times, totalMS) = DecorDrawingPlayback.inkTimes(drawing)
-
-        let effectiveEntranceFrames = min(
-            max(1, item.animation.entranceFrames),
-            max(1, item.frameCount / 2)
-        )
-        let scaleSecondsPerMS: Double
+        let scale: Double
         switch drawing.playback {
         case .asWritten:
-            scaleSecondsPerMS = 1.0 / (1_000.0 * drawing.speed)
+            scale = 0.001 / drawing.speed
         case .fitEntrance:
-            let entranceSeconds = Double(effectiveEntranceFrames) / rate
-            scaleSecondsPerMS = totalMS > 0 ? entranceSeconds / Double(totalMS) : 0
+            // The drawing owns this clock, independent of the exit animation.
+            scale = Double(max(1, item.animation.entranceFrames)) / rate / Double(max(1, totalMS))
         case .none:
-            guard item.animation.entrance == .writeOn else {
-                return []
-            }
-            let entranceSeconds = Double(effectiveEntranceFrames) / rate
-            scaleSecondsPerMS = totalMS > 0 ? entranceSeconds / Double(totalMS) : 0
+            guard item.animation.entrance == .writeOn else { return [] }
+            let frames = min(max(1, item.animation.entranceFrames), max(1, item.frameCount / 2))
+            scale = Double(frames) / rate / Double(max(1, totalMS))
         }
 
         var spans: [StrokeAudioSpan] = []
-        spans.reserveCapacity(drawing.strokes.count)
         for (index, stroke) in drawing.strokes.enumerated() {
-            guard index < times.count else { break }
-            let strokeTimes = times[index]
-            guard let firstMS = strokeTimes.first, let lastMS = strokeTimes.last else {
-                continue
+            let clock = times[index]
+            guard let first = clock.first, let last = clock.last, let tip = stroke.points.first else { continue }
+            let start = Double(first) * scale
+            guard start < limit else { break }
+            // A tap with no measured duration gets only a contact. Never
+            // extend a real short stroke, or let a tap cover the next onset.
+            let next = index + 1 < times.count ? times[index + 1].first : nil
+            let end = last > first ? Double(last) * scale
+                : min(start + 0.044, next.map { Double($0) * scale } ?? limit)
+            guard end > start else { continue }
+            var profile: [VelocitySample] = []
+            profile.reserveCapacity(clock.count)
+            for i in clock.indices.dropFirst() where clock[i] > clock[i - 1] {
+                let a = stroke.points[i - 1]
+                let b = stroke.points[i]
+                let elapsed = Double(clock[i] - clock[i - 1]) * scale
+                let motion = Motion.writing(
+                    dx: (b.x - a.x) * drawing.widthFraction,
+                    dy: (b.y - a.y) * drawing.widthFraction / drawing.aspectRatio,
+                    seconds: elapsed, force: (a.force + b.force) * 0.5)
+                let until = Double(clock[i] - first) * scale
+                profile.append(VelocitySample(untilSeconds: until, motion: motion))
+                if start + until >= limit { break }
             }
-            let rawStart = Double(firstMS) * scaleSecondsPerMS
-            var rawEnd = Double(lastMS) * scaleSecondsPerMS
-            if rawEnd - rawStart < 0.045 {
-                rawEnd = rawStart + minimumDotDurationSeconds
-            }
-            guard rawStart < itemDurationSeconds else { continue }
-            let clampedStart = max(0, rawStart)
-            let clampedEnd = min(itemDurationSeconds, rawEnd)
-            guard clampedEnd > clampedStart + 0.005 else { continue }
-
-            let profile = buildVelocityProfile(
-                stroke: stroke,
-                strokeTimes: strokeTimes,
-                aspectRatio: drawing.aspectRatio
-            )
             spans.append(StrokeAudioSpan(
-                strokeIndex: index,
-                startSeconds: clampedStart,
-                endSeconds: clampedEnd,
-                velocityProfile: profile
-            ))
+                strokeIndex: index, startSeconds: start, endSeconds: min(limit, end),
+                contactForce: tip.force, velocityProfile: profile))
         }
         return spans
     }
 
-    /// Total duration covering the end of the last active stroke.
     static func totalDuration(of spans: [StrokeAudioSpan]) -> Double {
-        spans.map(\.endSeconds).max() ?? 0
+        spans.last?.endSeconds ?? 0
     }
 
-    /// Realistic 3-stroke preview pattern (with crisp pen-lift silence gaps)
-    /// used in handwriting settings preview.
+    /// A turn, a small mark, a dot and a longer sweep. Preview goes through
+    /// the same motion and contact code as an actual saved drawing.
     static func previewStrokeSpans() -> [StrokeAudioSpan] {
-        [
-            StrokeAudioSpan(
-                strokeIndex: 0,
-                startSeconds: 0.00,
-                endSeconds: 0.22,
-                velocityProfile: [
-                    .init(fraction: 0.0, gain: 0.72),
-                    .init(fraction: 0.45, gain: 0.96),
-                    .init(fraction: 1.0, gain: 0.74),
-                ]
-            ),
-            StrokeAudioSpan(
-                strokeIndex: 1,
-                startSeconds: 0.33,
-                endSeconds: 0.66,
-                velocityProfile: [
-                    .init(fraction: 0.0, gain: 0.62),
-                    .init(fraction: 0.5, gain: 0.86),
-                    .init(fraction: 1.0, gain: 0.58),
-                ]
-            ),
-            StrokeAudioSpan(
-                strokeIndex: 2,
-                startSeconds: 0.76,
-                endSeconds: 1.02,
-                velocityProfile: [
-                    .init(fraction: 0.0, gain: 0.75),
-                    .init(fraction: 0.4, gain: 1.00),
-                    .init(fraction: 1.0, gain: 0.68),
-                ]
-            ),
-        ]
+        let ink = DecorDrawing(strokes: [
+            .init(points: [
+                .init(x: 0, y: 0.2, timeMS: 0, force: 0.65),
+                .init(x: 0.42, y: 0.1, timeMS: 155, force: 0.85),
+                .init(x: 0.4, y: 0.68, timeMS: 305, force: 0.45)
+            ]),
+            .init(points: [
+                .init(x: 0.52, y: 0, timeMS: 408, force: 0.84),
+                .init(x: 0.54, y: 0.65, timeMS: 545, force: 0.7)
+            ]),
+            .init(points: [.init(x: 0.72, y: 0.2, timeMS: 686, force: 0.65)]),
+            .init(points: [
+                .init(x: 0, y: 0.8, timeMS: 850, force: 0.32),
+                .init(x: 0.2, y: 0.86, timeMS: 1050, force: 0.56),
+                .init(x: 0.8, y: 0.92, timeMS: 1190, force: 0.98),
+                .init(x: 1, y: 0.88, timeMS: 1270, force: 0.35)
+            ])
+        ], aspectRatio: 1.8, playback: .asWritten)
+        return strokeSpans(for: DecorItem(
+            id: "preview", startFrame: 0, endFrameExclusive: 60, content: .drawing(ink)), fps: 30)
     }
 
-    /// Renders a stroke-synchronized 44.1 kHz mono 16-bit PCM WAV buffer where
-    /// audio plays strictly during active strokes and is exact zero between them.
     static func renderStrokeSyncedWAV(
-        spans: [StrokeAudioSpan],
-        soundEffectID: String,
-        sampleRate: Int = sampleRate,
-        bundle: Bundle = .main
+        spans: [StrokeAudioSpan], soundEffectID: String,
+        sampleRate: Int = sampleRate, bundle: Bundle = .main
     ) -> Data? {
-        guard !spans.isEmpty,
-              let bank = PCMBankCache.shared.samples(for: soundEffectID, bundle: bundle),
-              bank.count > 128 else {
-            return nil
-        }
+        guard sampleRate == Self.sampleRate, !spans.isEmpty,
+              let bank = Bank(id: soundEffectID, bundle: bundle) else { return nil }
+        let rate = Double(sampleRate)
         let duration = totalDuration(of: spans)
-        guard duration > 0.005 else { return nil }
-        let totalSamples = max(1, Int(ceil(duration * Double(sampleRate))))
-        var output = [Int16](repeating: 0, count: totalSamples)
-        let attackSamples = max(1, Int(Double(sampleRate) * attackFadeSeconds))
-        let releaseSamples = max(1, Int(Double(sampleRate) * releaseFadeSeconds))
-        let bankCount = bank.count
-
-        for span in spans {
-            let startIdx = max(0, min(totalSamples, Int((span.startSeconds * Double(sampleRate)).rounded())))
-            let endIdx = max(startIdx, min(totalSamples, Int((span.endSeconds * Double(sampleRate)).rounded())))
-            let length = endIdx - startIdx
-            guard length > 0 else { continue }
-
-            // Vary starting offset per stroke so consecutive strokes sound natural.
-            let baseOffset = (span.strokeIndex * 19_123) % bankCount
-            let effectiveAttack = min(attackSamples, max(1, length / 3))
-            let effectiveRelease = min(releaseSamples, max(1, length / 3))
-
-            for local in 0..<length {
-                let fraction = length > 1 ? Double(local) / Double(length - 1) : 0
-                let velocityGain = interpolateGain(profile: span.velocityProfile, at: fraction)
-                var envelope: Double = 1.0
-                if local < effectiveAttack {
-                    envelope = Double(local + 1) / Double(effectiveAttack)
-                } else if local >= length - effectiveRelease {
-                    envelope = Double(length - local) / Double(effectiveRelease)
+        // Validate every span before converting to frames or allocating the WAV.
+        guard !Task.isCancelled, duration > 0,
+              let total = Int(exactly: ceil(duration * rate)), total <= Int((UInt32.max - 36) / 2),
+              spans.allSatisfy({
+                  $0.startSeconds >= 0 && $0.startSeconds <= $0.endSeconds && $0.endSeconds <= duration
+                      && $0.strokeIndex >= 0 && $0.strokeIndex <= Int.max / 33_689
+              }) else { return nil }
+        // Render into the final zero-filled payload. Gaps stay silent without a
+        // second full-length PCM array or a copy when writing the header.
+        var wave = silentWAV(frameCount: total, sampleRate: sampleRate)
+        let completed = wave.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) -> Bool in
+            for span in spans {
+                guard !Task.isCancelled else { return false }
+                let start = Int((span.startSeconds * rate).rounded())
+                let end = min(total, Int((span.endSeconds * rate).rounded()))
+                let count = end - start
+                guard count > 1 else { continue }
+                var voice = Voice(index: span.strokeIndex, force: span.contactForce)
+                let release = Double(min(1_235, max(1, count / 3)))
+                var cursor = 0
+                for i in 0..<count {
+                    if i.isMultiple(of: 4_096), Task.isCancelled { return false }
+                    while cursor < span.velocityProfile.count,
+                          Double(i) >= span.velocityProfile[cursor].untilSeconds * rate {
+                        cursor += 1
+                    }
+                    let motion = cursor < span.velocityProfile.count ? span.velocityProfile[cursor].motion : .still
+                    let sample = voice.next(bank: bank, motion: motion)
+                    let envelope = min(1, Double(i) / 16, Double(count - 1 - i) / release)
+                    let value = Int16((sample * envelope).rounded()).littleEndian
+                    bytes.storeBytes(of: value, toByteOffset: 44 + 2 * (start + i), as: Int16.self)
                 }
-                let srcSample = Double(bank[(baseOffset + local) % bankCount])
-                let mixed = Double(output[startIdx + local]) + srcSample * Double(velocityGain) * envelope
-                output[startIdx + local] = Int16(max(-32_767.0, min(32_767.0, mixed.rounded())))
             }
+            return true
         }
-        return encodeWAV(pcm: output, sampleRate: sampleRate)
+        return completed ? wave : nil
     }
 
     static func cacheKey(item: DecorItem, soundEffectID: String, fps: Double) -> String {
         guard case .drawing(let drawing) = item.content else {
             return "\(item.id)|\(soundEffectID)"
         }
-        let d = drawing.normalized()
+        let d = drawing
         var hasher = Hasher()
         hasher.combine(item.id)
         hasher.combine(item.frameCount)
         hasher.combine(item.animation.entrance.rawValue)
         hasher.combine(item.animation.entranceFrames)
         hasher.combine(soundEffectID)
-        hasher.combine(Int((fps * 1_000).rounded()))
+        hasher.combine(fps)
         hasher.combine(d.playback.rawValue)
         hasher.combine(d.speed)
         hasher.combine(d.aspectRatio)
+        hasher.combine(d.widthFraction)
         hasher.combine(d.strokes.count)
         for stroke in d.strokes {
             hasher.combine(stroke.points.count)
-            if let first = stroke.points.first {
-                hasher.combine(first.x)
-                hasher.combine(first.y)
-                hasher.combine(first.timeMS)
-                hasher.combine(first.force)
-            }
-            if let last = stroke.points.last {
-                hasher.combine(last.x)
-                hasher.combine(last.y)
-                hasher.combine(last.timeMS)
-                hasher.combine(last.force)
+            for point in stroke.points {
+                hasher.combine(point.x)
+                hasher.combine(point.y)
+                hasher.combine(point.timeMS)
+                hasher.combine(point.force)
             }
         }
         return "\(item.id)|\(soundEffectID)|\(hasher.finalize())"
     }
 
-    // MARK: - Helpers
-
-    private static func buildVelocityProfile(
-        stroke: DecorDrawing.Stroke,
-        strokeTimes: [Int],
-        aspectRatio: Double
-    ) -> [VelocitySample] {
-        guard stroke.points.count >= 2, strokeTimes.count == stroke.points.count else {
-            let force = stroke.points.first?.force ?? 1.0
-            let gain = Float(0.65 + 0.30 * max(0, min(1, force)))
-            return [.init(fraction: 0, gain: gain), .init(fraction: 1, gain: gain)]
-        }
-        let totalMS = max(1, (strokeTimes.last ?? 0) - (strokeTimes.first ?? 0))
-        let firstMS = strokeTimes[0]
-        let aspect = max(0.05, aspectRatio)
-        var rawSamples: [VelocitySample] = []
-        rawSamples.reserveCapacity(stroke.points.count - 1)
-        for i in 1..<stroke.points.count {
-            let p0 = stroke.points[i - 1]
-            let p1 = stroke.points[i]
-            let dtSec = max(0.004, Double(strokeTimes[i] - strokeTimes[i - 1]) / 1_000.0)
-            let dx = (p1.x - p0.x) * aspect
-            let dy = p1.y - p0.y
-            let speed = hypot(dx, dy) / dtSec // normalized units / sec
-            // Fast sweeps (~2.5+/s) approach 1.0; slow curves (~0.3/s) sit ~0.46.
-            let speedFactor = max(0.0, min(1.0, (speed - 0.15) / 2.2))
-            let pressureFactor = 0.72 + 0.28 * max(0.0, min(1.0, p1.force))
-            let gain = Float(max(0.42, min(1.0, (0.42 + 0.58 * speedFactor) * pressureFactor)))
-            let fraction = Double(strokeTimes[i] - firstMS) / Double(totalMS)
-            rawSamples.append(VelocitySample(fraction: max(0, min(1, fraction)), gain: gain))
-        }
-        // Smooth velocity curve lightly (3-tap moving average) to avoid zipper noise.
-        var smoothed = rawSamples
-        if rawSamples.count >= 3 {
-            for i in 1..<(rawSamples.count - 1) {
-                let avg = (rawSamples[i - 1].gain + rawSamples[i].gain * 2 + rawSamples[i + 1].gain) * 0.25
-                smoothed[i] = VelocitySample(fraction: rawSamples[i].fraction, gain: avg)
-            }
-        }
-        var result: [VelocitySample] = [VelocitySample(fraction: 0, gain: smoothed.first?.gain ?? 0.7)]
-        result.append(contentsOf: smoothed)
-        if result.last?.fraction ?? 0 < 1 {
-            result.append(VelocitySample(fraction: 1, gain: smoothed.last?.gain ?? 0.7))
-        }
-        return result
-    }
-
-    private static func interpolateGain(profile: [VelocitySample], at fraction: Double) -> Float {
-        guard !profile.isEmpty else { return 0.75 }
-        guard fraction > profile[0].fraction else { return profile[0].gain }
-        for i in 1..<profile.count {
-            let prev = profile[i - 1]
-            let next = profile[i]
-            if fraction <= next.fraction {
-                let span = next.fraction - prev.fraction
-                guard span > 1e-6 else { return next.gain }
-                let t = Float((fraction - prev.fraction) / span)
-                return prev.gain + (next.gain - prev.gain) * t
-            }
-        }
-        return profile.last?.gain ?? 0.75
-    }
-
-    private static func encodeWAV(pcm: [Int16], sampleRate: Int) -> Data {
+    private static func silentWAV(frameCount: Int, sampleRate: Int) -> Data {
         let numChannels: UInt16 = 1
         let bitsPerSample: UInt16 = 16
         let blockAlign = numChannels * (bitsPerSample / 8)
         let byteRate = UInt32(sampleRate) * UInt32(blockAlign)
-        let dataSize = UInt32(pcm.count * 2)
+        let dataSize = UInt32(frameCount * 2)
         let riffSize = 36 + dataSize
 
         var data = Data(capacity: 44 + Int(dataSize))
@@ -363,17 +384,13 @@ nonisolated enum DecorHandwritingStrokeAudioEngine {
         data.appendLE(bitsPerSample)
         data.append(contentsOf: "data".utf8)
         data.appendLE(dataSize)
-        pcm.withUnsafeBufferPointer { buffer in
-            if let base = buffer.baseAddress {
-                data.append(UnsafeBufferPointer(start: UnsafeRawPointer(base).assumingMemoryBound(to: UInt8.self), count: Int(dataSize)))
-            }
-        }
+        data.count += Int(dataSize)
         return data
     }
 }
 
 private extension Data {
-    mutating func appendLE<T: FixedWidthInteger>(_ value: T) {
+    nonisolated mutating func appendLE<T: FixedWidthInteger>(_ value: T) {
         var le = value.littleEndian
         Swift.withUnsafeBytes(of: &le) { append(contentsOf: $0) }
     }

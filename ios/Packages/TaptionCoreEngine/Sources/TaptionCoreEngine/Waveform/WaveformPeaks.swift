@@ -32,22 +32,35 @@ public enum WaveformPeaks {
         }
 
         var resolvedDuration = duration ?? 0
-        if resolvedDuration <= 0 {
+        if !resolvedDuration.isFinite || resolvedDuration <= 0 {
             resolvedDuration = Double(samples.count) / Double(sampleRate)
         }
 
-        let totalPoints = max(1, Int(resolvedDuration * Double(pointsPerSecond)))
-        let chunkSize = max(1, samples.count / totalPoints)
-        let trimmedCount = (samples.count / chunkSize) * chunkSize
-        guard trimmedCount > 0 else {
-            return WaveformPeakResult(waveform: [], duration: 0)
-        }
+        // No output column can contain more than one distinct sample when
+        // the requested grid is denser than the input. Clamp before converting
+        // to Int, including when the duration product overflows to infinity.
+        let requestedPoints = resolvedDuration * Double(pointsPerSecond)
+        let totalPoints = requestedPoints >= Double(samples.count)
+            ? samples.count
+            : max(1, Int(requestedPoints))
+        let chunkSize = samples.count / totalPoints
+        let remainder = samples.count % totalPoints
 
         var peaks: [Float] = []
-        peaks.reserveCapacity(min(totalPoints, trimmedCount / chunkSize))
+        peaks.reserveCapacity(totalPoints)
         var cursor = 0
-        while cursor + chunkSize <= trimmedCount, peaks.count < totalPoints {
-            let end = cursor + chunkSize
+        var remainderCarry = 0
+        for _ in 0..<totalPoints {
+            // Distribute the remaining samples across the grid without
+            // overflowing an index or discarding the tail of the recording.
+            var count = chunkSize
+            if remainderCarry >= totalPoints - remainder {
+                remainderCarry -= totalPoints - remainder
+                count += 1
+            } else {
+                remainderCarry += remainder
+            }
+            let end = cursor + count
             var peak: Float = 0
             while cursor < end {
                 peak = max(peak, abs(samples[cursor]))
@@ -57,7 +70,9 @@ public enum WaveformPeaks {
         }
 
         if let maxPeak = peaks.max(), maxPeak > 0.000001 {
-            peaks = peaks.map { $0 / maxPeak }
+            for index in peaks.indices {
+                peaks[index] /= maxPeak
+            }
         }
 
         return WaveformPeakResult(waveform: peaks, duration: resolvedDuration)

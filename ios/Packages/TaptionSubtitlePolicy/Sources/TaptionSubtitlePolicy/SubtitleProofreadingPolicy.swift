@@ -27,10 +27,16 @@ public nonisolated enum SubtitleProofreadingPolicy {
         }
 
         var result: NSRange?
-        for candidate in wordRanges(in: text) {
+        text.enumerateSubstrings(
+            in: text.startIndex..<text.endIndex,
+            options: [.byWords, .localized, .substringNotRequired]
+        ) { _, range, _, stop in
+            let candidate = NSRange(range, in: text)
             if NSLocationInRange(offset, candidate) {
                 result = candidate
-                break
+                stop = true
+            } else if candidate.location > offset {
+                stop = true
             }
         }
         return result
@@ -44,7 +50,8 @@ public nonisolated enum SubtitleProofreadingPolicy {
         guard range.location != NSNotFound,
               range.length > 0,
               range.location >= 0,
-              NSMaxRange(range) <= source.length,
+              range.location < source.length,
+              range.length <= source.length - range.location,
               let resolved = wordRange(
                 containingUTF16Offset: range.location,
                 in: text

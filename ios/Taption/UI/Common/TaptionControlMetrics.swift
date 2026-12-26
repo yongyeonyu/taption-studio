@@ -93,20 +93,6 @@ nonisolated enum TaptionPopupMetrics {
     static let bodyFontSize = TaptionTypographyMetrics.bodyFontSize
     static let metadataFontSize = TaptionTypographyMetrics.metadataFontSize
     static let actionFontSize = TaptionTypographyMetrics.buttonFontSize
-
-    static func resolvedCardWidth(
-        availableWidth: CGFloat,
-        compact: Bool
-    ) -> CGFloat {
-        let preferred = compact ? compactCardWidth : standardCardWidth
-        return min(
-            preferred,
-            max(
-                CGFloat(tokens.popup.minimumCardWidth),
-                availableWidth - contentPadding * 2
-            )
-        )
-    }
 }
 
 nonisolated enum TaptionSettingsDropdownMetrics {

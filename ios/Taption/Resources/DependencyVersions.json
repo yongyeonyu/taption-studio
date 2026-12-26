@@ -100,7 +100,7 @@
     {
       "id": "swift-package-bokki-byoa-swift",
       "name": "bokki-byoa-swift",
-      "version": "1.0.0-rc.6",
+      "version": "1.0.0",
       "kind": "package",
       "sourceOwner": "https://github.com/yongyeonyu/bokki-byoa-swift.git",
       "scope": "shipping"

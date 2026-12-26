@@ -18,9 +18,8 @@ multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 ## Current state (2026-12-26)
 
 - **On sale:** 00.03.79 (387), iPad-only, paid upfront (read 2026-12-04:
-  KR 22,000원, US$14.99), no in-app purchase. App Store read 2026-12-08:
-  READY_FOR_SALE (`ios/Reports/IPDXCU1201/result.md`, FREREL1205 section).
-  No later App Store read; read it again before saying what is on sale.
+  KR 22,000원, US$14.99), no in-app purchase. App Store version rechecked
+  2026-12-27 (`ASCPRV1227`). The iPad previews are on the 00.03.80 draft.
 - **TestFlight only, none submitted for review:** 00.03.80 (388), 00.03.81
   (389, 2026-12-10), 00.03.82 (390, 2026-12-11), 00.03.85 (393,
   2026-12-14, PR #99 `8ef4f904d`), 00.03.92 (400, 2026-12-20), 00.03.92
@@ -331,9 +330,9 @@ log or recording. Procedure: `taption-device-handoff`.
   `screen_view`, one export with `feature_used` and `perf`, one problem
   report; nothing sent with the switch off; no file or project name in
   PostHog.
-- App Store image/video refresh `ASOGEN1115` was paused until December 2026:
-  check generation credits before resuming (`W5`; `BEZELS1208` bezel tooling
-  is in `main`).
+- App Store media (`W5`). Check generation credits before resuming the
+  separate image work (`ASOGEN1115`, `BEZELS1208`). See 2B and 2C for
+  the remaining app preview checks (`ASCPRV1227`).
 
 ### PV-005 — Sealed cut analysis v1.1 on real footage
 
@@ -562,9 +561,13 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
   front one on top) and a read-only emoticon lane inside the global canvas
   box replace the row under the global canvas. Open: Release stack
   gate; photo cutout, animated
-  stickers, pack export/import, stickers following caption edits and cuts;
-  BOKKI Editor adoption of the shared kit; emoticons into
-  the LumaFusion archive later, once a sample archive made in LumaFusion is
+  stickers, pack export/import, linked caption changes and hidden clip
+  restore. CNVNLE1227 adds caption bubble copies, text controls, sequential
+  drawing and decor timing on silence cuts, selected gap close, edge trim
+  and single-clip reordering. See TEXT_STICKER_DECOR_DESIGN.md for speaker
+  positioning across cuts, reusable styles and replay controls. Remaining
+  integration work includes BOKKI Editor adoption of the shared kit and
+  emoticons in the LumaFusion archive once a sample archive made in LumaFusion is
   available (owner 3-1) (`EMOTICON_INTERCHANGE_DESIGN.md`). `DECVID1214` (owner
   2026-12-14): the transparent subtitle video now draws the emoticons under
   the subtitles; in source with behavior tests
@@ -694,7 +697,8 @@ Every new feature first satisfies `FEATURE_BOUNDARIES.md`.
 - **FEAT-008 / 020 / 021 / 023 Word Motion** (caption motion of the words
   themselves; separate from `FEAT-034`).
 - **FEAT-011 / 025 / 026 Audio lanes, TTS and dubbing** (lane model in
-  `LAYDRG1205` stage 3; provider blocked on `EXP-002`).
+  `LAYDRG1205` stage 3). Evaluate the [subtitle TTS proposal](../product_behavior/SUBTITLE_TTS_DESIGN.md)
+  (`QWNTTS1227`) under `EXP-002` before enabling a provider.
 - **FEAT-003 LumaFusion package**, **FEAT-004 Pexels import**, **FEAT-010
   Export profiles**, **FEAT-018 Storyboard handoff.**
 - Unapproved design records: `FCPXML_STYLE_LEARNING_1208.md` (`FCPCUT1208`),
@@ -752,7 +756,7 @@ nothing. Evidence goes to `ios/Reports/<ID>/`. Rules:
 | W2 | See the Korean copy on the installed candidate | `RB-004` | Owner |
 | W3 | Confirm the Korean App Store description (keywords saved 2026-12-04, `STOREKO1204`) | `PV-004` | Owner |
 | W4 | Serve the public site and privacy page; support mailbox receives mail | `PV-004` | Owner / hosting |
-| W5 | App Store image/video refresh | `PV-004`, `ASOGEN1115` | Credits check |
+| W5 | Store images and preview checks in 2B and 2C | `PV-004`, `ASOGEN1115`, `ASCPRV1227` | Credits for images, release build for previews |
 | W6 | When to measure timeline performance | — | Low Mac load |
 | W7 | Privacy label and page for the next candidate (PostHog diagnostics and analytics, Cartesia if `D3`), PostHog "Anonymize IPs" | `PV-004` | Owner |
 | W9 | Relay deploy inputs (Apple root certificate, Team ID, bundle ID, environment, validation categories) and approval for D1, secrets incl. `CHALLENGE_SECRET`, deploy | `FEAT-031` | Owner |
@@ -764,6 +768,12 @@ Prepare once per session: install, read back version/build, take the device
 queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 
 #### 2A. iPad
+
+- [ ] **THEMEQ1227** Check dark, light, both split directions and a saved
+  custom theme on the next approved build. Compare black/white subtitle colour
+  values, chapter copy states, marker counts, grid/adjust/rotate, handwriting,
+  overlap times and playback arrows. Check readability during tap, drag,
+  playback and selection changes, with VoiceOver and larger type.
 
 - [ ] **BGRESM1224 / CARTPR1223 background analysis, `-5` resume & background encoding** (`00.03.94 / 403` installed on iPad Pro `00008112-000964980E45401E`, `Documents` `876 → 876`; `unit-tests` 160/160 + 896 KB stack gate + `TaptionPhysicalUITests` `-O` build passed; live XCUITest blocked because iPad went `unavailable` before `test-without-building`): reconnect iPad Pro and run `testPhysicalDeviceVideoExportContinuesAfterBackgrounding`, `testPhysicalDeviceVADContinuesAfterBackgrounding`, and `testPhysicalDeviceAutoTranslationContinuesAfterBackgrounding` + live Cartesia direct-video background switch check (`ios/Reports/BGRESM1224/result.md`).
 
@@ -895,6 +905,14 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   dragged position: an exported frame matches the preview; frame count, FPS and
   subtitle timing equal the source; HEVC with a keyframe every second
   (`ffprobe`); Speed Cut shows the not-applied notice.
+- [ ] **CNVNLE1227**. On iPad, make a bubble on a compressed timeline,
+  move it, then check the next caption for that speaker. Edit Korean text,
+  wrap width, three outlines and alpha. Cut silence, trim, reorder clips, close a gap,
+  undo, redo and reopen. Sequence two drawings with the same start. Compare
+  stroke sound, the last frame and subtitle visibility in preview, burned
+  video, transparent video and Final Cut export. Measure dense projection
+  under load on device. The parallel Debug timing exceeded its threshold
+  once, while isolated Debug and optimized runs passed.
 - [ ] **FEAT-034 stickers on the Emoticon Canvas** (392). From the
   emoticon row under the subtitle segments, portrait and landscape: bars line
   up with the subtitle blocks and move with them in playback, scrub and pinch;
@@ -988,15 +1006,21 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   392 over the app (backup taken, `DEVALL1213/backup`), read back, then the
   unit suite in chunks; the UI-test lane already runs
   (`/Volumes/TaptionScratch2/DEVALL1213/uitest.sh`).
-- [ ] **EMOTRM1227** — iPad에서 별도 프로젝트로 짧은 이모티콘 양끝 길이 조절, 겹친 위치 팝업에서 뒤쪽 항목 선택·편집, 실행 취소와 저장 후 복원을 확인한다.
-- [ ] **DUPCAP1226 / DUPUI1226A / EMOTRM1227** — 중복만 있는 팝업에서 타이밍 겹침 해결 안내가 나오지 않도록 구분하고 BMW 740의 22:10.31 행에서 재확인한다. 정확히 50%인 행과 완전 일치 행, 원문 보존, 스크럽·수정·실행 취소 후 갱신을 확인한다. 별도 복제본으로 자동 자막을 생성해 인식 경계의 반복 제거와 다른 화자·고유 문구 보존을 원음과 대조한다.
+- [ ] **REVAUD1227** — iPad에서 여러 영상의 메타데이터를 읽는 도중 다른 프로젝트를 열어 영상과 파형이 유지되는지 확인한다. 한글 조합을 같은 글자로 확정한 뒤 추가 입력만 실행 취소되는지, 보정 음원 재개와 원본 전환, 스티커가 많은 프로젝트를 오갈 때의 메모리, 긴 필기 재생과 내보내기 싱크를 확인한다. 같은 ID의 자막이 겹치는 투명 MOV는 실제 출력 프레임도 대조한다.
+- [ ] **EMOTXT1227** — iPad에서 텍스트 스티커와 말풍선을 추가한 뒤 한글 조합·삭제·줄바꿈·붙여넣기 중 미리보기와 선택 범위가 즉시 바뀌는지 확인한다. 등장 효과 첫 프레임, 다른 항목 선택, 한 번의 실행 취소, 저장 후 재열기와 내보내기도 대조한다.
+- [ ] **EMOXFM1227** — iPad에서 스티커·자막 스티커·말풍선·도형·손글씨를 선택하고 네 모서리 크기 조절, 회전 손잡이, 두 손가락 확대·회전·이동과 한 손가락 전환이 지연이나 튐 없이 이어지는지 확인한다. 격자·잠금·재생·작은 항목·화면 가장자리, 한 번의 실행 취소, VoiceOver, 저장 후 재열기 및 조절점 없는 실제 내보내기를 대조한다.
+- [ ] **STKGRD1227** — iPad에서 겹침 1~5개와 6개 이상인 구간의 경계, 확대·전체 타임라인의 색, 중첩 선택과 길이 조절을 확인한다. 가로·세로 캔버스에서 그리드 4·8·16칸, 이동 중 중심 스냅, 조정 후 복귀, 끄기와 실행 취소를 확인한다. 새 일러스트 12개 분류와 기존 스티커가 저장·재열기 후 유지되고 그리드가 내보낸 영상에 보이지 않는지 확인한다.
+- [ ] **EMOTRM1227** — iPad 423에서 짧은 이모티콘 양끝 조절, 중첩 팝업의 뒤쪽 항목 선택·편집 및 실행 취소 확인 완료. 별도 프로젝트 저장 후 다시 열어 길이 복원을 확인한다.
+- [ ] **DUPCAP1226 / DUPUI1226A / EMOTRM1227** — iPad 423에서 BMW 740의 22:10.31 중복 경고에 타이밍 안내가 사라진 것을 확인했다. 정확히 50%인 행과 완전 일치 행, 원문 보존, 스크럽·수정·실행 취소 후 갱신을 확인한다. 별도 복제본으로 자동 자막을 생성해 인식 경계의 반복 제거와 다른 화자·고유 문구 보존을 원음과 대조한다.
 
 - [ ] **ENDGAP1226 / 2026-12-25–26 iPad Pro checks** (installed build):
   - `ENDGAP1226`: open `BMW 740.finalier`, scrub playhead to the trailing
     silent subtitle (and jump with `>>`) → focus stays on the trailing silent
     segment instead of snapping 6 segments earlier or to the preceding caption.
-  - `HWSFX1226`: preview and export the 7 CC0 writing sound effects; audio
-    tracks each stroke start/end, velocity and silent pen lifts.
+  - `HWSFX1226` / `HWASMR1227`: on iPad, listen to all seven presets,
+    especially chalk. Compare Pencil and finger contact, slow turns, dots,
+    holds and pen lifts with playback and a saved export. Check overlapping
+    drawings, speed changes and silence with writing sounds disabled.
   - `CHPBLK1226`: chapter list Edit/Delete and memo popup respond cleanly
     without triggering background play/pause.
   - `TRNSRT1226`: multi-language auto-translation saves tracks, search field
@@ -1012,6 +1036,13 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 
 #### 2B. iPhone (before iPhone ships, `FEAT-035`)
 
+- [ ] **THEMEQ1227** Repeat the contrast checks in portrait and landscape.
+  Verify project export scrolls in short windows, VoiceOver Escape closes it,
+  and switching video off disables the target without losing the selection.
+  Run `PhonePopupInventoryUITests.testProjectExportTargetFollowsIncludeVideoAndRetainsSelection()`.
+
+- [ ] **ASCPRV1227** Capture the shipping iPhone and Duo editor in Korean
+  and English before placing previews. The 1920 × 886 library cuts show iPad UI.
 - [ ] **FEAT-002** iPhone editor: first pencil tap keeps the keyboard, key
   column, top bar, tool dock, sheets, landscape, VoiceOver, popups.
 - [ ] **BUG-004** iPhone and iPad side by side.
@@ -1022,6 +1053,10 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 
 #### 2C. Distribution (after 2A is green on one candidate)
 
+- [ ] **PRVSWP1227** Before submission, verify the two iPad previews against
+  the intended release build (00.03.80 draft, build 390 reports 00.03.82).
+  After release, check playback in order (01 then 02, 29.5 s each) in Korean
+  for `ko` and in English for the other 17 localizations.
 - [ ] Next candidate submitted with the `W7` label changes; owner submits on
   the web.
 

@@ -60,11 +60,49 @@ package, never app code.
   filtering, variable-width calligraphic outlining, Catmull-Rom/RDP, QuickShape
   snapping, stroke eraser and writing-effect replay speeds, `HWDONE1213`,
   `HWUX1215`),
-  `DecorAddMenuTab.swift` and `DecorEmojiPack.swift` (171 Fluent Emoji across
-  7 categories) stay in `UI/Release/Features/Decor/`. `SubtitleSegmentsPanelView`
+  `DecorAddMenuTab.swift`, `DecorEmojiPack.swift` and `DecorStudioAssets.swift`
+  (180 original illustrations in 12 categories) stay in
+  `UI/Release/Features/Decor/`. `SubtitleSegmentsPanelView`
   only places the row and the emoticon lane inside the global canvas box, and
   `SubtitleSegmentsPanelLayoutMetrics` only gives it height; which menu is
   open is `DecorCoordinator` state, never `ContentViewModel`'s.
+- `STKGRD1227` keeps preview grid visibility and spacing in
+  `VideoPlayerPanelView`. During video adjustment its original guides take
+  precedence. `DecorCanvasGridPolicy` supplies lines and snapped centers in
+  canvas coordinates to the preview and `DecorCanvasOverlay`. Only the final
+  item transform reaches the document. Both timeline lanes use
+  `DecorEmoticonCanvasLayout.depthBands` for five shades of visible overlap.
+  The Studio artwork and catalog are generated from
+  `ios/Scripts/studio_stickers/`. Keep existing bundled keys and the Fluent
+  resources readable through `DecorImageProvider` for older projects.
+- `EMOXFM1227` keeps screen-space selection handles, proportional sizing
+  and two-touch geometry in `DecorCanvasTransform`. `DecorCanvasUIView`
+  owns finger tracking and the gesture baseline. `DecorCoordinator`
+  supplies the live transform to the preview through `canvasTransformChanged`.
+  Timeline and property edits retain their published preview. The last
+  touch commits one existing `DecorTransform` through the decoration binding.
+  Cancellation, document replacement and read-only mode discard the preview.
+  Handles and guides stay out of the saved project and exported video.
+- CNVNLE1227 keeps bubble placement, style selection, ink sequencing and
+  displayed-frame time edits in DecorStudioPolicy. DecorTabView previews
+  transient styles. ContentViewModel+Decor commits through DecorCoordinator.
+  The NLE registration in ContentViewModel+SubtitleEdit records both decor
+  snapshots in the clip edit. FinalierDecorKit stores optional CaptionBubble
+  settings, and FinalierDecorRenderKit measures soft lines and draws the
+  resolved backdrop. A bubble copies a cue and leaves subtitle data intact.
+- `EMOTXT1227` keeps the text being composed in `DecorCoordinator` by
+  sticker ID. `DecorStickerTextInput` forwards keyboard changes, including
+  marked text. `DecorCanvasOverlay` uses the draft for drawing and selection
+  bounds and shows the whole text during an entrance effect. `DecorTabView`
+  consumes the draft once on focus loss, selection change or dismissal.
+  Only committed text reaches undo history, the project and export.
+- Handwriting sound uses the existing drawing preset ID and recorded ink.
+  `DecorHandwritingPenMonitor` owns transient pad audio for real touch samples
+  only. `DecorHandwritingStrokeAudioEngine` owns tip contact, friction and
+  motion mapping. `DecorHandwritingSoundPlayer` owns auditions and editor
+  players. `DecorHandwritingAudioMixComposer` keeps overlapping export cues
+  on independent tracks. Bank layout and CC0 sources live in
+  `ios/Scripts/generate_handwriting_sfx.py`.
 - A format change needs both readers. `readableSchemas` is a set, and an older
   reader must treat a missing optional key as its documented default
   (`is_deleted` absent means "nothing was deleted").

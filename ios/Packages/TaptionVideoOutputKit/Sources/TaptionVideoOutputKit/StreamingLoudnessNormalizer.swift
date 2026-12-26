@@ -116,6 +116,7 @@ public nonisolated struct StreamingLoudnessAnalyzer: Sendable {
     private var blockPowers: [Double] = []
     private var frameCount: Int64 = 0
     private var truePeakHistory: [[Double]]
+    private var truePeakCursor: [Int]
     private let truePeakCoefficients: [[Double]]
     private var peakLinear = 0.0
     private var hasFinished = false
@@ -160,17 +161,15 @@ public nonisolated struct StreamingLoudnessAnalyzer: Sendable {
         highPassFilters = Array(repeating: highPass, count: channelCount)
         windowEnergy = Array(repeating: Array(repeating: 0, count: windowFrames), count: channelCount)
         windowEnergySums = Array(repeating: 0, count: channelCount)
-        // Prime the causal FIR with silence so a transient in the first
-        // eleven samples is measured just like a transient later in a stream.
+        // Mirror each fixed-size ring so all 12 taps can be read contiguously.
+        // Silence primes the FIR before the first sample.
         truePeakHistory = Array(
-            repeating: Array(repeating: 0, count: Self.truePeakTapCount - 1),
+            repeating: Array(repeating: 0, count: 2 * Self.truePeakTapCount),
             count: channelCount
         )
+        truePeakCursor = Array(repeating: 0, count: channelCount)
         truePeakCoefficients = (0..<4).map { phase in
             Self.truePeakPolyphaseTaps.map { $0[phase] }
-        }
-        for channel in 0..<channelCount {
-            truePeakHistory[channel].reserveCapacity(Self.truePeakTapCount)
         }
     }
 
@@ -246,11 +245,14 @@ public nonisolated struct StreamingLoudnessAnalyzer: Sendable {
 
     private mutating func appendTruePeakSample(_ sample: Double, channel: Int) {
         peakLinear = max(peakLinear, abs(sample))
-        truePeakHistory[channel].append(sample)
-        if truePeakHistory[channel].count > Self.truePeakTapCount { truePeakHistory[channel].removeFirst() }
-        guard truePeakHistory[channel].count == Self.truePeakTapCount else { return }
+        let cursor = truePeakCursor[channel]
+        truePeakHistory[channel][cursor] = sample
+        truePeakHistory[channel][cursor + Self.truePeakTapCount] = sample
+        truePeakCursor[channel] = cursor + 1 == Self.truePeakTapCount ? 0 : cursor + 1
         for phase in 0..<4 {
-            peakLinear = max(peakLinear, abs(interpolatedPeak(truePeakHistory[channel], phase: phase)))
+            peakLinear = max(peakLinear, abs(interpolatedPeak(
+                truePeakHistory[channel], newestIndex: cursor + Self.truePeakTapCount, phase: phase
+            )))
         }
     }
 
@@ -288,11 +290,11 @@ public nonisolated struct StreamingLoudnessAnalyzer: Sendable {
         )
     }
 
-    private func interpolatedPeak(_ samples: [Double], phase: Int) -> Double {
+    private func interpolatedPeak(_ samples: [Double], newestIndex: Int, phase: Int) -> Double {
         let coefficients = truePeakCoefficients[phase]
         var value = 0.0
         for index in 0..<Self.truePeakTapCount {
-            value += samples[Self.truePeakTapCount - 1 - index] * coefficients[index]
+            value += samples[newestIndex - index] * coefficients[index]
         }
         return value
     }

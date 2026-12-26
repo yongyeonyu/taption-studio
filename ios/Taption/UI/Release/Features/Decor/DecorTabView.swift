@@ -19,22 +19,34 @@ struct DecorTabBinding {
     var openTrackpad: (() -> Void)? = nil
     /// HWFX1213: the writing effect of a handwriting sticker.
     let setDrawingEffect: (String, DecorDrawing.Playback, Double) -> Void
+    var addBubble: () -> Bool = { false }
+    var sequenceInk: (String, Bool) -> Void = { _, _ in }
 }
 
 /// Small pictures of the built-in stickers, drawn once by the same renderer
 /// that draws them on the video.
 @MainActor
 enum DecorThumbnailCache {
-    private static let cache = NSCache<NSString, UIImage>()
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 96
+        cache.totalCostLimit = 16 * 1_024 * 1_024
+        return cache
+    }()
     static let pixelSize = CGSize(width: 320, height: 180)
 
     static func image(for template: DecorTemplate) -> UIImage? {
         if let cached = cache.object(forKey: template.id as NSString) { return cached }
         let keepsOwnText = template.category == DecorLibraryStore.category
         var content = template.content
+        // The illustrated pack has square cells. A 16:9 thumbnail would
+        // shrink its artwork a second time to fit the square button.
+        let thumbnailSize = template.category == DecorEmojiPack.category
+            ? CGSize(width: pixelSize.height, height: pixelSize.height)
+            : pixelSize
         // A sticker fills its thumbnail whatever size it is on the video.
         let environment = DecorRenderEnvironment(
-            canvasSize: pixelSize, framesPerSecond: 30, calmsMotion: true,
+            canvasSize: thumbnailSize, framesPerSecond: 30, calmsMotion: true,
             image: { source, elapsed in
                 DecorImageProvider.shared.image(for: source, elapsedFrames: elapsed, framesPerSecond: 30)
             },
@@ -51,7 +63,7 @@ enum DecorThumbnailCache {
             DecorDocument(items: [item]), atFrame: 300, environment: environment)
         else { return nil }
         let result = UIImage(cgImage: image)
-        cache.setObject(result, forKey: template.id as NSString)
+        cache.setObject(result, forKey: template.id as NSString, cost: image.bytesPerRow * image.height)
         return result
     }
 }
@@ -67,12 +79,9 @@ struct DecorTabView: View {
     @ObservedObject private var handwritingPreferences = DecorHandwritingPreferencesStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
-    @State private var draftText = ""
-    @State private var draftTextItemID: String?
-    @FocusState private var isTextFocused: Bool
     @State private var isHandwritingPresented = false
     @State private var addTab = DecorAddMenuTab.emoji
-    @State private var emojiCategory = DecorEmojiPack.Category.faces
+    @State private var emojiCategory = DecorEmojiPack.Category.pals
     @State private var draftSpeedIndex: Double?
 
     init(binding: DecorTabBinding, panel: DecorCoordinator.EditorPanel) {
@@ -85,6 +94,7 @@ struct DecorTabView: View {
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
     private func text(_ source: String) -> String { appUILocalization.text(source) }
 
+    private static let fontFamilies = UIFont.familyNames.sorted()
     private static let columns = [GridItem(.adaptive(minimum: 96, maximum: 140), spacing: 8)]
     private static let squareColumns = [GridItem(.adaptive(minimum: 64, maximum: 88), spacing: 8)]
     static let colorChoices = ["#FFFFFF", "#000000", "#FFD400", "#FF3B30", "#FF4FA3", "#1E6BFF", "#1FD15A"]
@@ -100,15 +110,12 @@ struct DecorTabView: View {
                 addControls
             }
         }
-        .onChange(of: decor.selectedItemID) { _, _ in
-            // REV389: the draft belongs to the sticker that was selected;
-            // save it before the field shows the newly selected one.
-            commitDraftText()
-            syncDraftText()
+        .onChange(of: decor.selectedItemID) { previous, _ in
+            if let previous { commitDraftText(for: previous) }
         }
-        .onAppear(perform: syncDraftText)
-        // Back to the subtitle list removes this view; keep a pending edit.
-        .onDisappear(perform: commitDraftText)
+        .onDisappear {
+            if let draft = decor.textDraft { commitDraftText(for: draft.itemID) }
+        }
         // HWPAD1213: the handwriting pad takes the whole screen.
         .fullScreenCover(isPresented: $isHandwritingPresented) {
             DecorHandwritingSheet(
@@ -171,6 +178,9 @@ struct DecorTabView: View {
             HStack(spacing: 8) {
                 sectionTitle(AppUIStrings.decorFromSubtitleTitle)
                 Spacer(minLength: 0)
+                iconButton("bubble.left.and.text.bubble.right", AppUIStrings.decorBubbleFromSubtitleTitle, "caption_bubble") {
+                    _ = binding.addBubble()
+                }
                 iconButton("captions.bubble", AppUIStrings.decorFromSubtitleAccessibilityTitle, "from_subtitle") {
                     _ = binding.addFromSubtitle()
                 }
@@ -189,20 +199,20 @@ struct DecorTabView: View {
             } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.black.opacity(0.55))
+                        .fill(palette.surfaceRecessed)
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(palette.chromeInk(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
+                        .strokeBorder(palette.subtleControlStroke, style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
                     VStack(spacing: 8) {
                         Image(systemName: "pencil.and.scribble")
                             .font(.system(size: 32, weight: .regular))
-                            .foregroundStyle(palette.chromeInk(0.9))
+                            .foregroundStyle(palette.primaryText)
                         Text(text(AppUIStrings.decorHandwritingTapToAddTitle))
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(palette.chromeInk(0.95))
+                            .foregroundStyle(palette.primaryText)
                             .multilineTextAlignment(.center)
                         Text(text(AppUIStrings.decorHandwritingTapToAddDescription))
                             .font(.system(size: 12, weight: .regular))
-                            .foregroundStyle(palette.chromeInk(0.68))
+                            .foregroundStyle(palette.secondaryText)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -236,8 +246,8 @@ struct DecorTabView: View {
                                 Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
                             }
                         }
-                        .frame(width: 26, height: 26)
-                        .opacity(isSelected ? 1 : 0.55)
+                        .frame(width: 32, height: 32)
+                        .opacity(isSelected ? 1 : 0.75)
                         .frame(
                             width: TaptionControlMetrics.minimumTouchTargetHeight,
                             height: TaptionControlMetrics.minimumTouchTargetHeight)
@@ -252,15 +262,6 @@ struct DecorTabView: View {
                 }
             }
         }
-    }
-
-    private func syncDraftText() {
-        guard let item = decor.selectedItem, case .text(let sticker) = item.content else {
-            draftTextItemID = nil
-            return
-        }
-        draftTextItemID = item.id
-        draftText = sticker.text
     }
 
     private func sectionTitle(_ source: String) -> some View {
@@ -319,7 +320,7 @@ struct DecorTabView: View {
                 sectionTitle(AppUIStrings.decorSelectedTitle)
                 Spacer(minLength: 0)
                 iconButton("bookmark", AppUIStrings.decorSaveToMyStickersAccessibilityTitle, "save") {
-                    library.add(content: item.content, animation: item.animation)
+                    library.add(content: DecorStudioPolicy.templateContent(item.content), animation: item.animation)
                 }
                 iconButton("plus.square.on.square", AppUIStrings.decorDuplicateAccessibilityTitle, "duplicate") {
                     binding.duplicate(item.id)
@@ -342,26 +343,19 @@ struct DecorTabView: View {
                 }
             }
             if case .text(let sticker) = item.content {
-                TextField(text(AppUIStrings.decorTextFieldPlaceholder), text: $draftText, axis: .vertical)
-                    .lineLimit(1...3)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($isTextFocused)
-                    .onSubmit(commitDraftText)
-                    .onChange(of: isTextFocused) { _, focused in
-                        if !focused { commitDraftText() }
-                    }
-                    .accessibilityLabel(text(AppUIStrings.decorTextFieldPlaceholder))
-                    .accessibilityIdentifier("field.decor.text")
-                colorRow(selected: Self.solidHex(sticker.fill)) { hex in
-                    binding.update(item.id) { item in
-                        guard case .text(var sticker) = item.content else { return }
-                        sticker.fill = .solid(hex)
-                        item.content = .text(sticker)
-                    }
+                DecorStickerTextInput(
+                    decor: decor, itemID: item.id, storedText: sticker.text,
+                    placeholder: text(AppUIStrings.decorTextFieldPlaceholder),
+                    onFinish: { commitDraftText(for: item.id) })
+                    .id(item.id)
+                typeColor(item, selected: Self.solidHex(sticker.fill), title: AppUIStrings.decorColorTitle) {
+                    $0.fill = .solid($1)
                 }
+                typeControls(item, sticker)
             }
             if case .drawing(let drawing) = item.content {
                 drawingEffectRow(item, drawing)
+                inkSequenceControls(item, drawing)
                 drawingBackdropControls(
                     style: Binding(
                         get: { drawing.backdrop?.style ?? .none },
@@ -419,13 +413,6 @@ struct DecorTabView: View {
                         }
                     )
                 )
-            }
-            slider(
-                AppUIStrings.decorSizeTitle, value: item.transform.scale * 100, range: 10...400, id: "size"
-            ) { live, value in
-                var next = item
-                next.transform.scale = value / 100
-                apply(next, live: live)
             }
             slider(
                 AppUIStrings.decorOpacityTitle, value: item.opacity * 100, range: 5...100, id: "opacity"
@@ -591,6 +578,233 @@ struct DecorTabView: View {
         }
     }
 
+    // MARK: - Text sticker inspector
+
+    private func editType(
+        _ item: DecorItem, live: Bool = false, _ edit: (inout DecorTextSticker) -> Void
+    ) {
+        guard !item.isLocked else { return }
+        func mutate(_ target: inout DecorItem) {
+            guard case .text(var value) = target.content else { return }
+            edit(&value)
+            target.content = .text(value)
+        }
+        if live {
+            var next = item
+            mutate(&next)
+            decor.preview(next.normalized())
+        } else {
+            // Re-read on commit so ending text input and changing a control
+            // on the same touch never overwrite one another.
+            binding.update(item.id, mutate)
+        }
+    }
+
+    private func typeColor(
+        _ item: DecorItem, selected: String?, title: String,
+        change: @escaping (inout DecorTextSticker, String) -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            DecorColorWell(hex: selected ?? "#FFFFFF", label: text(title)) { live, hex in
+                editType(item, live: live) { change(&$0, hex) }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                colorRow(selected: selected, title: title) { hex in
+                    editType(item) { change(&$0, hex) }
+                }
+            }
+        }
+        .disabled(item.isLocked)
+        .id(item.id + title)
+    }
+
+    private func typeButton(
+        _ item: DecorItem, _ symbol: String, _ label: String, _ selected: Bool,
+        _ change: @escaping (inout DecorTextSticker) -> Void
+    ) -> some View {
+        iconButton(symbol, label, symbol) { editType(item, change) }
+            .background(RoundedRectangle(cornerRadius: 7)
+                .fill(palette.menuSelectionAccent.opacity(selected ? 0.28 : 0)))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func typeControls(_ item: DecorItem, _ style: DecorTextSticker) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DisclosureGroup(text(AppUIStrings.decorTypographyTitle)) {
+                fontControls(item, style)
+            }
+            DisclosureGroup(text(AppUIStrings.decorTextFinishTitle)) {
+                finishControls(item, style)
+            }
+            DisclosureGroup(text(AppUIStrings.decorEmoticonCanvasBubbleKindTitle)) {
+                bubbleControls(item, style)
+            }
+        }
+        .font(.system(size: 14, weight: .medium))
+        .tint(palette.menuSelectionAccent)
+        .foregroundStyle(palette.chromeInk(0.92))
+        .disabled(item.isLocked)
+        .id(item.id)
+    }
+
+    private func fontControls(_ item: DecorItem, _ style: DecorTextSticker) -> some View {
+        VStack(spacing: 8) {
+            Picker(text(AppUIStrings.subtitleStyleFontTitle), selection: Binding(
+                get: { style.fontFamily },
+                set: { family in editType(item) { $0.fontFamily = family } }
+            )) {
+                Text(text(AppUIStrings.subtitleStyleSystemTabTitle)).tag("")
+                ForEach(Self.fontFamilies, id: \.self) { family in Text(verbatim: family).tag(family) }
+                if !style.fontFamily.isEmpty && !Self.fontFamilies.contains(style.fontFamily) {
+                    Text(verbatim: style.fontFamily).tag(style.fontFamily)
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("picker.decor.font")
+            HStack(spacing: 4) {
+                typeButton(item, "bold", AppUIStrings.subtitleStyleBoldTitle, style.isBold) { $0.isBold.toggle() }
+                typeButton(item, "italic", AppUIStrings.decorItalicTitle, style.isItalic) { $0.isItalic.toggle() }
+                Spacer(minLength: 0)
+                typeButton(item, "text.alignleft", AppUIStrings.decorAlignLeftTitle, style.alignment == .leading) {
+                    $0.alignment = .leading
+                }
+                typeButton(item, "text.aligncenter", AppUIStrings.decorAlignCenterTitle, style.alignment == .center) {
+                    $0.alignment = .center
+                }
+                typeButton(item, "text.alignright", AppUIStrings.decorAlignRightTitle, style.alignment == .trailing) {
+                    $0.alignment = .trailing
+                }
+            }
+            slider(AppUIStrings.subtitleStyleFontSizeTitle, value: style.fontSize,
+                   range: 8...max(480, style.fontSize), id: "type_size") { live, number in
+                editType(item, live: live) { $0.fontSize = number.rounded() }
+            }
+            slider(AppUIStrings.decorTrackingTitle, value: style.tracking, range: -200...1000, id: "tracking") { live, number in
+                editType(item, live: live) { $0.tracking = number.rounded() }
+            }
+            slider(AppUIStrings.subtitleStyleLineSpacingTitle, value: style.lineSpacing * 100,
+                   range: 50...400, id: "line_height") { live, number in
+                editType(item, live: live) { $0.lineSpacing = number.rounded() / 100 }
+            }
+        }
+    }
+
+    private func finishControls(_ item: DecorItem, _ style: DecorTextSticker) -> some View {
+        VStack(spacing: 8) {
+            Stepper(value: Binding(
+                get: { style.outlines.count },
+                set: { count in
+                    editType(item) { sticker in
+                        if count < sticker.outlines.count {
+                            sticker.outlines = Array(sticker.outlines.prefix(count))
+                        } else if count > sticker.outlines.count {
+                            let hex = sticker.outlines.last?.colorHex == "#000000" ? "#FFFFFF" : "#000000"
+                            sticker.outlines.append(DecorOutline(colorHex: hex, width: 8))
+                        }
+                    }
+                }), in: 0...DecorLimits.maximumOutlineCount) {
+                    Text(text(AppUIStrings.decorTextOutlineTitle) + " " + String(style.outlines.count))
+                }
+            .accessibilityIdentifier("stepper.decor.outlines")
+            ForEach(style.outlines.indices, id: \.self) { index in
+                slider(AppUIStrings.decorHandwritingWidthTitle, value: style.outlines[index].width,
+                       range: 0...200, id: "outline_\(index)") { live, number in
+                    editType(item, live: live) {
+                        if $0.outlines.indices.contains(index) { $0.outlines[index].width = number.rounded() }
+                    }
+                }
+                typeColor(item, selected: style.outlines[index].colorHex, title: AppUIStrings.decorTextOutlineTitle) {
+                    if $0.outlines.indices.contains(index) { $0.outlines[index].colorHex = $1 }
+                }
+            }
+            Toggle(text(AppUIStrings.subtitleStyleShadowTitle), isOn: Binding(
+                get: { style.shadow != nil },
+                set: { enabled in editType(item) { $0.shadow = enabled ? DecorShadow() : nil } }))
+            if let shadow = style.shadow {
+                typeColor(item, selected: shadow.colorHex, title: AppUIStrings.subtitleStyleShadowTitle) {
+                    $0.shadow?.colorHex = $1
+                }
+                slider(AppUIStrings.decorBlurTitle, value: shadow.blur, range: 0...200, id: "blur") { live, number in
+                    editType(item, live: live) { $0.shadow?.blur = number.rounded() }
+                }
+                slider(AppUIStrings.subtitleStyleShadowXTitle, value: shadow.offsetX,
+                       range: -400...400, id: "shadow_x") { live, number in
+                    editType(item, live: live) { $0.shadow?.offsetX = number.rounded() }
+                }
+                slider(AppUIStrings.subtitleStyleShadowYTitle, value: shadow.offsetY,
+                       range: -400...400, id: "shadow_y") { live, number in
+                    editType(item, live: live) { $0.shadow?.offsetY = number.rounded() }
+                }
+            }
+        }
+    }
+
+    private func bubbleControls(_ item: DecorItem, _ style: DecorTextSticker) -> some View {
+        VStack(spacing: 8) {
+            Picker(text(AppUIStrings.decorBubbleShapeTitle), selection: Binding(
+                get: { DecorStudioPolicy.BubbleStyle.read(style) },
+                set: { choice in editType(item) { choice.apply(to: &$0) } }
+            )) {
+                Text(text(AppUIStrings.decorHandwritingBackdropNoneTitle)).tag(DecorStudioPolicy.BubbleStyle.off)
+                Text(text(AppUIStrings.decorBubbleAutoTitle)).tag(DecorStudioPolicy.BubbleStyle.auto)
+                Text(text(AppUIStrings.decorBubbleRoundTitle)).tag(DecorStudioPolicy.BubbleStyle.round)
+                Text(text(AppUIStrings.decorBubbleSquareTitle)).tag(DecorStudioPolicy.BubbleStyle.square)
+                Text(text(AppUIStrings.decorBubbleThoughtTitle)).tag(DecorStudioPolicy.BubbleStyle.thought)
+                Text(text(AppUIStrings.decorBubbleShoutTitle)).tag(DecorStudioPolicy.BubbleStyle.shout)
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("picker.decor.bubble_shape")
+            if let backdrop = style.backdrop, DecorStudioPolicy.BubbleStyle.read(style) != .off {
+                typeColor(item, selected: backdrop.fillHex, title: AppUIStrings.decorEmoticonCanvasBubbleKindTitle) {
+                    $0.backdrop?.fillHex = $1
+                }
+                if let bubble = style.captionBubble {
+                    slider(AppUIStrings.decorWrapWidthTitle, value: bubble.wrapWidth,
+                           range: 480...3200, id: "wrap_width") { live, number in
+                        editType(item, live: live) { $0.captionBubble?.wrapWidth = number.rounded() }
+                    }
+                }
+                slider(AppUIStrings.decorHandwritingBackdropThicknessTitle, value: backdrop.paddingX,
+                       range: 0...max(250, backdrop.paddingX), id: "bubble_padding") { live, number in
+                    editType(item, live: live) {
+                        $0.backdrop?.paddingX = number.rounded()
+                        $0.backdrop?.paddingY = (number * 0.62).rounded()
+                    }
+                }
+                if backdrop.shape != .bubbleShout {
+                    slider(AppUIStrings.decorTailTitle, value: backdrop.tailAngleDegrees ?? 90,
+                           range: -360...360, id: "tail_angle") { live, number in
+                        editType(item, live: live) { $0.backdrop?.tailAngleDegrees = number.rounded() }
+                    }
+                }
+            }
+        }
+    }
+
+    private func inkSequenceControls(_ item: DecorItem, _ drawing: DecorDrawing) -> some View {
+        HStack {
+            Text(text(AppUIStrings.decorInkTimingTitle))
+                .font(.system(size: 13))
+                .foregroundStyle(palette.chromeInk(0.86))
+            Spacer(minLength: 0)
+            Menu {
+                Button(text(AppUIStrings.decorHandwritingReplayTitle)) {
+                    binding.setDrawingEffect(item.id, .asWritten, drawing.speed)
+                }
+                Button(text(AppUIStrings.decorInkFitTitle)) { binding.sequenceInk(item.id, false) }
+                Button(text(AppUIStrings.decorInkSequenceTitle)) { binding.sequenceInk(item.id, true) }
+                    .disabled(!DecorStudioPolicy.canSequence(decor.document, selected: item))
+            } label: {
+                Label(text(drawing.playback == .fitEntrance ? AppUIStrings.decorInkFitTitle :
+                            drawing.playback == .none ? AppUIStrings.decorHandwritingBackdropNoneTitle :
+                            AppUIStrings.decorHandwritingReplayTitle), systemImage: "pencil.and.scribble")
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .accessibilityIdentifier("menu.decor.ink_timing")
+        }
+        .disabled(item.isLocked || item.isHidden)
+    }
+
     private func drawingEffectRow(_ item: DecorItem, _ drawing: DecorDrawing) -> some View {
         let isOn = drawing.playback != .none
         let storedIndex = Double(SubtitleTypingEffectSpeedSliderPolicy.index(forSpeed: drawing.speed))
@@ -624,8 +838,8 @@ struct DecorTabView: View {
                     let preset = SubtitleTypingEffectSpeedSliderPolicy.preset(atSliderValue: index)
                     binding.setDrawingEffect(item.id, .asWritten, preset.speed)
                 })
-                .disabled(!isOn)
-                .opacity(isOn ? 1 : 0.35)
+                .disabled(!isOn || drawing.playback == .fitEntrance)
+                .opacity(isOn && drawing.playback != .fitEntrance ? 1 : 0.35)
         }
     }
 
@@ -638,15 +852,11 @@ struct DecorTabView: View {
         }
     }
 
-    private func commitDraftText() {
-        guard let id = draftTextItemID, let item = decor.document.items.first(where: { $0.id == id }),
-              case .text(let sticker) = item.content else { return }
-        guard let committed = Self.committedTextSticker(
-            items: decor.document.items, draftItemID: id, draftText: draftText)
-        else {
-            draftText = sticker.text
-            return
-        }
+    private func commitDraftText(for id: String) {
+        guard let draft = decor.takeTextDraft(for: id),
+              let committed = Self.committedTextSticker(
+                items: decor.document.items, draftItemID: id, draftText: draft.text)
+        else { return }
         binding.update(id) { $0.content = .text(committed) }
     }
 
@@ -686,9 +896,9 @@ struct DecorTabView: View {
         .accessibilityIdentifier("button.decor.\(id)")
     }
 
-    private func colorRow(selected: String?, onSelect: @escaping (String) -> Void) -> some View {
+    private func colorRow(selected: String?, title: String = AppUIStrings.decorColorTitle, onSelect: @escaping (String) -> Void) -> some View {
         HStack(spacing: 8) {
-            Text(text(AppUIStrings.decorColorTitle))
+            Text(text(title))
                 .font(.system(size: 13))
                 .foregroundStyle(palette.chromeInk(0.86))
             Spacer(minLength: 0)
@@ -709,7 +919,7 @@ struct DecorTabView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(text(AppUIStrings.decorColorTitle) + " " + hex)
+                .accessibilityLabel(text(title) + " " + hex)
                 .accessibilityAddTraits(selected == hex ? .isSelected : [])
                 .accessibilityIdentifier("button.decor.color.\(hex.dropFirst())")
             }
@@ -800,6 +1010,76 @@ private struct DecorCommitSlider: View {
                 dragValue = nil
                 onChange(false, last)
             })
+    }
+}
+
+/// Native color sampling and opacity. Changes stay in the editor preview
+/// until dismissal, including a swipe down or a tap outside the popover.
+private struct DecorColorWell: View {
+    let hex: String
+    let label: String
+    let change: (Bool, String) -> Void
+    @State private var presented = false
+    @State private var pending: String?
+
+    var body: some View {
+        Button {
+            pending = nil
+            presented = true
+        } label: {
+            Image(systemName: "paintpalette.fill")
+                .symbolRenderingMode(.multicolor)
+                .frame(width: TaptionControlMetrics.minimumTouchTargetHeight,
+                       height: TaptionControlMetrics.minimumTouchTargetHeight)
+        }
+        .accessibilityLabel(label)
+        .accessibilityValue(hex)
+        .popover(isPresented: $presented, arrowEdge: .bottom) {
+            DecorColorPicker(hex: hex) { color in
+                pending = color
+                change(true, color)
+            }
+            .frame(minWidth: 320, minHeight: 500)
+            .onDisappear {
+                guard let last = pending else { return }
+                pending = nil
+                change(false, last)
+            }
+        }
+    }
+}
+
+private struct DecorColorPicker: UIViewControllerRepresentable {
+    let hex: String
+    let preview: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(preview: preview) }
+
+    func makeUIViewController(context: Context) -> UIColorPickerViewController {
+        let picker = UIColorPickerViewController()
+        let value = DecorColor.components(hex)
+        picker.selectedColor = UIColor(red: value.red, green: value.green, blue: value.blue, alpha: value.alpha)
+        picker.supportsAlpha = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ picker: UIColorPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIColorPickerViewControllerDelegate {
+        let preview: (String) -> Void
+
+        init(preview: @escaping (String) -> Void) { self.preview = preview }
+
+        func colorPickerViewController(
+            _ viewController: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool
+        ) {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            guard color.getRed(&r, green: &g, blue: &b, alpha: &a) else { return }
+            let values = [r, g, b, a].map { Int((min(1, max(0, $0)) * 255).rounded()) }
+            let bytes = values[3] == 255 ? values.prefix(3) : values.prefix(4)
+            preview("#" + bytes.map { String(format: "%02X", $0) }.joined())
+        }
     }
 }
 

@@ -80,6 +80,31 @@ struct DecorEmoticonCanvasView: View {
                 for: decor.presentedDocument, rowHeight: proxy.size.height, rowWidth: rowWidth,
                 selectedID: decor.selectedItemID, xForFrame: xForFrame)
             ZStack(alignment: .topLeading) {
+                // Keep the long zoomed strip as separate views, avoiding a
+                // canvas bitmap as wide as the entire timeline.
+                Group {
+                    ForEach(bars) { bar in
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Self.baseColor(for: bar, palette: palette))
+                            .frame(width: bar.rect.width, height: bar.rect.height)
+                            .position(x: bar.rect.midX, y: bar.rect.midY)
+                    }
+                    ForEach(DecorEmoticonCanvasLayout.depthBands(for: bars)) { band in
+                        if band.depth > 1 {
+                            let x = xForFrame(band.frames.lowerBound)
+                            let width = max(0, xForFrame(band.frames.upperBound) - x)
+                            Rectangle()
+                                .fill(Self.depthGradient(level: band.level, palette: palette))
+                                .overlay {
+                                    Rectangle().strokeBorder(Self.seam(palette), lineWidth: 0.9)
+                                }
+                                .frame(width: width, height: max(1, proxy.size.height - 2))
+                                .offset(x: x, y: 1)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
                 ForEach(Array(bars.enumerated()), id: \.element.id) { index, bar in
                     barView(bar, index: index)
                 }
@@ -117,14 +142,10 @@ struct DecorEmoticonCanvasView: View {
         let showsTrimHandles = DecorEmoticonCanvasLayout.showsTrimHandles(for: bar)
         let arrowSize = DecorEmoticonCanvasLayout.trimArrowSize(for: bar.rect.height)
         let extensionWidth = max(0, (DecorEmoticonCanvasLayout.minimumHitWidth - bar.rect.width) / 2)
-        let arrowFill = isSelected
-            ? palette.menuSelectionAccent
-            : palette.globalCanvasBackground.opacity(0.88)
-        let arrowStroke = isSelected
-            ? palette.globalCanvasBackground
-            : palette.chromeInk(0.55)
+        let arrowFill = isSelected ? palette.menuSelectionAccent : palette.surfaceRecessed
+        let arrowStroke = isSelected ? palette.accentOnPrimary : palette.primaryText
         return shape
-            .fill(color(for: bar.kind).opacity(bar.isHidden ? 0.3 : 1))
+            .fill(Color.clear)
             .overlay(
                 shape.strokeBorder(
                     isSelected ? palette.menuSelectionAccent : palette.chromeInk(0.24),
@@ -133,7 +154,11 @@ struct DecorEmoticonCanvasView: View {
                 if bar.rect.width >= 18, bar.rect.height >= 11 {
                     Image(systemName: DecorEmoticonCanvasLayout.symbolName(for: bar.kind))
                         .font(.system(size: min(12, bar.rect.height - 4), weight: .semibold))
-                        .foregroundStyle(palette.globalCanvasBackground)
+                        // The same bar can cross several depth colours. Keep the glyph
+                        // on a small, opaque surface independent of the band below it.
+                        .foregroundStyle(palette.primaryText)
+                        .padding(.horizontal, 2)
+                        .background(palette.surfaceRecessed, in: Capsule())
                         .accessibilityHidden(true)
                 }
             }
@@ -142,8 +167,10 @@ struct DecorEmoticonCanvasView: View {
                    bar.rect.width >= 14, bar.rect.height >= 14 {
                     Image(systemName: badge)
                         .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(palette.globalCanvasBackground)
-                        .padding(3)
+                        .foregroundStyle(palette.primaryText)
+                        .padding(1)
+                        .background(palette.surfaceRecessed, in: Circle())
+                        .padding(2)
                         .accessibilityHidden(true)
                 }
             }
@@ -325,23 +352,33 @@ struct DecorEmoticonCanvasView: View {
         .padding(.vertical, 12)
         .frame(width: 288)
         .foregroundStyle(palette.primaryText)
-        .background(palette.globalCanvasBackground)
+        .background(palette.popupBackground)
         .accessibilityIdentifier("decor.overlap")
     }
 
-    private func color(for kind: DecorEmoticonCanvasLayout.Kind) -> Color {
-        Self.color(for: kind, palette: palette)
+    /// Keep the original kind hues for singles. Use a common opaque ramp for
+    /// overlaps so reselecting a different layer cannot change the shade.
+    static func baseColor(for bar: DecorEmoticonCanvasLayout.Bar, palette: EditorChromePalette) -> Color {
+        let accent: Color = switch bar.kind {
+        case .text, .bubble: palette.globalCanvasSubtitleAccent
+        case .image: palette.menuSelectionAccent
+        case .drawing: palette.globalCanvasClipAccent
+        case .shape: palette.globalCanvasSilenceAccent
+        }
+        let strength = DecorEmoticonCanvasLayout.fillOpacity(for: bar.kind)
+        return accent.mix(with: .white, by: 1 - strength * 0.64).opacity(bar.isHidden ? 0.3 : 1)
     }
 
-    /// Kinds differ in brightness as well as hue, and carry a small picture.
-    static func color(for kind: DecorEmoticonCanvasLayout.Kind, palette: EditorChromePalette) -> Color {
-        let opacity = DecorEmoticonCanvasLayout.fillOpacity(for: kind)
-        switch kind {
-        case .text, .bubble: return palette.globalCanvasSubtitleAccent.opacity(opacity)
-        case .image: return palette.menuSelectionAccent.opacity(opacity)
-        case .drawing: return palette.globalCanvasClipAccent.opacity(opacity)
-        case .shape: return palette.globalCanvasSilenceAccent.opacity(opacity)
-        }
+    static func depthGradient(level: Int, palette: EditorChromePalette) -> LinearGradient {
+        let accent = palette.menuSelectionAccent
+        let tone = level == 2 ? accent : accent.mix(with: .black, by: Double(level - 2) * 0.22)
+        return LinearGradient(
+            colors: [tone.mix(with: .white, by: 0.08), tone.mix(with: .black, by: 0.08)],
+            startPoint: .top, endPoint: .bottom)
+    }
+
+    static func seam(_ palette: EditorChromePalette) -> Color {
+        palette.globalCanvasUsesLightAppearance ? palette.globalCanvasBackground : palette.chromeInk(0.86)
     }
 
     private func kindTitle(_ kind: DecorEmoticonCanvasLayout.Kind) -> String {
@@ -454,11 +491,19 @@ struct DecorEmoticonOverviewLaneView: View {
                 for: document, size: size, totalFrames: totalFrames, selectedID: selectedID)
             for bar in bars {
                 let path = Path(roundedRect: bar.rect, cornerRadius: 2, style: .continuous)
-                context.fill(
-                    path,
-                    with: .color(
-                        DecorEmoticonCanvasView.color(for: bar.kind, palette: palette)
-                            .opacity(bar.isHidden ? 0.3 : 1)))
+                context.fill(path, with: .color(DecorEmoticonCanvasView.baseColor(for: bar, palette: palette)))
+            }
+            for band in DecorEmoticonCanvasLayout.depthBands(for: bars) where band.depth > 1 {
+                let left = DecorEmoticonCanvasLayout.x(
+                    forFrame: band.frames.lowerBound, width: size.width, totalFrames: totalFrames)
+                let right = DecorEmoticonCanvasLayout.x(
+                    forFrame: band.frames.upperBound, width: size.width, totalFrames: totalFrames)
+                let path = Path(CGRect(x: left, y: 1, width: max(0, right - left), height: max(1, size.height - 2)))
+                context.fill(path, with: .style(DecorEmoticonCanvasView.depthGradient(level: band.level, palette: palette)))
+                context.stroke(path, with: .color(DecorEmoticonCanvasView.seam(palette)), lineWidth: 0.5)
+            }
+            for bar in bars {
+                let path = Path(roundedRect: bar.rect, cornerRadius: 2, style: .continuous)
                 context.stroke(
                     path,
                     with: .color(bar.id == selectedID ? palette.chromeInk(0.95) : palette.chromeInk(0.28)),

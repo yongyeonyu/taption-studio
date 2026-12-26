@@ -8,7 +8,7 @@ nonisolated enum DecorAddMenuTab: String, CaseIterable, Sendable {
 
     var systemImage: String {
         switch self {
-        case .emoji: "face.smiling"
+        case .emoji: "square.on.square"
         case .text: "textformat"
         case .handwriting: "pencil.and.scribble"
         case .shapes: "scribble.variable"
@@ -38,7 +38,7 @@ nonisolated enum DecorAddMenuTab: String, CaseIterable, Sendable {
     }
 }
 
-/// The small emoji a category tab shows, straight from the bundled pack.
+/// The illustration a category tab shows, straight from the bundled pack.
 @MainActor
 enum DecorEmojiGlyphCache {
     private static let cache = NSCache<NSString, UIImage>()

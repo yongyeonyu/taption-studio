@@ -4,6 +4,37 @@ import Testing
 @testable import TaptionSubtitlePolicy
 
 struct ServerSubtitleRenderAdapterTests {
+    @Test func invalidTimesAndUnrepresentableFramesAreRejected() {
+        for (start, end) in [(Double.nan, 1.0), (0.0, Double.infinity),
+                             (Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude),
+                             (0.0, Double(Int.max))] {
+            let cue = ServerSubtitleCueDTO(id: "invalid", startSeconds: start, endSeconds: end, text: "x")
+            #expect(ServerSubtitleRenderAdapter.frameRange(for: cue, fps: 30) == nil)
+        }
+        let maxStart = ServerSubtitleCueDTO(id: "max", startSeconds: 0, endSeconds: 1,
+                                             text: "x", startFrame: Int.max, endFrameExclusive: Int.max)
+        #expect(ServerSubtitleRenderAdapter.frameRange(for: maxStart, fps: 30) == nil)
+        let empty = ServerSubtitleFrameRange(startFrame: Int.max, endFrameExclusive: Int.max)
+        #expect(!empty.contains(Int.max))
+    }
+
+    @Test func canonicalFramesRemainAuthoritativeAndDurationIsAtLeastOneFrame() {
+        let cue = ServerSubtitleCueDTO(id: "frames", startSeconds: 0, endSeconds: 1,
+                                       text: "x", startFrame: 90, endFrameExclusive: 92)
+        #expect(ServerSubtitleRenderAdapter.frameRange(for: cue, fps: 30)
+                == ServerSubtitleFrameRange(startFrame: 90, endFrameExclusive: 92))
+        let explicit = ServerSubtitleCueDTO(
+            id: "canonical", startSeconds: .greatestFiniteMagnitude, endSeconds: .greatestFiniteMagnitude,
+            text: "x", startFrame: 90, endFrameExclusive: 92
+        )
+        #expect(ServerSubtitleRenderAdapter.frameRange(for: explicit, fps: 30)
+                == ServerSubtitleFrameRange(startFrame: 90, endFrameExclusive: 92))
+        let short = ServerSubtitleCueDTO(id: "short", startSeconds: 0, endSeconds: 1,
+                                         text: "x", startFrame: 90, endFrameExclusive: 90)
+        #expect(ServerSubtitleRenderAdapter.frameRange(for: short, fps: 30)
+                == ServerSubtitleFrameRange(startFrame: 90, endFrameExclusive: 91))
+    }
+
     @Test func normalizesOnlyServerSafeStyleFields() {
         let style = ServerSubtitleStyleDTO(
             fontFamily: "  ",

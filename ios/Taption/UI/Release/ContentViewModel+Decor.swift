@@ -33,6 +33,11 @@ extension ContentViewModel {
             addDrawing: { [weak self] drawing in self?.addDecorDrawingAtPlayhead(drawing) },
             setDrawingEffect: { [weak self] id, playback, speed in
                 self?.setDecorDrawingEffect(id, playback: playback, speed: speed)
+            },
+            addBubble: { [weak self] in self?.addDecorStickerFromSubtitleAtPlayhead(asBubble: true) != nil },
+            sequenceInk: { [weak self] id, together in
+                guard let self else { return }
+                self.commitDecor(DecorStudioPolicy.sequence(self.decor.document, selectedID: id, together: together))
             }
         )
     }
@@ -60,10 +65,11 @@ extension ContentViewModel {
     /// over the same frames. The caption itself is left exactly as it is.
     /// Returns nil when no caption with text is under the playhead.
     @discardableResult
-    func addDecorStickerFromSubtitleAtPlayhead() -> String? {
+    func addDecorStickerFromSubtitleAtPlayhead(asBubble: Bool = false) -> String? {
         let fps = decorFPS
         let frame = videoState.currentFrame
-        guard let segment = subtitles.first(where: { segment in
+        let rows = nleTimelineDisplay.isCompressed ? timelineSubtitlesOnDrawnTimeline : subtitles
+        guard let segment = rows.first(where: { segment in
             guard !segment.isGap else { return false }
             let start = Int((segment.start * fps).rounded())
             let end = Int((segment.end * fps).rounded())
@@ -73,6 +79,12 @@ extension ContentViewModel {
         guard !words.isEmpty else { return nil }
         let start = Int((segment.start * fps).rounded())
         let end = max(start + 1, Int((segment.end * fps).rounded()))
+        if asBubble {
+            let bubble = DecorStudioPolicy.bubble(
+                text: words, speaker: segment.speaker, at: start, in: decor.document)
+            return addDecorItem(content: .text(bubble.sticker), startFrame: start,
+                                frameCount: end - start, transform: bubble.transform)
+        }
         var sticker = DecorTextSticker(text: words)
         if case .text(let preset)? = DecorBuiltInPresets.textTemplates.first?.content {
             sticker = preset
@@ -116,6 +128,19 @@ extension ContentViewModel {
         }
     }
 
+    /// The NLE edit owns the undo entry and autosave. Never push a second
+    /// entry, or restore a partial snapshot on a failed encode.
+    func applyDecorTimeEdit(_ edit: DecorStudioPolicy.TimeEdit?) -> (before: Data, after: Data)? {
+        guard let edit, !decor.document.items.isEmpty else { return nil }
+        let original = decor.document
+        let updated = edit.apply(to: original)
+        guard updated != original,
+              let before = try? DecorDocumentCodec.encode(original),
+              let after = try? DecorDocumentCodec.encode(updated) else { return nil }
+        decor.replace(updated)
+        return (before, after)
+    }
+
     /// Commits a new decoration document as one undoable edit.
     func commitDecor(_ next: DecorDocument) {
         let before = decor.document
@@ -147,14 +172,21 @@ extension ContentViewModel {
     func updateDecorItem(_ id: String, _ change: (inout DecorItem) -> Void) {
         var next = decor.document
         guard let index = next.items.firstIndex(where: { $0.id == id }) else { return }
+        let priorCount = next.items[index].frameCount
         change(&next.items[index])
+        if next.items[index].frameCount < priorCount {
+            DecorStudioPolicy.fitReplayIfNeeded(&next.items[index])
+        }
         next.items[index] = next.items[index].normalized()
         commitDecor(next)
     }
 
     /// Adds an item on top of the others and selects it.
     @discardableResult
-    func addDecorItem(content: DecorContent, animation: DecorAnimation = .none, startFrame: Int, frameCount: Int) -> String {
+    func addDecorItem(
+        content: DecorContent, animation: DecorAnimation = .none, startFrame: Int, frameCount: Int,
+        transform: DecorTransform = .centered
+    ) -> String {
         var next = decor.document
         let id = UUID().uuidString.lowercased()
         // Without a loaded video there is no end to clamp to; the caption's
@@ -166,6 +198,7 @@ extension ContentViewModel {
             startFrame: start,
             endFrameExclusive: min(total, start + max(1, frameCount)),
             layer: DecorTimeline.frontLayer(in: next),
+            transform: transform,
             animation: animation,
             content: content
         ).normalized()

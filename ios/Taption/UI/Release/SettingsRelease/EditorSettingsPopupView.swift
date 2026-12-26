@@ -24,8 +24,6 @@ struct EditorSettingsPopupView: View {
         static let sliderControlWidth = CGFloat(tokens.slider.controlWidth)
         static let sliderValueBadgeWidth = CGFloat(tokens.slider.valueBadgeWidth)
         static let footerButtonHeight: CGFloat = 36
-        static let compactTabContentHeight: CGFloat = 366
-        static let regularTabContentHeight: CGFloat = 420
         // Unified, generous category tab sizing: every tab shares one roomy
         // minimum width and expands equally to fill the selector row, so the
         // tabs read as one consistent set in both compact and regular popups
@@ -182,10 +180,6 @@ struct EditorSettingsPopupView: View {
 
     private var usesCompactPopupLayout: Bool {
         horizontalSizeClass == .compact
-    }
-
-    private var tabContentHeight: CGFloat {
-        usesCompactPopupLayout ? Metrics.compactTabContentHeight : Metrics.regularTabContentHeight
     }
 
     var body: some View {

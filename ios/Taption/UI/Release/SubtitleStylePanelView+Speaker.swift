@@ -1806,13 +1806,6 @@ extension SubtitleStylePopupView {
         }
     }
 
-    func localizedAvatarSaveFailedMessage(_ reason: String) -> String {
-        appUILocalization.text(
-            AppUIStrings.subtitleStyleSpeakerAvatarSaveFailedTemplate,
-            replacements: ["{reason}": appUILocalization.text(reason)]
-        )
-    }
-
     func localizedFontImportSuccessMessage(_ font: String) -> String {
         appUILocalization.text(
             AppUIStrings.subtitleStyleFontImportSuccessTemplate,

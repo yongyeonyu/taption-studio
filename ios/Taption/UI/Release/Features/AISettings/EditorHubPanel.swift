@@ -21,9 +21,8 @@ nonisolated struct EditorHubIdentity: Sendable {
 
     func connect(_ connection: AgentConnection) async throws -> BYOAHub {
         let account = self.account
-        if let saved = try await Task.detached(operation: {
-            try HubKeychain.load(connection, account: account)
-        }).value { return saved }
+        if let saved = try await HubKeychain.loadValidated(connection, account: account) { return saved }
+        try Task.checkCancellation()
         let data = try await postTicket()
         guard data.count <= 18000 else { throw BYOAHub.Failure.invalidResponse }
         let reply = try JSONDecoder().decode(TicketReply.self, from: data)

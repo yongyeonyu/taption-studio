@@ -69,7 +69,11 @@ private struct ProjectKindBadge: View {
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, TaptionDesignMetrics.microSpacing)
             .padding(.vertical, TaptionDesignMetrics.microSpacing / 2)
-            .background(resolvedAccent.opacity(0.10))
+            .background(settings.palette.cardBackground)
+            .overlay(
+                RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius)
+                    .strokeBorder(resolvedAccent.opacity(0.45), lineWidth: 1)
+            )
             .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius))
             .accessibilityIdentifier("label.project_kind.\(isGroup ? "group" : "individual")")
     }
@@ -287,11 +291,8 @@ private struct HomeRecentProjectRow: View {
             }
             .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
             .frame(height: HomeRecentProjectRowMetrics.height)
-            .background(
-                isHighlighted
-                    ? palette.selectedControlFill
-                    : palette.cardBackground
-            )
+            .background(isHighlighted ? palette.selectedControlFill : Color.clear)
+            .background(palette.cardBackground)
             .clipShape(
                 RoundedRectangle(
                     cornerRadius: HomeRecentProjectRowMetrics.cornerRadius,
@@ -303,11 +304,9 @@ private struct HomeRecentProjectRow: View {
                     cornerRadius: HomeRecentProjectRowMetrics.cornerRadius,
                     style: .continuous
                 )
-                    .stroke(
-                        isHighlighted
-                            ? palette.accentPrimary.opacity(0.58)
-                            : palette.cardBorder,
-                        lineWidth: 1
+                    .strokeBorder(
+                        isHighlighted ? palette.accentPrimaryBorder : palette.cardBorder,
+                        lineWidth: isHighlighted ? 2 : 1
                     )
             )
             .shadow(
@@ -325,6 +324,7 @@ private struct HomeRecentProjectRow: View {
                 }
             )
         )
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
         .accessibilityLabel(appUILocalization.copy(.openRecentProjectLabel, name: entry.displayName))
         .accessibilityHint(appUILocalization.copy(entry.isCollectionEntry ? .openGroupHint : .openProjectHint))
         .taptionContextMenu(
@@ -373,7 +373,7 @@ private struct HomeRecentProjectRow: View {
             size: TaptionTypographyMetrics.metadataFontSize,
             weight: .regular
         ))
-        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+        .foregroundStyle(isHighlighted ? editorInterfaceSettings.palette.secondaryText : editorInterfaceSettings.palette.mutedText)
         .lineLimit(1)
         .truncationMode(.middle)
     }

@@ -255,18 +255,37 @@ struct DecorHandwritingPadTests {
     // MARK: Add menu (EMOCAT1213)
 
     @Test func everyBundledEmojiIsInExactlyOneCategory() {
+        #expect(DecorEmojiPack.pack == "studio")
+        #expect(DecorEmojiPack.Category.allCases.count == 12)
         let categorized = DecorEmojiPack.Category.allCases.flatMap { DecorEmojiPack.assets(in: $0) }
         #expect(categorized.count == Set(categorized).count)
         #expect(Set(categorized) == Set(DecorEmojiPack.assets))
         for category in DecorEmojiPack.Category.allCases {
-            #expect(DecorEmojiPack.templates(in: category).count == DecorEmojiPack.assets(in: category).count)
+            let assets = DecorEmojiPack.assets(in: category)
+            let templates = DecorEmojiPack.templates(in: category)
+            #expect(assets.count == 15)
+            #expect(templates.count == 15)
+            #expect(assets.first == category.glyphAsset)
+            for (asset, template) in zip(assets, templates) {
+                guard case .image(let sticker) = template.content else {
+                    Issue.record("Expected a bundled illustration for \(asset)")
+                    continue
+                }
+                #expect(sticker.source == .bundled(pack: "studio", asset: asset))
+            }
         }
     }
 
-    /// Every listed emoji, the 111 added with the owner's yes included, is
-    /// in the app bundle and loads.
+    /// Previously saved stickers still use the original bundle identifiers.
+    @Test func existingFluentStickerStillLoadsOutsideTheNewMenu() {
+        let old = DecorImageProvider.shared.image(
+            for: .bundled(pack: "fluent", asset: "red_heart"), elapsedFrames: 0, framesPerSecond: 30)
+        #expect(old != nil)
+        #expect(!DecorEmojiPack.assets.contains("red_heart"))
+    }
+
     @Test func everyListedEmojiLoadsFromTheBundle() {
-        #expect(DecorEmojiPack.assets.count == 171)
+        #expect(DecorEmojiPack.assets.count == 180)
         let missing = DecorEmojiPack.assets.filter { asset in
             DecorImageProvider.shared.image(
                 for: .bundled(pack: DecorEmojiPack.pack, asset: asset), elapsedFrames: 0, framesPerSecond: 30) == nil
@@ -466,5 +485,165 @@ struct DecorHandwritingPadTests {
         ))
         #expect(composed.audioTracks.count >= 2)
         #expect(composed.audioMix != nil)
+    }
+
+    private typealias Foley = DecorHandwritingStrokeAudioEngine
+
+    private func chalkItem(_ strokes: [[DecorDrawing.Point]]) -> DecorItem {
+        let drawing = DecorDrawing(
+            strokes: strokes.map { .init(points: $0) }, playback: .asWritten, soundEffectID: "chalk")
+        return DecorItem(id: "ink", startFrame: 0, endFrameExclusive: 120, content: .drawing(drawing))
+    }
+
+    private func samples(_ item: DecorItem, id: String = "chalk") throws -> [Int16] {
+        let wave = try #require(Foley.renderStrokeSyncedWAV(
+            spans: Foley.strokeSpans(for: item, fps: 30), soundEffectID: id))
+        return wave.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+    }
+
+    @Test func shortMarksAndDotsDoNotBleedAcrossPenLifts() throws {
+        let item = chalkItem([
+            [.init(x: 0, y: 0, timeMS: 0), .init(x: 0.1, y: 0, timeMS: 17)],
+            [.init(x: 0, y: 0, timeMS: 36)],
+            [.init(x: 0, y: 0, timeMS: 70), .init(x: 1, y: 1, timeMS: 350)]
+        ])
+        let pcm = try samples(item)
+        #expect(pcm[0..<720].contains { abs(Int($0)) > 200 })
+        #expect(pcm[760..<1587].allSatisfy { $0 == 0 })
+        #expect(pcm[1590..<3000].contains { abs(Int($0)) > 200 })
+        #expect(pcm[3086] == 0)
+        #expect(pcm[3087] == 0)
+    }
+
+    @Test func malformedEarlierStrokeDoesNotRenderEvenWhenLastEndIsValid() throws {
+        let good = try #require(Foley.previewStrokeSpans().first)
+        let reversed = Foley.StrokeAudioSpan(
+            strokeIndex: 0, startSeconds: 0.1, endSeconds: 0.05,
+            contactForce: 0.8, velocityProfile: [])
+        #expect(Foley.renderStrokeSyncedWAV(spans: [good], soundEffectID: "chalk") != nil)
+        #expect(Foley.renderStrokeSyncedWAV(spans: [reversed, good], soundEffectID: "chalk") == nil)
+    }
+
+    @Test func stationaryPenIsQuietAndResumesInEveryMaterial() throws {
+        let item = chalkItem([[
+            .init(x: 0, y: 0, timeMS: 0), .init(x: 0.5, y: 0, timeMS: 180),
+            .init(x: 0.5, y: 0, timeMS: 530), .init(x: 1, y: 1, timeMS: 750)
+        ]])
+        for preset in DecorHandwritingSoundCatalog.all {
+            let pcm = try samples(item, id: preset.id)
+            #expect(pcm[100..<1000].contains { abs(Int($0)) > 300 })
+            #expect(pcm[10000..<22000].allSatisfy { $0 == 0 })
+            #expect(pcm[25000..<31000].contains { abs(Int($0)) > 500 })
+            #expect(pcm.first == 0 && pcm.last == 0)
+            #expect(!pcm.contains { abs(Int($0)) >= 32767 })
+        }
+    }
+
+    @Test func pressureAndDirectionInsideAStrokeChangeItsSoundAndCacheKey() throws {
+        func stroke(_ y: Double, _ force: Double) -> DecorItem {
+            chalkItem([[
+                .init(x: 0, y: 0.5, timeMS: 0), .init(x: 0.5, y: y, timeMS: 250, force: force),
+                .init(x: 1, y: 0.5, timeMS: 500)
+            ]])
+        }
+        let reference = stroke(0.8, 1)
+        let pcm = try samples(reference)
+        for other in [stroke(0.2, 1), stroke(0.8, 0.1)] {
+            #expect(Foley.cacheKey(item: reference, soundEffectID: "chalk", fps: 30)
+                != Foley.cacheKey(item: other, soundEffectID: "chalk", fps: 30))
+            let changed = try samples(other)
+            #expect(pcm != changed)
+        }
+        let alias = try samples(reference, id: "chalk_board")
+        #expect(pcm == alias)
+    }
+
+    @Test func fittedInkUsesTheDrawingClockEvenWhenEntranceExceedsHalfTheItem() {
+        var item = chalkItem([[
+            .init(x: 0, y: 0, timeMS: 0), .init(x: 1, y: 1, timeMS: 300)
+        ]])
+        guard case .drawing(var ink) = item.content else { return }
+        ink.playback = .fitEntrance
+        item.content = .drawing(ink)
+        item.endFrameExclusive = 40
+        item.animation = DecorAnimation(entrance: .writeOn, entranceFrames: 30)
+        let spans = Foley.strokeSpans(for: item, fps: 30)
+        #expect(abs(Foley.totalDuration(of: spans) - 1) < 0.0001)
+        ink.playback = .none
+        item.content = .drawing(ink)
+        #expect(abs(Foley.totalDuration(of: Foley.strokeSpans(for: item, fps: 30)) - 2.0 / 3) < 0.0001)
+    }
+
+    @Test func overlappingHandwritingDoesNotShiftEarlierAudio() async throws {
+        let first = chalkItem([[
+            .init(x: 0, y: 0, timeMS: 0), .init(x: 1, y: 1, timeMS: 800)
+        ]])
+        var second = first
+        second.id = "second"
+        second.startFrame = 9
+        let data = try DecorDocumentCodec.encode(DecorDocument(items: [first, second]))
+        let source = try #require(DecorHandwritingSoundCatalog.audioURL(for: "pencil"))
+        let composed = try #require(await DecorHandwritingAudioMixComposer.composeAudioAsset(
+            sourceAsset: AVURLAsset(url: source), sourceAudioMix: nil, decorData: data, fps: 30))
+        var ends: [Double] = []
+        for track in composed.audioTracks.dropFirst() {
+            let range = try await track.load(.timeRange)
+            ends.append(CMTimeRangeGetEnd(range).seconds)
+        }
+        #expect(ends.count == 2)
+        #expect(ends.contains { abs($0 - 0.8) < 0.001 })
+        #expect(ends.contains { abs($0 - 1.1) < 0.001 })
+    }
+
+    @Test func monitorPlaysContactsAndGoesQuietOnHoldAndLift() throws {
+        let bank = try #require(Foley.Bank(id: "chalk"))
+        var state = DecorHandwritingPenMonitor.RenderState()
+        func energy(_ count: Int) -> Float {
+            var sum: Float = 0
+            for _ in 0..<count { sum += abs(state.sample(bank: bank)) }
+            return sum
+        }
+        #expect(energy(256) == 0)
+        var input = DecorHandwritingPenMonitor.Input(sequence: 1, force: 0.8, down: true, revision: 1)
+        state.update(input)
+        #expect(energy(700) > 1)
+        _ = energy(4_000)
+        #expect(energy(500) == 0)
+        input.motion = .writing(dx: 0.03, dy: -0.02, seconds: 0.014, force: 0.9)
+        input.revision += 1
+        state.update(input)
+        #expect(energy(600) > 1)
+        input.down = false
+        input.revision += 1
+        state.update(input)
+        _ = energy(220)
+        #expect(energy(600) == 0)
+    }
+
+    @Test func fasterReplayChangesFrictionWithoutRepeatingOrLosingTheDot() throws {
+        var item = chalkItem([[
+            .init(x: 0, y: 0.5, timeMS: 0), .init(x: 0.4, y: 0.5, timeMS: 420)
+        ], [.init(x: 0.5, y: 0.5, timeMS: 640)]])
+        let normal = try samples(item)
+        guard case .drawing(var ink) = item.content else { return }
+        ink.speed = 2
+        item.content = .drawing(ink)
+        let fast = try samples(item)
+        #expect(fast[9300..<14112].allSatisfy { $0 == 0 })
+        #expect(fast[14112...].contains { abs(Int($0)) > 200 })
+        #expect(!normal[3000..<7000].elementsEqual(fast[3000..<7000]))
+    }
+
+    @Test func playbackKeepsOverlappingAudibleItemsAndSkipsSilentOnes() {
+        let first = chalkItem([[.init(x: 0, y: 0, timeMS: 0)]])
+        var second = first
+        second.id = "second"
+        var hidden = first
+        hidden.isHidden = true
+        var off = first
+        off.content = .drawing(DecorDrawing(strokes: []))
+        let audible = DecorHandwritingSoundPlayer.audibleItems(
+            frame: 0, items: [first, hidden, second, off])
+        #expect(audible.map(\.id) == ["ink", "second"])
     }
 }

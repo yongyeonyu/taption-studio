@@ -60,6 +60,37 @@ final class PhonePopupInventoryUITests: XCTestCase {
         try runInventory(korean: true)
     }
 
+    func testProjectExportTargetFollowsIncludeVideoAndRetainsSelection() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("iPhone project menu only")
+        }
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let (app, session) = launchEditor(korean: true)
+        defer { app.terminate() }
+        element("button.phone.dock.project", in: app).tap()
+        let opener = element("button.phone.tool.project_export", in: app)
+        XCTAssertTrue(opener.waitForExistence(timeout: 10))
+        opener.tap()
+        let toggle = element("toggle.project_export.include_video", in: app)
+        let mac = element("button.project_export.target.macbook", in: app)
+        let pad = element("button.project_export.target.ipad", in: app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 8))
+        XCTAssertTrue(mac.waitForExistence(timeout: 5))
+        XCTAssertTrue(pad.exists)
+        session.settle(seconds: 0.5)
+        if !mac.isEnabled { toggle.tap() }
+        XCTAssertTrue(mac.isEnabled && pad.isEnabled)
+        mac.tap()
+        XCTAssertTrue(mac.isSelected)
+        toggle.tap()
+        XCTAssertFalse(mac.isEnabled)
+        XCTAssertFalse(pad.isEnabled)
+        toggle.tap()
+        XCTAssertTrue(mac.isEnabled && pad.isEnabled)
+        XCTAssertTrue(mac.isSelected)
+    }
+
     private func runInventory(korean: Bool) throws {
         continueAfterFailure = true
         guard UIDevice.current.userInterfaceIdiom == .phone else {

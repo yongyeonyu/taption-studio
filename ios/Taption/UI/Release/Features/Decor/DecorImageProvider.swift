@@ -12,10 +12,17 @@ nonisolated final class DecorImageProvider: @unchecked Sendable {
     static let projectDirectoryName = "decor"
 
     private let lock = NSLock()
-    private var frames: [String: [CGImage]] = [:]
+    private var frames: [String: (images: [CGImage], cost: Int)] = [:]
+    private let decodedByteLimit: Int
+    private var decodedBytes = 0
+    private var directoryGeneration = 0
     private var order: [String] = []
     private var projectDirectory: URL?
     private let limit = 96
+
+    init(decodedByteLimit: Int = 64 * 1_024 * 1_024) {
+        self.decodedByteLimit = max(0, decodedByteLimit)
+    }
 
     /// The working directory of the open project, or nil when none is open.
     func setProjectDirectory(_ url: URL?) {
@@ -23,6 +30,8 @@ nonisolated final class DecorImageProvider: @unchecked Sendable {
         defer { lock.unlock() }
         guard projectDirectory != url else { return }
         projectDirectory = url
+        directoryGeneration &+= 1
+        decodedBytes = 0
         frames.removeAll()
         order.removeAll()
     }
@@ -66,21 +75,33 @@ nonisolated final class DecorImageProvider: @unchecked Sendable {
     /// The picture for an item; `elapsedFrames` picks the frame of an animated
     /// one (it loops), given the project frame rate.
     func image(for source: DecorImageSticker.Source, elapsedFrames: Int, framesPerSecond: Double) -> CGImage? {
+        lock.lock()
+        let generation = directoryGeneration
+        lock.unlock()
         guard let url = url(for: source) else { return nil }
         let key = url.path
         lock.lock()
-        var decoded = frames[key]
+        let cached = frames[key]?.images
         lock.unlock()
-        if decoded == nil {
-            decoded = Self.decode(url)
+        let decoded = cached ?? Self.decode(url)
+        // A project blob may still be arriving. Retry misses on the next request.
+        guard !decoded.isEmpty else { return nil }
+        if cached == nil {
+            // Both dimensions and frame count are capped by decode(_:).
+            let cost = decoded.reduce(0) { $0 + $1.bytesPerRow * $1.height }
             lock.lock()
-            frames[key] = decoded
-            order.removeAll { $0 == key }
-            order.append(key)
-            while order.count > limit { frames[order.removeFirst()] = nil }
+            if directoryGeneration == generation, frames[key] == nil, cost <= decodedByteLimit {
+                while order.count >= limit || decodedBytes > decodedByteLimit - cost {
+                    if let removed = frames.removeValue(forKey: order.removeFirst()) {
+                        decodedBytes -= removed.cost
+                    }
+                }
+                frames[key] = (decoded, cost)
+                decodedBytes += cost
+                order.append(key)
+            }
             lock.unlock()
         }
-        guard let decoded, !decoded.isEmpty else { return nil }
         guard decoded.count > 1 else { return decoded[0] }
         // Animated stickers are sampled at 10 pictures a second of project
         // time, a pure function of the frame, so preview and export agree.

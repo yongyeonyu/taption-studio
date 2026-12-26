@@ -81,6 +81,7 @@ extension ContentViewModel {
 
         let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
+        let decorClipsBefore = decor.document.items.isEmpty ? [] : nleTimelineDrawnClips
         let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: movedStoredClips)
@@ -103,7 +104,21 @@ extension ContentViewModel {
         logNLESubtitleMutation(reason: "clip_move_sync", before: subtitleCountBeforeMoveSync)
         self.selectedNLEClipID = result.movedClipID
         // Pass the pre-move subtitles so undo restores them alongside the clips.
-        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
+        var decorEdit: DecorStudioPolicy.TimeEdit?
+        if !decorClipsBefore.isEmpty {
+            // The engine receives and returns displayed frames even when the
+            // persisted timeline contains holes from reversible deletions.
+            let starts = Dictionary(result.clips.map { ($0.id, $0.timelineStartFrame) },
+                                    uniquingKeysWith: { first, _ in first })
+            let moves = decorClipsBefore.compactMap { clip -> DecorStudioPolicy.ClipMove? in
+                guard let start = starts[clip.id], start != clip.timelineStartFrame,
+                      clip.timelineEndFrame > clip.timelineStartFrame else { return nil }
+                return .init(original: clip.timelineStartFrame..<clip.timelineEndFrame, newStart: start)
+            }
+            if !moves.isEmpty { decorEdit = .reorder(moves) }
+        }
+        registerNLETimelineEdit(
+            before: editSnapshotBefore, beforeSubtitles: subtitlesBefore, decorTimeEdit: decorEdit)
         refreshNLETimelineUnsavedChanges()
         // Drawn in both paths: with hidden clips the engine moved drawn clips,
         // and without them the two timelines are the same.

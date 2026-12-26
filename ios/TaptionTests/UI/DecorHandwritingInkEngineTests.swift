@@ -92,6 +92,17 @@ struct DecorHandwritingInkEngineTests {
         #expect(simplified[2].x == 100 && simplified[2].y == 100)
     }
 
+    @Test func straightInkKeepsTimingAndPressureChanges() {
+        let samples = [
+            Sample(x: 0, y: 0, time: 0, force: 0.3),
+            Sample(x: 10, y: 0, time: 0.1, force: 0.3),
+            Sample(x: 10, y: 0, time: 0.5, force: 0.3),
+            Sample(x: 20, y: 0, time: 0.6, force: 0.95),
+            Sample(x: 30, y: 0, time: 0.7, force: 0.3)
+        ]
+        #expect(Engine.simplifyRDP(samples) == samples)
+    }
+
     @Test func quickShapeSnapperRecognizesLineCircleAndRectangleAndRejectsScribble() throws {
         // 1. Straight line with slight hand wobble.
         let lineSamples = (0...16).map { i in

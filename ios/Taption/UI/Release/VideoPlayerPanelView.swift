@@ -1480,6 +1480,7 @@ struct VideoPlayerPanelView: View {
     @State private var sourceStatusVisibilitySequence = 0
     @State private var isCanvasControlsPresented = false
     @State private var isCanvasAdjustModeActive = false
+    @State private var decorGridSettings = DecorCanvasGridPolicy.Settings()
     @State private var canvasAdjustmentFallbackPreview: VideoCanvasDisplaySettings?
     @State private var isCanvasStillFrameVisible = false
     @State private var isCanvasStillFrameCapturePending = false
@@ -1655,6 +1656,17 @@ struct VideoPlayerPanelView: View {
                                 .accessibilityHidden(true)
                         }
 
+                        if player != nil, decorGridSettings.showsGrid(adjustingVideo: isCanvasAdjustModeActive) {
+                            DecorCanvasGridOverlay(spacing: decorGridSettings.spacing, color: chromeStyle.accentPrimary)
+                                .frame(
+                                    width: max(1, committedCanvasGuideRect.width),
+                                    height: max(1, committedCanvasGuideRect.height)
+                                )
+                                .position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+
                         if player != nil, let decorCanvas {
                             // TXTDCR1205: decoration sits under the subtitles.
                             DecorCanvasOverlay(
@@ -1662,7 +1674,8 @@ struct VideoPlayerPanelView: View {
                                 currentProjectFrame: videoState.currentFrame,
                                 fps: videoState.normalizedFPS,
                                 playTimePublisher: playTimePublisher,
-                                accentColor: chromeStyle.menuSelectionAccent
+                                accentColor: chromeStyle.menuSelectionAccent,
+                                gridSettings: decorGridSettings
                             )
                             .frame(
                                 width: max(1, committedCanvasGuideRect.width),
@@ -2062,6 +2075,13 @@ struct VideoPlayerPanelView: View {
                                 VideoPlayerPanelViewportPolicy
                                     .topChromeControlVerticalInset(compact: compact)
                             )
+
+                            DecorCanvasGridMenu(settings: $decorGridSettings, compact: compact)
+                                .padding(
+                                    .top,
+                                    VideoPlayerPanelViewportPolicy
+                                        .topChromeControlVerticalInset(compact: compact)
+                                )
                         }
                         // When the Canvas card is open its full layout must be
                         // part of this overlay's hit-test bounds. Keeping the
@@ -2834,6 +2854,88 @@ struct VideoPlayerPanelView: View {
 
 }
 
+private struct DecorCanvasGridMenu: View {
+    @Binding var settings: DecorCanvasGridPolicy.Settings
+    var compact = false
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        Menu {
+            Toggle(appUILocalization.text(AppUIStrings.decorGridShowTitle), isOn: $settings.isVisible)
+            Section(appUILocalization.text(AppUIStrings.decorGridSpacingTitle)) {
+                ForEach(DecorCanvasGridPolicy.Spacing.allCases) { spacing in
+                    Button {
+                        settings.spacing = spacing
+                    } label: {
+                        if settings.spacing == spacing {
+                            Label(title(for: spacing), systemImage: "checkmark")
+                        } else {
+                            Text(title(for: spacing))
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "square.grid.3x3")
+                .font(.system(size: compact ? 12 : 13, weight: .bold))
+                .foregroundStyle(settings.isVisible
+                    ? editorInterfaceSettings.palette.accentOnPrimary
+                    : editorInterfaceSettings.palette.primaryText.opacity(0.92))
+                .frame(
+                    width: compact ? 30 : 34,
+                    height: VideoCanvasControlsPopoverLayoutPolicy.buttonHeight(compact: compact)
+                )
+                .background(
+                    settings.isVisible
+                        ? editorInterfaceSettings.palette.chromeChipActiveSurface
+                        : editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.50)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: TaptionDesignMetrics.controlCornerRadius, style: .continuous)
+                        .stroke(
+                            settings.isVisible
+                                ? editorInterfaceSettings.palette.accentPrimary.opacity(0.92)
+                                : editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 1),
+                            lineWidth: 1
+                        )
+                }
+        }
+        .accessibilityIdentifier("button.video.decor_grid")
+        .accessibilityLabel(appUILocalization.text(AppUIStrings.decorGridTitle))
+        .accessibilityAddTraits(settings.isVisible ? [.isSelected] : [])
+    }
+
+    private func title(for spacing: DecorCanvasGridPolicy.Spacing) -> String {
+        switch spacing {
+        case .coarse: return appUILocalization.text(AppUIStrings.decorGridCoarseTitle)
+        case .medium: return appUILocalization.text(AppUIStrings.decorGridMediumTitle)
+        case .fine: return appUILocalization.text(AppUIStrings.decorGridFineTitle)
+        }
+    }
+}
+
+private struct DecorCanvasGridOverlay: View {
+    let spacing: DecorCanvasGridPolicy.Spacing
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            var path = Path()
+            for x in DecorCanvasGridPolicy.lines(length: size.width, size: size, spacing: spacing) {
+                path.move(to: CGPoint(x: x, y: 0))
+                path.addLine(to: CGPoint(x: x, y: size.height))
+            }
+            for y in DecorCanvasGridPolicy.lines(length: size.height, size: size, spacing: spacing) {
+                path.move(to: CGPoint(x: 0, y: y))
+                path.addLine(to: CGPoint(x: size.width, y: y))
+            }
+            context.stroke(path, with: .color(color.opacity(0.30)), lineWidth: 1)
+        }
+    }
+}
+
 private struct VideoCanvasAdjustModeButton: View {
     let isEnabled: Bool
     let isActive: Bool
@@ -2893,7 +2995,9 @@ private struct VideoCanvasAdjustModeButton: View {
     }
 
     private var foregroundColor: Color {
-        isActive ? .white : editorInterfaceSettings.palette.primaryText.opacity(0.92)
+        isActive
+            ? editorInterfaceSettings.palette.accentOnPrimary
+            : editorInterfaceSettings.palette.primaryText.opacity(0.92)
     }
 
     private var backgroundColor: Color {

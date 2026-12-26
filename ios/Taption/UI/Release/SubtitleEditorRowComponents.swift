@@ -724,7 +724,7 @@ extension SubtitleEditorRowView {
                     Text("\(badgeCount)")
                         .font(.system(size: TaptionTypographyMetrics.compactPreviewFontSize, weight: .semibold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(EditorChromePalette.opaqueFillInk(on: markerFlagColor))
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
                         .background(Capsule().fill(markerFlagColor))

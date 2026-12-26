@@ -933,10 +933,6 @@ struct WaveformVADRunPopupView: View {
         )
     }
 
-    private var shouldShowOverallProgress: Bool {
-        overallProgressDisplay != .hidden
-    }
-
     private var detailedLogStages: [AutoCaptionMenuRunStage] {
         if autoCaptionMenuRunState.isRunning || autoCaptionMenuRunState.hasResults {
             return autoCaptionMenuRunState.plannedStages
@@ -971,12 +967,6 @@ struct WaveformVADRunPopupView: View {
         case .translation:
             return subtitleTranslationPresentation.overallProgress
         }
-    }
-
-    private var overallRunProgress: Double {
-        autoCaptionMenuRunState.overallProgress(
-            activeStageProgress: activeStageProgress
-        )
     }
 
     private var combinedRunTimingRow: some View {
@@ -1547,31 +1537,6 @@ struct WaveformVADRunPopupView: View {
         case .complete:
             return uiText(AppUIStrings.autoCaptionRunCompletedReason)
         }
-    }
-
-    private func cutAnalysisRemainingTimeText(
-        _ detail: VideoClipAnalysisProgressDetail
-    ) -> String {
-        guard let lower = detail.estimatedRemainingLowerSeconds,
-              let upper = detail.estimatedRemainingUpperSeconds else {
-            return uiText(AppUIStrings.cutAnalysisEstimatingRemainingTitle)
-        }
-        if upper < 90 {
-            return appUILocalization.text(
-                AppUIStrings.cutAnalysisRemainingSecondsTemplate,
-                replacements: [
-                    "{value1}": "\(max(1, Int(lower.rounded(.down))))",
-                    "{value2}": "\(max(1, Int(upper.rounded(.up))))"
-                ]
-            )
-        }
-        return appUILocalization.text(
-            AppUIStrings.cutAnalysisRemainingMinutesTemplate,
-            replacements: [
-                "{value1}": "\(max(1, Int((lower / 60).rounded(.down))))",
-                "{value2}": "\(max(1, Int((upper / 60).rounded(.up))))"
-            ]
-        )
     }
 
     private var subtitleAutoSnapRow: some View {

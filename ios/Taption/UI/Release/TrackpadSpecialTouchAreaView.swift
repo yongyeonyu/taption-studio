@@ -523,7 +523,9 @@ struct TrackpadSpecialTouchAreaView: View {
                 if badgeCount > 0 {
                     Text(badgeCount > 99 ? "99+" : String(badgeCount))
                         .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(EditorChromePalette.opaqueFillInk(
+                            on: editorInterfaceSettings.palette.destructiveAccent
+                        ))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .padding(.horizontal, 4)

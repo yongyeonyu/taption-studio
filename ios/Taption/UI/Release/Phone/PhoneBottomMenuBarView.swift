@@ -108,8 +108,6 @@ struct PhoneBottomMenuBarView: View {
     private let expandedTransportReserveWidth: CGFloat = 646 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7 + 12
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7 + 12
-    private let compactTransportHorizontalSpacing: CGFloat =
-        PhoneTransportPillPlacement.compactTransportButtonSpacing
     private let expandedTransportHorizontalSpacing: CGFloat = 6 * 0.7
     private let tabFontSize: CGFloat = 12
 

@@ -1164,6 +1164,14 @@ struct EditorChromePalette: Equatable {
             : Color.white
     }
 
+    static func opaqueFillInk(on fill: Color) -> Color {
+        EditorThemeSemanticColors.opaqueFillInk(on: .init(swiftUIColor: fill)).swiftUIColor
+    }
+
+    func chapterCopyColors(isEnabled: Bool) -> (ink: Color, fill: Color) {
+        isEnabled ? (accentOnPrimary, accentPrimaryStrongFill) : (secondaryText, surfaceRecessed)
+    }
+
     var accentPrimarySoftFill: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.08)

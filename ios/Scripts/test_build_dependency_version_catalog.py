@@ -24,7 +24,7 @@ class DependencyVersionCatalogTests(unittest.TestCase):
     def test_byoa_version_comes_from_remote_resolved_pin(self) -> None:
         entries = catalog.build_catalog(ROOT)["entries"]
         byoa = next(item for item in entries if item["id"] == "swift-package-bokki-byoa-swift")
-        self.assertEqual(byoa["version"], "1.0.0-rc.6")
+        self.assertEqual(byoa["version"], "1.0.0")
         self.assertEqual(byoa["scope"], catalog.SHIPPING_SCOPE)
         self.assertEqual(byoa["sourceOwner"], "https://github.com/yongyeonyu/bokki-byoa-swift.git")
         self.assertNotIn("BOKKIBYOA", catalog.package_manifests(ROOT))

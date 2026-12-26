@@ -1812,15 +1812,6 @@ enum CutBoundaryDetector {
         )
     }
 
-    private static func edgeFlowTrajectoryScore(_ metric: CutTransitionMetric) -> Double {
-        min(
-            metric.edgeFlowGlobalVectorDelta
-                / Double(DenseEdgeFlowAnalyzer.globalVectorDeltaThreshold),
-            metric.edgeFlowTemporalInnovationSupport
-                / Double(DenseEdgeFlowAnalyzer.temporalSupportThreshold)
-        )
-    }
-
     private static func edgeFlowNeighborIndices(
         at index: Int,
         count: Int,
@@ -2538,16 +2529,6 @@ enum CutBoundaryDetector {
         return differences.prefix(count).reduce(0, +) / Double(count)
     }
 
-    private static func upperTailMeanDifference(_ lhs: [UInt8], _ rhs: [UInt8]) -> Double {
-        let count = min(lhs.count, rhs.count)
-        guard count > 0 else { return 0 }
-        let differences = (0 ..< count).map { index in
-            Double(abs(Int(lhs[index]) - Int(rhs[index]))) / 255
-        }.sorted(by: >)
-        let selectedCount = max(1, differences.count / 20)
-        return differences.prefix(selectedCount).reduce(0, +) / Double(selectedCount)
-    }
-
     private struct FaceDifferenceEvidence {
         let tailResidual: Double
         let changedArea: Double
@@ -3070,39 +3051,6 @@ enum CutBoundaryDetector {
         let pairCoverage = overlap / leftTotal
         let stateCoverage = overlap / rightTotal
         return clamp(2 * pairCoverage * stateCoverage / (pairCoverage + stateCoverage + 1e-12))
-    }
-
-    private static func centralDetailDifference(_ lhs: [UInt8], _ rhs: [UInt8]) -> Double {
-        let width = 32
-        let height = 18
-        guard lhs.count == width * height, rhs.count == width * height else { return 0 }
-        var sum = 0.0
-        var count = 0
-        for y in height / 5 ..< height * 4 / 5 {
-            for x in width / 4 ..< width * 3 / 4 {
-                let index = y * width + x
-                sum += Double(abs(Int(lhs[index]) - Int(rhs[index]))) / 255
-                count += 1
-            }
-        }
-        return count > 0 ? sum / Double(count) : 0
-    }
-
-    private static func centralDifference(_ lhs: [Float], _ rhs: [Float]) -> Double {
-        let side = Int(Double(min(lhs.count, rhs.count)).squareRoot())
-        guard side >= 4, side * side <= lhs.count, side * side <= rhs.count else {
-            return meanAbsoluteDifference(lhs, rhs)
-        }
-        var sum = 0.0
-        var count = 0
-        for y in side / 4 ..< side * 3 / 4 {
-            for x in side / 4 ..< side * 3 / 4 {
-                let index = y * side + x
-                sum += Double(abs(lhs[index] - rhs[index]))
-                count += 1
-            }
-        }
-        return count > 0 ? sum / Double(count) : 0
     }
 
     private struct SpatialDifferenceEvidence {

@@ -15,6 +15,7 @@ final class DecorCoordinator: ObservableObject {
         didSet {
             // Selecting an item (a tap, or a sticker that was just added)
             // replaces the add menu with that item's menu.
+            if selectedItemID != oldValue { cancelCanvasPreview() }
             if selectedItemID != nil, isAddMenuPresented { isAddMenuPresented = false }
         }
     }
@@ -22,7 +23,65 @@ final class DecorCoordinator: ObservableObject {
     @Published var isAddMenuPresented = false
     /// A change in progress (drag, pinch, slider) shown on the video before it
     /// is committed. nil when nothing is being adjusted.
-    @Published private(set) var liveItem: DecorItem?
+    @Published private var editorPreview: DecorItem?
+    // A preview transform changes no timeline geometry or side-panel value.
+    // Notify the drawing surfaces directly instead of rebuilding those views.
+    private var canvasPreview: DecorItem?
+    let canvasTransformChanged = PassthroughSubject<Void, Never>()
+    var liveItem: DecorItem? { canvasPreview ?? editorPreview }
+
+    func previewTransform(_ item: DecorItem) {
+        guard selectedItemID == item.id else { return }
+        canvasPreview = item
+        canvasTransformChanged.send()
+    }
+
+    func cancelCanvasPreview() {
+        guard canvasPreview != nil else { return }
+        canvasPreview = nil
+        canvasTransformChanged.send()
+    }
+
+    // Keep typing independent of slider and transform previews. A draft
+    // changes only the rendered words, never the item sent to Undo/export.
+    struct TextDraft {
+        let itemID: String
+        let text: String
+    }
+
+    private(set) var textDraft: TextDraft?
+    let canvasTextChanged = PassthroughSubject<Void, Never>()
+
+    func previewStickerText(_ text: String, for id: String) {
+        guard selectedItemID == id, let item = selectedItem, case .text = item.content else { return }
+        if let draft = textDraft, draft.itemID == id, draft.text.utf8.elementsEqual(text.utf8) { return }
+        textDraft = TextDraft(itemID: id, text: text)
+        canvasTextChanged.send()
+    }
+
+    /// On a selection change the field still belongs to the previous item.
+    /// Consume its draft once even if focus loss and dismissal both fire.
+    @discardableResult
+    func takeTextDraft(for id: String) -> TextDraft? {
+        guard let draft = textDraft, draft.itemID == id else { return nil }
+        textDraft = nil
+        canvasTextChanged.send()
+        return draft
+    }
+
+    func canvasItem(_ item: DecorItem) -> DecorItem {
+        guard let draft = textDraft, draft.itemID == item.id, case .text(var sticker) = item.content else {
+            return item
+        }
+        var preview = item
+        sticker.text = draft.text
+        preview.content = .text(sticker)
+        // A fade or per-letter reveal can hide all text at the playhead.
+        // Suppress it only in the preview while typing.
+        preview.animation = .none
+        return preview
+    }
+
     private(set) var savedDocument = DecorDocument()
 
     // The mounted pad owns uncommitted ink. No document, history or save
@@ -62,16 +121,20 @@ final class DecorCoordinator: ObservableObject {
     /// The document as it is drawn right now: the committed document with the
     /// in-progress change applied.
     var presentedDocument: DecorDocument {
-        guard let liveItem, let index = document.items.firstIndex(where: { $0.id == liveItem.id }) else {
-            return document
-        }
+        guard liveItem != nil || textDraft != nil else { return document }
         var presented = document
-        presented.items[index] = liveItem
+        if let liveItem, let index = presented.items.firstIndex(where: { $0.id == liveItem.id }) {
+            presented.items[index] = liveItem
+        }
+        if let draft = textDraft, let index = presented.items.firstIndex(where: { $0.id == draft.itemID }) {
+            presented.items[index] = canvasItem(presented.items[index])
+        }
         return presented
     }
 
     /// A project was opened or closed: its decoration replaces the previous one.
     func load(_ document: DecorDocument) {
+        textDraft = nil
         detachHandwritingPad()
         DecorHandwritingSoundPlayer.shared.stopAll()
         handwritingSessionEnded.send()
@@ -79,13 +142,25 @@ final class DecorCoordinator: ObservableObject {
         savedDocument = document
         selectedItemID = nil
         isAddMenuPresented = false
-        liveItem = nil
+        cancelCanvasPreview()
+        editorPreview = nil
     }
 
     /// Replaces the document after an edit, an Undo or a Redo.
     func replace(_ document: DecorDocument) {
+        // A style or position change keeps the current draft. A deletion,
+        // Undo or Redo replacing the words must not be overwritten on blur.
+        if let draft = textDraft {
+            func words(in document: DecorDocument) -> String? {
+                guard let item = document.items.first(where: { $0.id == draft.itemID }),
+                      case .text(let sticker) = item.content else { return nil }
+                return sticker.text
+            }
+            if words(in: self.document) != words(in: document) { textDraft = nil }
+        }
         self.document = document
-        liveItem = nil
+        cancelCanvasPreview()
+        editorPreview = nil
         if let selectedItemID, !document.items.contains(where: { $0.id == selectedItemID }) {
             self.selectedItemID = nil
         }
@@ -98,11 +173,13 @@ final class DecorCoordinator: ObservableObject {
     /// Shows a change every input frame without touching the document.
     func preview(_ item: DecorItem) {
         guard document.items.contains(where: { $0.id == item.id }) else { return }
-        liveItem = item
+        cancelCanvasPreview()
+        editorPreview = item
     }
 
     func cancelPreview() {
-        liveItem = nil
+        cancelCanvasPreview()
+        editorPreview = nil
     }
 }
 
@@ -115,8 +192,8 @@ extension DecorCoordinator {
             \DecorCoordinator._document,
             \DecorCoordinator.selectedItemID,
             \DecorCoordinator._selectedItemID,
-            \DecorCoordinator.liveItem,
-            \DecorCoordinator._liveItem,
+            \DecorCoordinator.editorPreview,
+            \DecorCoordinator._editorPreview,
             \DecorCoordinator.isAddMenuPresented,
             \DecorCoordinator._isAddMenuPresented,
         ]

@@ -118,7 +118,13 @@ extension ContentViewModel {
         diagnosticOutcome = "index_missing"
         guard let index = subtitleIndex(for: segmentID) else { return }
         diagnosticOutcome = "unchanged"
-        guard current.text != newText else { return }
+        guard current.text != newText else {
+            // Unmarking a completed syllable need not change the string.
+            if !isComposing, subtitleEditHistory.compositionEntrySegmentID == segmentID {
+                subtitleEditHistory.setCompositionEntrySegmentID(nil)
+            }
+            return
+        }
 
         let preEditRevision = subtitleSourceRevision
         let previousTimelineCache = timelineCache

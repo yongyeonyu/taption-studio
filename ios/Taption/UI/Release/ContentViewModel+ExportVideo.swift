@@ -108,14 +108,6 @@ extension ContentViewModel {
             : nil
     }
 
-    private static func jsonString(from timings: [String: Double]) -> String {
-        let entries = timings.keys.sorted().compactMap { key -> String? in
-            guard let value = timings[key] else { return nil }
-            return "\(key)=\(String(format: "%.2f", value))"
-        }
-        return entries.joined(separator: ",")
-    }
-
     /// Difference of final sample ends. This is timestamp evidence only;
     /// matching endpoints do not prove that picture and sound match.
     nonisolated static func avEndGapSeconds(
@@ -139,23 +131,6 @@ extension ContentViewModel {
             return -1
         }
         return (gapSeconds / durationSeconds) * 1000
-    }
-
-    /// Difference of Reader PTS spans. Content offsets require decoded comparison.
-    private static func avSpanSeconds(
-        videoFirst: Double?,
-        videoLast: Double?,
-        audioFirst: Double?,
-        audioLast: Double?
-    ) -> (video: Double, audio: Double, delta: Double) {
-        guard let videoFirst, let videoLast, let audioFirst, let audioLast,
-              videoFirst.isFinite, videoLast.isFinite,
-              audioFirst.isFinite, audioLast.isFinite else {
-            return (-1, -1, -1)
-        }
-        let videoSpan = videoLast - videoFirst
-        let audioSpan = audioLast - audioFirst
-        return (videoSpan, audioSpan, audioSpan - videoSpan)
     }
 
     /// First Reader timestamp difference; independent of decoded content alignment.

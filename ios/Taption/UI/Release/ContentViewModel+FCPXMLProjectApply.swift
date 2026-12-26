@@ -82,12 +82,13 @@ extension ContentViewModel {
         let mediaExists = primaryURL.map {
             $0.isFileURL && FileManager.default.fileExists(atPath: $0.path)
         } ?? false
+        // A late batch probe must not replace this project's attached media.
+        mediaOpenPreparationTask?.cancel()
+        mediaOpenPreparationTask = nil
         if !mediaExists {
             // A missing file or pending Photos restore must never display or
             // export the previous project's player and waveform. Clear only
             // transient media before installing this project's saved state.
-            mediaOpenPreparationTask?.cancel()
-            mediaOpenPreparationTask = nil
             photoLibraryVideoLoadRequestID = UUID()
             nleMultisourceCompositionGeneration += 1
             directProjectOpenPlayerPreparationTask?.cancel()

@@ -117,18 +117,14 @@ nonisolated enum DecorHandwritingAudioMixComposer {
             inputParameters.append(params)
         }
 
-        guard let sfxTrack = composition.addMutableTrack(
-            withMediaType: .audio,
-            preferredTrackID: kCMPersistentTrackID_Invalid
-        ) else {
-            return nil
-        }
+        // Inserting before an existing track ends pushes its tail forward.
+        // Reuse a lane only after its last stroke has finished.
+        var lanes: [(track: AVMutableCompositionTrack, end: CMTime)] = []
 
         let stagingDir = TaptionTemporaryWorkspace.exportDirectory()
             .appendingPathComponent("HandwritingStrokeSFX-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: stagingDir, withIntermediateDirectories: true)
 
-        var insertedAnySFX = false
         for (index, cue) in scheduled.enumerated() {
             guard let wavData = DecorHandwritingStrokeAudioEngine.renderStrokeSyncedWAV(
                 spans: cue.spans,
@@ -153,22 +149,28 @@ nonisolated enum DecorHandwritingAudioMixComposer {
                 duration: CMTime(seconds: safeDuration, preferredTimescale: timescale)
             )
             let insertAt = CMTime(seconds: cue.startSeconds, preferredTimescale: timescale)
-            do {
-                try sfxTrack.insertTimeRange(range, of: srcSFXTrack, at: insertAt)
-                insertedAnySFX = true
-            } catch {
-                continue
+            if let index = lanes.firstIndex(where: { $0.end <= insertAt }) {
+                try lanes[index].track.insertTimeRange(range, of: srcSFXTrack, at: insertAt)
+                lanes[index].end = CMTimeAdd(insertAt, range.duration)
+            } else {
+                guard let track = composition.addMutableTrack(
+                    withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid
+                ) else { throw CocoaError(.fileWriteUnknown) }
+                try track.insertTimeRange(range, of: srcSFXTrack, at: insertAt)
+                lanes.append((track, CMTimeAdd(insertAt, range.duration)))
             }
         }
 
-        guard insertedAnySFX else {
+        guard !lanes.isEmpty else {
             try? FileManager.default.removeItem(at: stagingDir)
             return nil
         }
-        let sfxParams = AVMutableAudioMixInputParameters(track: sfxTrack)
-        sfxParams.setVolume(defaultVolume, at: .zero)
-        inputParameters.append(sfxParams)
-        composedTracks.append(sfxTrack)
+        for lane in lanes {
+            let params = AVMutableAudioMixInputParameters(track: lane.track)
+            params.setVolume(defaultVolume, at: .zero)
+            inputParameters.append(params)
+            composedTracks.append(lane.track)
+        }
 
         let audioMix = AVMutableAudioMix()
         audioMix.inputParameters = inputParameters

@@ -36,6 +36,10 @@ public enum SubtitleCueFrameSchedule {
         }
         let safeStart = startSeconds.isFinite ? max(0, startSeconds) : 0
         let safeEnd = max(safeStart, endSeconds)
+        // A half-open interval needs a representable exclusive end frame.
+        // Reject out-of-domain times before quantization can saturate at
+        // Int.max and the required one-frame minimum would overflow.
+        guard safeEnd * normalizedFPS < Double(Int.max) else { return nil }
         let startFrame = max(
             0,
             FrameTimeQuantizer.frame(
@@ -44,6 +48,7 @@ public enum SubtitleCueFrameSchedule {
                 mode: .floor
             )
         )
+        guard startFrame < Int.max else { return nil }
         let endFrameExclusive = max(
             startFrame + 1,
             FrameTimeQuantizer.frame(

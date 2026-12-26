@@ -34,6 +34,40 @@ public enum ServerSubtitleHostRenderError: LocalizedError, Equatable, Sendable {
     }
 }
 
+/// Sequential frame lookup. Overlapping cues use the last original input
+/// index, matching the server preview. IDs need not be unique.
+struct ServerSubtitleCueSchedule {
+    private struct Entry {
+        let index: Int
+        let range: ServerSubtitleFrameRange
+    }
+
+    private let entries: [Entry]
+    private var next = 0
+    private var active: [Entry] = []
+
+    init(cues: [ServerSubtitleCueDTO], fps: Double) {
+        entries = cues.enumerated().compactMap { index, cue in
+            guard !cue.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let range = ServerSubtitleRenderAdapter.frameRange(for: cue, fps: fps) else { return nil }
+            return Entry(index: index, range: range)
+        }.sorted {
+            if $0.range.startFrame == $1.range.startFrame { return $0.index < $1.index }
+            return $0.range.startFrame < $1.range.startFrame
+        }
+    }
+
+    /// Frames must be requested in increasing order.
+    mutating func cueIndex(at frame: Int) -> Int? {
+        active.removeAll { $0.range.endFrameExclusive <= frame }
+        while next < entries.count, entries[next].range.startFrame <= frame {
+            if entries[next].range.endFrameExclusive > frame { active.append(entries[next]) }
+            next += 1
+        }
+        return active.max { $0.index < $1.index }?.index
+    }
+}
+
 /// A complete subtitle-only transparent MOV host.
 ///
 /// This is intentionally separate from the burned-video path: it owns CoreText
@@ -138,7 +172,10 @@ public enum ServerSubtitleTransparentMOVRenderer {
         }
         writer.startSession(atSourceTime: .zero)
 
-        var rasterCache: [String: CGImage] = [:]
+        var schedule = ServerSubtitleCueSchedule(cues: request.cues, fps: request.fps)
+        // A full-canvas raster can be large. Retain only the current cue's
+        // image, keyed by input index so duplicate IDs cannot reuse stale text.
+        var rasterCache: (index: Int, image: CGImage)?
         let frameDuration = CMTime(
             seconds: 1 / request.fps,
             preferredTimescale: 600
@@ -149,22 +186,14 @@ public enum ServerSubtitleTransparentMOVRenderer {
                     writer.cancelWriting()
                     throw HardwareVideoEncoderError.cancelled
                 }
-                let activeCue = request.cues
-                    .filter {
-                        guard let range = ServerSubtitleRenderAdapter.frameRange(for: $0, fps: request.fps) else {
-                            return false
-                        }
-                        return range.contains(frame)
-                            && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    }
-                    .last
+                let activeIndex = schedule.cueIndex(at: frame)
                 let image: CGImage?
-                if let activeCue {
-                    if let cached = rasterCache[activeCue.id] {
-                        image = cached
+                if let activeIndex {
+                    if let cached = rasterCache, cached.index == activeIndex {
+                        image = cached.image
                     } else {
                         let rendered = ServerSubtitleCoreTextRasterizer.rasterize(
-                            text: activeCue.text,
+                            text: request.cues[activeIndex].text,
                             style: request.style,
                             width: width,
                             height: height,
@@ -173,10 +202,11 @@ public enum ServerSubtitleTransparentMOVRenderer {
                         guard let rendered else {
                             throw ServerSubtitleHostRenderError.rasterizationFailed
                         }
-                        rasterCache[activeCue.id] = rendered
+                        rasterCache = (activeIndex, rendered)
                         image = rendered
                     }
                 } else {
+                    rasterCache = nil
                     image = nil
                 }
                 guard let pixelBuffer = SubtitleVideoExportRenderBuffers.makePixelBuffer(from: pixelBufferPool),

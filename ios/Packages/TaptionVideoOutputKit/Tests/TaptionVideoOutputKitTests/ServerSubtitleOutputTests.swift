@@ -4,6 +4,28 @@ import TaptionSubtitlePolicy
 @testable import TaptionVideoOutputKit
 
 struct ServerSubtitleOutputTests {
+    @Test func sequentialCueSelectionPreservesOverlapOrderAndDuplicateIDs() {
+        func cue(_ id: String, _ text: String, _ start: Int, _ end: Int) -> ServerSubtitleCueDTO {
+            ServerSubtitleCueDTO(id: id, startSeconds: 0, endSeconds: 1, text: text,
+                                 startFrame: start, endFrameExclusive: end)
+        }
+        let cues = [
+            cue("same", "first", 0, 8),
+            cue("middle", "second", 2, 7),
+            cue("third", "third", 3, 6),
+            cue("blank", "  \n", 0, 12),
+            cue("same", "different text", 10, 12)
+        ]
+        var schedule = ServerSubtitleCueSchedule(cues: cues, fps: 30)
+        let expected: [Int?] = [0, 0, 1, 2, 2, 2, 1, 0, nil, nil, 4, 4, nil]
+        for frame in expected.indices {
+            let actual = schedule.cueIndex(at: frame)
+            #expect(actual == expected[frame])
+        }
+        #expect(cues[0].id == cues[4].id)
+        #expect(cues[0].text != cues[4].text)
+    }
+
     @Test func validatesBurnedOutputSourceAndNormalizesRequest() throws {
         let request = try ServerSubtitleOutputRequest(
             kind: .burnedVideo,

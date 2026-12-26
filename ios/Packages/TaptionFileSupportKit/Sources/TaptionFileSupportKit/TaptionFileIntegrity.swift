@@ -77,6 +77,10 @@ public enum TaptionFileIntegrity {
         while true {
             try checkCancellation()
             guard let data = try handle.read(upToCount: chunkSize), !data.isEmpty else { break }
+            // A growing file must not keep the proof reader alive indefinitely.
+            guard Int64(data.count) <= initial.byteCount - count else {
+                throw TaptionFileIntegrityError.sourceChanged
+            }
             digest.update(data: data)
             count += Int64(data.count)
         }

@@ -46,4 +46,17 @@ struct SubtitleCueFrameScheduleTests {
         ))
         #expect(interval.frameCount >= 1)
     }
+
+    @Test func unrepresentableCueFramesAreOmitted() {
+        #expect(SubtitleCueFrameSchedule.interval(
+            startSeconds: Double(Int.max),
+            endSeconds: Double(Int.max),
+            fps: 30
+        ) == nil)
+        #expect(SubtitleCueFrameSchedule.interval(
+            startSeconds: 0,
+            endSeconds: .greatestFiniteMagnitude,
+            fps: 60
+        ) == nil)
+    }
 }

@@ -294,11 +294,11 @@ struct SettingsPopupSegmentedControl<Value: Hashable>: View {
                             )
                         )
                         .overlay(
-                            optionShape.stroke(
+                            optionShape.strokeBorder(
                                 isSelected
                                     ? editorInterfaceSettings.palette.accentPrimaryBorder
                                     : editorInterfaceSettings.palette.cardBorder,
-                                lineWidth: 1
+                                lineWidth: isSelected ? 2 : 1
                             )
                         )
                 }

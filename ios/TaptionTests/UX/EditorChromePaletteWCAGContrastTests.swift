@@ -66,6 +66,13 @@ struct EditorChromePaletteWCAGContrastTests {
         add("controlIslandPrimaryText", text, p.controlIslandPrimaryText, [p.controlIslandBackground])
         add("controlIslandMutedText", text, p.controlIslandMutedText, [p.controlIslandBackground])
         add("accentOnPrimary(button label)", text, p.accentOnPrimary, [p.accentPrimaryStrongFill])
+        add("canvas grid and adjust", graphic, p.accentOnPrimary, [p.chromeChipActiveSurface])
+        add("rotation glyph", graphic, EditorChromePalette.opaqueFillInk(on: p.menuSelectionAccent), [p.menuSelectionAccent])
+        add("transport glyph", graphic, p.controlIslandPrimaryText, [over(p.controlIslandSubtleFill, p.controlIslandBackground)])
+        for enabled in [true, false] {
+            let colors = p.chapterCopyColors(isEnabled: enabled)
+            add("chapterCopy(\(enabled))", text, colors.ink, [colors.fill])
+        }
         add("subtitleMoveText", text, p.subtitleMoveText, [p.subtitleMoveFill])
         add("subtitleMoveModeControlInk", text, p.subtitleMoveModeControlInk, [p.subtitleMoveModeControlFill])
         add("rowText on rowSelectionFill", text, p.primaryText, [over(p.rowSelectionFill, p.panelBackground)])
@@ -124,6 +131,11 @@ struct EditorChromePaletteWCAGContrastTests {
         add("timelineSilenceAddAccent", graphic, p.timelineSilenceAddAccent.opacity(0.92), [p.appBackground, p.surfaceRecessed])
         add("timelineSilenceAddInactiveAccent", graphic, p.timelineSilenceAddInactiveAccent.opacity(0.92),
             [p.appBackground, p.surfaceRecessed])
+        let highlightedCard = over(p.selectedControlFill, p.cardBackground)
+        add("highlighted project metadata", text, p.secondaryText, [highlightedCard])
+        add("project group label", text, p.recentProjectGroupIcon, [p.cardBackground, highlightedCard])
+        add("selection outline", graphic, p.accentPrimaryBorder,
+            [highlightedCard, over(p.selectedControlFill, p.subtleControlFill)])
         add("recentProjectGroupIcon", graphic, p.recentProjectGroupIcon, [p.cardBackground])
 
         // SC 1.4.11 timeline graphics.
@@ -135,6 +147,8 @@ struct EditorChromePaletteWCAGContrastTests {
         add("boundaryArrowFill", graphic, p.boundaryArrowFill, timeline)
         add("boundaryArrowIdleFill", graphic, p.boundaryArrowIdleFill, timeline)
         for kind in [TimelineMarkerContentKind.unannotated, .chapter, .memo, .chapterAndMemo] {
+            let flag = p.markerFlagAccent(for: kind)
+            add("markerCount(\(kind))", text, EditorChromePalette.opaqueFillInk(on: flag), [flag])
             add("markerFlagAccent(\(kind))", graphic, p.markerFlagAccent(for: kind), timeline)
         }
         let canvas = [p.globalCanvasBackground]

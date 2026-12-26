@@ -265,6 +265,21 @@ extension ContentViewModelTests {
         #expect(model.subtitles[1].text == "소설가 ")
     }
 
+    @Test func unchangedCompositionCommitSeparatesFollowingUndo() {
+        let model = ContentViewModel(previewMode: true)
+        let segmentID = model.subtitles[1].id
+        model.updateSubtitleText(for: segmentID, to: "소설")
+        model.updateSubtitleText(for: segmentID, to: "소설가", isComposing: true)
+        let undoCount = model.subtitleEditHistory.undoCount
+        model.updateSubtitleText(for: segmentID, to: "소설가", isComposing: false)
+        #expect(model.subtitleEditHistory.undoCount == undoCount)
+        model.updateSubtitleText(for: segmentID, to: "소설가!")
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[1].text == "소설가")
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[1].text == "소설")
+    }
+
     @Test func compositionFoldNeverCrossesRowsOrUndo() {
         let model = ContentViewModel(previewMode: true)
         let first = model.subtitles[0].id

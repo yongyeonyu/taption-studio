@@ -14,7 +14,7 @@ struct ProjectExportPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
-    var body: some View {
+    private var exportOptions: some View {
         VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
             HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
                 Image(systemName: "square.and.arrow.up")
@@ -61,6 +61,9 @@ struct ProjectExportPopupView: View {
                     accessibilityIdentifier: { isMacBook in
                         isMacBook ? "button.project_export.target.macbook" : "button.project_export.target.ipad"
                     },
+                    // The FCPXML target has no effect when the video is excluded.
+                    // Keep the previous selection for the next video export.
+                    isEnabled: { _ in includeVideo },
                     onSelect: { targetIsMacbook = $0 }
                 )
                 .accessibilityElement(children: .contain)
@@ -70,6 +73,13 @@ struct ProjectExportPopupView: View {
             .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
         }
         .padding(TaptionPopupMetrics.contentPadding)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            exportOptions.fixedSize(horizontal: false, vertical: true)
+            ScrollView(.vertical) { exportOptions }
+        }
         // IPHNUX1107: a full-width bottom sheet on iPhone.
         .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .phone ? .infinity : TaptionPopupMetrics.standardCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
@@ -79,6 +89,7 @@ struct ProjectExportPopupView: View {
             onDismiss: { onDismiss?() }
         )
         .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { onDismiss?() }
         .accessibilityIdentifier("popup.project_export")
     }
 

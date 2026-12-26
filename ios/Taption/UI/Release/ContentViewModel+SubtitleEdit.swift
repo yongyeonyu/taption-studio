@@ -721,7 +721,8 @@ extension ContentViewModel {
 
     func registerNLETimelineEdit(
         before: NLETimelineEditSnapshot,
-        beforeSubtitles: [SubtitleSegment]? = nil
+        beforeSubtitles: [SubtitleSegment]? = nil,
+        decorTimeEdit: DecorStudioPolicy.TimeEdit? = nil
     ) {
         // An edit made while a cut analysis is running becomes its own step
         // between the analysis cuts made before it and those made after.
@@ -774,6 +775,7 @@ extension ContentViewModel {
         if let beforeSubtitles, beforeSubtitles != subtitles {
             syncWhisperProgressiveProtectedRanges(afterUserEditFrom: beforeSubtitles)
         }
+        let decorChange = applyDecorTimeEdit(decorTimeEdit)
         subtitleEditHistory.registerChange(
             before: subtitleSnapshotBefore,
             after: subtitles,
@@ -781,6 +783,8 @@ extension ContentViewModel {
             afterNLE: currentNLETimelineEditSnapshot(),
             beforeSourceOverlays: beforeSourceOverlays,
             afterSourceOverlays: afterSourceOverlays,
+            beforeDecor: decorChange?.before,
+            afterDecor: decorChange?.after,
             navigationAnchor: subtitleHistoryNavigationAnchor
         )
         canUndoSubtitleEdit = isSubtitleUndoAvailable
@@ -1040,15 +1044,6 @@ extension ContentViewModel {
             voiceScriptState.selectedSegmentID = nil
         }
         voiceScriptState.clearRecording(for: segmentID)
-    }
-
-    func timelineNeighbors(around segmentID: UUID) -> (previous: SubtitleSegment?, next: SubtitleSegment?)? {
-        guard let timelineIndex = timelineSubtitles.firstIndex(where: { $0.id == segmentID }) else {
-            return nil
-        }
-        let previous = timelineIndex > 0 ? timelineSubtitles[timelineIndex - 1] : nil
-        let next = timelineIndex + 1 < timelineSubtitles.count ? timelineSubtitles[timelineIndex + 1] : nil
-        return (previous, next)
     }
 
     func selectSubtitle(_ segmentID: UUID) {

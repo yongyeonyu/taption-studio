@@ -249,6 +249,17 @@ public enum EditorThemeTransportModeColorPolicy {
 /// all theme consumers. App targets convert these values to their UI framework;
 /// they do not choose channels or alpha locally.
 public enum EditorThemeSemanticColors {
+    /// Content colours such as marker flags may be lighter or darker than
+    /// the active theme. Resolve the label against its own opaque fill.
+    public static func opaqueFillInk(
+        on fill: EditorThemeColorMath.QuantizedColor
+    ) -> EditorThemeColorMath.QuantizedColor {
+        let black = color(0, 0, 0)
+        let white = color(255, 255, 255)
+        return EditorThemeColorMath.contrastRatio(of: black, on: fill)
+            >= EditorThemeColorMath.contrastRatio(of: white, on: fill) ? black : white
+    }
+
     /// A selection ring contrasts with the rendered button fill, rather than
     /// inheriting the popup's text ink. Prefer an authored complementary color;
     /// synthesize that hue only when the palette has no readable candidate.

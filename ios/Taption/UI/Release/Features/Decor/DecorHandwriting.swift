@@ -258,7 +258,24 @@ final class DecorHandwritingCanvasUIView: UIView {
         didSet { if usesFixedGrid != oldValue { setOffset(0, animated: false); setNeedsDisplay() } }
     }
     var backdrop: DecorDrawing.Backdrop?
-    var soundEffectID: String?
+    private var penMonitor: DecorHandwritingPenMonitor?
+    var soundEffectID: String? {
+        didSet { if soundEffectID != oldValue { preparePenMonitor() } }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        preparePenMonitor()
+    }
+
+    private func preparePenMonitor() {
+        penMonitor?.stop()
+        penMonitor = nil
+        if window != nil, let preset = DecorHandwritingSoundCatalog.preset(for: soundEffectID) {
+            penMonitor = DecorHandwritingPenMonitor(id: preset.id)
+        }
+    }
+
     var contentWidth: CGFloat = 0 {
         didSet { if contentWidth != oldValue { setOffset(offset, animated: false) } }
     }
@@ -429,6 +446,7 @@ final class DecorHandwritingCanvasUIView: UIView {
         guard !strokes.isEmpty, !snappedActiveStroke else { return }
         let start = startTime ?? touch.timestamp
         let lastIndex = strokes.count - 1
+        let prior = strokes[lastIndex].samples.last
         for sample in event?.coalescedTouches(for: touch) ?? [touch] {
             let point = sample.preciseLocation(in: self)
             let rawX = Double(point.x + offset)
@@ -446,6 +464,16 @@ final class DecorHandwritingCanvasUIView: UIView {
             }
             strokes[lastIndex].samples.append(.init(
                 x: filtered.x, y: filtered.y, time: sampleTime, force: force))
+        }
+        if let penMonitor, let last = strokes[lastIndex].samples.last {
+            if let prior {
+                let width = max(1, Double(activeFrameWidth))
+                penMonitor.move(.writing(
+                    dx: (last.x - prior.x) / width, dy: (last.y - prior.y) / width,
+                    seconds: last.time - prior.time, force: (prior.force + last.force) * 0.5))
+            } else {
+                penMonitor.begin(index: lastIndex, force: last.force)
+            }
         }
         // Apple Pencil / touch prediction: ephemeral preview only (never persisted).
         if let predicted = event?.predictedTouches(for: touch), !predicted.isEmpty {
@@ -516,6 +544,7 @@ final class DecorHandwritingCanvasUIView: UIView {
             return
         }
         append(touch, event: event)
+        penMonitor?.end()
         cancelShapeHoldTimer()
         activeTouch = nil
         if !snappedActiveStroke, !strokes.isEmpty {
@@ -536,6 +565,7 @@ final class DecorHandwritingCanvasUIView: UIView {
 
     private func cancelActiveStroke() {
         guard activeTouch != nil else { return }
+        if erasedBaseline == nil { penMonitor?.end() }
         cancelShapeHoldTimer()
         predictedSamples = []
         activeTouch = nil
@@ -1108,7 +1138,7 @@ struct DecorHandwritingSheet: View {
                     gridRows: preferences.maxRows,
                     usesFixedGrid: usesFixedGrid,
                     backdrop: preferences.backdrop,
-                    soundEffectID: preferences.soundEffectID,
+                    soundEffectID: replaysAsWritten ? preferences.soundEffectID : nil,
                     previewOwner: previewOwner,
                     onStrokesCommitted: commitStrokes)
                     .onAppear { padSize = proxy.size }

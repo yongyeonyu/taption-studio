@@ -208,18 +208,16 @@ struct ChapterMenuDiscoverabilityTests {
         #expect(!footer.contains("if !entries.isEmpty"))
     }
 
-    @Test func chapterCopyButtonUsesBlackTextInBothEnabledStates() throws {
-        let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
-        let footer = try sourceSlice(
-            in: panel,
-            from: "HStack(spacing: 8) {", // UXD015H P26: footer gap 10 -> 8 (grid)
-            to: "private func chapterFooterButton("
-        )
-
-        #expect(footer.contains("titleColor: !hasExportableChapters"))
-        #expect(footer.contains(".black.opacity(0.38)"))
-        #expect(footer.contains(": .black"))
-        #expect(panel.contains(".foregroundStyle(resolvedTitleColor)"))
+    @MainActor
+    @Test func chapterCopyButtonHasReadableAndDistinctEnabledStates() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = EditorChromePalette(isWhiteModeEnabled: theme.prefersLightAppearance, accentTheme: theme)
+            let enabled = palette.chapterCopyColors(isEnabled: true)
+            let disabled = palette.chapterCopyColors(isEnabled: false)
+            #expect(ContrastMath.ratio(of: enabled.ink, on: enabled.fill) >= 4.5, "\(theme)")
+            #expect(ContrastMath.ratio(of: disabled.ink, on: disabled.fill) >= 4.5, "\(theme)")
+            #expect(ContrastMath.hexString(enabled.fill) != ContrastMath.hexString(disabled.fill), "\(theme)")
+        }
     }
 
     @Test func primaryEditorPopupsShareSizeAndLeaveTheBottomMenuInteractive() throws {

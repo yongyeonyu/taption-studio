@@ -64,6 +64,23 @@ struct ActiveAudioSourceResolverTests {
         #expect(removed.result == fixture.originalURL)
     }
 
+    @Test func matchingSourceDeliversOnlySelectedDerivativeMetadata() throws {
+        let fixture = try makeFixture(install: true)
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+
+        let active = fixture.resolver.consumeResolvedURL(originalURL: fixture.originalURL) { url, metadata in
+            url != fixture.originalURL && metadata != nil
+        }
+        #expect(active.resolution == .enhanced)
+        #expect(active.result == true)
+        #expect(fixture.resolver.bypass(source: fixture.source, originalURL: fixture.originalURL))
+        let bypassed = fixture.resolver.consumeResolvedURL(originalURL: fixture.originalURL) { url, metadata in
+            url == fixture.originalURL && metadata == nil
+        }
+        #expect(bypassed.resolution == .original)
+        #expect(bypassed.result == true)
+    }
+
     @Test func tamperedPayloadFailsClosedWithoutConsumption() throws {
         let fixture = try makeFixture(install: true)
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }

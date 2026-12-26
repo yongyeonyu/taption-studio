@@ -292,6 +292,10 @@ extension ContentViewModel {
         }
 
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let display = nleTimelineDisplay
+        let drawnGapStart = display.displayFrame(forTimelineFrame: result.removedGapStartFrame)
+        let drawnGapEnd = display.displayFrame(forTimelineFrame: result.removedGapEndFrame)
+        let drawnClipEnd = display.displayFrame(forTimelineFrame: result.originalTimelineEndFrame)
         let gapStartTime = FrameClockSync.time(for: result.removedGapStartFrame, fps: fps)
         let gapEndTime = FrameClockSync.time(for: result.removedGapEndFrame, fps: fps)
         let selectedOriginalStartTime = FrameClockSync.time(for: result.originalTimelineStartFrame, fps: fps)
@@ -312,7 +316,9 @@ extension ContentViewModel {
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         self.selectedNLEClipID = result.clipID
-        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
+        registerNLETimelineEdit(
+            before: editSnapshotBefore, beforeSubtitles: subtitlesBefore,
+            decorTimeEdit: .closeGap(gap: drawnGapStart..<drawnGapEnd, clipEnd: drawnClipEnd))
         refreshNLETimelineUnsavedChanges()
         // The result is in stored frames; focus and seek are drawn (FEAT-027).
         let drawnFocusFrame = nleTimelineDisplay.displayFrame(

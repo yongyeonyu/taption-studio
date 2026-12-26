@@ -2077,7 +2077,12 @@ extension ContentViewModelTests {
             model.tearDownPlaybackObservers()
             model.clearNLETimeline()
         }
+        let pending = Task { @MainActor in await Task.yield() }
+        defer { pending.cancel() }
+        model.mediaOpenPreparationTask = pending
         model.applyOpenedFCPXMLProject(plan)
+        #expect(pending.isCancelled)
+        #expect(model.mediaOpenPreparationTask == nil)
         #expect(model.wordCorrectionLearning.baseline == baseline)
         #expect(await model.saveProjectAsFCPXML(to: url, reason: "recent_baseline_roundtrip", silent: true))
         #expect(try FinalierProjectStore.open(url: url).recognitionBaseline == baseline)

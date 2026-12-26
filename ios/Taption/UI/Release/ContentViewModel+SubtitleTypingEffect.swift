@@ -58,16 +58,6 @@ extension ContentViewModel {
         )
     }
 
-    /// The overlay text of `segment` at `time` for the player preview.
-    func subtitleTypingEffectDisplayedText(for segment: SubtitleSegment, at time: TimeInterval) -> String {
-        SubtitleTypingEffectPresentation.displayedText(
-            for: segment,
-            at: time,
-            fps: subtitleTypingEffectFPS,
-            settings: subtitleTypingEffect
-        )
-    }
-
     /// Export rows (SRT, overlay, burned and smart-cut video): each line with
     /// the effect becomes one cue per typing state. Other rows are unchanged.
     func subtitlesApplyingTypingEffectForExport(

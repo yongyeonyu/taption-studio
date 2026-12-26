@@ -72,6 +72,22 @@ final class TaptionFileIntegrityTests: XCTestCase {
         XCTAssertThrowsError(try TaptionFileChangeStamp.read(at: root.appendingPathComponent("missing")))
     }
 
+    func testGrowingFileStopsAtTheFirstReadBeyondItsInitialSize() throws {
+        let url = try fixture().appendingPathComponent("source")
+        try Data([1]).write(to: url)
+        var calls = 0
+        XCTAssertThrowsError(try TaptionFileIntegrity.proof(at: url, chunkSize: 16) {
+            calls += 1
+            if calls == 2 {
+                let handle = try FileHandle(forWritingTo: url)
+                try handle.seekToEnd()
+                try handle.write(contentsOf: Data([2, 3]))
+                try handle.close()
+            }
+        }) { XCTAssertEqual($0 as? TaptionFileIntegrityError, .sourceChanged) }
+        XCTAssertEqual(calls, 2)
+    }
+
     func testBoundedReadChecksActualBytesAndJSONContract() throws {
         let url = try fixture().appendingPathComponent("record.json")
         let bytes = Data("{\"value\":1}".utf8)

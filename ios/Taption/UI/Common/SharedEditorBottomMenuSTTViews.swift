@@ -666,7 +666,6 @@ nonisolated enum STTRecognitionPopupLayoutPolicy {
     static let regularMaximumWidth: CGFloat = 720
     static let horizontalContentInset: CGFloat = 36
     static let safeVerticalInset: CGFloat = 18
-    static let initialContentFallbackHeight: CGFloat = 360
     /// Selection badge plus the download/update/delete command group in a
     /// unified model row. This is layout chrome, not a duplicated text guess.
     static let unifiedModelRowAccessoryWidth: CGFloat = 188
@@ -707,10 +706,6 @@ nonisolated enum STTRecognitionPopupLayoutPolicy {
         contentHeight: CGFloat
     ) -> Bool {
         contentHeight > safeHeight(availableHeight: availableHeight)
-    }
-
-    static func unmeasuredContentFallbackHeight(availableHeight: CGFloat) -> CGFloat {
-        min(safeHeight(availableHeight: availableHeight), initialContentFallbackHeight)
     }
 
     private static func safeHeight(availableHeight: CGFloat) -> CGFloat {

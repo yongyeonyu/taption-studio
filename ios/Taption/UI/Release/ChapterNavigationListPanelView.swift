@@ -113,9 +113,6 @@ struct ChapterNavigationListPanelView: View {
                         accessibilityID: "button.chapters.copy",
                         isEnabled: hasExportableChapters,
                         isProminent: true,
-                        titleColor: !hasExportableChapters
-                            ? .black.opacity(0.38)
-                            : .black,
                         action: onCopyChapters
                     )
                 }
@@ -174,16 +171,11 @@ struct ChapterNavigationListPanelView: View {
         accessibilityID: String,
         isEnabled: Bool = true,
         isProminent: Bool,
-        titleColor: Color? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        let resolvedTitleColor = titleColor ?? (
-            isEnabled
-                ? (isProminent
-                    ? editorInterfaceSettings.palette.accentOnPrimary
-                    : editorInterfaceSettings.palette.chromeInk(0.8))
-                : editorInterfaceSettings.palette.mutedText
-        )
+        let palette = editorInterfaceSettings.palette
+        let copyColors = palette.chapterCopyColors(isEnabled: isEnabled)
+        let resolvedTitleColor = isProminent ? copyColors.ink : palette.primaryText
         return Button(action: action) {
             Text(title)
                 .font(TaptionButtonFamily.listRowAction.metrics.font())
@@ -193,11 +185,7 @@ struct ChapterNavigationListPanelView: View {
                     .horizontal,
                     TaptionButtonFamily.listRowAction.metrics.horizontalPadding
                 )
-                .background(
-                    isProminent
-                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                        : Color.clear
-                )
+                .background(isProminent ? copyColors.fill : Color.clear)
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.chromeOutline(
                         isProminent ? 0.16 : 0.14

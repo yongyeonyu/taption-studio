@@ -9,6 +9,19 @@ struct EditorThemeContrastPolicyTests {
         return .init(red: Int(rgb.red), green: Int(rgb.green), blue: Int(rgb.blue), alpha: 1_000)
     }
 
+    @Test func countInkContrastsWithOpaqueFlagsAcrossTheLuminanceCrossover() throws {
+        let flags = try ["#FFCC3D", "#006B33", "#52A6FF", "#EFDB78"].map(Self.quantized)
+        let grays = (0...255).map {
+            EditorThemeColorMath.QuantizedColor(red: $0, green: $0, blue: $0, alpha: 1_000)
+        }
+        for fill in flags + grays {
+            let ink = EditorThemeSemanticColors.opaqueFillInk(on: fill)
+            #expect(ink.isOpaque)
+            #expect(EditorThemeColorMath.contrastRatio(of: ink, on: fill) >= EditorThemeContrastPolicy.textMinimum,
+                    "\(ink.hexString) on \(fill.hexString)")
+        }
+    }
+
     @Test func everyBundledThemeClearsEveryLeafRequirement() {
         let catalog = EditorThemePaletteCatalog.bundled
         #expect(catalog.themes.count == 36)

@@ -23,31 +23,12 @@ nonisolated struct ActiveAudioSourceResolver: Sendable {
         originalURL: URL,
         _ consume: (URL) throws -> Result
     ) rethrows -> (resolution: Resolution, result: Result?) {
-        switch AudioEnhancementAssetStore.restore(
+        let outcome = AudioEnhancementAssetStore.restore(
             projectURL: projectURL,
             expectedSource: source,
             sourceMediaURL: originalURL
-        ) {
-        case .miss(let reason):
-            guard reason == "manifest_missing" else {
-                return (.unavailable(reason: reason), nil)
-            }
-            return (.original, try consume(originalURL))
-        case .restored(let asset):
-            switch asset.manifest.selection {
-            case .original:
-                return (.original, try consume(originalURL))
-            case .enhanced:
-                var result: Result?
-                let consumed = try asset.consumeSelectedEnhancedURL {
-                    result = try consume($0)
-                }
-                guard consumed else {
-                    return (.unavailable(reason: "enhanced_asset_changed"), nil)
-                }
-                return (.enhanced, result)
-            }
-        }
+        )
+        return try resolve(outcome, originalURL: originalURL) { url, _ in try consume(url) }
     }
 
     /// Resolves a project-owned derivative when the caller has the canonical
@@ -57,25 +38,34 @@ nonisolated struct ActiveAudioSourceResolver: Sendable {
     @discardableResult
     func consumeResolvedURL<Result>(
         originalURL: URL,
-        _ consume: (URL) throws -> Result
+        _ consume: (URL, AudioEnhancementDerivativeMetadata?) throws -> Result
     ) rethrows -> (resolution: Resolution, result: Result?) {
-        switch AudioEnhancementAssetStore.restoreMatchingSource(
+        let outcome = AudioEnhancementAssetStore.restoreMatchingSource(
             projectURL: projectURL,
             sourceMediaURL: originalURL
-        ) {
+        )
+        return try resolve(outcome, originalURL: originalURL, consume)
+    }
+
+    private func resolve<Result>(
+        _ outcome: AudioEnhancementAssetStore.RestoreOutcome,
+        originalURL: URL,
+        _ consume: (URL, AudioEnhancementDerivativeMetadata?) throws -> Result
+    ) rethrows -> (resolution: Resolution, result: Result?) {
+        switch outcome {
         case .miss(let reason):
             guard reason == "manifest_missing" else {
                 return (.unavailable(reason: reason), nil)
             }
-            return (.original, try consume(originalURL))
+            return (.original, try consume(originalURL, nil))
         case .restored(let asset):
             switch asset.manifest.selection {
             case .original:
-                return (.original, try consume(originalURL))
+                return (.original, try consume(originalURL, nil))
             case .enhanced:
                 var result: Result?
                 let consumed = try asset.consumeSelectedEnhancedURL {
-                    result = try consume($0)
+                    result = try consume($0, asset.manifest.derivativeMetadata)
                 }
                 guard consumed else {
                     return (.unavailable(reason: "enhanced_asset_changed"), nil)
