@@ -1162,6 +1162,7 @@ enum AppUIStrings {
     static let subtitleStyleExportVideoTitle = "Full Video Export (Encoded)"
     static let subtitleStyleExportSmartCutTitle = "Speed Cut Export (Lossless)"
     static let subtitleStyleExportSRTTitle = "Export SRT Subtitles"
+    static let subtitleStyleExportTranslatedSRTTitle = "Export Translated SRT Subtitles"
     static let subtitleStyleExportWebVTTTitle = "Export WebVTT Subtitles"
     static let subtitleStyleSpeakerTabTitle = "Speaker"
     static let subtitleStyleSystemTabTitle = "System"
@@ -1193,6 +1194,26 @@ enum AppUIStrings {
     static let decorHandwritingSpeedTitle = "Writing Speed"
     static let decorHandwritingPreviewTitle = "Handwriting Preview"
     static let decorHandwritingEffectTitle = "Writing Effect"
+    static let decorHandwritingTapToAddTitle = "Tap here to add handwriting"
+    static let decorHandwritingTapToAddDescription = "Write in the grid pad below and tap ✓ to place it on your video."
+    static let decorHandwritingSettingsTitle = "Handwriting Settings"
+    static let decorHandwritingMaxColumnsTitle = "Max Characters per Line"
+    static let decorHandwritingMaxRowsTitle = "Max Lines"
+    static let decorHandwritingBackdropTitle = "Auto Background"
+    static let decorHandwritingBackdropNoneTitle = "None"
+    static let decorHandwritingBackdropOutlineTitle = "Stroke Outline"
+    static let decorHandwritingBackdropBoxTitle = "Full Box"
+    static let decorHandwritingBackdropThicknessTitle = "Padding"
+    static let decorHandwritingSoundTitle = "Writing Sound"
+    static let decorHandwritingSoundNoneTitle = "None"
+    static let decorHandwritingSoundPreviewAccessibilityTitle = "Preview Writing Sound"
+    static let decorHandwritingSfx01 = "Pencil"
+    static let decorHandwritingSfx02 = "Soft Pencil"
+    static let decorHandwritingSfx03 = "Ballpoint Pen"
+    static let decorHandwritingSfx04 = "Felt Pen"
+    static let decorHandwritingSfx05 = "Permanent Marker"
+    static let decorHandwritingSfx06 = "Whiteboard Marker"
+    static let decorHandwritingSfx07 = "Chalkboard"
     static let decorEmojiCategorySmileysTitle = "Faces"
     static let decorEmojiCategoryReactionsTitle = "Hearts and Reactions"
     static let decorEmojiCategoryCelebrationTitle = "Celebration"
@@ -1532,6 +1553,7 @@ enum AppUIStrings {
     static let backgroundBurnedExportStateCompleted = "Completed"
     static let backgroundBurnedExportProjectLockedMessage = "This project is locked while its export is running."
     static let backgroundBurnedExportHomeTitle = "Switch projects"
+    static let backgroundBurnedExportContinueInBackgroundTitle = "Continue in background"
     static let backgroundBurnedExportShareResultTitle = "Share video"
     static let backgroundBurnedExportSaveToPhotosTitle = "Save to Photos"
     static let backgroundBurnedExportKeepInAppTitle = "Keep in FINALiER"
@@ -1575,6 +1597,12 @@ enum AppUIStrings {
     }
     static func videoWithSubtitlesExportFailed(_ reason: String) -> String {
         "Video with subtitles export failed: \(reason)"
+    }
+    static func backgroundBurnedExportInsufficientStorageMessage(
+        required: String,
+        available: String
+    ) -> String {
+        "Video with subtitles export failed: not enough storage space (required: \(required), available: \(available))."
     }
     static func fcpxmlExportReadyMessage(_ filename: String) -> String {
         "Final Cut Pro files ready: \(filename). Keep exported files together."
@@ -1899,10 +1927,17 @@ enum AppUIStrings {
     static let autoCaptionUploadingProgressTemplate = "Auto Caption: uploading audio... {percent}%"
     static let autoCaptionWaitingServerProgressTemplate = "Auto Caption: waiting for server transcription... {percent}%"
     static let autoCaptionModelLoadingStatusMessage = "Auto Caption: loading recognition model..."
+    static let autoCaptionStartingStatusMessage = "Starting Auto Caption..."
     static let translationStartingStatusMessage = "Starting Auto Translation..."
     static let translationProgressTemplate = "Translating captions... {percent}%"
     static let translationCompletedStatusTemplate = "Auto Translation complete ({count} languages)."
     static let translationFailedStatusMessage = "Auto Translation failed."
+    static let autoTranslationUnlimitedTargetsDetail =
+        "Select one or more languages to translate together."
+    static let autoTranslationSRTExportCompletedTemplate =
+        "Exported {count} translated SRT files."
+    static let autoTranslationTracksAutosavedMessage =
+        "Saved translated subtitles automatically."
 
     static let subtitleVideoExportPhotosFallbackTemplate =
         "Saving to Photos failed: {reason}. Save {filename} to Files instead."

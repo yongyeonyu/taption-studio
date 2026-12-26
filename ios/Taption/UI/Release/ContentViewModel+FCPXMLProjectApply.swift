@@ -498,7 +498,7 @@ extension ContentViewModel {
         let frameSidecarHydrated: Bool
         if plan.isFastPath {
             if nleTimelineClips.count > 1 {
-                nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineClips)
+                nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineDrawnClips)
             }
             frameSidecarHydrated = true
         } else {

@@ -54,7 +54,7 @@ extension EditorCanvasView {
         case .startTranslation:
             guard !editorSubtitles.isEmpty else { return false }
             isEditorSettingsPopupPresented = false
-            onStartSubtitleTranslation()
+            return onStartSubtitleTranslation()
         case .cancelTranslation: onCancelSubtitleTranslation()
         case .translationTarget:
             if text.hasPrefix("remove:") { onRemoveSubtitleTranslationTarget(String(text.dropFirst(7))) }

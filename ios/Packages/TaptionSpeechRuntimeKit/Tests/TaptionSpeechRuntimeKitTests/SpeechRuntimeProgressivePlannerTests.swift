@@ -164,4 +164,45 @@ struct SpeechRuntimeProgressivePlannerTests {
         #expect(abs((plan.windows.first?.timeRange.start ?? -1) - 7.6) < 0.000_001)
         #expect(abs((plan.windows.last?.timeRange.end ?? -1) - 17.9) < 0.000_001)
     }
+
+    @Test("Cut boundaries hard-partition publish and decode windows without straddling")
+    func cutBoundariesHardPartitionPublishAndDecodeWindows() {
+        let cuts: [TimeInterval] = [25.0, 60.0, 95.0]
+        let plan = SpeechRuntimeProgressivePlanner.plan(
+            duration: 120,
+            windowDuration: 8,
+            performanceProfile: highProfile,
+            windowStrategy: .aggregatedContextWindow,
+            vadSpeechRanges: [SpeechRuntimeTimeRange(start: 0, end: 120)],
+            vadWindowPolicy: .overlapMerge,
+            cutBoundaryTimes: cuts
+        )
+        #expect(plan.decodeWindows.count >= 4)
+        for cut in cuts {
+            for win in plan.windows {
+                #expect(!(win.timeRange.start < cut - 1e-6 && win.timeRange.end > cut + 1e-6))
+            }
+            for dWin in plan.decodeWindows {
+                #expect(!(dWin.decodeRange.start < cut - 1e-6 && dWin.decodeRange.end > cut + 1e-6))
+                #expect(!(dWin.publishRange.start < cut - 1e-6 && dWin.publishRange.end > cut + 1e-6))
+            }
+        }
+        #expect(plan.windows.first?.timeRange.start == 0)
+        #expect(plan.windows.last?.timeRange.end == 120)
+        #expect(plan.windows.map(\.sequence) == Array(1...plan.windows.count))
+    }
+
+    @Test("Maximum decode window duration caps aggregated decode span")
+    func maximumDecodeWindowDurationCapsAggregatedDecodeSpan() {
+        let plan = SpeechRuntimeProgressivePlanner.plan(
+            duration: 400,
+            windowDuration: 8,
+            performanceProfile: highProfile,
+            windowStrategy: .aggregatedContextWindow,
+            vadWindowPolicy: .disabled,
+            maximumDecodeWindowDuration: 60
+        )
+        #expect(plan.decodeWindowDuration == 60)
+        #expect(plan.decodeWindows.allSatisfy { $0.publishRange.duration <= 60.001 })
+    }
 }

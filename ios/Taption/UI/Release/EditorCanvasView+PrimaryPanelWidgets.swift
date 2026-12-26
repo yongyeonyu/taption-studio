@@ -33,7 +33,8 @@ extension EditorCanvasView {
         let subtitleEditorEffectiveScrollFollowSource: SubtitleEditorScrollFollowSource = isPlaying
             ? .playback
             : subtitleEditorScrollFollowSource
-        return SubtitleEditorPanelView(
+        return SubtitleEditorLintObservedBridge(lintStore: subtitleLintStore) { findings in
+            SubtitleEditorPanelView(
             subtitles: editorPanelSubtitles,
             subtitlesRevision: subtitleSourceRevision,
             committedPresentationCoordinator:
@@ -54,7 +55,7 @@ extension EditorCanvasView {
             ),
             navigationFocusFrame: timelineNavigationFocusFrame,
             overlappingSubtitleIDs: overlappingSubtitleIDs,
-            subtitleLintFindings: subtitleLintFindings,
+            subtitleLintFindings: findings,
             lowConfidenceSubtitleIDs: lowConfidenceSubtitleIDs,
             unsavedSubtitleChanges: unsavedSubtitleChanges,
             subtitleStyleSettings: effectiveSubtitleStyleSettings,
@@ -158,7 +159,9 @@ extension EditorCanvasView {
             },
             onDeleteMarkersInSegment: deleteMarkersInSegment,
             topMenuRailLift: topReservedHeight
-        )
+            )
+            .equatable()
+        }
         .overlay {
             // EMOCNV1209: the Emoticon Canvas menus take the subtitle editor's
             // place while a sticker is selected or the add menu is open.
@@ -201,10 +204,27 @@ extension EditorCanvasView {
             subtitleStyleSettings: effectiveSubtitleStyleSettings,
             activeSubtitleSegment: activeSubtitleSegment,
             isPremiumActive: isPremiumActive,
-            inputEnabled: !isAppModalInputBlocked && !isWritingOnTrackpad
-                && !isEditorSettingsPopupPresented
-                && !isSubtitleStylePopupPresented
-                && !isWhisperRecognitionPopupPresented,
+            inputEnabled: EditorModalInputBlockPolicy.isVideoStageInputEnabled(.init(
+                isAppModalInputBlocked: isAppModalInputBlocked,
+                isWritingOnTrackpad: isWritingOnTrackpad,
+                isEditorSettingsPopupPresented: isEditorSettingsPopupPresented,
+                isSubtitleStylePopupPresented: isSubtitleStylePopupPresented,
+                isWhisperRecognitionPopupPresented: isWhisperRecognitionPopupPresented,
+                isChapterNavigationListPresented: isChapterNavigationListPresented,
+                hasTimelineMarkerMemoPopup: pendingTimelineMarkerMemo != nil,
+                hasPlayheadKnobActionPopup: playheadKnobActionFrame != nil,
+                isProjectMenuPopupPresented: isProjectMenuPopupPresented,
+                isSubtitleStyleExportPopupPresented: isSubtitleStyleExportPopupPresented,
+                isPhoneMoreMenuPopupPresented: isPhoneMoreMenuPopupPresented,
+                hasVideoFrameJumpDraft: pendingVideoFrameJumpDraft != nil,
+                isVideoInfoPopupPresented: isVideoInfoPopupPresented,
+                hasSubtitleTimeEditDraft: pendingSubtitleTimeEditDraft != nil,
+                hasSubtitleSpeakerSavePrompt: subtitleSpeakerSavePrompt != nil,
+                hasSubtitleImportRepairPrompt: subtitleImportRepairPrompt != nil,
+                hasAV1TranscodingPrompt: av1TranscodingPrompt != nil,
+                isSubtitleVideoExportInProgress: isSubtitleVideoExportInProgress,
+                isAV1TranscodingInProgress: isAV1TranscodingInProgress
+            )),
             shouldInterceptEditingDismiss: false,
             onDismissEditingTouch: {
                 _ = endSubtitleEditorTextEditingForVideoWidgetTouch()

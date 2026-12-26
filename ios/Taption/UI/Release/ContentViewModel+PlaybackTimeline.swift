@@ -335,10 +335,14 @@ extension ContentViewModel {
     }
 
     func focusTimelineNavigation(atFrame frame: Int) {
-        guard editableTimelineTotalFrames > 0 else { return }
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        let totalFrames = nleTimelineDisplay.isCompressed ? timelineTotalFrames : editableTimelineTotalFrames
+        guard totalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        let candidateSubtitles = nleTimelineDisplay.isCompressed
+            ? timelineSubtitlesOnDrawnTimeline.filter { !$0.isGap }
+            : subtitles
         guard let focusedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
-            in: subtitles,
+            in: candidateSubtitles,
             frame: targetFrame,
             fps: videoState.normalizedFPS
         ) else {
@@ -346,7 +350,7 @@ extension ContentViewModel {
             return
         }
 
-        guard let focusedSubtitle = subtitles.first(where: { $0.id == focusedSubtitleID }) else {
+        guard let focusedSubtitle = candidateSubtitles.first(where: { $0.id == focusedSubtitleID }) else {
             selectedSubtitleID = focusedSubtitleID
             return
         }
@@ -373,10 +377,14 @@ extension ContentViewModel {
     // 삭제 금지: 터치위젯 자막 스크롤에서는 선택 상태만 갱신하고 재생 프레임은 유지해
     // 플레이해드를 가운데 기준으로 고정한다.
     func focusTimelineNavigationWithSelectionOnly(atFrame frame: Int) {
-        guard editableTimelineTotalFrames > 0 else { return }
-        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
+        let totalFrames = nleTimelineDisplay.isCompressed ? timelineTotalFrames : editableTimelineTotalFrames
+        guard totalFrames > 0 else { return }
+        let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        let candidateSubtitles = nleTimelineDisplay.isCompressed
+            ? timelineSubtitlesOnDrawnTimeline.filter { !$0.isGap }
+            : subtitles
         guard let focusedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
-            in: subtitles,
+            in: candidateSubtitles,
             frame: targetFrame,
             fps: videoState.normalizedFPS
         ) else {
@@ -825,7 +833,7 @@ extension ContentViewModel {
         _ = timeline.timelineSubtitles
         if nleTimelineClips.count > 1, nleSyncedClipIndex == nil {
             nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(
-                clips: nleTimelineClips
+                clips: nleTimelineDrawnClips
             )
         }
         if editorInterfaceSettings.enableMagnetSnapping {

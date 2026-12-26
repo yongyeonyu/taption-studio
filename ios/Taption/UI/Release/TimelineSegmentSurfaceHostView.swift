@@ -3005,9 +3005,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         let startedAt = ProcessInfo.processInfo.systemUptime
         let previousRevision = lastCanonicalSubtitleRevision
         let previousSnapshot = lastSnapshot
-        guard Self.hasUniqueSubtitleIDs(packet.snapshot) else {
+        let targetSnapshot = packet.effectiveTimelineLaneSnapshot
+        let targetCommittedRevision = packet.effectiveTimelineLaneRevision
+        guard Self.hasUniqueSubtitleIDs(targetSnapshot) else {
             recordRejectedDuplicateSnapshotIfNeeded(
-                snapshot: packet.snapshot,
+                snapshot: targetSnapshot,
                 source: .committedPacket
             )
             return SubtitleTimelineCommittedPresentationReceipt(
@@ -3064,34 +3066,35 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         liveSharpSegmentIDs = []
         liveDimmedSegmentIDs = []
         liveWholeSegmentMoveReplacementSegmentIDs = []
-        lastCommittedSubtitleSnapshot = packet.snapshot
+        lastCommittedSubtitleSnapshot = targetSnapshot
         lastCommittedMutationID = packet.mutationID
         committedSnapshotNeedsSwiftUIReconciliation = true
         lastStaleSnapshotDiagnosticKey = nil
         let presentationSnapshot: TimelineSnapshot
         if subtitleBlocksPresented {
-            presentationSnapshot = packet.snapshot
+            presentationSnapshot = targetSnapshot
         } else {
             presentationSnapshot = TimelineSnapshot(
-                documentVersion: packet.snapshot.documentVersion,
-                totalFrames: packet.snapshot.totalFrames,
-                fps: packet.snapshot.fps,
+                documentVersion: targetSnapshot.documentVersion,
+                totalFrames: targetSnapshot.totalFrames,
+                fps: targetSnapshot.fps,
                 segments: [],
-                clips: packet.snapshot.clips
+                clips: targetSnapshot.clips
             )
         }
-        let usedBoundedDocumentReplacement = packet.presentationReplacementRange
-            .map {
+        let usedBoundedDocumentReplacement = packet.drawnSnapshot == nil
+            ? (packet.presentationReplacementRange.map {
                 applyBoundedCommittedDocumentReplacement(
                     snapshot: presentationSnapshot,
                     beforeRange: $0
                 )
-            } ?? false
+            } ?? false)
+            : false
         isApplyingCommittedSubtitlePresentation = true
         applyFrame(
             snapshot: presentationSnapshot,
             frameInput: frameInput,
-            committedSubtitleRevision: packet.revision,
+            committedSubtitleRevision: targetCommittedRevision,
             canonicalSubtitleRevision: packet.revision,
             isTransientSubtitlePresentation: false,
             source: .committedPacket
@@ -3102,18 +3105,18 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             ProcessInfo.processInfo.systemUptime - startedAt
         ) * 1_000
         let canonicalGeometryMatches = subtitleBlocksPresented
-            ? surfaceGeometryMatches(snapshot: packet.snapshot)
+            ? surfaceGeometryMatches(snapshot: targetSnapshot)
             : visibleNodeCount == 0 && visibilityOrderedSegments.isEmpty
-        let applied = lastCommittedSubtitleRevision == packet.revision
+        let applied = lastCommittedSubtitleRevision == targetCommittedRevision
             && lastCanonicalSubtitleRevision == packet.revision
-            && lastSnapshot?.documentVersion == packet.snapshot.documentVersion
+            && lastSnapshot?.documentVersion == targetSnapshot.documentVersion
             && canonicalGeometryMatches
         let previousSnapshotForDiagnostic = previousSnapshot ?? .empty
         let mutationID = packet.mutationID
         let mutationKind = packet.mutationKind
         let revision = packet.revision
         let selectedSegmentID = packet.selectedSegmentID
-        let snapshot = packet.snapshot
+        let snapshot = targetSnapshot
         let previousSnapshotDocumentVersion = previousSnapshot.map {
             String($0.documentVersion)
         } ?? "missing"

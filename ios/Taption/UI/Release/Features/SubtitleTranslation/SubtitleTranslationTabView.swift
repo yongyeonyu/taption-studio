@@ -196,14 +196,9 @@ struct SubtitleTranslationTabView: View {
                     ],
                     accessibilityID: "segmented.auto_caption_menu.translation.output"
                 )
-                Text(appUILocalization.text(
-                    AppUIStrings.autoTranslationTargetLimitTemplate,
-                    replacements: [
-                        "{value1}": "\(state.outputStyle.maximumTargetCount)"
-                    ]
-                ))
-                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                Text(uiText(AppUIStrings.autoTranslationUnlimitedTargetsDetail))
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             }
         }
     }
@@ -572,15 +567,22 @@ struct SubtitleTranslationTabView: View {
                 )
                 selectedTargetRows
                 TextField(
-                    uiText(AppUIStrings.autoTranslationSearchPlaceholder),
+                    "",
                     text: Binding(
                         get: { searchText },
                         set: onUpdateSearch
-                    )
+                    ),
+                    prompt: Text(uiText(AppUIStrings.autoTranslationSearchPlaceholder))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 )
+                .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .tint(editorInterfaceSettings.palette.accentPrimary)
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 9)
+                .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                 .settingsPopupValueChrome()
+                .accessibilityLabel(uiText(AppUIStrings.autoTranslationSearchPlaceholder))
                 .accessibilityIdentifier(
                     "field.auto_caption_menu.translation.language_search"
                 )
@@ -638,8 +640,7 @@ struct SubtitleTranslationTabView: View {
             $0.caseInsensitiveCompare(candidate.languageTag) == .orderedSame
         }
         let isSupported = candidate.availability != .unsupported
-        let canAdd = selected
-            || state.targetLanguageTags.count < state.outputStyle.maximumTargetCount
+        let canAdd = isSupported
         return Button {
             guard isSupported, canAdd else { return }
             if selected {

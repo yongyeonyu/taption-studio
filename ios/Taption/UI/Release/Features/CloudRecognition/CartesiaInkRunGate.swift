@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSpeechRuntimeKit
 
 /// What the send prompt shows before audio leaves the device (FNR1207A01).
 nonisolated struct CartesiaInkSendPrompt: Identifiable, Equatable, Sendable {
@@ -161,6 +162,8 @@ final class CartesiaInkRunGate {
         localeIdentifier: String,
         mediaDurationSeconds: TimeInterval,
         provider: CloudSTTProvider = .cartesiaInk,
+        vadSpeechRanges: [RecognitionTimeRange] = [],
+        cutBoundaryTimes: [TimeInterval] = [],
         onProgress: CloudSTTProgressHandler? = nil
     ) async throws -> AppleSpeechTranscriberRecognitionOutput {
         let started = ProcessInfo.processInfo.systemUptime
@@ -170,38 +173,139 @@ final class CartesiaInkRunGate {
             connections.setVerified(false, provider: provider)
             throw CartesiaInkRecognitionError.missingKey
         }
-        onProgress?(CloudSTTProgressUpdate(
-            phase: .preparingWAV,
-            fraction: CloudSTTProgressCurve.wavStart
-        ))
-        try await Task.detached(priority: .userInitiated) {
-            try CartesiaInkAudioPackager.writeWAV(
-                from: extractedAudioURL,
-                to: wavURL,
-                onProgress: { ratio in
-                    onProgress?(CloudSTTProgressUpdate(
-                        phase: .preparingWAV,
-                        fraction: CloudSTTProgressCurve.wavFraction(ratio)
-                    ))
-                }
-            )
-        }.value
+        let segments = LongFormSTTSegmentPlanner.segments(
+            duration: mediaDurationSeconds,
+            vadSpeechRanges: vadSpeechRanges,
+            cutBoundaryTimes: cutBoundaryTimes,
+            maximumSegmentDuration: 300,
+            minimumSegmentDuration: 30.0
+        )
         let output: CartesiaInkRecognitionOutput
         do {
-            switch provider {
-            case .cartesiaInk:
-                output = try await runtime.transcribe(
-                    audioURL: wavURL,
-                    localeIdentifier: localeIdentifier,
-                    apiKey: key,
-                    onProgress: onProgress
-                )
-            case .elevenLabsScribe:
-                output = try await elevenLabsRuntime.transcribe(
-                    audioURL: wavURL,
-                    localeIdentifier: localeIdentifier,
-                    apiKey: key,
-                    onProgress: onProgress
+            if segments.count <= 1 {
+                onProgress?(CloudSTTProgressUpdate(
+                    phase: .preparingWAV,
+                    fraction: CloudSTTProgressCurve.wavStart
+                ))
+                try await Task.detached(priority: .userInitiated) {
+                    try CartesiaInkAudioPackager.writeWAV(
+                        from: extractedAudioURL,
+                        to: wavURL,
+                        onProgress: { ratio in
+                            onProgress?(CloudSTTProgressUpdate(
+                                phase: .preparingWAV,
+                                fraction: CloudSTTProgressCurve.wavFraction(ratio)
+                            ))
+                        }
+                    )
+                }.value
+                switch provider {
+                case .cartesiaInk:
+                    output = try await runtime.transcribe(
+                        audioURL: wavURL,
+                        localeIdentifier: localeIdentifier,
+                        apiKey: key,
+                        onProgress: onProgress
+                    )
+                case .elevenLabsScribe:
+                    output = try await elevenLabsRuntime.transcribe(
+                        audioURL: wavURL,
+                        localeIdentifier: localeIdentifier,
+                        apiKey: key,
+                        onProgress: onProgress
+                    )
+                }
+            } else {
+                let sliceDir = wavURL.deletingLastPathComponent()
+                    .appendingPathComponent("cloud-slices-\(UUID().uuidString)", isDirectory: true)
+                try? FileManager.default.createDirectory(at: sliceDir, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: sliceDir) }
+                let extractor = WhisperRecognitionMediaAudioExtractor()
+                var mergedChunks: [CartesiaInkChunk] = []
+                var mergedWords: [CartesiaInkWord] = []
+                var resolvedLanguage: String?
+                let segmentCount = Double(segments.count)
+                for (index, segment) in segments.enumerated() {
+                    try Task.checkCancellation()
+                    let segBase = Double(index) / segmentCount
+                    let segSpan = 1.0 / segmentCount
+                    let segProgress: CloudSTTProgressHandler? = onProgress.map { handler in
+                        { update in
+                            handler(CloudSTTProgressUpdate(
+                                phase: update.phase,
+                                fraction: segBase + segSpan * update.fraction,
+                                bytesSent: update.bytesSent,
+                                totalBytes: update.totalBytes,
+                                elapsedSeconds: update.elapsedSeconds
+                            ))
+                        }
+                    }
+                    let slice = try await extractor.extractAudio(
+                        request: WhisperRecognitionAudioExtractionRequest(
+                            sourceMediaURL: extractedAudioURL,
+                            outputDirectory: sliceDir,
+                            maximumDuration: segment.duration,
+                            startTime: segment.start,
+                            preprocessingMode: .filterOff
+                        )
+                    )
+                    let segWAV = sliceDir.appendingPathComponent("seg-\(index).\(provider.temporaryAudioExtension)")
+                    defer {
+                        for url in slice.temporaryAudioURLs {
+                            try? FileManager.default.removeItem(at: url)
+                        }
+                        try? FileManager.default.removeItem(at: segWAV)
+                    }
+                    try await Task.detached(priority: .userInitiated) {
+                        try CartesiaInkAudioPackager.writeWAV(
+                            from: slice.audioURL,
+                            to: segWAV,
+                            onProgress: { ratio in
+                                segProgress?(CloudSTTProgressUpdate(
+                                    phase: .preparingWAV,
+                                    fraction: CloudSTTProgressCurve.wavFraction(ratio)
+                                ))
+                            }
+                        )
+                    }.value
+                    let segOutput: CartesiaInkRecognitionOutput
+                    switch provider {
+                    case .cartesiaInk:
+                        segOutput = try await runtime.transcribe(
+                            audioURL: segWAV,
+                            localeIdentifier: localeIdentifier,
+                            apiKey: key,
+                            onProgress: segProgress
+                        )
+                    case .elevenLabsScribe:
+                        segOutput = try await elevenLabsRuntime.transcribe(
+                            audioURL: segWAV,
+                            localeIdentifier: localeIdentifier,
+                            apiKey: key,
+                            onProgress: segProgress
+                        )
+                    }
+                    if resolvedLanguage == nil { resolvedLanguage = segOutput.languageCode }
+                    let offset = slice.sourceStartTime
+                    mergedChunks.append(contentsOf: segOutput.chunks.compactMap { chunk in
+                        let start = min(max(segment.start, offset + chunk.startTime), segment.end)
+                        let end = min(max(start, offset + chunk.endTime), segment.end)
+                        guard end > start else { return nil }
+                        return CartesiaInkChunk(startTime: start, endTime: end, text: chunk.text)
+                    })
+                    mergedWords.append(contentsOf: segOutput.words.compactMap { word in
+                        let start = min(max(segment.start, offset + word.start), segment.end)
+                        let end = min(max(start, offset + word.end), segment.end)
+                        guard end >= start else { return nil }
+                        return CartesiaInkWord(word: word.word, start: start, end: end)
+                    })
+                }
+                output = CartesiaInkRecognitionOutput(
+                    chunks: mergedChunks,
+                    wordCount: mergedWords.count,
+                    languageCode: resolvedLanguage,
+                    reportedDuration: mediaDurationSeconds,
+                    words: mergedWords
                 )
             }
         } catch CartesiaInkRecognitionError.unauthorized {
@@ -243,6 +347,17 @@ final class CartesiaInkRunGate {
                 localeIdentifier: locale
             )
         }
+        let wordTimings = output.words.compactMap { word -> SubtitleWordTiming? in
+            guard word.start.isFinite, word.end.isFinite, word.end >= word.start else { return nil }
+            let text = word.word.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return SubtitleWordTiming(
+                text: " " + text,
+                start: word.start,
+                end: word.end,
+                probability: 1.0
+            )
+        }
         return AppleSpeechTranscriberRecognitionOutput(
             chunks: chunks,
             resolvedLocaleIdentifier: locale,
@@ -251,7 +366,8 @@ final class CartesiaInkRunGate {
             elapsed: elapsed,
             producedChunkCount: chunks.count,
             analyzedDurationSeconds: output.reportedDuration ?? mediaDurationSeconds,
-            confidenceAttributeRequested: false
+            confidenceAttributeRequested: false,
+            wordTimings: wordTimings
         )
     }
 }

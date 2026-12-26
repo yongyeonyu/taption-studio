@@ -1260,7 +1260,9 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         performanceProfile: WhisperRecognitionPerformanceProfile,
         windowStrategy: WhisperRecognitionWindowStrategyID = .defaultStrategy,
         vadSpeechRanges: [RecognitionTimeRange] = [],
-        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault,
+        cutBoundaryTimes: [TimeInterval] = [],
+        maximumDecodeWindowDuration: TimeInterval? = nil
     ) -> WhisperRecognitionProgressivePlan {
         let runtimePlan = SpeechRuntimeProgressivePlanner.plan(
             jobID: jobID,
@@ -1269,7 +1271,9 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
             performanceProfile: performanceProfile.runtimeProfile,
             windowStrategy: windowStrategy.runtimeStrategy,
             vadSpeechRanges: vadSpeechRanges.map(\.runtimeRange),
-            vadWindowPolicy: vadWindowPolicy.runtimePolicy
+            vadWindowPolicy: vadWindowPolicy.runtimePolicy,
+            cutBoundaryTimes: cutBoundaryTimes,
+            maximumDecodeWindowDuration: maximumDecodeWindowDuration
         )
         return WhisperRecognitionProgressivePlan(runtimePlan: runtimePlan)
     }

@@ -100,6 +100,22 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     /// Owner decision: a new export first asks what to do with a finished
     /// result that is not in Photos, instead of leaving it behind.
     @Published var isUnsavedResultPromptPresented = false
+    @Published var isMinimizedToBackgroundChip = false
+
+    func minimizeToBackgroundChip() {
+        isMinimizedToBackgroundChip = true
+        isDetailPresented = false
+    }
+
+    func cancelActiveExport() async {
+        if isPreparingSnapshot {
+            cancelSnapshotPreparation()
+            return
+        }
+        if let activeJob = job, !activeJob.phase.isTerminal || isStopping {
+            await cancel(jobID: activeJob.snapshot.jobID)
+        }
+    }
 
     private let store: BackgroundBurnedExportJobStore
     private let runner: Runner
@@ -184,8 +200,16 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             return false
         }
         isPreparingSnapshot = true
+        isMinimizedToBackgroundChip = false
         preparingProjectIdentifier = projectIdentifier
         preparingProjectDisplayName = projectDisplayName
+        #if os(iOS)
+        acquireBackgroundExecution(
+            title: AppUIStrings.backgroundBurnedExportTaskTitle,
+            subtitle: projectDisplayName,
+            jobID: nil
+        )
+        #endif
         return true
     }
 
@@ -280,6 +304,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             job = nil
             resultURL = nil
         }
+        isMinimizedToBackgroundChip = false
         isDetailPresented = false
     }
 
@@ -304,10 +329,17 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     }
 
     func cancelSnapshotPreparation() {
-        guard isPreparingSnapshot else { return }
+        guard isPreparingSnapshot else {
+            if let active = job, !active.phase.isTerminal {
+                let jobID = active.snapshot.jobID
+                Task { await self.cancel(jobID: jobID) }
+            }
+            return
+        }
         isStopping = true
-        snapshotPreparationTask?.cancel()
-        if snapshotPreparationTask == nil {
+        let task = snapshotPreparationTask
+        task?.cancel()
+        if task == nil {
             finishSnapshotPreparation()
         }
     }
@@ -320,12 +352,16 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         snapshotPreparationTask = task
     }
 
-    func finishSnapshotPreparation() {
+    func finishSnapshotPreparation(keepingBackgroundExecution: Bool = false) {
         snapshotPreparationTask = nil
         isPreparingSnapshot = false
         preparingProjectIdentifier = nil
         preparingProjectDisplayName = nil
         isStopping = false
+        if !keepingBackgroundExecution {
+            isMinimizedToBackgroundChip = false
+            releaseBackgroundExecution(success: false)
+        }
     }
 
     func start(snapshot: BackgroundBurnedExportSnapshot) async throws {
@@ -345,11 +381,12 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
             throw error
         }
         if Task.isCancelled {
+            store.markJobCancelledImmediately(snapshot.jobID)
             try? await store.removeJob(snapshot.jobID)
             finishSnapshotPreparation()
             throw CancellationError()
         }
-        finishSnapshotPreparation()
+        finishSnapshotPreparation(keepingBackgroundExecution: true)
         EditorExportReceipt.bind(self, snapshot.jobID.uuidString)
         job = created
         requestedStopReason = nil
@@ -427,16 +464,17 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     }
 
     func pause(jobID: UUID) async {
-        guard job?.snapshot.jobID == jobID, hasActiveJob else { return }
+        guard var current = job,
+              current.snapshot.jobID == jobID,
+              hasActiveJob else { return }
         isStopping = true
         requestedStopReason = .userPaused
-        if var current = job {
-            current.phase = .paused
-            current.stopReason = .userPaused
-            job = current
-            await saveStopRecordKeepingCommittedProgress(current)
-        }
+        current.phase = .paused
+        current.stopReason = .userPaused
+        job = current
+        // Cancel BEFORE awaiting actor storage so a long I/O call never blocks stop.
         executionTask?.cancel()
+        await saveStopRecordKeepingCommittedProgress(current)
         if executionTask == nil {
             await finishStoppedRun(jobID: jobID, generation: job?.executionGeneration)
         }
@@ -503,9 +541,13 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     func cancel(jobID: UUID) async {
         guard var current = job,
               current.snapshot.jobID == jobID,
-              !current.phase.isTerminal else {
+              !current.phase.isTerminal || (isStopping && executionTask == nil) else {
             return
         }
+        let priorPhase = current.phase
+        let hadExecutionTask = executionTask != nil
+        // Synchronous cancel FIRST: write actor-free tombstone & cancel tasks
+        // BEFORE any `await store.*` so a busy store actor can never deadlock cancel.
         isStopping = true
         resumeAfterStop = false
         cancelledJobID = jobID
@@ -513,15 +555,36 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         current.phase = .cancelled
         current.stopReason = nil
         job = current
-        try? await store.save(current)
+        isDetailPresented = false
+        isMinimizedToBackgroundChip = false
+        store.markJobCancelledImmediately(jobID)
+        snapshotPreparationTask?.cancel()
         executionTask?.cancel()
-        if executionTask == nil {
+        AutomationLogger.shared.log(
+            "background_burned_export_cancel_requested",
+            fields: [
+                "job_id": .string(jobID.uuidString),
+                "phase": .string(priorPhase.rawValue),
+                "had_execution_task": .bool(hadExecutionTask)
+            ]
+        )
+        if !hadExecutionTask || priorPhase == .delivering {
             await finishCancelledJob(jobID: jobID)
         }
     }
 
     func applicationDidEnterBackground() async {
-        guard hasActiveJob else {
+        guard hasActiveJob || isPreparingSnapshot else {
+            return
+        }
+        if isPreparingSnapshot {
+            #if os(iOS)
+            acquireBackgroundExecution(
+                title: AppUIStrings.backgroundBurnedExportTaskTitle,
+                subtitle: preparingProjectDisplayName ?? "",
+                jobID: nil
+            )
+            #endif
             return
         }
         // Only a job that is actually running needs background protection. A
@@ -727,8 +790,8 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         current.stopReason = reason
         current.phase = reason == .systemExpiration ? .recoveryRequired : .paused
         job = current
-        await saveStopRecordKeepingCommittedProgress(current)
         executionTask?.cancel()
+        await saveStopRecordKeepingCommittedProgress(current)
         if executionTask == nil {
             await finishStoppedRun(jobID: current.snapshot.jobID, generation: current.executionGeneration)
         }
@@ -777,17 +840,24 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     }
 
     private func finishCancelledJob(jobID: UUID) async {
-        guard job?.snapshot.jobID == jobID else { return }
+        guard job?.snapshot.jobID == jobID || cancelledJobID == jobID else { return }
+        store.markJobCancelledImmediately(jobID)
         executionTask = nil
         releaseBackgroundExecution(success: false)
-        try? await store.removeJob(jobID)
         EditorExportReceipt.resolve(self, jobID.uuidString, false)
         FinalierAnalytics.feature("export", "cancel", result: .cancel)
         job = nil
+        resultURL = nil
         cancelledJobID = nil
         requestedStopReason = nil
         isStopping = false
         isDetailPresented = false
+        isMinimizedToBackgroundChip = false
+        try? await store.removeJob(jobID)
+        AutomationLogger.shared.log(
+            "background_burned_export_cancel_completed",
+            fields: ["job_id": .string(jobID.uuidString), "status": .string("cancelled")]
+        )
     }
 
     private func completeJob(_ completed: BackgroundBurnedExportJob) async {
@@ -819,6 +889,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         )
         try? await store.save(current)
         try? await store.removeIntermediateArtifacts(for: current.snapshot.jobID)
+        isMinimizedToBackgroundChip = false
         await postCompletionNotification(for: current)
         releaseBackgroundExecution(success: true)
     }
@@ -967,6 +1038,35 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
 
     private func acquireBackgroundExecution(for job: BackgroundBurnedExportJob) async {
         #if os(iOS)
+        acquireBackgroundExecution(
+            title: AppUIStrings.backgroundBurnedExportTaskTitle,
+            subtitle: job.snapshot.projectDisplayName,
+            jobID: job.snapshot.jobID
+        )
+        #endif
+    }
+
+    #if os(iOS)
+    private func acquireBackgroundExecution(
+        title: String,
+        subtitle: String,
+        jobID: UUID?
+    ) {
+        if continuedTask != nil || continuedTaskIdentifier != nil {
+            #if !targetEnvironment(macCatalyst)
+            if #available(iOS 26.0, *),
+               let task = continuedTask as? BGContinuedProcessingTask,
+               let job {
+                task.progress.completedUnitCount = Int64((job.progress * 1_000).rounded())
+            }
+            #endif
+            if let jobID {
+                beginFiniteBackgroundTask(jobID: jobID)
+            } else {
+                beginFiniteBackgroundTask(jobID: UUID())
+            }
+            return
+        }
         #if !targetEnvironment(macCatalyst)
         if #available(iOS 26.0, *) {
             // Submit a unique wildcard identifier so multiple exports and
@@ -984,8 +1084,8 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                 let wantsGPU = Self.supportsBackgroundGPU
                 let request = BGContinuedProcessingTaskRequest(
                     identifier: identifier,
-                    title: AppUIStrings.backgroundBurnedExportTaskTitle,
-                    subtitle: job.snapshot.projectDisplayName
+                    title: title,
+                    subtitle: subtitle
                 )
                 request.strategy = .fail
                 request.requiredResources = wantsGPU ? .gpu : []
@@ -995,15 +1095,15 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                     requestedBackgroundGPU = wantsGPU
                     needsContinuedTaskRenewal = false
                     Self.setAllowsBackgroundGPUExecution(wantsGPU)
-                    beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
+                    beginFiniteBackgroundTask(jobID: jobID ?? UUID())
                     return
                 } catch {
                     // Retry without GPU requirement before falling back to CPU assertion.
                     if wantsGPU {
                         let cpuRequest = BGContinuedProcessingTaskRequest(
                             identifier: identifier,
-                            title: AppUIStrings.backgroundBurnedExportTaskTitle,
-                            subtitle: job.snapshot.projectDisplayName
+                            title: title,
+                            subtitle: subtitle
                         )
                         cpuRequest.strategy = .fail
                         cpuRequest.requiredResources = []
@@ -1012,7 +1112,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                             requestedBackgroundGPU = false
                             needsContinuedTaskRenewal = false
                             Self.setAllowsBackgroundGPUExecution(false)
-                            beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
+                            beginFiniteBackgroundTask(jobID: jobID ?? UUID())
                             return
                         }
                     }
@@ -1021,7 +1121,7 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                     AutomationLogger.shared.log(
                         "background_burned_export_task_submission_failed",
                         fields: [
-                            "job_id": .string(job.snapshot.jobID.uuidString),
+                            "job_id": .string(jobID?.uuidString ?? "preparing"),
                             "reason": .string(error.localizedDescription),
                             "status": .string("cpu_fallback_assertion")
                         ]
@@ -1031,9 +1131,9 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
         }
         #endif
         Self.setAllowsBackgroundGPUExecution(false)
-        beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
-#endif
-}
+        beginFiniteBackgroundTask(jobID: jobID ?? UUID())
+    }
+    #endif
 
     #if os(iOS)
     #if !targetEnvironment(macCatalyst)
@@ -1077,21 +1177,22 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
     private func attachContinuedTask(_ task: BGTask, identifier: String) {
         guard let task = task as? BGContinuedProcessingTask,
               continuedTaskIdentifier == identifier,
-              let job,
+              (job != nil || isPreparingSnapshot),
               task.identifier == identifier else {
             task.setTaskCompleted(success: true)
             return
         }
+        let attachedJobID = job?.snapshot.jobID
         continuedTask = task
         Self.setAllowsBackgroundGPUExecution(requestedBackgroundGPU)
         task.progress.totalUnitCount = 1_000
-        task.progress.completedUnitCount = Int64((job.progress * 1_000).rounded())
+        task.progress.completedUnitCount = Int64(((job?.progress ?? 0) * 1_000).rounded())
         task.expirationHandler = { [weak self, weak task] in
             Task { @MainActor in
                 guard let self,
                       let task,
                       self.continuedTask === task,
-                      self.job?.snapshot.jobID == job.snapshot.jobID else {
+                      self.isPreparingSnapshot || self.hasActiveJob else {
                     task?.setTaskCompleted(success: true)
                     return
                 }
@@ -1102,18 +1203,18 @@ final class BackgroundBurnedExportCoordinator: NSObject, ObservableObject,
                     // OS continuation budget expires; renew on next active turn.
                     self.needsContinuedTaskRenewal = true
                     task.setTaskCompleted(success: false)
-                    if UIApplication.shared.applicationState == .active {
-                        self.renewContinuedExportTask(for: job)
+                    if UIApplication.shared.applicationState == .active, let activeJob = self.job {
+                        self.renewContinuedExportTask(for: activeJob)
                     } else {
-                        self.beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
+                        self.beginFiniteBackgroundTask(jobID: attachedJobID ?? self.job?.snapshot.jobID ?? UUID())
                     }
                     return
                 }
                 Self.setAllowsBackgroundGPUExecution(false)
-                self.beginFiniteBackgroundTask(jobID: job.snapshot.jobID)
+                self.beginFiniteBackgroundTask(jobID: attachedJobID ?? self.job?.snapshot.jobID ?? UUID())
                 task.setTaskCompleted(success: false)
-                if self.finiteBackgroundTask == .invalid {
-                    await self.handleAmbiguousSystemExpiration(jobID: job.snapshot.jobID)
+                if self.finiteBackgroundTask == .invalid, let activeJobID = self.job?.snapshot.jobID {
+                    await self.handleAmbiguousSystemExpiration(jobID: activeJobID)
                 }
             }
         }
@@ -1245,7 +1346,9 @@ extension BackgroundBurnedExportCoordinator {
             \BackgroundBurnedExportCoordinator.isDetailPresented,
             \BackgroundBurnedExportCoordinator._isDetailPresented,
             \BackgroundBurnedExportCoordinator.isUnsavedResultPromptPresented,
-            \BackgroundBurnedExportCoordinator._isUnsavedResultPromptPresented
+            \BackgroundBurnedExportCoordinator._isUnsavedResultPromptPresented,
+            \BackgroundBurnedExportCoordinator.isMinimizedToBackgroundChip,
+            \BackgroundBurnedExportCoordinator._isMinimizedToBackgroundChip
         ]
     }
 }

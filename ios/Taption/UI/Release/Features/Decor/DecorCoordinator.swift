@@ -73,6 +73,7 @@ final class DecorCoordinator: ObservableObject {
     /// A project was opened or closed: its decoration replaces the previous one.
     func load(_ document: DecorDocument) {
         detachHandwritingPad()
+        DecorHandwritingSoundPlayer.shared.stopAll()
         handwritingSessionEnded.send()
         self.document = document
         savedDocument = document

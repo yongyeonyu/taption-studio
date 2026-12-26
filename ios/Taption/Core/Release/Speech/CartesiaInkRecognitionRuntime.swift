@@ -59,6 +59,7 @@ nonisolated struct CartesiaInkRecognitionOutput: Equatable, Sendable {
     let wordCount: Int
     let languageCode: String?
     let reportedDuration: TimeInterval?
+    var words: [CartesiaInkWord] = []
 }
 
 /// Each failure has its own cause so the user is told what happened. Every
@@ -555,7 +556,8 @@ actor CartesiaInkRecognitionRuntime {
             chunks: CartesiaInkChunkMapper.chunks(from: words),
             wordCount: words.count,
             languageCode: decoded.language,
-            reportedDuration: decoded.duration
+            reportedDuration: decoded.duration,
+            words: words
         )
     }
 }

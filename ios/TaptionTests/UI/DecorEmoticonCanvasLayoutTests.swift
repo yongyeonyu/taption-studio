@@ -215,6 +215,32 @@ struct DecorEmoticonCanvasLayoutTests {
         #expect(Layout.fillOpacity(for: .text) != Layout.fillOpacity(for: .bubble))
     }
 
+    @Test func trimHandlesShowOnTrimmableBarsAndHideOnLockedOrNarrowBars() {
+        let wide = Layout.Bar(
+            id: "wide", kind: .image, rect: CGRect(x: 10, y: 1, width: 120, height: 32),
+            startFrame: 0, endFrameExclusive: 90, isLocked: false, isHidden: false, isAttached: false
+        )
+        let narrow = Layout.Bar(
+            id: "narrow", kind: .image, rect: CGRect(x: 10, y: 1, width: 28, height: 32),
+            startFrame: 0, endFrameExclusive: 10, isLocked: false, isHidden: false, isAttached: false
+        )
+        let locked = Layout.Bar(
+            id: "locked", kind: .image, rect: CGRect(x: 10, y: 1, width: 120, height: 32),
+            startFrame: 0, endFrameExclusive: 90, isLocked: true, isHidden: false, isAttached: false
+        )
+        let attached = Layout.Bar(
+            id: "attached", kind: .image, rect: CGRect(x: 10, y: 1, width: 120, height: 32),
+            startFrame: 0, endFrameExclusive: 90, isLocked: false, isHidden: false, isAttached: true
+        )
+        #expect(Layout.showsTrimHandles(for: wide) == true)
+        #expect(Layout.showsTrimHandles(for: narrow) == false)
+        #expect(Layout.showsTrimHandles(for: locked) == false)
+        #expect(Layout.showsTrimHandles(for: attached) == false)
+        let arrow = Layout.trimArrowSize(for: 32)
+        #expect(arrow.width == 14)
+        #expect(arrow.height >= 12 && arrow.height <= 22)
+    }
+
     @Test func theEditorPanelFollowsSelectionAndTheAddMenu() {
         let decor = DecorCoordinator()
         decor.load(DecorDocument(items: [item("a", 0..<10)]))

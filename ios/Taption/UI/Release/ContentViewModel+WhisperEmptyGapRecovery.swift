@@ -35,7 +35,9 @@ extension ContentViewModel {
         primaryModelID: WhisperRecognitionModelID, primaryModelURL: URL,
         sourceAudioURL: URL, duration: Double, scratchDirectory: URL,
         performanceProfile: WhisperRecognitionPerformanceProfile,
-        learnedPolicy: LearnedSubtitlePolicyResolution, requestID: UUID
+        learnedPolicy: LearnedSubtitlePolicyResolution,
+        cutBoundaryTimes: [TimeInterval] = [],
+        requestID: UUID
     ) async throws -> WhisperPreparedEmptyGapRecovery? {
         try checkWhisperRecognitionRequest(requestID)
         let gate = WhisperRecognitionSTT2ExecutionPolicy.decision(
@@ -59,7 +61,7 @@ extension ContentViewModel {
         let baseline = primaryPacket.snapshot.rows
         let windows = WhisperRecognitionEmptyGapPolicy.windows(
             enabled: true, rows: baseline, protectedRanges: Array(whisperProgressiveProtectedRanges.values),
-            duration: duration, fps: fps
+            duration: duration, fps: fps, cutBoundaryTimes: cutBoundaryTimes
         )
         guard !windows.isEmpty else { return nil }
         let started = ProcessInfo.processInfo.systemUptime
@@ -147,7 +149,9 @@ extension ContentViewModel {
         primaryModelID: WhisperRecognitionModelID, primaryModelURL: URL,
         sourceAudioURL: URL, duration: Double, scratchDirectory: URL,
         performanceProfile: WhisperRecognitionPerformanceProfile,
-        learnedPolicy: LearnedSubtitlePolicyResolution, requestID: UUID
+        learnedPolicy: LearnedSubtitlePolicyResolution,
+        cutBoundaryTimes: [TimeInterval] = [],
+        requestID: UUID
     ) async throws -> WhisperMenuSTT2PostpassResult {
         try checkWhisperRecognitionRequest(requestID)
         let started = ProcessInfo.processInfo.systemUptime
@@ -180,7 +184,8 @@ extension ContentViewModel {
         guard fps.isFinite, fps > 0 else { return result(status: "source_fps_unavailable", lane: .blocked) }
         let currentWindows = WhisperRecognitionEmptyGapPolicy.windows(
             enabled: true, rows: packet.snapshot.rows,
-            protectedRanges: Array(whisperProgressiveProtectedRanges.values), duration: duration, fps: fps
+            protectedRanges: Array(whisperProgressiveProtectedRanges.values), duration: duration, fps: fps,
+            cutBoundaryTimes: cutBoundaryTimes
         )
         let reusable: WhisperPreparedEmptyGapRecovery?
         if case let .string(mode)? = initial.fields["stt2_mode"], let prepared,

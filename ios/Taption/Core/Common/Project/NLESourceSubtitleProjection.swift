@@ -87,6 +87,28 @@ nonisolated enum NLESourceSubtitleProjection {
 
         var timelineFrameRange: Range<Int> { timelineStartFrame..<timelineEndFrame }
         var sourceFrameRange: Range<Int> { sourceStartFrame..<sourceEndFrame }
+
+        func updatingText(
+            _ text: String,
+            speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]?
+        ) -> ProjectedSubtitle {
+            ProjectedSubtitle(
+                id: id,
+                sourceEntryID: sourceEntryID,
+                sourceKey: sourceKey,
+                clipIDs: clipIDs,
+                sourceStartFrame: sourceStartFrame,
+                sourceEndFrame: sourceEndFrame,
+                timelineStartFrame: timelineStartFrame,
+                timelineEndFrame: timelineEndFrame,
+                text: text,
+                speaker: speaker,
+                speakerLineAssignments: speakerLineAssignments,
+                speakerAvatarLinePerformances: speakerAvatarLinePerformances,
+                recognitionSource: recognitionSource,
+                provenance: provenance == .inserted ? .inserted : .revised
+            )
+        }
     }
 
     /// What automatic recognition still owes for one source.
@@ -119,6 +141,21 @@ nonisolated enum NLESourceSubtitleProjection {
         let sourceKeys: [String]
         /// Recognition backlog per source, in `sourceKeys` order.
         let pendingRecognition: [PendingRecognition]
+
+        func replacingSubtitle(
+            at index: Int,
+            with updated: ProjectedSubtitle
+        ) -> Projection {
+            var nextSubtitles = subtitles
+            nextSubtitles[index] = updated
+            return Projection(
+                subtitles: nextSubtitles,
+                timelineFPS: timelineFPS,
+                timelineEndFrame: timelineEndFrame,
+                sourceKeys: sourceKeys,
+                pendingRecognition: pendingRecognition
+            )
+        }
     }
 
     nonisolated enum Outcome: Equatable, Sendable {

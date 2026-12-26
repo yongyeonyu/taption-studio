@@ -629,14 +629,10 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             nextGapFrames: nextGapFrames,
             canShortenLeading: canShorten,
             canShortenTrailing: canShorten,
-            canLengthenLeading: hasLeadingSourceCapacity && previousGapFrames > 0,
-            canLengthenTrailing: hasTrailingSourceCapacity
-                && (index + 1 == sameTrack.count || nextGapFrames > 0),
-            trailingLengthenRoomFrames: min(
-                trailingSourceRoomFrames,
-                index + 1 == sameTrack.count ? trailingSourceRoomFrames : nextGapFrames
-            ),
-            leadingLengthenRoomFrames: min(leadingSourceRoomFrames, previousGapFrames)
+            canLengthenLeading: hasLeadingSourceCapacity && leadingSourceRoomFrames > 0,
+            canLengthenTrailing: hasTrailingSourceCapacity && trailingSourceRoomFrames > 0,
+            trailingLengthenRoomFrames: trailingSourceRoomFrames,
+            leadingLengthenRoomFrames: leadingSourceRoomFrames
         )
     }
 
@@ -718,6 +714,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         var newStart = currentStart
         var newEnd = currentEnd
         let appliedDelta: Int
+        var followingShift = 0
         let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
         let sourceFPS = FrameClockSync.normalizeFPS(clip.fps)
 
@@ -728,12 +725,14 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             appliedDelta = min(requestedFrameDelta, maximumDelta)
             guard appliedDelta > 0 else { return nil }
             newEnd = currentEnd - appliedDelta
+            followingShift = -appliedDelta
         case (.trailing, .shorten):
             guard currentFrameCount > minimumFrames else { return nil }
             let maximumDelta = max(0, currentFrameCount - minimumFrames)
             appliedDelta = min(requestedFrameDelta, maximumDelta)
             guard appliedDelta > 0 else { return nil }
             newEnd = currentEnd - appliedDelta
+            followingShift = -appliedDelta
         case (.leading, .lengthen):
             guard let availability else { return nil }
             guard availability.canLengthenLeading else { return nil }
@@ -742,13 +741,15 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 sourceFPS: sourceFPS,
                 timelineFPS: normalizedFPS
             )
-            appliedDelta = min(
-                requestedFrameDelta,
-                sourceAvailableFrames,
-                availability.previousGapFrames
-            )
+            appliedDelta = min(requestedFrameDelta, sourceAvailableFrames)
             guard appliedDelta > 0 else { return nil }
-            newStart = currentStart - appliedDelta
+            let gapConsumption = min(appliedDelta, availability.previousGapFrames)
+            let rippleExtension = appliedDelta - gapConsumption
+            newStart = currentStart - gapConsumption
+            let (shiftedEnd, overflow) = currentEnd.addingReportingOverflow(rippleExtension)
+            guard !overflow else { return nil }
+            newEnd = shiftedEnd
+            followingShift = rippleExtension
         case (.trailing, .lengthen):
             guard let availability else { return nil }
             guard availability.canLengthenTrailing else { return nil }
@@ -765,13 +766,12 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                     ? max(0, sameTrack[nextIndex].timelineStartFrame - currentEnd)
                     : nil
             }
-            appliedDelta = min(
-                requestedFrameDelta,
-                sourceAvailableFrames,
-                neighborRoom ?? sourceAvailableFrames
-            )
+            appliedDelta = min(requestedFrameDelta, sourceAvailableFrames)
             guard appliedDelta > 0 else { return nil }
-            newEnd = currentEnd + appliedDelta
+            let (shiftedEnd, overflow) = currentEnd.addingReportingOverflow(appliedDelta)
+            guard !overflow else { return nil }
+            newEnd = shiftedEnd
+            followingShift = neighborRoom.map { max(0, appliedDelta - $0) } ?? 0
         }
 
         guard newEnd - newStart >= minimumFrames else { return nil }
@@ -798,7 +798,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             sourceEndFrame: newSourceEndFrame,
             timelineFPS: normalizedFPS
         )
-        if direction == .shorten {
+        if followingShift != 0 {
             let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
             if let sameTrackIndex = sameTrack.firstIndex(where: { $0.id == clip.id }) {
                 let followingIDs = Set(
@@ -807,10 +807,18 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 for followingIndex in updated.indices
                 where followingIDs.contains(updated[followingIndex].id) {
                     let following = updated[followingIndex]
+                    let (shiftedStart, startOverflow) = following.timelineStartFrame
+                        .addingReportingOverflow(followingShift)
+                    let (shiftedEnd, endOverflow) = following.timelineEndFrame
+                        .addingReportingOverflow(followingShift)
+                    guard !startOverflow, !endOverflow,
+                          shiftedStart >= 0, shiftedEnd > shiftedStart else {
+                        return nil
+                    }
                     updated[followingIndex] = remappingClip(
                         following,
-                        timelineStartFrame: following.timelineStartFrame - appliedDelta,
-                        timelineEndFrame: following.timelineEndFrame - appliedDelta,
+                        timelineStartFrame: shiftedStart,
+                        timelineEndFrame: shiftedEnd,
                         sourceFrameCount: following.sourceFrameCount,
                         sourceDuration: following.sourceDuration,
                         sourceStartFrame: following.sourceStartFrame,

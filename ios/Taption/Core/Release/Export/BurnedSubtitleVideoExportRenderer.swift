@@ -1941,12 +1941,25 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
         }
         writer.add(videoInput)
+        let composedHandwritingAudio = includeAudio
+            ? try await DecorHandwritingAudioMixComposer.composeAudioAsset(
+                sourceAsset: asset,
+                sourceAudioMix: sourceAudioMix,
+                decorData: renderResources?.decorData,
+                fps: plan.fps
+            )
+            : nil
+        let effectiveAudioAsset = composedHandwritingAudio?.asset ?? asset
+        let effectiveAudioTracks = composedHandwritingAudio?.audioTracks ?? audioTracks
+        let effectiveAudioMix = composedHandwritingAudio?.audioMix ?? sourceAudioMix
+        let effectiveAudioRequiresRendering = audioRequiresRendering || composedHandwritingAudio != nil
+
         var audioInput: AVAssetWriterInput?
         var audioOutput: AVAssetReaderOutput?
-        if (sourceAudioMix != nil || runtimeOptions.reencodesAudioAsAAC || audioRequiresRendering), !audioTracks.isEmpty {
+        if (effectiveAudioMix != nil || runtimeOptions.reencodesAudioAsAAC || effectiveAudioRequiresRendering), !effectiveAudioTracks.isEmpty {
             let candidateAudioInput = AVAssetWriterInput(
                 mediaType: .audio,
-                outputSettings: await aacOutputSettings(for: audioTracks)
+                outputSettings: await aacOutputSettings(for: effectiveAudioTracks)
             )
             candidateAudioInput.expectsMediaDataInRealTime = false
             guard writer.canAdd(candidateAudioInput) else {
@@ -1956,19 +1969,19 @@ enum BurnedSubtitleVideoExportRenderer {
             }
             writer.add(candidateAudioInput)
             audioInput = candidateAudioInput
-            audioRoute = "reencode_lpcm"
+            audioRoute = composedHandwritingAudio != nil ? "reencode_lpcm_handwriting_sfx" : "reencode_lpcm"
             let candidateAudioOutput = AVAssetReaderAudioMixOutput(
-                audioTracks: audioTracks,
-                audioSettings: await lpcmReaderSettings(for: audioTracks)
+                audioTracks: effectiveAudioTracks,
+                audioSettings: await lpcmReaderSettings(for: effectiveAudioTracks)
             )
             candidateAudioOutput.audioTimePitchAlgorithm = audioTimePitchAlgorithm(
                 maxScaleDeviation: audioScaleSummary.maxScaleDeviation
             )
-            if let sourceAudioMix {
-                candidateAudioOutput.audioMix = sourceAudioMix
+            if let effectiveAudioMix {
+                candidateAudioOutput.audioMix = effectiveAudioMix
             } else {
                 let audioMix = AVMutableAudioMix()
-                audioMix.inputParameters = audioTracks.map { track in
+                audioMix.inputParameters = effectiveAudioTracks.map { track in
                     let parameters = AVMutableAudioMixInputParameters(track: track)
                     parameters.setVolume(1, at: .zero)
                     return parameters
@@ -2000,7 +2013,7 @@ enum BurnedSubtitleVideoExportRenderer {
 
         let reader = try AVAssetReader(asset: asset)
         // Decode the audio and video streams with independent Reader lifetimes.
-        let audioReader = try audioOutput.map { _ in try AVAssetReader(asset: asset) }
+        let audioReader = try audioOutput.map { _ in try AVAssetReader(asset: effectiveAudioAsset) }
         defer { audioReader?.cancelReading() }
         let videoSettings: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: plan.outputBitDepth > 8
@@ -2661,10 +2674,23 @@ enum BurnedSubtitleVideoExportRenderer {
         }
         reader.add(videoOutput)
 
-        let audioTrack = audioTracks.first
+        let composedAV1HandwritingAudio = try await DecorHandwritingAudioMixComposer.composeAudioAsset(
+            sourceAsset: asset,
+            sourceAudioMix: sourceAudioMix,
+            decorData: renderResources?.decorData,
+            fps: plan.fps
+        )
+        let effectiveAV1AudioTracks = composedAV1HandwritingAudio?.audioTracks ?? audioTracks
+        let effectiveAV1AudioMix = composedAV1HandwritingAudio?.audioMix ?? sourceAudioMix
+        let audioReaderForAV1: AVAssetReader? = composedAV1HandwritingAudio != nil
+            ? (try composedAV1HandwritingAudio.map { try AVAssetReader(asset: $0.asset) })
+            : nil
+        defer { audioReaderForAV1?.cancelReading() }
+
+        let audioTrack = effectiveAV1AudioTracks.first
         let audioChannels = await av1AudioChannelCount(for: audioTrack)
         var audioOutput: AVAssetReaderOutput?
-        if !audioTracks.isEmpty {
+        if !effectiveAV1AudioTracks.isEmpty {
             let settings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatLinearPCM,
                 AVSampleRateKey: 48_000,
@@ -2675,15 +2701,15 @@ enum BurnedSubtitleVideoExportRenderer {
                 AVLinearPCMIsNonInterleaved: false
             ]
             let candidate = AVAssetReaderAudioMixOutput(
-                audioTracks: audioTracks,
+                audioTracks: effectiveAV1AudioTracks,
                 audioSettings: settings
             )
             let mix: AVAudioMix
-            if let sourceAudioMix {
-                mix = sourceAudioMix
+            if let effectiveAV1AudioMix {
+                mix = effectiveAV1AudioMix
             } else {
                 let mutableMix = AVMutableAudioMix()
-                mutableMix.inputParameters = audioTracks.map { track in
+                mutableMix.inputParameters = effectiveAV1AudioTracks.map { track in
                     let parameters = AVMutableAudioMixInputParameters(track: track)
                     parameters.setVolume(1, at: .zero)
                     return parameters
@@ -2692,10 +2718,11 @@ enum BurnedSubtitleVideoExportRenderer {
             }
             candidate.audioMix = mix
             candidate.alwaysCopiesSampleData = false
-            guard reader.canAdd(candidate) else {
+            let targetAudioReader = audioReaderForAV1 ?? reader
+            guard targetAudioReader.canAdd(candidate) else {
                 throw AV1WebMExportError.encoderFailure("The AV1 audio reader output is unavailable.")
             }
-            reader.add(candidate)
+            targetAudioReader.add(candidate)
             audioOutput = candidate
         }
 
@@ -2725,10 +2752,16 @@ enum BurnedSubtitleVideoExportRenderer {
             throw AV1WebMExportError.encoderFailure("The requested AV1 time range is invalid.")
         }
         reader.timeRange = CMTimeRange(start: rangeStartTime, duration: rangeDuration)
+        audioReaderForAV1?.timeRange = reader.timeRange
 
         guard reader.startReading() else {
             throw AV1WebMExportError.encoderFailure(
                 reader.error?.localizedDescription ?? "The AV1 source reader could not start."
+            )
+        }
+        if let audioReaderForAV1, !audioReaderForAV1.startReading() {
+            throw AV1WebMExportError.encoderFailure(
+                audioReaderForAV1.error?.localizedDescription ?? "The AV1 handwriting audio reader could not start."
             )
         }
 

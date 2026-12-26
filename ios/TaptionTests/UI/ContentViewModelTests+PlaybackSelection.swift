@@ -1542,4 +1542,42 @@ extension ContentViewModelTests {
         _ = model.playbackTimelineStateForActiveSubtitleSync()
         #expect(model.betaDeviceTimelineFullRebuildCount == 1)
     }
+
+    @Test func scrubReleaseIntoTrailingSilenceGapFocusesTrailingGapNotPrecedingSubtitle() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4.0,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "trailing-gap-focus.mp4"
+        )
+        model.subtitles = [first, second]
+        let trailingGapID = model.timelineSubtitles.last(where: { $0.isGap })?.id
+        #expect(trailingGapID != nil)
+
+        model.scrubTimelineNavigation(toFrame: 115, finished: true, bypassesVADSnapping: true)
+        #expect(model.selectedSubtitleID == trailingGapID)
+        #expect(model.activeSubtitleID == trailingGapID)
+        #expect(model.activeSubtitleText == "")
+
+        model.selectedSubtitleID = nil
+        #expect(model.activeSubtitleID == trailingGapID)
+        #expect(model.activeSubtitleText == "")
+
+        model.videoState = TimelinePlayerSync.synchronizedTimelineState(
+            from: model.videoState,
+            targetFrame: 75
+        )
+        model.selectedSubtitleID = second.id
+        model.jumpToNextBoundary()
+        #expect(model.videoState.currentFrame == 90)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.activeSubtitleID == trailingGapID)
+        #expect(model.activeSubtitleText == "")
+    }
 }

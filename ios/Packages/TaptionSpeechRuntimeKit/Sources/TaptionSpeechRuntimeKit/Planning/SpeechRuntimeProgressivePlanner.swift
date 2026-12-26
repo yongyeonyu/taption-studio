@@ -114,9 +114,95 @@ public enum SpeechRuntimeProgressivePlanner {
         performanceProfile: SpeechRuntimePerformanceProfile,
         windowStrategy: SpeechRuntimeWindowStrategyID,
         vadSpeechRanges: [SpeechRuntimeTimeRange] = [],
-        vadWindowPolicy: SpeechRuntimeVADWindowPolicyID = .overlapMerge
+        vadWindowPolicy: SpeechRuntimeVADWindowPolicyID = .overlapMerge,
+        cutBoundaryTimes: [TimeInterval] = [],
+        maximumDecodeWindowDuration: TimeInterval? = nil
     ) -> SpeechRuntimeProgressivePlan {
         let clampedDuration = max(0, duration)
+        let partitions = cutPartitions(
+            duration: clampedDuration,
+            cutBoundaryTimes: cutBoundaryTimes
+        )
+        if partitions.count > 1 {
+            var allWindows: [SpeechRuntimeProgressiveWindow] = []
+            var allDecodeWindows: [SpeechRuntimeDecodeWindow] = []
+            var effectiveDuration: TimeInterval = 0
+            var firstDuration: TimeInterval?
+            var decodeDuration: TimeInterval = 0
+            var overlapDuration: TimeInterval = 0
+            var nextWindowSeq = 1
+            var nextDecodeSeq = 1
+            for partition in partitions {
+                let pStart = partition.start
+                let pEnd = partition.end
+                let pDuration = pEnd - pStart
+                guard pDuration > 0 else { continue }
+                let localVAD = vadSpeechRanges.compactMap { range -> SpeechRuntimeTimeRange? in
+                    let start = max(pStart, range.start) - pStart
+                    let end = min(pEnd, range.end) - pStart
+                    return end > start ? SpeechRuntimeTimeRange(start: start, end: end) : nil
+                }
+                let subPlan = plan(
+                    jobID: jobID,
+                    duration: pDuration,
+                    windowDuration: windowDuration,
+                    performanceProfile: performanceProfile,
+                    windowStrategy: windowStrategy,
+                    vadSpeechRanges: localVAD,
+                    vadWindowPolicy: vadWindowPolicy,
+                    cutBoundaryTimes: [],
+                    maximumDecodeWindowDuration: maximumDecodeWindowDuration
+                )
+                effectiveDuration = max(effectiveDuration, subPlan.effectiveWindowDuration)
+                if firstDuration == nil { firstDuration = subPlan.firstStableWindowDuration }
+                decodeDuration = max(decodeDuration, subPlan.decodeWindowDuration)
+                overlapDuration = max(overlapDuration, subPlan.decodeOverlapDuration)
+                var shiftedByID: [UUID: SpeechRuntimeProgressiveWindow] = [:]
+                for win in subPlan.windows {
+                    let sStart = min(max(pStart, pStart + win.timeRange.start), pEnd)
+                    let sEnd = min(max(sStart, pStart + win.timeRange.end), pEnd)
+                    let shifted = SpeechRuntimeProgressiveWindow(
+                        id: win.id,
+                        timeRange: SpeechRuntimeTimeRange(start: sStart, end: sEnd),
+                        sequence: nextWindowSeq
+                    )
+                    nextWindowSeq += 1
+                    shiftedByID[win.id] = shifted
+                    allWindows.append(shifted)
+                }
+                for dWin in subPlan.decodeWindows {
+                    let dStart = min(max(pStart, pStart + dWin.decodeRange.start), pEnd)
+                    let dEnd = min(max(dStart, pStart + dWin.decodeRange.end), pEnd)
+                    let pubStart = min(max(pStart, pStart + dWin.publishRange.start), pEnd)
+                    let pubEnd = min(max(pubStart, pStart + dWin.publishRange.end), pEnd)
+                    let pubWins = dWin.publishWindows.compactMap { shiftedByID[$0.id] }
+                    allDecodeWindows.append(
+                        SpeechRuntimeDecodeWindow(
+                            id: dWin.id,
+                            sequence: nextDecodeSeq,
+                            decodeRange: SpeechRuntimeTimeRange(start: dStart, end: dEnd),
+                            publishRange: SpeechRuntimeTimeRange(start: pubStart, end: pubEnd),
+                            publishWindows: pubWins
+                        )
+                    )
+                    nextDecodeSeq += 1
+                }
+            }
+            return SpeechRuntimeProgressivePlan(
+                jobID: jobID,
+                windowStrategyID: windowStrategy,
+                vadWindowPolicy: vadWindowPolicy,
+                effectiveWindowDuration: effectiveDuration,
+                firstStableWindowDuration: firstDuration,
+                windows: allWindows,
+                publishMinimumInterval: performanceProfile.stagePublishMinimumInterval,
+                allowsInteractivePlaybackDuringRecognition: performanceProfile.keepsPlaybackLaneIndependent,
+                protectsUserEditedRows: true,
+                decodeWindows: allDecodeWindows,
+                decodeWindowDuration: decodeDuration,
+                decodeOverlapDuration: overlapDuration
+            )
+        }
         let publishStrategy = windowStrategy.publishWindowPlanningStrategy
         let requestedWindowDuration = max(
             1,
@@ -141,12 +227,20 @@ public enum SpeechRuntimeProgressivePlanner {
             vadSpeechRanges: vadSpeechRanges,
             vadWindowPolicy: vadWindowPolicy
         )
-        let decodeDuration = decodeWindowDuration(
+        let baseDecodeDuration = decodeWindowDuration(
             strategy: windowStrategy,
             duration: clampedDuration,
             effectiveWindowDuration: effectiveDuration,
             performanceProfile: performanceProfile
         )
+        let decodeDuration: TimeInterval
+        if let maximumDecodeWindowDuration,
+           maximumDecodeWindowDuration.isFinite,
+           maximumDecodeWindowDuration > 0 {
+            decodeDuration = min(baseDecodeDuration, max(effectiveDuration, maximumDecodeWindowDuration))
+        } else {
+            decodeDuration = baseDecodeDuration
+        }
         let overlap = decodeOverlapDuration(
             strategy: windowStrategy,
             decodeWindowDuration: decodeDuration
@@ -602,6 +696,61 @@ public enum SpeechRuntimeProgressivePlanner {
             timeRange: SpeechRuntimeTimeRange(start: start, end: end),
             sequence: sequence
         )
+    }
+
+    private static func cutPartitions(
+        duration: TimeInterval,
+        cutBoundaryTimes: [TimeInterval],
+        minimumPartitionDuration: TimeInterval = 1.5
+    ) -> [SpeechRuntimeTimeRange] {
+        guard duration > 0, !cutBoundaryTimes.isEmpty else {
+            return duration > 0 ? [SpeechRuntimeTimeRange(start: 0, end: duration)] : []
+        }
+        var sortedCuts: [TimeInterval] = []
+        for raw in cutBoundaryTimes where raw.isFinite && raw > 0.15 && raw < duration - 0.15 {
+            if let last = sortedCuts.last, abs(raw - last) < 0.05 { continue }
+            sortedCuts.append(raw)
+        }
+        sortedCuts.sort()
+        // Deduplicate after sorting too.
+        var deduped: [TimeInterval] = []
+        for cut in sortedCuts {
+            if let last = deduped.last, abs(cut - last) < 0.05 { continue }
+            deduped.append(cut)
+        }
+        guard !deduped.isEmpty else {
+            return [SpeechRuntimeTimeRange(start: 0, end: duration)]
+        }
+        var intervals: [SpeechRuntimeTimeRange] = []
+        var cursor: TimeInterval = 0
+        for cut in deduped {
+            intervals.append(SpeechRuntimeTimeRange(start: cursor, end: cut))
+            cursor = cut
+        }
+        intervals.append(SpeechRuntimeTimeRange(start: cursor, end: duration))
+        // Merge ultra-short (< minimumPartitionDuration) flash cuts into their shorter neighbor
+        // so Whisper never receives a starved slice; word-level cut splitting handles them later.
+        while intervals.count > 1,
+              let shortIndex = intervals.firstIndex(where: { $0.duration < minimumPartitionDuration }) {
+            let mergeWithPrevious: Bool
+            if shortIndex == 0 {
+                mergeWithPrevious = false
+            } else if shortIndex == intervals.count - 1 {
+                mergeWithPrevious = true
+            } else {
+                mergeWithPrevious = intervals[shortIndex - 1].duration <= intervals[shortIndex + 1].duration
+            }
+            if mergeWithPrevious {
+                let prev = intervals[shortIndex - 1]
+                intervals[shortIndex - 1] = SpeechRuntimeTimeRange(start: prev.start, end: intervals[shortIndex].end)
+                intervals.remove(at: shortIndex)
+            } else {
+                let next = intervals[shortIndex + 1]
+                intervals[shortIndex + 1] = SpeechRuntimeTimeRange(start: intervals[shortIndex].start, end: next.end)
+                intervals.remove(at: shortIndex)
+            }
+        }
+        return intervals
     }
 
     private static func rangeOrder(

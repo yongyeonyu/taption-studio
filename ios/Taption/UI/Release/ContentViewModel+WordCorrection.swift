@@ -352,12 +352,16 @@ extension ContentViewModel {
                 return
             }
             if replacesWholeSnapshot {
-                self.subtitleLintFindings = findings
+                if self.subtitleLintFindings != findings {
+                    self.subtitleLintFindings = findings
+                }
             } else {
                 var updated = self.subtitleLintFindings
                 for id in affectedIDs { updated[id] = nil }
                 for (id, value) in findings { updated[id] = value }
-                self.subtitleLintFindings = updated
+                if self.subtitleLintFindings != updated {
+                    self.subtitleLintFindings = updated
+                }
             }
         }
     }

@@ -633,26 +633,36 @@ public enum NLESingleVideoTrackEngine {
         let applied: Int
         var start = clip.timelineStartFrame
         var end = clip.timelineEndFrame
+        var followingShift = 0
 
         switch (edge, direction) {
         case (.leading, .shorten):
             applied = min(frameDelta, max(0, currentCount - minimum))
             guard applied > 0 else { return nil }
             end -= applied
+            followingShift = -applied
         case (.trailing, .shorten):
             applied = min(frameDelta, max(0, currentCount - minimum))
             guard applied > 0 else { return nil }
             end -= applied
+            followingShift = -applied
         case (.leading, .lengthen):
-            applied = min(frameDelta, sourceHeadRoom, previousGap)
+            applied = min(frameDelta, sourceHeadRoom)
             guard applied > 0 else { return nil }
-            start -= applied
+            let gapConsumption = min(applied, previousGap)
+            let rippleExtension = applied - gapConsumption
+            start -= gapConsumption
+            let (newEnd, overflow) = end.addingReportingOverflow(rippleExtension)
+            guard !overflow else { return nil }
+            end = newEnd
+            followingShift = rippleExtension
         case (.trailing, .lengthen):
-            applied = min(frameDelta, sourceTailRoom, nextGap ?? sourceTailRoom)
+            applied = min(frameDelta, sourceTailRoom)
             guard applied > 0 else { return nil }
             let (newEnd, overflow) = end.addingReportingOverflow(applied)
             guard !overflow else { return nil }
             end = newEnd
+            followingShift = nextGap.map { max(0, applied - $0) } ?? 0
         }
 
         let sourceCount = max(1, FrameTimeQuantizer.frame(
@@ -671,22 +681,33 @@ public enum NLESingleVideoTrackEngine {
             guard !overflow else { return nil }
             sourceEnd = min(clip.sourceMediaFrameCount, requestedSourceEnd)
         }
-        let video = context.orderedVideo.enumerated().map { index, current in
+        var video: [NLETimelineClip] = []
+        video.reserveCapacity(context.orderedVideo.count)
+        for (index, current) in context.orderedVideo.enumerated() {
             if current.id == clipID {
-                return current.remapped(
+                video.append(current.remapped(
                     timelineStartFrame: start,
                     timelineEndFrame: end,
                     sourceStartFrame: sourceStart,
                     sourceEndFrame: sourceEnd
-                )
+                ))
+                continue
             }
-            guard direction == .shorten, index > targetIndex else {
-                return current
+            guard followingShift != 0, index > targetIndex else {
+                video.append(current)
+                continue
             }
-            return current.remapped(
-                timelineStartFrame: current.timelineStartFrame - applied,
-                timelineEndFrame: current.timelineEndFrame - applied
-            )
+            let (shiftedStart, startOverflow) = current.timelineStartFrame
+                .addingReportingOverflow(followingShift)
+            let (shiftedEnd, endOverflow) = current.timelineEndFrame
+                .addingReportingOverflow(followingShift)
+            guard !startOverflow, !endOverflow, shiftedStart >= 0, shiftedEnd > shiftedStart else {
+                return nil
+            }
+            video.append(current.remapped(
+                timelineStartFrame: shiftedStart,
+                timelineEndFrame: shiftedEnd
+            ))
         }
         let output = replacingVideoTrack(in: context, with: video)
         return NLETrimResult(

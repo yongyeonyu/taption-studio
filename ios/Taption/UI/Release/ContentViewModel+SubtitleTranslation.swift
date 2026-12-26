@@ -32,11 +32,12 @@ extension ContentViewModel {
         )
     }
 
-    func subtitleTranslationRunRequest() -> SubtitleTranslationRunRequest? {
+    func subtitleTranslationRunRequestOrError() -> Result<SubtitleTranslationRunRequest, AutoCaptionTranslationError> {
         let state = subtitleTranslationState
         guard state.isEnabled,
-              state.providerID.isShippingEnabled,
-              !state.targetLanguageTags.isEmpty else { return nil }
+              state.providerID.isShippingEnabled else {
+            return .failure(.providerUnavailable)
+        }
         let request = SubtitleTranslationRunRequest(
             sourceSegments: subtitles,
             sourceRevision: subtitleSourceRevision,
@@ -45,7 +46,14 @@ extension ContentViewModel {
             outputStyle: state.outputStyle,
             providerID: state.providerID
         )
-        return request.validationError() == nil ? request : nil
+        if let error = request.validationError() {
+            return .failure(error)
+        }
+        return .success(request)
+    }
+
+    func subtitleTranslationRunRequest() -> SubtitleTranslationRunRequest? {
+        try? subtitleTranslationRunRequestOrError().get()
     }
 
     func setSubtitleTranslationEnabled(_ enabled: Bool) {
@@ -133,6 +141,34 @@ extension ContentViewModel {
         state.sourceLanguage = result.tracks.first?.sourceLanguage
             ?? state.sourceLanguage
         publishSubtitleTranslationState(state)
+        var persistedToProject = false
+        if let projectURL = loadedAISSProjectURL {
+            persistedToProject = SubtitleTranslationTrackStore.save(
+                state,
+                projectURL: projectURL
+            )
+            if persistedToProject {
+                savedSubtitleTranslationState = state
+                hasUnsavedSubtitleTranslationChanges = false
+                EditorStatusEventCenter.post(
+                    AppUIStrings.autoTranslationTracksAutosavedMessage
+                )
+            }
+        }
+        logAutomation(
+            "subtitle_translation_tracks_autosaved",
+            fields: [
+                "persisted_to_project": .bool(persistedToProject),
+                "track_count": .int(state.tracks.filter { !$0.isStale }.count),
+                "target_languages": .string(
+                    state.tracks
+                        .filter { !$0.isStale }
+                        .map(\.targetLanguageTag)
+                        .joined(separator: ",")
+                ),
+                "status": .string(persistedToProject ? "saved_project" : "autosave_backup")
+            ]
+        )
         return true
     }
 
@@ -405,25 +441,85 @@ extension ContentViewModel {
         hasUnsavedSubtitleTranslationChanges = false
     }
 
+    var subtitleTranslationSRTExportStem: String? {
+        if let mediaStem = exactLoadedMediaStem?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !mediaStem.isEmpty {
+            return mediaStem
+        }
+        if let projectStem = loadedAISSProjectURL?.deletingPathExtension().lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !projectStem.isEmpty {
+            return projectStem
+        }
+        if let srtStem = activeSRTSaveURL?.deletingPathExtension().lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !srtStem.isEmpty {
+            return srtStem
+        }
+        return nil
+    }
+
+    var exportableSubtitleTranslationTracks: [SubtitleTranslationTrack] {
+        let state = subtitleTranslationState
+        let validTracks = state.tracks.filter {
+            $0.validates(
+                sourceSegments: subtitles,
+                sourceRevision: subtitleSourceRevision
+            )
+        }
+        var selectedByLanguage: [String: SubtitleTranslationTrack] = [:]
+        for track in validTracks {
+            let key = track.targetLanguageTag.lowercased()
+            if let existing = selectedByLanguage[key] {
+                let candidateMatchesCurrent =
+                    track.outputStyle == state.outputStyle
+                    && track.providerID == state.providerID
+                let existingMatchesCurrent =
+                    existing.outputStyle == state.outputStyle
+                    && existing.providerID == state.providerID
+                if (candidateMatchesCurrent && !existingMatchesCurrent)
+                    || (candidateMatchesCurrent == existingMatchesCurrent
+                        && track.createdAt >= existing.createdAt) {
+                    selectedByLanguage[key] = track
+                }
+            } else {
+                selectedByLanguage[key] = track
+            }
+        }
+        var ordered: [SubtitleTranslationTrack] = []
+        var emittedKeys = Set<String>()
+        for targetTag in state.targetLanguageTags {
+            let key = SubtitleSourceLanguageProvenance
+                .normalizedLanguageTag(targetTag)
+                .lowercased()
+            if let track = selectedByLanguage[key],
+               emittedKeys.insert(key).inserted {
+                ordered.append(track)
+            }
+        }
+        let remaining = selectedByLanguage
+            .filter { !emittedKeys.contains($0.key) }
+            .sorted {
+                $0.value.targetLanguageTag.localizedStandardCompare(
+                    $1.value.targetLanguageTag
+                ) == .orderedAscending
+            }
+            .map(\.value)
+        ordered.append(contentsOf: remaining)
+        return ordered
+    }
+
+    var hasExportableSubtitleTranslationTracks: Bool {
+        !exportableSubtitleTranslationTracks.isEmpty
+    }
+
     func subtitleTranslationSRTPlans(
         displayLocaleIdentifier: String
     ) throws -> [SubtitleTranslationSRTDocumentPlan] {
-        guard let stem = exactLoadedMediaStem else {
+        guard let stem = subtitleTranslationSRTExportStem else {
             throw SubtitleTranslationSRTExportError.emptyFilename
         }
-        let state = subtitleTranslationState
-        let currentTracks = state.tracks.filter { track in
-            state.targetLanguageTags.contains { languageTag in
-                languageTag.caseInsensitiveCompare(track.targetLanguageTag)
-                    == .orderedSame
-            }
-                && track.outputStyle == state.outputStyle
-                && track.providerID == state.providerID
-                && track.validates(
-                    sourceSegments: subtitles,
-                    sourceRevision: subtitleSourceRevision
-                )
-        }
+        let currentTracks = exportableSubtitleTranslationTracks
         return try SubtitleTranslationSRTExporter.plans(
             tracks: currentTracks,
             baseStem: stem,
@@ -441,9 +537,27 @@ extension ContentViewModel {
 
     /// `ARTSRT1208`: after the translation SRT files are saved. Text art in
     /// the source captions can lose its shape in them.
-    func noteSubtitleTranslationSRTExportSaved() {
+    func noteSubtitleTranslationSRTExportSaved(
+        fileCount: Int = 0,
+        filenames: [String] = []
+    ) {
         if let notice = TextArtSRTExportNotice.translationExportCompleted(texts: subtitles.lazy.map(\.text)) {
             statusMessage = notice
+        } else if fileCount > 0 {
+            EditorStatusEventCenter.post(
+                AppUIStrings.autoTranslationSRTExportCompletedTemplate,
+                replacements: ["{count}": String(fileCount)]
+            )
+        }
+        if fileCount > 0 || !filenames.isEmpty {
+            logAutomation(
+                "subtitle_translation_srt_export_completed",
+                fields: [
+                    "file_count": .int(max(fileCount, filenames.count)),
+                    "filenames": .string(filenames.joined(separator: ",")),
+                    "status": .string("ok")
+                ]
+            )
         }
     }
 }

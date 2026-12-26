@@ -26,11 +26,6 @@ nonisolated enum SubtitleTranslationSRTExporter {
         guard !tracks.isEmpty else {
             throw SubtitleTranslationSRTExportError.noCompletedTracks
         }
-        let styles = Set(tracks.map(\.outputStyle))
-        guard styles.count == 1,
-              tracks.count == 1 || styles == [.translatedOnly] else {
-            throw SubtitleTranslationSRTExportError.incompatibleStyle
-        }
         let sanitizedStem = sanitizeFilenameComponent(baseStem)
         guard !sanitizedStem.isEmpty else {
             throw SubtitleTranslationSRTExportError.emptyFilename
@@ -149,6 +144,17 @@ nonisolated enum SubtitleTranslationSRTExporter {
         } catch {
             try? fileManager.removeItem(at: staging)
             throw error
+        }
+    }
+
+    static func writeIndividualFilesAtomically(
+        _ plans: [SubtitleTranslationSRTDocumentPlan],
+        to directoryURL: URL,
+        fileManager: FileManager = .default
+    ) throws -> [URL] {
+        try writeAtomically(plans, to: directoryURL, fileManager: fileManager)
+        return plans.map {
+            directoryURL.appendingPathComponent($0.filename, isDirectory: false)
         }
     }
 

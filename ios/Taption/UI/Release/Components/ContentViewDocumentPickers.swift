@@ -84,12 +84,30 @@ struct SubtitleVideoExportPickerView: UIViewControllerRepresentable {
 }
 
 struct TranslationSRTExportPickerView: UIViewControllerRepresentable {
-    let exportURL: URL
-    let onCompletion: (Result<URL, Error>) -> Void
+    let exportURLs: [URL]
+    let onCompletion: (Result<[URL], Error>) -> Void
+
+    init(
+        exportURLs: [URL],
+        onCompletion: @escaping (Result<[URL], Error>) -> Void
+    ) {
+        self.exportURLs = exportURLs
+        self.onCompletion = onCompletion
+    }
+
+    init(
+        exportURL: URL,
+        onCompletion: @escaping (Result<URL, Error>) -> Void
+    ) {
+        self.exportURLs = [exportURL]
+        self.onCompletion = { result in
+            onCompletion(result.map { $0.first ?? exportURL })
+        }
+    }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(
-            forExporting: [exportURL],
+            forExporting: exportURLs,
             asCopy: true
         )
         picker.delegate = context.coordinator
@@ -102,19 +120,19 @@ struct TranslationSRTExportPickerView: UIViewControllerRepresentable {
     ) {}
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(exportURL: exportURL, onCompletion: onCompletion)
+        Coordinator(exportURLs: exportURLs, onCompletion: onCompletion)
     }
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let exportURL: URL
-        private let onCompletion: (Result<URL, Error>) -> Void
+        private let exportURLs: [URL]
+        private let onCompletion: (Result<[URL], Error>) -> Void
         private var isFinished = false
 
         init(
-            exportURL: URL,
-            onCompletion: @escaping (Result<URL, Error>) -> Void
+            exportURLs: [URL],
+            onCompletion: @escaping (Result<[URL], Error>) -> Void
         ) {
-            self.exportURL = exportURL
+            self.exportURLs = exportURLs
             self.onCompletion = onCompletion
         }
 
@@ -122,7 +140,7 @@ struct TranslationSRTExportPickerView: UIViewControllerRepresentable {
             _ controller: UIDocumentPickerViewController,
             didPickDocumentsAt urls: [URL]
         ) {
-            finish(.success(urls.first ?? exportURL))
+            finish(.success(urls.isEmpty ? exportURLs : urls))
         }
 
         func documentPickerWasCancelled(
@@ -131,7 +149,7 @@ struct TranslationSRTExportPickerView: UIViewControllerRepresentable {
             finish(.failure(CocoaError(.userCancelled)))
         }
 
-        private func finish(_ result: Result<URL, Error>) {
+        private func finish(_ result: Result<[URL], Error>) {
             guard !isFinished else { return }
             isFinished = true
             onCompletion(result)

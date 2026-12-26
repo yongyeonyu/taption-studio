@@ -33,6 +33,10 @@ struct ChapterNavigationListPanelView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var deleteConfirmationEntry: ChapterNavigationEntry?
 
+    private var hasExportableChapters: Bool {
+        entries.contains { $0.isChapter }
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let layout = PopupViewportPolicy.primaryEditorLayout(
@@ -101,15 +105,15 @@ struct ChapterNavigationListPanelView: View {
                         action: onAddChapterAtPlayhead
                     )
                     Spacer(minLength: 0)
-                    // Disabled rather than hidden while empty: the reader can
-                    // see that copying is what this panel is for, while the
-                    // matching add action remains available in this footer.
+                    // Disabled rather than hidden when no chapter markers exist:
+                    // plain and memo markers stay visible for navigation, while
+                    // copy-out remains strictly limited to chapter-titled rows.
                     chapterFooterButton(
                         title: appUILocalization.text(AppUIStrings.chapterExportCopyTitle),
                         accessibilityID: "button.chapters.copy",
-                        isEnabled: !entries.isEmpty,
+                        isEnabled: hasExportableChapters,
                         isProminent: true,
-                        titleColor: entries.isEmpty
+                        titleColor: !hasExportableChapters
                             ? .black.opacity(0.38)
                             : .black,
                         action: onCopyChapters
@@ -214,6 +218,25 @@ struct ChapterNavigationListPanelView: View {
                 onSelect(entry)
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: TimelineMarker.iconSystemName)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.compactPreviewFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(
+                            editorInterfaceSettings.palette.markerFlagAccent(for: entry.contentKind)
+                        )
+                        .frame(width: 14)
+                        .overlay(alignment: .bottomTrailing) {
+                            TimelineMarkerKindCueBadge(
+                                kind: entry.contentKind,
+                                color: editorInterfaceSettings.palette.markerFlagAccent(for: entry.contentKind),
+                                size: 4
+                            )
+                            .offset(x: 3, y: 2)
+                        }
+                        .accessibilityHidden(true)
+
                     Text(entry.timestamp)
                         .font(.system(
                             size: TaptionTypographyMetrics.timecodeFontSize,
@@ -277,30 +300,36 @@ struct ChapterNavigationListPanelView: View {
             .help(chapterRowHint)
 
             HStack(spacing: 4) {
-                Button(appUILocalization.text(AppUIStrings.videoCanvasEditTitle)) {
+                Button {
                     onEditChapter(entry)
+                } label: {
+                    Text(appUILocalization.text(AppUIStrings.videoCanvasEditTitle))
+                        .font(TaptionButtonFamily.listRowAction.metrics.font())
+                        .foregroundStyle(editorInterfaceSettings.palette.clipEmphasisAccent)
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 44, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.55)
+                        )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .foregroundStyle(editorInterfaceSettings.palette.clipEmphasisAccent)
-                .padding(.horizontal, 8)
-                .frame(minWidth: 44, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.55)
-                )
                 .accessibilityIdentifier("button.chapter.edit.\(entry.index)")
 
-                Button(appUILocalization.text(AppUIStrings.projectBrowserDeleteTitle)) {
+                Button {
                     deleteConfirmationEntry = entry
+                } label: {
+                    Text(appUILocalization.text(AppUIStrings.projectBrowserDeleteTitle))
+                        .font(TaptionButtonFamily.listRowAction.metrics.font())
+                        .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 44, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
+                        )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
-                .padding(.horizontal, 8)
-                .frame(minWidth: 44, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
-                )
                 .accessibilityIdentifier("button.chapter.delete.\(entry.index)")
             }
         }

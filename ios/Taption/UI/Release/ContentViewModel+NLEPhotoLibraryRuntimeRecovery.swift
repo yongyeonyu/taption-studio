@@ -41,21 +41,41 @@ extension ContentViewModel {
         var reattachedClipIDs: [String] = []
         var failedClipIDs: [String] = []
         var failureReasons: [String] = []
+        var resolvedByIdentifier: [String: Result<PhotoLibraryVideoPlaybackAsset, Error>] = [:]
+        var clipSourceURLByID: [String: URL?] = Dictionary(
+            uniqueKeysWithValues: nleTimelineClips.map { ($0.id, $0.sourceURL) }
+        )
         for target in targets {
             if Task.isCancelled { break }
-            do {
-                let video = try await loadAsset(target.identifier)
-                guard nleTimelineClips.contains(where: { $0.id == target.clipID }) else {
+            let result: Result<PhotoLibraryVideoPlaybackAsset, Error>
+            if let cached = resolvedByIdentifier[target.identifier] {
+                result = cached
+            } else {
+                do {
+                    let video = try await loadAsset(target.identifier)
+                    result = .success(video)
+                } catch {
+                    result = .failure(error)
+                }
+                resolvedByIdentifier[target.identifier] = result
+                // Refresh clip snapshot only after an actual suspension.
+                clipSourceURLByID = Dictionary(
+                    uniqueKeysWithValues: nleTimelineClips.map { ($0.id, $0.sourceURL) }
+                )
+            }
+            switch result {
+            case .success(let video):
+                guard let sourceURLSlot = clipSourceURLByID[target.clipID] else {
                     failedClipIDs.append(target.clipID)
                     failureReasons.append("clip_removed")
                     continue
                 }
                 nleRuntimeAssetByClipID[target.clipID] = video.asset
-                if let sourceURL = nleTimelineClips.first(where: { $0.id == target.clipID })?.sourceURL {
+                if let sourceURL = sourceURLSlot {
                     registerNLERuntimeSourceLease(sourceURL: sourceURL, for: target.clipID)
                 }
                 reattachedClipIDs.append(target.clipID)
-            } catch {
+            case .failure(let error):
                 failedClipIDs.append(target.clipID)
                 failureReasons.append(Self.photoLibraryReattachFailureReason(for: error))
             }

@@ -25,6 +25,8 @@ extension EnvironmentValues {
 
 struct BottomMenuStatusLogView: View {
     let statusMessage: String
+    var statusMessageStore: EditorStatusMessageStore? = nil
+    var statusMessageOverride: String? = nil
     var isPortraitMode = false
     var layout = BottomMenuStatusPresentation.standardLayout
 
@@ -74,11 +76,19 @@ struct BottomMenuStatusLogView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("label.status_log")
         .onAppear {
-            enqueue(statusMessage)
+            enqueue(statusMessageOverride ?? statusMessageStore?.statusMessage ?? statusMessage)
         }
         .onChange(of: statusMessage) { _, message in
+            guard statusMessageStore == nil, statusMessageOverride == nil else { return }
             enqueue(message)
         }
+        .modifier(
+            BottomMenuStatusStoreObserver(
+                statusMessageStore: statusMessageStore,
+                statusMessageOverride: statusMessageOverride,
+                onMessageChanged: { enqueue($0) }
+            )
+        )
         .onReceive(
             NotificationCenter.default.publisher(for: .taptionEditorStatusEvent)
         ) { notification in
@@ -190,6 +200,8 @@ struct BottomMenuStatusLogView: View {
 
 struct BottomMenuBarView: View {
     let statusMessage: String
+    var statusMessageStore: EditorStatusMessageStore? = nil
+    var statusMessageOverride: String? = nil
     var isPortraitMode = false
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
@@ -279,6 +291,8 @@ struct BottomMenuBarView: View {
             if UIDevice.current.userInterfaceIdiom == .pad {
                 PadBottomMenuBarView(
                     statusMessage: statusMessage,
+                    statusMessageStore: statusMessageStore,
+                    statusMessageOverride: statusMessageOverride,
                     isPortraitMode: isPortraitMode,
                     onOpenFiles: onOpenFiles,
                     onOpenVideo: onOpenVideo,

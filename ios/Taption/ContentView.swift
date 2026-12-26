@@ -51,7 +51,8 @@ struct ContentView: View {
     @State private var isPhotoVideoPickerPresented = false
     @State private var selectedPhotoVideoItems: [PhotosPickerItem] = []
     @State private var isLumaExportActionSheetPresented = false
-    @State private var translationSRTExportPreparedURL: URL?
+    @State private var translationSRTExportPreparedURLs: [URL] = []
+    @State private var translationSRTExportPreparedRootURL: URL?
     @State private var isTranslationSRTExportPresented = false
     /// The chapter list is a navigation level. Keep a chapter memo editor as a
     /// child overlay instead of dismissing the list before editing so Cancel
@@ -712,32 +713,17 @@ struct ContentView: View {
 
     @ViewBuilder
     private var projectExportPopupOverlay: some View {
-        if !model.previewMode, model.isProjectExportPopupPresented {
-            ZStack {
-                Color.black.opacity(0.62)
-                    .ignoresSafeArea()
-                    .onTapGesture { model.dismissProjectExportPopup() }
-                ProjectExportPopupView(
-                    includeVideo: Binding(
-                        get: { !model.fcpExportExcludeVideo },
-                        set: { model.fcpExportExcludeVideo = !$0 }
-                    ),
-                    targetIsMacbook: $model.fcpExportTargetIsMacbook,
-                    onExportTaption: { model.exportCurrentTaptionProject() },
-                    onExportLuma: {
-                        guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                        model.exportProjectAsLuma()
-                    },
-                    onExportFinalCut: { model.exportProjectAsFinalCut() },
-                    onDismiss: { model.dismissProjectExportPopup() }
-                )
-                .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
-                .environment(\.appUILocalization, appUILocalization)
-                .shadow(color: Color.black.opacity(0.7), radius: 18, x: 0, y: 10)
-            }
-            .transition(.opacity)
-            .zIndex(1_100)
-        }
+        ContentViewProjectExportPopupHost(
+            exportPresentationStore: model.exportPresentationStore,
+            previewMode: model.previewMode,
+            isForegroundDocumentLocked: batchCaptionQueue.isForegroundDocumentLocked,
+            editorInterfaceSettings: model.editorInterfaceSettings,
+            appUILocalization: appUILocalization,
+            onExportTaption: { model.exportCurrentTaptionProject() },
+            onExportLuma: { model.exportProjectAsLuma() },
+            onExportFinalCut: { model.exportProjectAsFinalCut() },
+            onDismiss: { model.dismissProjectExportPopup() }
+        )
     }
 
     @ViewBuilder
@@ -1016,8 +1002,10 @@ struct ContentView: View {
                 }
                 .toolbar(.hidden, for: .navigationBar)
                 .background(model.editorInterfaceSettings.palette.appBackground)
-                .overlay(alignment: backgroundBurnedExportCoordinator.isProjectLocked(
-                    model.backgroundBurnedExportProjectIdentifier) ? .center : .topTrailing) {
+                .overlay(alignment: (backgroundBurnedExportCoordinator.isProjectLocked(
+                    model.backgroundBurnedExportProjectIdentifier)
+                    && !backgroundBurnedExportCoordinator.isMinimizedToBackgroundChip)
+                    ? .center : .topTrailing) {
                     if !model.previewMode {
                         BackgroundBurnedExportStatusView(
                             coordinator: backgroundBurnedExportCoordinator,
@@ -1147,39 +1135,26 @@ struct ContentView: View {
                 .onAppear(perform: presentFirstStartIfNeeded)
                 .onAppear { FinalierAnalytics.screen(model.isHomeScreen ? .home : .editor) }
                 .onChange(of: isLaunchSplashComplete) { _, _ in presentFirstStartIfNeeded() }
-                .fileExporter(
-                    isPresented: $model.isSRTExportPresented,
-                    // Format the whole SRT only while the exporter is up; this
-                    // body re-evaluates on every root publish (e.g. a subtitle
-                    // boundary crossing during edit-session playback).
-                    document: model.isSRTExportPresented
-                        ? model.srtExportDocument
-                        : SRTExportDocument(content: ""),
-                    contentType: UTType(filenameExtension: "srt") ?? .plainText,
-                    defaultFilename: model.srtExportFilename
-                ) { result in
-                    model.handleSRTExportCompletion(result)
-                }
-                .fileExporter(
-                    isPresented: $model.isWebVTTExportPresented,
-                    document: model.isWebVTTExportPresented
-                        ? model.webVTTExportDocument
-                        : WebVTTExportDocument(content: ""),
-                    contentType: WebVTTExportDocument.contentType,
-                    defaultFilename: model.webVTTExportFilename
-                ) { result in
-                    model.handleWebVTTExportCompletion(result)
-                }
-                .fileExporter(
-                    isPresented: $model.isTextReportExportPresented,
-                    document: model.isTextReportExportPresented
-                        ? model.textReportExportDocument
-                        : TextReportExportDocument(content: ""),
-                    contentType: model.textReportExportContentType,
-                    defaultFilename: model.textReportExportFilename
-                ) { result in
-                    model.handleTextReportExportCompletion(result)
-                }
+                .modifier(
+                    ContentViewExportPresentationHost(
+                        exportPresentationStore: model.exportPresentationStore,
+                        previewMode: model.previewMode,
+                        srtExportDocumentProvider: { model.srtExportDocument },
+                        srtExportFilename: model.srtExportFilename,
+                        onSRTExportCompletion: { model.handleSRTExportCompletion($0) },
+                        webVTTExportDocumentProvider: { model.webVTTExportDocument },
+                        webVTTExportFilename: model.webVTTExportFilename,
+                        onWebVTTExportCompletion: { model.handleWebVTTExportCompletion($0) },
+                        textReportExportDocumentProvider: { model.textReportExportDocument },
+                        textReportExportContentType: model.textReportExportContentType,
+                        textReportExportFilename: model.textReportExportFilename,
+                        onTextReportExportCompletion: { model.handleTextReportExportCompletion($0) },
+                        subtitleVideoExportPickerSheet: { subtitleVideoExportPickerSheet },
+                        fcpxmlExportPickerSheet: { fcpxmlExportPickerSheet },
+                        taptionProjectExportPickerSheet: { taptionProjectExportPickerSheet },
+                        lumaExportPickerSheet: { lumaExportPickerSheet }
+                    )
+                )
                 .fileImporter(
                     isPresented: model.previewMode ? .constant(false) : $model.isImportPickerPresented,
                     allowedContentTypes: model.importPickerAllowedContentTypes,
@@ -1194,36 +1169,6 @@ struct ContentView: View {
                         isPresented: model.previewMode ? .constant(false) : $model.isCompanionAccessPickerPresented
                     ) {
                         companionAccessSheet
-                    }
-                }
-                .background {
-                    Color.clear.sheet(
-                        isPresented: model.previewMode ? .constant(false) : $model.isSubtitleVideoExportPickerPresented
-                    ) {
-                        subtitleVideoExportPickerSheet
-                    }
-                }
-                .background {
-                    Color.clear.sheet(
-                        isPresented: model.previewMode ? .constant(false) : $model.isFCPXMLExportPickerPresented
-                    ) {
-                        fcpxmlExportPickerSheet
-                    }
-                }
-                .background {
-                    Color.clear.sheet(
-                        isPresented: model.previewMode
-                            ? .constant(false)
-                            : $model.isTaptionProjectExportPickerPresented
-                    ) {
-                        taptionProjectExportPickerSheet
-                    }
-                }
-                .background {
-                    Color.clear.sheet(
-                        isPresented: model.previewMode ? .constant(false) : $model.isLumaExportPickerPresented
-                    ) {
-                        lumaExportPickerSheet
                     }
                 }
                 .background {
@@ -1904,8 +1849,8 @@ struct ContentView: View {
             autoApplyWordCorrections: SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition)
     }
 
-    private var batchCaptionQueueLogMessage: String {
-        guard batchCaptionQueue.isPanelPresentedInEditor, batchCaptionQueue.job.phase != .draft else { return model.statusMessage }
+    private var batchCaptionQueueOverrideMessage: String? {
+        guard batchCaptionQueue.isPanelPresentedInEditor, batchCaptionQueue.job.phase != .draft else { return nil }
         let job = batchCaptionQueue.job
         let item = job.items.first { $0.id == batchCaptionQueue.activeItemID }
         let elapsed = batchCaptionQueue.elapsedSeconds
@@ -2323,18 +2268,31 @@ struct ContentView: View {
             // 44x24 settings-switch visual unless a platform-owned surface
             // explicitly opts out in its own host.
             .toggleStyle(.taptionStandard)
-            .translationTask(appUITranslationConfiguration) { session in
-                await translateMissingAppUIStrings(with: session)
-            }
-            .translationTask(
-                subtitleTranslationCoordinator.translationConfiguration
-            ) { session in
-                await subtitleTranslationCoordinator.consumeTranslationSession(
-                    session
-                )
-            }
-            .translationTask(batchQueueTranslationCoordinator.translationConfiguration) { session in
-                await batchQueueTranslationCoordinator.consumeTranslationSession(session)
+            .background {
+                ZStack {
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                        .allowsHitTesting(false)
+                        .translationTask(appUITranslationConfiguration) { session in
+                            await translateMissingAppUIStrings(with: session)
+                        }
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                        .allowsHitTesting(false)
+                        .translationTask(
+                            subtitleTranslationCoordinator.translationConfiguration
+                        ) { session in
+                            await subtitleTranslationCoordinator.consumeTranslationSession(
+                                session
+                            )
+                        }
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                        .allowsHitTesting(false)
+                        .translationTask(batchQueueTranslationCoordinator.translationConfiguration) { session in
+                            await batchQueueTranslationCoordinator.consumeTranslationSession(session)
+                        }
+                }
             }
             .onReceive(
                 NotificationCenter.default.publisher(
@@ -2526,33 +2484,37 @@ struct ContentView: View {
                 prefix: "SubtitleTranslation"
             )
             scopedDirectory = preparedParent
-            guard let exactStem = model.exactLoadedMediaStem else {
-                throw SubtitleTranslationSRTExportError.emptyFilename
-            }
-            let directoryName = SubtitleTranslationSRTExporter
-                .sanitizeFilenameComponent(exactStem) + "_SRT"
-            let preparedURL = preparedParent.appendingPathComponent(
-                directoryName,
+            let filesDirectory = preparedParent.appendingPathComponent(
+                "files",
                 isDirectory: true
             )
-            try SubtitleTranslationSRTExporter.writeAtomically(
+            let fileURLs = try SubtitleTranslationSRTExporter.writeIndividualFilesAtomically(
                 plans,
-                to: preparedURL
+                to: filesDirectory
             )
-            translationSRTExportPreparedURL = preparedURL
+            translationSRTExportPreparedRootURL = preparedParent
+            translationSRTExportPreparedURLs = fileURLs
             isTranslationSRTExportPresented = true
         } catch {
             if let scopedDirectory {
                 try? FileManager.default.removeItem(at: scopedDirectory)
             }
-            translationSRTExportPreparedURL = nil
+            translationSRTExportPreparedRootURL = nil
+            translationSRTExportPreparedURLs = []
             isTranslationSRTExportPresented = false
+            model.logAutomation(
+                "subtitle_translation_srt_export_failed",
+                fields: [
+                    "reason": .string(String(describing: error)),
+                    "status": .string("failed")
+                ]
+            )
             model.statusMessage = AppUIStrings.autoCaptionRunFailedReason
         }
     }
 
     private func removeStaleSubtitleTranslationSRTExports() {
-        guard translationSRTExportPreparedURL == nil else { return }
+        guard translationSRTExportPreparedURLs.isEmpty else { return }
         let exportRoot = TaptionTemporaryWorkspace.exportDirectory()
         guard let contents = try? FileManager.default.contentsOfDirectory(
             at: exportRoot,
@@ -2570,21 +2532,35 @@ struct ContentView: View {
 
     @ViewBuilder
     private var translationSRTExportPickerSheet: some View {
-        if let exportURL = translationSRTExportPreparedURL {
+        if !translationSRTExportPreparedURLs.isEmpty {
+            let stagedURLs = translationSRTExportPreparedURLs
+            let stagedRootURL = translationSRTExportPreparedRootURL
             TranslationSRTExportPickerView(
-                exportURL: exportURL,
+                exportURLs: stagedURLs,
                 onCompletion: { result in
-                    let preparedParent = exportURL.deletingLastPathComponent()
-                    translationSRTExportPreparedURL = nil
+                    translationSRTExportPreparedURLs = []
+                    translationSRTExportPreparedRootURL = nil
                     isTranslationSRTExportPresented = false
-                    try? FileManager.default.removeItem(at: preparedParent)
+                    if let stagedRootURL {
+                        try? FileManager.default.removeItem(at: stagedRootURL)
+                    }
                     switch result {
                     case .success:
-                        model.noteSubtitleTranslationSRTExportSaved()
+                        model.noteSubtitleTranslationSRTExportSaved(
+                            fileCount: stagedURLs.count,
+                            filenames: stagedURLs.map(\.lastPathComponent)
+                        )
                     case .failure(let error):
                         let cocoaError = error as NSError
                         if cocoaError.domain != NSCocoaErrorDomain
                             || cocoaError.code != CocoaError.Code.userCancelled.rawValue {
+                            model.logAutomation(
+                                "subtitle_translation_srt_export_failed",
+                                fields: [
+                                    "reason": .string(error.localizedDescription),
+                                    "status": .string("failed")
+                                ]
+                            )
                             model.statusMessage = AppUIStrings.autoCaptionRunFailedReason
                         }
                     }
@@ -2608,7 +2584,7 @@ struct ContentView: View {
     // Keep this one construction boundary optimized; behavior and view identity
     // remain unchanged.
     @_optimize(speed)
-    private var editorCanvasView: AnyView {
+    private var editorCanvasView: some View {
         let timelineSnapshot = model.subtitleTimingPreviewTimelineCache
             ?? model.nleClipTransitionResizePreviewTimelineCache
             ?? model.timelineDerivedState()
@@ -2646,10 +2622,15 @@ struct ContentView: View {
         // surfaces key their materialized rows by this presentation token, so
         // give the live draft its own fingerprint instead of letting them
         // reuse the pre-popup rows while the preview array changes.
-        let baseSubtitlePresentationRevision =
+        let rawSubtitlePresentationRevision =
             model.subtitleTimingPreviewTimelineCache?.signature.sourceFingerprint
             ?? model.subtitleTranslationPresentationRevision
             ?? model.subtitleSourceRevision
+        let baseSubtitlePresentationRevision =
+            model.drawnTimelineSubtitlePresentationRevision(
+                baseRevision: rawSubtitlePresentationRevision,
+                hasTimingPreview: subtitleTimingPreview != nil
+            )
         let voiceSpeechSession = model.voiceInputSpeechSessionState
         let presentsVoiceTranscript = voiceSpeechSession?.presentsTranscriptInEditor == true
         let voiceTranscriptSegmentID = presentsVoiceTranscript
@@ -2664,8 +2645,11 @@ struct ContentView: View {
         let presentedTimelineSubtitles: [SubtitleSegment]
         let presentedTimelineSubtitleFrameIndex: FrameClockSegmentIndex
         let canonicalEditorPanelSubtitles = model.editorPanelSubtitles(using: timelineSnapshot)
+        let editorRowsForPresentation = subtitleTimingPreview == nil
+            ? model.timelineSubtitlesOnDrawnTimeline
+            : (subtitleTimingPreview?.projectedSubtitles ?? timelineSnapshot.editorSubtitles)
         let translatedEditorSubtitles = model.subtitlesApplyingPreparedBilingualTrack(
-            timelineSnapshot.editorSubtitles
+            editorRowsForPresentation
         )
         let translatedEditorPanelSubtitles = model.subtitlesApplyingPreparedBilingualTrack(
             canonicalEditorPanelSubtitles
@@ -2677,7 +2661,7 @@ struct ContentView: View {
         // preview is its own transient timeline and keeps its own rows.
         let timelineRowsForPresentation = subtitleTimingPreview == nil
             ? model.timelineSubtitlesOnDrawnTimeline
-            : timelineSnapshot.timelineSubtitles
+            : (subtitleTimingPreview?.projectedSubtitles ?? timelineSnapshot.timelineSubtitles)
         let translatedTimelineSubtitles = model.subtitlesApplyingPreparedBilingualTrack(
             timelineRowsForPresentation
         )
@@ -2822,11 +2806,12 @@ struct ContentView: View {
         }
         let activeClipTransitions = activeClipTransitionProjection.transitions
 
-        return AnyView(EditorCanvasView(
+        return EditorCanvasView(
             playTimePublisher: model.playTimePublisher,
             committedSubtitlePresentationCoordinator:
                 model.committedSubtitlePresentationCoordinator,
-            statusMessage: batchCaptionQueueLogMessage,
+            statusMessageStore: model.statusMessageStore,
+            statusMessageOverride: batchCaptionQueueOverrideMessage,
             subtitleSourceFilename: model.subtitleEditorFilename,
             editorSubtitles: presentedEditorSubtitles,
             editorPanelSubtitles: presentedEditorPanelSubtitles,
@@ -2839,7 +2824,7 @@ struct ContentView: View {
             selectedSubtitleID: model.selectedSubtitleID,
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,
             overlappingSubtitleIDs: timelineSnapshot.overlappingSubtitleIDs,
-            subtitleLintFindings: model.subtitleLintFindings,
+            subtitleLintStore: model.subtitleLintStore,
             lowConfidenceSubtitleIDs: model.whisperLowConfidenceSegmentIDs,
             onShowSubtitleWarnings: { segmentID, displayIndex, warningMessages in
                 model.presentSubtitleWarningDetails(
@@ -2851,7 +2836,9 @@ struct ContentView: View {
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,
             hasUnsavedPersistenceMetadataChanges: model.hasUnsavedPersistenceMetadataChanges,
             timelineTotalFrames: timelineSnapshot.timelineTotalFrames,
-            subtitleTimeEditTotalFrames: model.storedTimelineTotalFrames,
+            subtitleTimeEditTotalFrames: model.nleTimelineDisplay.isCompressed
+                ? timelineSnapshot.timelineTotalFrames
+                : model.storedTimelineTotalFrames,
             timelineDuration: timelineSnapshot.timelineDurationFrameTime,
             nleTimelineClipsRevision: presentedNLETimelineRevision,
             keyboardShortcutOverrides: model.effectiveKeyboardShortcutOverrides,
@@ -2908,6 +2895,8 @@ struct ContentView: View {
                 model.effectiveSubtitleTranslationSourceLanguage.languageTag,
             subtitleTranslationProviderPresentation:
                 aiTranslationProviderCoordinator.presentation,
+            hasExportableSubtitleTranslationTracks:
+                model.hasExportableSubtitleTranslationTracks,
             onSetSubtitleTranslationEnabled: { enabled in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 if !enabled {
@@ -2947,9 +2936,16 @@ struct ContentView: View {
                 _ = model.selectSubtitleTranslationTrack(trackID)
             },
             onStartSubtitleTranslation: {
-                guard !batchCaptionQueue.isPanelPresentedInEditor && !batchCaptionQueue.isForegroundDocumentLocked else { return }
-                guard let request = model.subtitleTranslationRunRequest() else {
-                    return
+                guard !batchCaptionQueue.isPanelPresentedInEditor && !batchCaptionQueue.isForegroundDocumentLocked else {
+                    return false
+                }
+                let request: SubtitleTranslationRunRequest
+                switch model.subtitleTranslationRunRequestOrError() {
+                case .success(let validRequest):
+                    request = validRequest
+                case .failure(let error):
+                    subtitleTranslationCoordinator.reportValidationFailure(error)
+                    return false
                 }
                 Task { @MainActor in
                     let result = request.providerID == .localLLM
@@ -2957,6 +2953,7 @@ struct ContentView: View {
                         : await subtitleTranslationCoordinator.run(request)
                     _ = model.installSubtitleTranslationRunResult(result)
                 }
+                return true
             },
             onCancelSubtitleTranslation: {
                 subtitleTranslationCoordinator.cancel()
@@ -3068,7 +3065,9 @@ struct ContentView: View {
                     model.startCombinedAutoCaptionMenuRun(
                         powerAuthorization: authorization,
                         translationRunner: { request in
-                            await subtitleTranslationCoordinator.run(request)
+                            request.providerID == .localLLM
+                                ? await aiTranslationProviderCoordinator.runLocal(request)
+                                : await subtitleTranslationCoordinator.run(request)
                         },
                         translationProgress: {
                             subtitleTranslationCoordinator.presentation.overallProgress
@@ -3193,20 +3192,30 @@ struct ContentView: View {
             },
             onEditSubtitleTiming: { segmentID, startFrame, endFrame, movesPrevious, movesFollowing in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                guard let stored = model.storedTimingEditFrames(
+                    for: segmentID,
+                    drawnStartFrame: startFrame,
+                    drawnEndFrame: endFrame
+                ) else { return }
                 model.updateSubtitleTimingFrames(
                     for: segmentID,
-                    startFrame: startFrame,
-                    endFrame: endFrame,
+                    startFrame: stored.startFrame,
+                    endFrame: stored.endFrame,
                     movesPreviousSubtitles: movesPrevious,
                     movesFollowingSubtitles: movesFollowing
                 )
             },
             onPreviewSubtitleTiming: { segmentID, startFrame, endFrame, movesPrevious, movesFollowing in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
+                guard let stored = model.storedTimingEditFrames(
+                    for: segmentID,
+                    drawnStartFrame: startFrame,
+                    drawnEndFrame: endFrame
+                ) else { return }
                 model.previewSubtitleTimingFrames(
                     for: segmentID,
-                    startFrame: startFrame,
-                    endFrame: endFrame,
+                    startFrame: stored.startFrame,
+                    endFrame: stored.endFrame,
                     movesPreviousSubtitles: movesPrevious,
                     movesFollowingSubtitles: movesFollowing
                 )
@@ -3634,6 +3643,17 @@ struct ContentView: View {
                       !model.isSubtitleVideoExportInProgress, !model.autoCaptionMenuRunState.isRunning,
                       !backgroundBurnedExportCoordinator.isProjectLocked(model.backgroundBurnedExportProjectIdentifier) else { return }
                 let receipt = EditorExportReceipt.current
+                if destination == .translatedSRT {
+                    model.logAutomation(
+                        "subtitle_style_footer_export_requested",
+                        fields: [
+                            "destination": .string(destination.rawValue),
+                            "status": .string("direct_subtitle_export")
+                        ]
+                    )
+                    presentSubtitleTranslationSRTExporter()
+                    return
+                }
                 let export = {
                     if destination != .webVTT, !destination.isTextReportExport {
                         model.applyEditorInterfaceSettings(
@@ -3762,7 +3782,18 @@ struct ContentView: View {
             },
             onAdjustSubtitleBoundary: { segmentID, edge, targetFrame in
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return nil }
-                return model.adjustSubtitleBoundary(segmentID: segmentID, edge: edge, targetFrame: targetFrame)
+                let resolvedTargetFrame: Int
+                if model.nleTimelineDisplay.isCompressed {
+                    guard let storedFrame = model.storedStripBoundaryFrame(
+                        segmentID: segmentID,
+                        edge: edge,
+                        drawnFrame: targetFrame
+                    ) else { return nil }
+                    resolvedTargetFrame = storedFrame
+                } else {
+                    resolvedTargetFrame = targetFrame
+                }
+                return model.adjustSubtitleBoundary(segmentID: segmentID, edge: edge, targetFrame: resolvedTargetFrame)
             },
             onTabPressed: { source in
                 model.handleTabShortcutPressed(source: source)
@@ -3813,7 +3844,8 @@ struct ContentView: View {
                 isQueueSourceMenuPresented: batchCaptionQueue.isSourceMenuPresented,
                 isQueueOutputMenuPresented: batchCaptionQueue.isOutputMenuPresented,
                 isPickingQueueOutputFolder: batchCaptionQueue.pickerPurpose == .queueOutputFolder,
-                hasSubtitleDamageRepairPrompt: model.subtitleDamageRepairPrompt != nil
+                hasSubtitleDamageRepairPrompt: model.subtitleDamageRepairPrompt != nil,
+                hasChapterMarkerMemoPopup: pendingChapterMarkerMemo != nil
             ))
         )
         // IPHNUX1107: box the editor before its ten modifiers. In Debug each
@@ -3873,7 +3905,135 @@ struct ContentView: View {
         // the editor subtree at the Home boundary so retained GPU/UIKit
         // surfaces, selections and popup drafts cannot display the prior
         // session after the model has cleared its document.
-        .id(model.isHomeScreen))
+        .id(model.isHomeScreen)
+    }
+}
+
+private struct ContentViewProjectExportPopupHost: View {
+    @ObservedObject var exportPresentationStore: EditorExportPresentationStore
+    let previewMode: Bool
+    let isForegroundDocumentLocked: Bool
+    let editorInterfaceSettings: EditorInterfaceSettings
+    let appUILocalization: AppUILocalization
+    let onExportTaption: () -> Void
+    let onExportLuma: () -> Void
+    let onExportFinalCut: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        if !previewMode, exportPresentationStore.isProjectExportPopupPresented {
+            ZStack {
+                Color.black.opacity(0.62)
+                    .ignoresSafeArea()
+                    .onTapGesture(perform: onDismiss)
+                ProjectExportPopupView(
+                    includeVideo: Binding(
+                        get: { !exportPresentationStore.fcpExportExcludeVideo },
+                        set: { exportPresentationStore.fcpExportExcludeVideo = !$0 }
+                    ),
+                    targetIsMacbook: $exportPresentationStore.fcpExportTargetIsMacbook,
+                    onExportTaption: onExportTaption,
+                    onExportLuma: {
+                        guard !isForegroundDocumentLocked else { return }
+                        onExportLuma()
+                    },
+                    onExportFinalCut: onExportFinalCut,
+                    onDismiss: onDismiss
+                )
+                .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+                .environment(\.appUILocalization, appUILocalization)
+                .shadow(color: Color.black.opacity(0.7), radius: 18, x: 0, y: 10)
+            }
+            .transition(.opacity)
+            .zIndex(1_100)
+        }
+    }
+}
+
+private struct ContentViewExportPresentationHost<
+    SubtitleVideoSheet: View,
+    FCPXMLSheet: View,
+    TaptionProjectSheet: View,
+    LumaSheet: View
+>: ViewModifier {
+    @ObservedObject var exportPresentationStore: EditorExportPresentationStore
+    let previewMode: Bool
+    let srtExportDocumentProvider: () -> SRTExportDocument
+    let srtExportFilename: String
+    let onSRTExportCompletion: (Result<URL, Error>) -> Void
+    let webVTTExportDocumentProvider: () -> WebVTTExportDocument
+    let webVTTExportFilename: String
+    let onWebVTTExportCompletion: (Result<URL, Error>) -> Void
+    let textReportExportDocumentProvider: () -> TextReportExportDocument
+    let textReportExportContentType: UTType
+    let textReportExportFilename: String
+    let onTextReportExportCompletion: (Result<URL, Error>) -> Void
+    @ViewBuilder let subtitleVideoExportPickerSheet: () -> SubtitleVideoSheet
+    @ViewBuilder let fcpxmlExportPickerSheet: () -> FCPXMLSheet
+    @ViewBuilder let taptionProjectExportPickerSheet: () -> TaptionProjectSheet
+    @ViewBuilder let lumaExportPickerSheet: () -> LumaSheet
+
+    func body(content: Content) -> some View {
+        content
+            .fileExporter(
+                isPresented: $exportPresentationStore.isSRTExportPresented,
+                document: exportPresentationStore.isSRTExportPresented
+                    ? srtExportDocumentProvider()
+                    : SRTExportDocument(content: ""),
+                contentType: UTType(filenameExtension: "srt") ?? .plainText,
+                defaultFilename: srtExportFilename,
+                onCompletion: onSRTExportCompletion
+            )
+            .fileExporter(
+                isPresented: $exportPresentationStore.isWebVTTExportPresented,
+                document: exportPresentationStore.isWebVTTExportPresented
+                    ? webVTTExportDocumentProvider()
+                    : WebVTTExportDocument(content: ""),
+                contentType: WebVTTExportDocument.contentType,
+                defaultFilename: webVTTExportFilename,
+                onCompletion: onWebVTTExportCompletion
+            )
+            .fileExporter(
+                isPresented: $exportPresentationStore.isTextReportExportPresented,
+                document: exportPresentationStore.isTextReportExportPresented
+                    ? textReportExportDocumentProvider()
+                    : TextReportExportDocument(content: ""),
+                contentType: textReportExportContentType,
+                defaultFilename: textReportExportFilename,
+                onCompletion: onTextReportExportCompletion
+            )
+            .background {
+                Color.clear.sheet(
+                    isPresented: previewMode
+                        ? .constant(false)
+                        : $exportPresentationStore.isSubtitleVideoExportPickerPresented,
+                    content: subtitleVideoExportPickerSheet
+                )
+            }
+            .background {
+                Color.clear.sheet(
+                    isPresented: previewMode
+                        ? .constant(false)
+                        : $exportPresentationStore.isFCPXMLExportPickerPresented,
+                    content: fcpxmlExportPickerSheet
+                )
+            }
+            .background {
+                Color.clear.sheet(
+                    isPresented: previewMode
+                        ? .constant(false)
+                        : $exportPresentationStore.isTaptionProjectExportPickerPresented,
+                    content: taptionProjectExportPickerSheet
+                )
+            }
+            .background {
+                Color.clear.sheet(
+                    isPresented: previewMode
+                        ? .constant(false)
+                        : $exportPresentationStore.isLumaExportPickerPresented,
+                    content: lumaExportPickerSheet
+                )
+            }
     }
 }
 

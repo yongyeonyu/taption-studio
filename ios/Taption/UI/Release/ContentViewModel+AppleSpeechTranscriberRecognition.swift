@@ -251,6 +251,7 @@ extension ContentViewModel {
     ) async {
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
         defer { finishWhisperRecognitionRequest(requestID) }
+        reportAutoCaptionStarted(requestID: requestID)
         let secondary = whisperRecognitionMenuState.stt2ModelID
         let hybrid = cloudRun?.provider == .cartesiaInk
             && whisperRecognitionMenuState.stt1ModelID == .cartesiaInk
@@ -351,14 +352,26 @@ extension ContentViewModel {
                 progress: 0.2
             )
 
+            if autoCaptionRunAlignsCutsAndGaps || subtitleAutoSnapToCutEnabled {
+                await awaitConcurrentCutAnalysisForFinalAutoCaptionPublication(
+                    task: concurrentCutAnalysisTask,
+                    cutRequestID: concurrentCutAnalysisRequestID,
+                    recognitionRequestID: requestID,
+                    sourceRevision: mediaSourceRevision
+                )
+                try checkWhisperRecognitionRequest(requestID)
+            }
+            let cutBoundaryTimes = autoCaptionCutBoundaryTimes(duration: duration)
             let localeIdentifier = whisperRecognitionResolvedLocaleIdentifier()
             let output: AppleSpeechTranscriberRecognitionOutput
             var cohereDiagnostics: CohereTranscribeRunDiagnostics?
+            var resolvedVADPlan: WhisperRecognitionVADWindowPlan?
             if let cohereRun {
                 // CTR1208A03: Cohere gives text only, so the speech sections
                 // have to be known before it decodes: they are the subtitle
                 // times. Without them the run falls back to the default engine.
                 let speechPlan = await vadTask.value
+                resolvedVADPlan = speechPlan
                 try checkWhisperRecognitionRequest(requestID)
                 let requestedLanguage = editorInterfaceSettings.voiceInputLocaleIdentifier
                 let cohereResult = try await cohereTranscribeRunGate.transcribe(
@@ -372,6 +385,7 @@ extension ContentViewModel {
                         : nil,
                     resolvedLocaleIdentifier: localeIdentifier,
                     mediaDurationSeconds: duration,
+                    cutBoundaryTimes: cutBoundaryTimes,
                     onProgress: { [weak self] fraction in
                         Task { @MainActor [weak self] in
                             guard let self,
@@ -398,17 +412,58 @@ extension ContentViewModel {
             } else if let cloudRun {
                 // Extracted audio only, to the confirmed provider, with the
                 // user's key (FNR1207A01, ELB1209A01).
+                let cloudVADPlan: WhisperRecognitionVADWindowPlan
+                if duration > 300 || !cutBoundaryTimes.isEmpty {
+                    cloudVADPlan = await vadTask.value
+                    resolvedVADPlan = cloudVADPlan
+                    try checkWhisperRecognitionRequest(requestID)
+                } else {
+                    cloudVADPlan = WhisperRecognitionVADWindowPlan(
+                        runtimeStatus: "not_run", source: "short_cloud_skip",
+                        vadWindowPolicy: .productionDefault, speechRanges: [],
+                        rawRangeCount: 0, rangeCount: 0, coverage: 0, duration: duration,
+                        elapsed: 0, detectorLabel: "", detectorSource: "",
+                        usesSharedClipAudioCache: false, sharedClipAudioCacheElapsed: 0
+                    )
+                }
                 let wavURL = extractionResult.audioURL
                     .deletingPathExtension()
                     .appendingPathExtension(cloudRun.provider.temporaryAudioExtension)
                 temporaryAudioURLs.append(wavURL)
                 var lastLoggedPhase: CloudSTTProgressPhase?
+                let cloudHeartbeatTask = Task { @MainActor [weak self] in
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                        guard !Task.isCancelled, let self,
+                              self.isCurrentWhisperRecognitionRequest(requestID),
+                              self.whisperRecognitionMenuState.phase == .recognizing else {
+                            return
+                        }
+                        let current = self.whisperRecognitionMenuState.progressFraction
+                        let stageTemplate: String = switch lastLoggedPhase {
+                        case .preparingWAV:
+                            AppUIStrings.autoCaptionPreparingAudioProgressTemplate
+                        case .buildingRequest, .uploading:
+                            AppUIStrings.autoCaptionUploadingProgressTemplate
+                        default:
+                            AppUIStrings.autoCaptionWaitingServerProgressTemplate
+                        }
+                        self.reportAutoCaptionProgress(
+                            requestID: requestID,
+                            fraction: current,
+                            stageTemplate: stageTemplate
+                        )
+                    }
+                }
+                defer { cloudHeartbeatTask.cancel() }
                 output = try await cartesiaInkRunGate.transcribe(
                     extractedAudioURL: extractionResult.audioURL,
                     wavURL: wavURL,
                     localeIdentifier: localeIdentifier,
                     mediaDurationSeconds: duration,
                     provider: cloudRun.provider,
+                    vadSpeechRanges: cloudVADPlan.speechRanges,
+                    cutBoundaryTimes: cutBoundaryTimes,
                     onProgress: { [weak self] update in
                         Task { @MainActor [weak self] in
                             guard let self,
@@ -481,11 +536,52 @@ extension ContentViewModel {
                     "status": .string("ok")
                 ])
             } else {
+                let appleVADPlan: WhisperRecognitionVADWindowPlan
+                if duration > 240 || !cutBoundaryTimes.isEmpty {
+                    appleVADPlan = await vadTask.value
+                    resolvedVADPlan = appleVADPlan
+                    try checkWhisperRecognitionRequest(requestID)
+                } else {
+                    appleVADPlan = WhisperRecognitionVADWindowPlan(
+                        runtimeStatus: "not_run", source: "short_apple_skip",
+                        vadWindowPolicy: .productionDefault, speechRanges: [],
+                        rawRangeCount: 0, rangeCount: 0, coverage: 0, duration: duration,
+                        elapsed: 0, detectorLabel: "", detectorSource: "",
+                        usesSharedClipAudioCache: false, sharedClipAudioCacheElapsed: 0
+                    )
+                }
+                let appleProgressTask = Task { @MainActor [weak self] in
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        guard !Task.isCancelled, let self,
+                              self.isCurrentWhisperRecognitionRequest(requestID),
+                              self.whisperRecognitionMenuState.phase == .recognizing else {
+                            return
+                        }
+                        let current = self.whisperRecognitionMenuState.progressFraction
+                        let next = min(0.90, max(current, 0.22) + 0.03)
+                        self.updateWhisperRecognitionMenuState(
+                            phase: .recognizing,
+                            progressFraction: next,
+                            detailText: "Apple Speech transcribing"
+                        )
+                        self.updateAutoCaptionContinuedAnalysis(.autoCaption, progress: next)
+                        self.reportAutoCaptionProgress(
+                            requestID: requestID,
+                            fraction: next,
+                            stageTemplate: AppUIStrings.autoCaptionStatusProgressTemplate
+                        )
+                    }
+                }
+                defer { appleProgressTask.cancel() }
                 output = try await appleSpeechTranscriberRecognitionRuntime.transcribe(
                     audioURL: extractionResult.audioURL,
                     requestedLocaleIdentifier: localeIdentifier,
                     jobID: probeJobID,
-                    mediaDurationSeconds: duration
+                    mediaDurationSeconds: duration,
+                    vadSpeechRanges: appleVADPlan.speechRanges,
+                    cutBoundaryTimes: cutBoundaryTimes,
+                    scratchDirectory: scratchURL
                 )
             }
             try checkWhisperRecognitionRequest(requestID)
@@ -603,7 +699,12 @@ extension ContentViewModel {
                 usesWordVADRefinement: true,
                 packagesWhenTimingPolicyDisabled: true
             )
-            let vadPlan = await vadTask.value
+            let vadPlan: WhisperRecognitionVADWindowPlan
+            if let resolvedVADPlan {
+                vadPlan = resolvedVADPlan
+            } else {
+                vadPlan = await vadTask.value
+            }
             try checkWhisperRecognitionRequest(requestID)
             finishAutoCaptionContinuedAnalysisComponent(
                 .vad,
@@ -617,7 +718,7 @@ extension ContentViewModel {
                 sourceRevision: mediaSourceRevision
             )
             try checkWhisperRecognitionRequest(requestID)
-            let packet = Self.appleSpeechTranscriberFinalPacket(
+            let basePacket = Self.appleSpeechTranscriberFinalPacket(
                 segments: segments,
                 duration: duration,
                 resolvedLocaleIdentifier: output.resolvedLocaleIdentifier,
@@ -632,8 +733,22 @@ extension ContentViewModel {
                 subtitlePolicyProvenance: SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
                     effectiveLearnedPolicy,
                     usesWordVADRefinement: true
-                )
+                ),
+                wordTimings: output.wordTimings
             )
+            let finalCutBoundaryTimes = autoCaptionCutBoundaryTimes(duration: duration)
+            let dedup = SubtitleDocumentDeduplicationPolicy.deduplicated(
+                basePacket.snapshot.rows,
+                wordTimings: basePacket.snapshot.wordTimings,
+                cutBoundaryTimes: finalCutBoundaryTimes
+            )
+            logAutomation("subtitle_dedup_audit", fields: dedup.metrics.automationFields)
+            let driftReport = STTSyncDriftAudit.audit(
+                rows: dedup.rows,
+                vadSpeechRanges: vadPlan.speechRanges
+            )
+            logAutomation("stt_sync_drift_audit", fields: driftReport.automationFields)
+            let packet = Self.whisperPacket(basePacket, replacingRows: dedup.rows)
             await applyWhisperProgressiveSnapshotPreparingOffMain(
                 packet,
                 sourceLabel: (cohereRun != nil
@@ -876,7 +991,8 @@ extension ContentViewModel {
         vadSpeechRanges: [RecognitionTimeRange] = [],
         vadAnalysisStatus: String = "unknown",
         vadProvenance: SpeechAnalysisProvenance? = nil,
-        subtitlePolicyProvenance: SpeechAnalysisProvenance? = nil
+        subtitlePolicyProvenance: SpeechAnalysisProvenance? = nil,
+        wordTimings: [SubtitleWordTiming] = []
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         let jobID = UUID()
         let windowID = UUID()
@@ -911,7 +1027,8 @@ extension ContentViewModel {
                         end: clampedDuration
                     )
                 ],
-                generatedThrough: clampedDuration
+                generatedThrough: clampedDuration,
+                wordTimings: wordTimings
             ),
             progress: WhisperRecognitionProgressState(
                 stage: .completed,

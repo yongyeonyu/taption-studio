@@ -169,7 +169,7 @@ struct ChapterMenuDiscoverabilityTests {
             from: "HStack(spacing: 8) {", // UXD015H P26: footer gap 10 -> 8 (grid)
             to: "private func chapterFooterButton("
         )
-        #expect(footer.contains("isEnabled: !entries.isEmpty"))
+        #expect(footer.contains("isEnabled: hasExportableChapters"))
         let helper = try sourceSlice(
             in: panel,
             from: "private func chapterFooterButton(",
@@ -216,7 +216,7 @@ struct ChapterMenuDiscoverabilityTests {
             to: "private func chapterFooterButton("
         )
 
-        #expect(footer.contains("titleColor: entries.isEmpty"))
+        #expect(footer.contains("titleColor: !hasExportableChapters"))
         #expect(footer.contains(".black.opacity(0.38)"))
         #expect(footer.contains(": .black"))
         #expect(panel.contains(".foregroundStyle(resolvedTitleColor)"))
@@ -329,6 +329,24 @@ struct ChapterMenuDiscoverabilityTests {
         #expect(english.contains("marker"))
         #expect(english.contains("playhead"))
         #expect(english.count > 60)
+    }
+
+    @Test func chapterListAndMemoEditorBlockVideoStageAndExpandEditDeleteHitTargets() throws {
+        let primaryWidgets = try sourceText("Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift")
+        #expect(primaryWidgets.contains("EditorModalInputBlockPolicy.isVideoStageInputEnabled("))
+        #expect(primaryWidgets.contains("isChapterNavigationListPresented: isChapterNavigationListPresented"))
+
+        let contentView = try sourceText("Taption/ContentView.swift")
+        #expect(contentView.contains("hasChapterMarkerMemoPopup: pendingChapterMarkerMemo != nil"))
+
+        let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
+        let rowSlice = try sourceSlice(
+            in: panel,
+            from: "HStack(spacing: 4) {",
+            to: "        .padding(.horizontal, 12)"
+        )
+        let contentShapeCount = rowSlice.components(separatedBy: ".contentShape(Rectangle())").count - 1
+        #expect(contentShapeCount == 2)
     }
 
     // MARK: - helpers

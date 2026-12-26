@@ -412,11 +412,14 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     /// Both UIKit key-command and raw-press routes own the caret in this text
-    /// view. Even at an edge, consume the arrow without selecting another cue.
+    /// view. First press commits IME marked text or moves to the start/end edge;
+    /// pressing again while already collapsed at that edge requests adjacent
+    /// segment navigation when `allowsAdjacentRowNavigation` is enabled.
     @discardableResult
     func handleHardwareVerticalArrow(
         keyCode: UIKeyboardHIDUsage,
-        modifierFlags: UIKeyModifierFlags = []
+        modifierFlags: UIKeyModifierFlags = [],
+        allowsAdjacentRowNavigation: Bool = true
     ) -> Bool {
         guard keyCode == .keyboardUpArrow || keyCode == .keyboardDownArrow,
               modifierFlags.intersection([.shift, .control, .alternate, .command]).isEmpty else {
@@ -424,20 +427,24 @@ final class SubtitleMultilineUITextView: UITextView {
         }
         guard isEditable, isSelectable else { return true }
         resetHardwareTextSelectionAnchor()
-        if markedTextRange != nil {
+        let hadMarkedText = markedTextRange != nil
+        if hadMarkedText {
             unmarkText()
             delegate?.textViewDidChange?(self)
         }
         let towardEnd = keyCode == .keyboardDownArrow
-        if towardEnd {
-            _ = moveCursorToDocumentEnd()
-        } else {
-            _ = moveCursorToDocumentStart()
-        }
+        let moved = towardEnd ? moveCursorToDocumentEnd() : moveCursorToDocumentStart()
         scrollRangeToVisible(selectedRange)
         publishHardwareKeyboardActivity(
             source: towardEnd ? "subtitle_text_down_document_end" : "subtitle_text_up_document_start"
         )
+        if !hadMarkedText && !moved && allowsAdjacentRowNavigation {
+            if towardEnd {
+                onMoveDown?()
+            } else {
+                onMoveUp?()
+            }
+        }
         return true
     }
 

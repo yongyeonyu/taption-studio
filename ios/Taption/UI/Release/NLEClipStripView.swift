@@ -782,11 +782,11 @@ struct NLEClipStripView: View {
                     )
                     .frame(
                         width: NLEClipStripHiddenMarkerStyle.touchWidth,
-                        height: trimHandleSurfaceHeight
+                        height: Self.height
                     )
                     .position(
                         x: hiddenMarkerCenterX(marker),
-                        y: trimHandleSurfaceHeight / 2
+                        y: Self.height / 2
                     )
                     .allowsHitTesting(false)
                     .zIndex(31)
@@ -1159,14 +1159,14 @@ struct NLEClipStripView: View {
                 }
                 .frame(width: markerWidth, height: markerHeight)
             }
-            .frame(width: touchWidth, height: trimHandleSurfaceHeight)
+            .frame(width: touchWidth, height: Self.height)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(appUILocalization.text("Restore hidden clip"))
         .accessibilityValue("\(marker.clipCount)")
         .accessibilityIdentifier("button.nle_clip.hidden_restore.\(marker.displayFrame)")
-        .position(x: hiddenMarkerCenterX(marker), y: trimHandleSurfaceHeight / 2)
+        .position(x: hiddenMarkerCenterX(marker), y: Self.height / 2)
     }
 
     /// Where a hidden-clip chip is centred on the content.
@@ -1741,6 +1741,13 @@ struct NLEClipStripView: View {
             activeTrimLongPressEdge = nil
         }
         guard activeTrimLongPressEdge != edge else { return }
+        if activeTrimLivePreviewSequence == nil {
+            let previewSequence = UUID()
+            activeTrimLivePreviewSequence = previewSequence
+            onClipTrimLivePreviewEvent(
+                .began(clipID: blockID, sequence: previewSequence)
+            )
+        }
         if activeTrimRawTranslationX == nil {
             AutomationLogger.shared.log(
                 "nle_clip_trim_gesture_started",
@@ -1917,12 +1924,38 @@ struct NLEClipStripView: View {
         .sequenced(before: DragGesture(minimumDistance: 0))
         .onChanged { value in
             switch value {
-            case .first(true), .second(true, _):
+            case .first(true):
+                if activeTrimInteractionState.phase == .editingPreview,
+                   let rawX = activeTrimRawTranslationX,
+                   NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                       edge: edge,
+                       translationX: rawX,
+                       lengthenRoomFrames: clipTrimLengthenRoomFrames(edge)
+                   ) {
+                    return
+                }
+                guard activeTrimLongPressEdge != edge else { return }
                 activeTrimLongPressEdge = edge
                 activeTrimInteractionState = .inactive
-                resetClipTrimAutoScrollState()
-                // A merge long-press is not a boundary trim: drop any shadow the
-                // drag preview may have started so the two gestures don't fight.
+                stopClipTrimAutoScrollForMergeClaim()
+                onClipTrimGhostPreview(nil, nil)
+                endClipTrimLivePreview(committed: false)
+            case .second(true, let dragValue):
+                let translationX = dragValue?.translation.width ?? (activeTrimRawTranslationX ?? 0)
+                if NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                    edge: edge,
+                    translationX: translationX,
+                    lengthenRoomFrames: clipTrimLengthenRoomFrames(edge)
+                ) {
+                    if activeTrimLongPressEdge == edge {
+                        activeTrimLongPressEdge = nil
+                    }
+                    return
+                }
+                guard activeTrimLongPressEdge != edge else { return }
+                activeTrimLongPressEdge = edge
+                activeTrimInteractionState = .inactive
+                stopClipTrimAutoScrollForMergeClaim()
                 onClipTrimGhostPreview(nil, nil)
                 endClipTrimLivePreview(committed: false)
             default:
@@ -2169,16 +2202,34 @@ struct NLEClipStripView: View {
                 contentWidth: layout.contentWidth,
                 viewportWidth: layout.viewportWidth
             ) {
-                guard let nudge = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
+                if let nudge = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
                     requestedContentOffsetDelta: requestedDelta,
                     contentWidth: layout.contentWidth,
                     totalFrames: totalFrames,
                     currentFrame: trimEdgeAutoScrollSession.currentFrame
-                ) else { return }
-                trimEdgeAutoScrollSession.currentFrame = nudge.targetFrame
-                consumedDelta = nudge.consumedContentOffsetDelta
-                onEdgeAutoScrollFrameNudge(nudge.targetFrame, false)
-                navigationMode = "fixed_center_frame"
+                ) {
+                    trimEdgeAutoScrollSession.currentFrame = nudge.targetFrame
+                    consumedDelta = nudge.consumedContentOffsetDelta
+                    onEdgeAutoScrollFrameNudge(nudge.targetFrame, false)
+                    navigationMode = "fixed_center_frame"
+                } else if let edge = activeTrimInteractionState.edge ?? activeTrimContext?.edge,
+                          let edgeFrame = currentTrimEdgeFrame(edge: edge) {
+                    let overflowDelta = TimelineDragEdgeAutoScrollPolicy
+                        .boundaryLengthenOverflowContentOffsetDelta(
+                            requestedContentOffsetDelta: requestedDelta,
+                            edge: edge,
+                            currentGhostFrame: activeTrimAutoScrollTargetFrame ?? edgeFrame,
+                            edgeFrame: edgeFrame,
+                            lengthenRoomFrames: clipTrimLengthenRoomFrames(edge),
+                            contentWidth: layout.contentWidth,
+                            totalFrames: totalFrames
+                        )
+                    guard overflowDelta != 0 else { return }
+                    consumedDelta = overflowDelta
+                    navigationMode = "boundary_lengthen_overflow"
+                } else {
+                    return
+                }
             } else {
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
@@ -2190,8 +2241,27 @@ struct NLEClipStripView: View {
                         contentWidth: layout.contentWidth
                     )
                 }
-                consumedDelta = resolvedConsumedDelta
-                navigationMode = "viewport_offset"
+                if resolvedConsumedDelta != 0 {
+                    consumedDelta = resolvedConsumedDelta
+                    navigationMode = "viewport_offset"
+                } else if let edge = activeTrimInteractionState.edge ?? activeTrimContext?.edge,
+                          let edgeFrame = currentTrimEdgeFrame(edge: edge) {
+                    let overflowDelta = TimelineDragEdgeAutoScrollPolicy
+                        .boundaryLengthenOverflowContentOffsetDelta(
+                            requestedContentOffsetDelta: requestedDelta,
+                            edge: edge,
+                            currentGhostFrame: activeTrimAutoScrollTargetFrame ?? edgeFrame,
+                            edgeFrame: edgeFrame,
+                            lengthenRoomFrames: clipTrimLengthenRoomFrames(edge),
+                            contentWidth: layout.contentWidth,
+                            totalFrames: totalFrames
+                        )
+                    guard overflowDelta != 0 else { return }
+                    consumedDelta = overflowDelta
+                    navigationMode = "boundary_lengthen_overflow"
+                } else {
+                    return
+                }
             }
             guard consumedDelta != 0 else { return }
 
@@ -2219,6 +2289,12 @@ struct NLEClipStripView: View {
         // Apply one frame immediately so edge scrolling never waits for the
         // second CADisplayLink callback (the first callback only seeds dt).
         trimEdgeAutoScrollClock.start(immediateTickInterval: 1.0 / 60.0)
+    }
+
+    private func stopClipTrimAutoScrollForMergeClaim() {
+        trimEdgeAutoScrollClock.stop()
+        trimEdgeAutoScrollSession.isActive = false
+        activeTrimAutoScrollTargetFrame = nil
     }
 
     private func resetClipTrimAutoScrollState() {

@@ -2997,7 +2997,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let editorCanvasSource = try sourceSlice(
             in: contentSource,
-            from: "private var editorCanvasView: AnyView",
+            from: "private var editorCanvasView: some View",
             to: "onOpenFiles: {"
         )
 
@@ -3047,7 +3047,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(editorCanvasSource.contains("activeSubtitleSegment: activeSubtitleSegment"))
         #expect(viewModelSource.contains("func activeSubtitleID(using cache: TimelineCache) -> UUID?"))
         #expect(viewModelSource.contains("func activeSubtitleSegment(using cache: TimelineCache, activeSubtitleID: UUID?) -> SubtitleSegment?"))
-        #expect(viewModelSource.contains("cache.displayedSubtitleFrameIndex.segment(id: activeID)"))
+        #expect(viewModelSource.contains("displayedSubtitleFrameIndexOnDrawnTimeline"))
+        #expect(viewModelSource.contains("cache.displayedSubtitleFrameIndex"))
+        #expect(viewModelSource.contains("index.segment(id: activeID)"))
         #expect(canvasSource.contains("let activeSubtitleSegment: SubtitleSegment?"))
         #expect(widgetSource.contains("activeSubtitleSegment: activeSubtitleSegment"))
         #expect(!widgetSource.contains("editorSubtitles.first(where: { $0.id == id })"))

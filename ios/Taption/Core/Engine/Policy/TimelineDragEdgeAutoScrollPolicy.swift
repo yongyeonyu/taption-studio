@@ -259,4 +259,49 @@ enum TimelineDragEdgeAutoScrollPolicy {
             )
         )
     }
+
+    /// When a clip-trim drag pushes into the left edge at frame 0 (leading
+    /// ripple-lengthen) or the right edge at `totalFrames` (trailing
+    /// ripple-lengthen), the viewport cannot scroll any further, yet the clip
+    /// may still have unrevealed source room. Returns the virtual consumed
+    /// content-offset delta (clamped to the remaining source room) so holding
+    /// at the screen edge keeps extending the ghost smoothly.
+    static func boundaryLengthenOverflowContentOffsetDelta(
+        requestedContentOffsetDelta: CGFloat,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        currentGhostFrame: Int,
+        edgeFrame: Int,
+        lengthenRoomFrames: Int,
+        contentWidth: CGFloat,
+        totalFrames: Int
+    ) -> CGFloat {
+        guard requestedContentOffsetDelta.isFinite,
+              requestedContentOffsetDelta != 0,
+              lengthenRoomFrames > 0,
+              contentWidth.isFinite,
+              contentWidth > 0,
+              totalFrames > 0 else {
+            return 0
+        }
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        switch edge {
+        case .leading:
+            guard requestedContentOffsetDelta > 0 else { return 0 }
+            let lowerBound = edgeFrame - lengthenRoomFrames
+            guard currentGhostFrame > lowerBound else { return 0 }
+            let remainingFrames = currentGhostFrame - lowerBound
+            let maxDelta = max(0, transform.contentDelta(forFrameDelta: remainingFrames))
+            return min(requestedContentOffsetDelta, maxDelta)
+        case .trailing:
+            guard requestedContentOffsetDelta < 0 else { return 0 }
+            let upperBound = edgeFrame + lengthenRoomFrames
+            guard currentGhostFrame < upperBound else { return 0 }
+            let remainingFrames = upperBound - currentGhostFrame
+            let maxDelta = max(0, transform.contentDelta(forFrameDelta: remainingFrames))
+            return -min(abs(requestedContentOffsetDelta), maxDelta)
+        }
+    }
 }

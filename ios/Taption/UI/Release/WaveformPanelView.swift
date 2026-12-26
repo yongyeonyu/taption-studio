@@ -5,7 +5,41 @@ import TaptionCoreEngine
 import UIKit
 import os
 
-struct WaveformPanelView: View {
+struct WaveformPanelView: View, Equatable {
+    static func == (lhs: WaveformPanelView, rhs: WaveformPanelView) -> Bool {
+        lhs.presentationStore === rhs.presentationStore
+            && lhs.clipTrimLivePreviewStore === rhs.clipTrimLivePreviewStore
+            && lhs.playTimePublisher === rhs.playTimePublisher
+            && lhs.speechCleanupCoordinator === rhs.speechCleanupCoordinator
+            && lhs.speechRanges == rhs.speechRanges
+            && lhs.isPlayheadSnapped == rhs.isPlayheadSnapped
+            && lhs.videoState == rhs.videoState
+            && lhs.timelineTotalFrames == rhs.timelineTotalFrames
+            && lhs.isPlaying == rhs.isPlaying
+            && lhs.followsPlaybackCentered == rhs.followsPlaybackCentered
+            && lhs.followsPlayheadClipHighlightDuringPlayback == rhs.followsPlayheadClipHighlightDuringPlayback
+            && lhs.playheadVisualState == rhs.playheadVisualState
+            && lhs.zoomState == rhs.zoomState
+            && lhs.viewportState == rhs.viewportState
+            && lhs.activeSubtitleText == rhs.activeSubtitleText
+            && lhs.canonicalLaneViewportWidth == rhs.canonicalLaneViewportWidth
+            && lhs.verticalScale == rhs.verticalScale
+            && lhs.nleTimelineClipsRevision == rhs.nleTimelineClipsRevision
+            && lhs.nleTimelineClips.count == rhs.nleTimelineClips.count
+            && (lhs.nleTimelineClipsRevision != 0 || lhs.nleTimelineClips == rhs.nleTimelineClips)
+            && lhs.nleHiddenClipMarkers == rhs.nleHiddenClipMarkers
+            && lhs.timelineFillerState == rhs.timelineFillerState
+            && lhs.nleClipTransitions == rhs.nleClipTransitions
+            && lhs.nleClipTransitionProjectionKey == rhs.nleClipTransitionProjectionKey
+            && lhs.selectedNLEClipTransitionPair == rhs.selectedNLEClipTransitionPair
+            && lhs.timelineMarkers == rhs.timelineMarkers
+            && lhs.markerSnappingEnabled == rhs.markerSnappingEnabled
+            && lhs.markerSnappingStrengthStep == rhs.markerSnappingStrengthStep
+            && lhs.cutBoundaries == rhs.cutBoundaries
+            && lhs.cutBoundaryEditingEnabled == rhs.cutBoundaryEditingEnabled
+            && lhs.selectedNLEClipID == rhs.selectedNLEClipID
+    }
+
     private static let timelineViewportCoordinateSpaceName = "waveform.timeline.viewport"
 
     /// `TimelineViewportCanvas` moves its content closure by `contentOffsetX`.
@@ -1307,7 +1341,7 @@ struct WaveformPanelView: View {
                 contentWidth: layout.contentWidth,
                 viewportWidth: layout.viewportWidth
             )
-            let destinationX = NLEClipStripTimelineLayout.contentX(
+            let destinationX = NLEClipStripTimelineLayout.unclampedContentX(
                 forFrame: ghost.boundaryFrame,
                 totalFrames: max(totalFrames, 1),
                 contentWidth: layout.contentWidth,
@@ -1859,7 +1893,7 @@ struct WaveformPanelView: View {
             displayScale: displayScale
         )
         let ghostX = TimelineDestinationGuideVisual.pixelAlignedX(
-            NLEClipStripTimelineLayout.contentX(
+            NLEClipStripTimelineLayout.unclampedContentX(
                 forFrame: ghost.boundaryFrame,
                 totalFrames: resolvedTotalFrames,
                 contentWidth: layout.contentWidth,
@@ -1995,10 +2029,10 @@ private struct NLEClipTrimLivePreviewOverlay: View {
                 contentWidth: max(layout.contentWidth, layout.viewportWidth),
                 totalFrames: max(1, totalFrames)
             )
-            let rawStartX = transform.contentX(
+            let rawStartX = transform.unclampedContentX(
                 forFrame: preview.changedTimelineRange.lowerBound
             ) + layout.contentOffsetX
-            let rawEndX = transform.contentX(
+            let rawEndX = transform.unclampedContentX(
                 forFrame: preview.changedTimelineRange.upperBound
             ) + layout.contentOffsetX
             let startX = max(0, min(layout.viewportWidth, rawStartX))

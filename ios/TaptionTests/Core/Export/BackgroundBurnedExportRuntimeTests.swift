@@ -27,6 +27,163 @@ final class BackgroundBurnedExportRuntimeTests: XCTestCase {
     }
     #endif
 
+    func testCachedURLAssetsReusesSingleAssetAcross178ClipsSharingOneSource() throws {
+        let rootURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("background-burned-asset-cache-\(UUID().uuidString)", isDirectory: true)
+        let inputsURL = rootURL.appendingPathComponent("inputs", isDirectory: true)
+        try FileManager.default.createDirectory(at: inputsURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        let primaryURL = inputsURL.appendingPathComponent("primary.mov")
+        let secondaryURL = inputsURL.appendingPathComponent("secondary.mov")
+        try Data([1, 2, 3, 4]).write(to: primaryURL)
+        try Data([5, 6, 7, 8]).write(to: secondaryURL)
+        let nonStandardPrimaryURL = inputsURL
+            .appendingPathComponent(".")
+            .appendingPathComponent("primary.mov")
+
+        let dummyDigest = String(repeating: "a", count: 64)
+        let mediaAssets = [
+            BackgroundBurnedExportMediaAsset(
+                sourceIdentifier: "primary",
+                clipIDs: (0..<178).map { "primary-\($0)" },
+                relativePath: "inputs/primary.mov",
+                byteCount: 4,
+                sha256: dummyDigest
+            ),
+            BackgroundBurnedExportMediaAsset(
+                sourceIdentifier: "secondary",
+                clipIDs: ["secondary-0", "secondary-1"],
+                relativePath: "inputs/secondary.mov",
+                byteCount: 4,
+                sha256: dummyDigest
+            )
+        ]
+
+        var clips: [AISSProjectMappedClip] = (0..<178).map { index in
+            let url = index == 5 ? nonStandardPrimaryURL : primaryURL
+            return AISSProjectMappedClip(
+                id: "primary-\(index)",
+                order: index,
+                kind: .video,
+                sourceURL: url,
+                displayName: "primary.mov",
+                timelineStartFrame: index * 10,
+                timelineEndFrame: (index + 1) * 10,
+                timelineStart: Double(index) * 10.0 / 30.0,
+                timelineEnd: Double(index + 1) * 10.0 / 30.0,
+                sourceFrameCount: 10,
+                sourceDuration: 10.0 / 30.0,
+                fps: 30,
+                sourceSize: nil
+            )
+        }
+        for index in 0..<2 {
+            clips.append(
+                AISSProjectMappedClip(
+                    id: "secondary-\(index)",
+                    order: 178 + index,
+                    kind: .video,
+                    sourceURL: secondaryURL,
+                    displayName: "secondary.mov",
+                    timelineStartFrame: (178 + index) * 10,
+                    timelineEndFrame: (179 + index) * 10,
+                    timelineStart: Double(178 + index) * 10.0 / 30.0,
+                    timelineEnd: Double(179 + index) * 10.0 / 30.0,
+                    sourceFrameCount: 10,
+                    sourceDuration: 10.0 / 30.0,
+                    fps: 30,
+                    sourceSize: nil
+                )
+            )
+        }
+
+        let snapshot = BackgroundBurnedExportSnapshot(
+            projectIdentifier: "fixture:cache",
+            projectGeneration: "gen-1",
+            projectDisplayName: "Cache fixture",
+            sourceDisplayName: "primary.mov",
+            mediaAssets: mediaAssets,
+            clips: clips,
+            frameRateNumerator: 30,
+            frameRateDenominator: 1,
+            totalFrameCount: 1_800,
+            subtitles: [],
+            styleSettings: SubtitleStyleSettings(),
+            canvasSettings: .default,
+            presentationReferenceWidth: 1_024,
+            outputFormat: .mp4,
+            renderResources: .init()
+        )
+
+        let cached = try BackgroundBurnedExportRuntime.cachedURLAssets(
+            for: snapshot,
+            jobDirectory: rootURL
+        )
+        XCTAssertEqual(cached.qualityAssets.count, 2)
+        XCTAssertEqual(cached.assetsByCanonicalURL.count, 2)
+        XCTAssertTrue(cached.qualityAssets[0] !== cached.qualityAssets[1])
+
+        let primaryCanonical = primaryURL.standardizedFileURL.resolvingSymlinksInPath()
+        let secondaryCanonical = secondaryURL.standardizedFileURL.resolvingSymlinksInPath()
+        XCTAssertTrue(cached.assetsByCanonicalURL[primaryCanonical] === cached.qualityAssets[0])
+        XCTAssertTrue(cached.assetsByCanonicalURL[secondaryCanonical] === cached.qualityAssets[1])
+
+        for clip in clips {
+            let clipCanonical = try XCTUnwrap(clip.sourceURL)
+                .standardizedFileURL
+                .resolvingSymlinksInPath()
+            let resolved = try XCTUnwrap(cached.assetsByCanonicalURL[clipCanonical])
+            if clip.id.hasPrefix("primary-") {
+                XCTAssertTrue(resolved === cached.qualityAssets[0])
+            } else {
+                XCTAssertTrue(resolved === cached.qualityAssets[1])
+            }
+        }
+
+        // Negative control: missing clip file must throw .missingInput.
+        let missingClip = AISSProjectMappedClip(
+            id: "missing-0",
+            order: 180,
+            kind: .video,
+            sourceURL: inputsURL.appendingPathComponent("does-not-exist.mov"),
+            displayName: "does-not-exist.mov",
+            timelineStartFrame: 1_800,
+            timelineEndFrame: 1_810,
+            timelineStart: 60,
+            timelineEnd: 60 + 10.0 / 30.0,
+            sourceFrameCount: 10,
+            sourceDuration: 10.0 / 30.0,
+            fps: 30,
+            sourceSize: nil
+        )
+        let missingSnapshot = BackgroundBurnedExportSnapshot(
+            projectIdentifier: "fixture:missing",
+            projectGeneration: "gen-1",
+            projectDisplayName: "Missing fixture",
+            sourceDisplayName: "does-not-exist.mov",
+            mediaAssets: mediaAssets,
+            clips: [missingClip],
+            frameRateNumerator: 30,
+            frameRateDenominator: 1,
+            totalFrameCount: 10,
+            subtitles: [],
+            styleSettings: SubtitleStyleSettings(),
+            canvasSettings: .default,
+            presentationReferenceWidth: 1_024,
+            outputFormat: .mp4,
+            renderResources: .init()
+        )
+        XCTAssertThrowsError(
+            try BackgroundBurnedExportRuntime.cachedURLAssets(
+                for: missingSnapshot,
+                jobDirectory: rootURL
+            )
+        ) { error in
+            XCTAssertEqual(error as? BackgroundBurnedExportRuntimeError, .missingInput)
+        }
+    }
+
     private func assertCommittedChunkResumes(
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         frameCount: Int = 360,

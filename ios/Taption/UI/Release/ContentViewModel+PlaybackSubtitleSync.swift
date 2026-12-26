@@ -94,7 +94,10 @@ extension ContentViewModel {
         if projection?.id == nextID {
             canonicalSegment = projection?.segment
         } else {
-            canonicalSegment = timelineSubtitleFrameIndex.segment(id: nextID)
+            let index = nleTimelineDisplay.isCompressed
+                ? timelineSubtitleFrameIndexOnDrawnTimeline
+                : timelineSubtitleFrameIndex
+            canonicalSegment = index.segment(id: nextID)
         }
         guard let canonicalSegment else { return nil }
         return effectiveSubtitlePresentationSegment(canonicalSegment)
@@ -135,8 +138,11 @@ extension ContentViewModel {
         source: ActiveSubtitleVisualTransactionSource,
         isFinal: Bool
     ) {
+        let index = nleTimelineDisplay.isCompressed
+            ? timelineSubtitleFrameIndexOnDrawnTimeline
+            : timelineSubtitleFrameIndex
         let projection = PlaybackSubtitleSync.activeSubtitleProjection(
-            in: timelineSubtitleFrameIndex,
+            in: index,
             currentFrame: currentFrame
         )
         let activeSegment = projection.map {
@@ -178,8 +184,12 @@ extension ContentViewModel {
         }
 
         let timelineState = playbackTimelineStateForActiveSubtitleSync()
-        let selectionIndex = timelineState.timelineSubtitleFrameIndex
-        let playbackBoundarySnapshot = timelineState.playbackBoundarySnapshot
+        let selectionIndex = nleTimelineDisplay.isCompressed
+            ? timelineSubtitleFrameIndexOnDrawnTimeline
+            : timelineState.timelineSubtitleFrameIndex
+        let playbackBoundarySnapshot = nleTimelineDisplay.isCompressed
+            ? playbackBoundarySnapshotOnDrawnTimeline
+            : timelineState.playbackBoundarySnapshot
         let lookup = playbackActiveSubtitleProjection(
             currentFrame: currentFrame,
             boundarySnapshot: playbackBoundarySnapshot,
@@ -777,8 +787,11 @@ extension ContentViewModel {
 
     func flushDeferredPlaybackSelectionSyncIfNeeded(reason: String) {
         guard pendingPlaybackSelectionSyncID != nil else { return }
+        let index = nleTimelineDisplay.isCompressed
+            ? timelineSubtitleFrameIndexOnDrawnTimeline
+            : timelineSubtitleFrameIndex
         let projection = PlaybackSubtitleSync.activeSubtitleProjection(
-            in: timelineSubtitleFrameIndex,
+            in: index,
             currentFrame: silentVideoState.currentFrame
         )
         let selectionID = selectionIDForPlaybackSync(

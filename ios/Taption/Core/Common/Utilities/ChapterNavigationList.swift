@@ -22,19 +22,43 @@ nonisolated struct ChapterNavigationEntry: Equatable, Sendable, Identifiable {
     /// the row has nothing to add under its title.  See
     /// `ChapterNavigationList.memoLine(marker:title:)` for the exact rule.
     let memo: String
+    /// Semantic marker state used for row badge/color and copy-out filtering.
+    let contentKind: TimelineMarkerContentKind
+
+    nonisolated init(
+        id: String,
+        index: Int,
+        frame: Int,
+        timestamp: String,
+        title: String,
+        memo: String,
+        contentKind: TimelineMarkerContentKind = .chapter
+    ) {
+        self.id = id
+        self.index = index
+        self.frame = frame
+        self.timestamp = timestamp
+        self.title = title
+        self.memo = memo
+        self.contentKind = contentKind
+    }
+
+    nonisolated var isChapter: Bool {
+        contentKind == .chapter || contentKind == .chapterAndMemo
+    }
 }
 
-/// Builds the chapter *navigation* list from the same markers that feed
-/// `YouTubeChapterExport`, reusing its title/timestamp formatting.
+/// Builds the marker/chapter *navigation* list reusing `YouTubeChapterExport`
+/// title/timestamp formatting. The navigation panel displays every timeline
+/// marker (unannotated, memo-only, and chapter), while clipboard and YouTube
+/// export keep only chapter-titled markers (`YouTubeChapterExport.chapterMarkers`).
 ///
 /// One deliberate difference from the export: the export pins the first line to
 /// `0:00` because YouTube requires it, whereas every navigation row shows the
 /// marker's real timeline position — a row's label must match where tapping it
 /// actually lands. The export path is untouched by this type.
 nonisolated enum ChapterNavigationList {
-    /// Rows in chronological order. `markers` is expected to be the
-    /// `YouTubeChapterExport.chapterMarkers(_:)` subset — same contract as
-    /// `YouTubeChapterExport.chapterLines(markers:fps:titlePrefix:)`.
+    /// Rows in chronological order.
     static func entries(
         markers: [TimelineMarker],
         fps: Double,
@@ -56,7 +80,8 @@ nonisolated enum ChapterNavigationList {
                 frame: marker.frame,
                 timestamp: TaptionChapterTextCodec.timestamp(forSeconds: seconds),
                 title: title,
-                memo: memoLine(marker: marker, title: title)
+                memo: memoLine(marker: marker, title: title),
+                contentKind: marker.contentKind
             )
         }
     }

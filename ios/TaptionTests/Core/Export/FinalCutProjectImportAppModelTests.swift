@@ -251,9 +251,8 @@ struct FinalCutProjectImportAppModelTests {
         let recon = FinalCutProjectImport.reconstruct(parsed)
         #expect(recon.clips.map(\.sourceEndFrame) == [100, 200])
         #expect(recon.clips.allSatisfy { $0.sourceMediaFrameCount == 200 })
-        // The first clip therefore retains real source room. The imported
-        // clips are contiguous, so the no-ripple editor correctly waits for
-        // timeline space instead of invading the following clip.
+        // The first clip therefore retains real source room and ripple-lengthen
+        // exposes the full remaining source frames across the contiguous edit.
         #expect(recon.clips[0].sourceMediaFrameCount - recon.clips[0].sourceEndFrame == 100)
         let availability = try #require(
             NLEMulticlipTimelinePlanner.adjustmentAvailability(
@@ -262,9 +261,9 @@ struct FinalCutProjectImportAppModelTests {
                 timelineFPS: 30
             )
         )
-        #expect(!availability.canLengthenTrailing)
+        #expect(availability.canLengthenTrailing)
         #expect(availability.nextGapFrames == 0)
-        #expect(availability.trailingLengthenRoomFrames == 0)
+        #expect(availability.trailingLengthenRoomFrames == 100)
     }
 
     /// The floor never crosses assets: a second video's length says nothing about

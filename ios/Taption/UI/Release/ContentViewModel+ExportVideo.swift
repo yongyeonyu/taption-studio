@@ -591,6 +591,8 @@ extension ContentViewModel {
             switch destination {
             case .srt:
                 requestSubtitleSRTExport(requestSource: "main_footer_export_menu")
+            case .translatedSRT:
+                break
             case .webVTT:
                 requestWebVTTExport()
             case .transcriptText:
@@ -683,7 +685,7 @@ extension ContentViewModel {
                 self.requestVideoWithSubtitlesExport(styleSettings: normalizedSettings)
             case .smartCutVideo:
                 self.requestSmartCutVideoExport()
-            case .srt, .webVTT, .transcriptText, .transcriptMarkdown, .qcReportCSV, .qcReportText:
+            case .srt, .translatedSRT, .webVTT, .transcriptText, .transcriptMarkdown, .qcReportCSV, .qcReportText:
                 return
             }
         }

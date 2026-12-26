@@ -18,6 +18,29 @@ nonisolated enum EditorModalInputBlockPolicy {
         var isQueueOutputMenuPresented = false
         var isPickingQueueOutputFolder = false
         var hasSubtitleDamageRepairPrompt = false
+        var hasChapterMarkerMemoPopup = false
+    }
+
+    struct VideoStageInputs: Equatable, Sendable {
+        var isAppModalInputBlocked = false
+        var isWritingOnTrackpad = false
+        var isEditorSettingsPopupPresented = false
+        var isSubtitleStylePopupPresented = false
+        var isWhisperRecognitionPopupPresented = false
+        var isChapterNavigationListPresented = false
+        var hasTimelineMarkerMemoPopup = false
+        var hasPlayheadKnobActionPopup = false
+        var isProjectMenuPopupPresented = false
+        var isSubtitleStyleExportPopupPresented = false
+        var isPhoneMoreMenuPopupPresented = false
+        var hasVideoFrameJumpDraft = false
+        var isVideoInfoPopupPresented = false
+        var hasSubtitleTimeEditDraft = false
+        var hasSubtitleSpeakerSavePrompt = false
+        var hasSubtitleImportRepairPrompt = false
+        var hasAV1TranscodingPrompt = false
+        var isSubtitleVideoExportInProgress = false
+        var isAV1TranscodingInProgress = false
     }
 
     /// Negative-check switch: false restores the pre-fix list.
@@ -31,5 +54,31 @@ nonisolated enum EditorModalInputBlockPolicy {
             || inputs.isQueueOutputMenuPresented
             || inputs.isPickingQueueOutputFolder
             || (blocksForSubtitleDamageRepairPrompt && inputs.hasSubtitleDamageRepairPrompt)
+            || inputs.hasChapterMarkerMemoPopup
+    }
+
+    /// CHPBLK1226: window-level video-stage recognizers steal taps from any
+    /// popup drawn over the stage unless the stage disables input while that
+    /// popup is presented.
+    static func isVideoStageInputEnabled(_ inputs: VideoStageInputs) -> Bool {
+        !(inputs.isAppModalInputBlocked
+            || inputs.isWritingOnTrackpad
+            || inputs.isEditorSettingsPopupPresented
+            || inputs.isSubtitleStylePopupPresented
+            || inputs.isWhisperRecognitionPopupPresented
+            || inputs.isChapterNavigationListPresented
+            || inputs.hasTimelineMarkerMemoPopup
+            || inputs.hasPlayheadKnobActionPopup
+            || inputs.isProjectMenuPopupPresented
+            || inputs.isSubtitleStyleExportPopupPresented
+            || inputs.isPhoneMoreMenuPopupPresented
+            || inputs.hasVideoFrameJumpDraft
+            || inputs.isVideoInfoPopupPresented
+            || inputs.hasSubtitleTimeEditDraft
+            || inputs.hasSubtitleSpeakerSavePrompt
+            || inputs.hasSubtitleImportRepairPrompt
+            || inputs.hasAV1TranscodingPrompt
+            || inputs.isSubtitleVideoExportInProgress
+            || inputs.isAV1TranscodingInProgress)
     }
 }

@@ -141,9 +141,13 @@ nonisolated enum WhisperRecognitionSelectiveSTT2Planner {
     static func plan(
         stt1Rows: [WhisperRecognitionDraftRow],
         vadRanges: [RecognitionTimeRange],
-        mediaDuration: TimeInterval
+        mediaDuration: TimeInterval,
+        cutBoundaryTimes: [TimeInterval] = []
     ) -> WhisperRecognitionSTT2RecheckPlan {
         let duration = max(0, mediaDuration)
+        let interiorCuts = cutBoundaryTimes
+            .filter { $0.isFinite && $0 > 0 && $0 < duration }
+            .sorted()
         let orderedRows = stt1Rows
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.end > $0.start }
             .sorted(by: rowOrder)
@@ -159,6 +163,9 @@ nonisolated enum WhisperRecognitionSelectiveSTT2Planner {
                 makeRange(
                     start: row.start - recheckPadding,
                     end: row.end + recheckPadding,
+                    coreStart: row.start,
+                    coreEnd: row.end,
+                    cutBoundaryTimes: interiorCuts,
                     reason: .lowConfidence,
                     sourceRowIDs: [row.id],
                     primaryConfidence: confidence,
@@ -174,6 +181,9 @@ nonisolated enum WhisperRecognitionSelectiveSTT2Planner {
                     makeRange(
                         start: uncovered.start - recheckPadding,
                         end: uncovered.end + recheckPadding,
+                        coreStart: uncovered.start,
+                        coreEnd: uncovered.end,
+                        cutBoundaryTimes: interiorCuts,
                         reason: .missingSpeech,
                         sourceRowIDs: [],
                         primaryConfidence: nil,
@@ -195,6 +205,9 @@ nonisolated enum WhisperRecognitionSelectiveSTT2Planner {
                     makeRange(
                         start: start - recheckPadding,
                         end: end + recheckPadding,
+                        coreStart: start,
+                        coreEnd: end,
+                        cutBoundaryTimes: interiorCuts,
                         reason: .longGap,
                         sourceRowIDs: [left.id, right.id],
                         primaryConfidence: nil,
@@ -216,13 +229,28 @@ nonisolated enum WhisperRecognitionSelectiveSTT2Planner {
     private static func makeRange(
         start: TimeInterval,
         end: TimeInterval,
+        coreStart: TimeInterval,
+        coreEnd: TimeInterval,
+        cutBoundaryTimes: [TimeInterval],
         reason: WhisperRecognitionSTT2RecheckReason,
         sourceRowIDs: Set<UUID>,
         primaryConfidence: Double?,
         mediaDuration: TimeInterval
     ) -> WhisperRecognitionSTT2RecheckRange {
-        let resolvedStart = min(max(0, start), mediaDuration)
-        let resolvedEnd = min(max(resolvedStart, end), mediaDuration)
+        var clampedStart = min(max(0, start), mediaDuration)
+        var clampedEnd = min(max(clampedStart, end), mediaDuration)
+        // Never allow recheck padding to spill across an adjacent cut boundary
+        // and re-decode the neighbouring clip's speech.
+        if !cutBoundaryTimes.isEmpty {
+            if let precedingCut = cutBoundaryTimes.last(where: { $0 <= coreStart + 1e-6 }) {
+                clampedStart = max(clampedStart, precedingCut)
+            }
+            if let followingCut = cutBoundaryTimes.first(where: { $0 >= coreEnd - 1e-6 }) {
+                clampedEnd = min(clampedEnd, followingCut)
+            }
+        }
+        let resolvedStart = min(max(0, clampedStart), mediaDuration)
+        let resolvedEnd = min(max(resolvedStart, clampedEnd), mediaDuration)
         return WhisperRecognitionSTT2RecheckRange(
             start: resolvedStart,
             end: resolvedEnd,
@@ -457,7 +485,8 @@ nonisolated enum WhisperRecognitionSelectiveSTT2AssemblyPolicy {
             guard !text.isEmpty,
                   (candidate.confidence ?? 0) >= WhisperRecognitionSelectiveSTT2Planner.lowConfidenceThreshold,
                   insertionRanges.contains(where: { overlaps(candidate, range: $0) }),
-                  !finalRows.contains(where: { overlapRatio($0, candidate) >= minimumOverlapRatio }) else {
+                  !finalRows.contains(where: { overlapRatio($0, candidate) >= minimumOverlapRatio }),
+                  !SubtitleDocumentDeduplicationPolicy.isDuplicateOfExisting(candidate, in: finalRows) else {
                 continue
             }
             finalRows.append(

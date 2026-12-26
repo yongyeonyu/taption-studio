@@ -629,6 +629,7 @@ final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
     private(set) var lookupCount = 0
     private(set) var hitCount = 0
     private(set) var rebuildCount = 0
+    private(set) var incrementalPatchCount = 0
 
     func resolveForTimelineVisibility(
         showsBlocks: Bool,
@@ -647,6 +648,7 @@ final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
         splitPreview: SubtitleSegmentSplitPreview?,
         forcedSelectionMovePreviewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?,
         magnetSnappingStrengthStep: Int,
+        editScript: TimelineSpliceEditScript? = nil,
         build: () -> SubtitleFrameTrackBlockCollectionCachePayload
     ) -> SubtitleFrameTrackBlockCollectionResolution {
         lookupCount += 1
@@ -665,15 +667,93 @@ final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
             )
         }
 
+        let normalizedFPSMilliframe = Self.fpsMilliframe(fps)
+        let normalizedDisplayFrameRanges =
+            SubtitleFrameTrackCacheGeneration.boundaryFrameRanges(displayFrameRanges)
+        let normalizedForcedRanges =
+            SubtitleFrameTrackCacheGeneration.boundaryFrameRanges(forcedSelectionMovePreviewFrameRanges)
+
+        if let lastPayload,
+           let lastSignature,
+           splitPreview == nil,
+           lastSignature.totalFrames == totalFrames,
+           lastSignature.fpsMilliframe == normalizedFPSMilliframe,
+           lastSignature.displayFrameRanges == normalizedDisplayFrameRanges,
+           lastSignature.splitPreview == nil,
+           lastSignature.forcedSelectionMovePreviewFrameRanges == normalizedForcedRanges,
+           lastSignature.magnetSnappingStrengthStep == magnetSnappingStrengthStep,
+           displaySubtitles.count == lastPayload.blockCollection.blocks.count,
+           displaySubtitles.count == lastSignature.displaySubtitles.count,
+           let offset = Self.singleTextOnlyDiffOffset(
+               previous: lastSignature.displaySubtitles,
+               next: displaySubtitles,
+               hint: editScript
+           ),
+           displaySubtitles.indices.contains(offset) {
+            let existingBlock = lastPayload.blockCollection.blocks[offset]
+            let previousSegment = lastSignature.displaySubtitles[offset]
+            let updatedSegment = displaySubtitles[offset]
+            if existingBlock.id == updatedSegment.id,
+               previousSegment.id == updatedSegment.id,
+               previousSegment.start == updatedSegment.start,
+               previousSegment.end == updatedSegment.end,
+               previousSegment.isGap == updatedSegment.isGap,
+               previousSegment.index == updatedSegment.index {
+                incrementalPatchCount += 1
+                let patchedBlock = SegmentTimelineBlock(
+                    id: existingBlock.id,
+                    segment: updatedSegment,
+                    startFrame: existingBlock.startFrame,
+                    endFrame: existingBlock.endFrame
+                )
+                var nextBlocks = lastPayload.blockCollection.blocks
+                nextBlocks[offset] = patchedBlock
+                var nextBlocksByID = lastPayload.blockCollection.blocksByID
+                nextBlocksByID[updatedSegment.id] = patchedBlock
+                let patchedPayload = SubtitleFrameTrackBlockCollectionCachePayload(
+                    blockCollection: SegmentTimelineBlockCollection(
+                        blocks: nextBlocks,
+                        blocksByID: nextBlocksByID,
+                        blockIndexByID: lastPayload.blockCollection.blockIndexByID
+                    ),
+                    attachedDiamondHandleKeys: lastPayload.attachedDiamondHandleKeys
+                )
+                var nextSignatureRows = lastSignature.displaySubtitles
+                nextSignatureRows[offset] = updatedSegment
+                currentPayloadGeneration = SubtitleFrameTrackCacheGeneration.nextRevision(
+                    after: currentPayloadGeneration
+                )
+                self.lastGeneration = generation
+                self.lastSignature = SubtitleFrameTrackBlockCollectionSignature(
+                    displaySubtitles: nextSignatureRows,
+                    totalFrames: totalFrames,
+                    fpsMilliframe: normalizedFPSMilliframe,
+                    displayFrameRanges: normalizedDisplayFrameRanges,
+                    splitPreview: nil,
+                    forcedSelectionMovePreviewFrameRanges: normalizedForcedRanges,
+                    magnetSnappingStrengthStep: magnetSnappingStrengthStep
+                )
+                self.lastPayload = patchedPayload
+                NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                    cache: PerfSignpost.Cache.blockCollection.rawValue,
+                    hit: true
+                )
+                return SubtitleFrameTrackBlockCollectionResolution(
+                    blockCollection: patchedPayload.blockCollection,
+                    attachedDiamondHandleKeys: patchedPayload.attachedDiamondHandleKeys,
+                    generation: currentPayloadGeneration,
+                    cacheHit: false
+                )
+            }
+        }
+
         let signature = SubtitleFrameTrackBlockCollectionSignature(
             displaySubtitles: displaySubtitles,
             totalFrames: totalFrames,
-            fpsMilliframe: Self.fpsMilliframe(fps),
-            displayFrameRanges: SubtitleFrameTrackCacheGeneration.boundaryFrameRanges(displayFrameRanges),
+            fpsMilliframe: normalizedFPSMilliframe,
+            displayFrameRanges: normalizedDisplayFrameRanges,
             splitPreview: splitPreview,
-            forcedSelectionMovePreviewFrameRanges: SubtitleFrameTrackCacheGeneration.boundaryFrameRanges(
-                forcedSelectionMovePreviewFrameRanges
-            ),
+            forcedSelectionMovePreviewFrameRanges: normalizedForcedRanges,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let cacheHit = signature == lastSignature && lastPayload != nil
@@ -705,6 +785,28 @@ final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
             generation: currentPayloadGeneration,
             cacheHit: false
         )
+    }
+
+    private static func singleTextOnlyDiffOffset(
+        previous: [SubtitleSegment],
+        next: [SubtitleSegment],
+        hint: TimelineSpliceEditScript?
+    ) -> Int? {
+        if case .textOnly(let offset) = hint,
+           previous.indices.contains(offset),
+           next.indices.contains(offset) {
+            return offset
+        }
+        var diffOffset: Int?
+        for index in previous.indices {
+            if previous[index] != next[index] {
+                if diffOffset != nil {
+                    return nil
+                }
+                diffOffset = index
+            }
+        }
+        return diffOffset
     }
 
     private static func fpsMilliframe(_ fps: Double) -> Int64 {

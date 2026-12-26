@@ -2213,7 +2213,6 @@ struct TimelineViewportCanvas<Content: View>: View {
                         isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                     )
                 }
-                configurePlaybackRenderClock(viewportWidth: layout.viewportWidth)
                 // The retained spine owns scrub and playback once device-proofed.
                 // The legacy clock remains available behind the launch flag for
                 // regression A/B, but no longer republishes a SwiftUI time value
@@ -2227,6 +2226,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     retainedContentPresentationProven:
                         TimelineRetainedContentPresentationPolicy.isProven
                 ) {
+                    configurePlaybackRenderClock(viewportWidth: layout.viewportWidth)
                     let shouldStartRenderClock = !TimelineRenderPerformanceTuning.shouldDeferPlaybackRenderClockStart()
                     playbackRenderClock.sync(
                         videoState: updatedState,

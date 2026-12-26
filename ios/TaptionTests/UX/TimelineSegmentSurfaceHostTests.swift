@@ -5309,6 +5309,53 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(waveform.timelinePinchAppliedScaleX == 1)
     }
 
+    @Test func pinchSettleDeadlineRecoversEvenWhenAllSurfacesMaterializedWithMismatchedTotalFrames() async throws {
+        let coordinator = TimelinePinchSurfaceCoordinator()
+        let ruler = RetainedSurfaceProbe(role: "probe_ruler")
+        let subtitleTrack = RetainedSurfaceProbe(role: "subtitle_frame_track")
+        let geometry = GeometrySurfaceProbe()
+        coordinator.registerSurface(ruler)
+        coordinator.registerSurface(subtitleTrack)
+        coordinator.registerGeometrySurface(geometry)
+
+        coordinator.begin(
+            sourceRole: "timeline_trackpad",
+            isPlaying: false,
+            projectFrame: 500,
+            baseScale: 100
+        )
+        coordinator.finish(
+            sourceRole: "timeline_trackpad",
+            scaleX: 2,
+            projectFrame: 500,
+            targetScale: 200
+        )
+
+        ruler.materialize(
+            projectFrame: 500,
+            contentWidth: 2_000,
+            totalFrames: 80_412
+        )
+        coordinator.retainedSurfaceDidMaterialize(ruler)
+        subtitleTrack.materialize(
+            projectFrame: 500,
+            contentWidth: 2_000,
+            totalFrames: 82_513
+        )
+        coordinator.retainedSurfaceDidMaterialize(subtitleTrack)
+
+        // All surfaces reported, so pendingCommittedSurfaceIDs is empty while
+        // totalFrames stays mismatched: the atomic barrier waits immediately.
+        #expect(coordinator.isPinchPresentationActive)
+        #expect(geometry.resetCount == 0)
+
+        // Past the 0.6s fail-closed settle deadline, the coordinator must
+        // recover instead of locking the timeline permanently.
+        try await Task.sleep(nanoseconds: 850_000_000)
+        #expect(!coordinator.isPinchPresentationActive)
+        #expect(geometry.resetCount >= 1)
+    }
+
     @Test func adjacentVectorHighlightsHaveExactlyOneFrameOwner() {
         let firstContainsBoundary =
             TimelineVectorSurfaceHighlightPolicy.contains(

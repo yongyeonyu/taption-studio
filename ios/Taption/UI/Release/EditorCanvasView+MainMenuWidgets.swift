@@ -112,7 +112,9 @@ extension EditorCanvasView {
         }()
 
         return BottomMenuBarView(
-            statusMessage: statusMessage,
+            statusMessage: statusMessageOverride ?? "",
+            statusMessageStore: statusMessageStore,
+            statusMessageOverride: statusMessageOverride,
             isPortraitMode: editorUIMode?.isPortrait == true,
             onOpenFiles: {
                 prepareBottomMenuAction(.openFiles)

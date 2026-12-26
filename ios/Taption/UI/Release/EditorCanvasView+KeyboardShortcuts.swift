@@ -252,7 +252,7 @@ extension EditorCanvasView {
 
     private func moveUpForKeyboardShortcut() {
         if editorMode.isEditing {
-            textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: false)
+            handleEditingVerticalArrowForKeyboardShortcut(direction: .up)
             return
         } else if movePlayheadToCurrentSubtitleBoundaryForKeyboardShortcut(direction: .up) {
             return
@@ -263,13 +263,44 @@ extension EditorCanvasView {
 
     private func moveDownForKeyboardShortcut() {
         if editorMode.isEditing {
-            textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: true)
+            handleEditingVerticalArrowForKeyboardShortcut(direction: .down)
             return
         } else if movePlayheadToCurrentSubtitleBoundaryForKeyboardShortcut(direction: .down) {
             return
         } else {
             _ = movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: false)
         }
+    }
+
+    private func handleEditingVerticalArrowForKeyboardShortcut(
+        direction: KeyboardNavigationOverlayVerticalDirection
+    ) {
+        let towardEnd = direction == .down
+        let outcome = textInputNavigationController.moveHardwareEditingCaretToBoundaryOutcome(
+            towardEnd: towardEnd
+        )
+        if outcome == .movedWithinCurrentText {
+            return
+        }
+        guard outcome == .alreadyAtBoundary
+                || textInputNavigationController.isKeyboardRetentionActive else {
+            return
+        }
+        NotificationCenter.default.post(
+            name: .taptionCommitPendingSubtitleTextEdits,
+            object: nil
+        )
+        _ = applySubtitleEditModeVerticalNavigation(
+            direction,
+            includesGaps: true,
+            preferredFrameForTarget: { _, range in
+                let firstFrame = max(0, range.lowerBound)
+                let lastFrame = max(firstFrame, range.upperBound - 1)
+                return direction == .up ? lastFrame : firstFrame
+            },
+            setsExplicitCaretOffset: true,
+            preferredCaretUTF16Offset: direction == .up ? nil : 0
+        )
     }
 
     private func movePlayheadToCurrentSubtitleBoundaryForKeyboardShortcut(

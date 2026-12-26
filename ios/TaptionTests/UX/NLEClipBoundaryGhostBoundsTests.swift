@@ -193,7 +193,7 @@ struct NLEClipBoundaryGhostBoundsTests {
         ]
         let availability = try #require(adjustment(for: "clip_b", in: clips))
         #expect(availability.previousGapFrames == 0)
-        #expect(availability.leadingLengthenRoomFrames == 0)
+        #expect(availability.leadingLengthenRoomFrames == 30)
         let bounds = ghostBounds(edge: .leading, start: 90, end: 180, availability: availability)
 
         let output = NLEClipBoundaryGhostPolicy.resolve(
@@ -201,14 +201,21 @@ struct NLEClipBoundaryGhostBoundsTests {
             totalFrames: totalFrames, contentWidth: contentWidth,
             lowerBoundFrame: bounds.lower, upperBoundFrame: bounds.upper
         )
-        #expect(output.ghostBoundaryFrame == 90)
-        #expect(output.commit == nil)
-        #expect(
+        #expect(output.ghostBoundaryFrame == 60)
+        #expect(output.commit?.direction == .lengthen)
+        #expect(output.commit?.frameDelta == 30)
+        let commit = try #require(
             NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: "clip_b", edge: .leading, direction: .lengthen,
                 frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
-            ) == nil
+            )
         )
+        #expect(commit.appliedFrameDelta == 30)
+        #expect(commit.clips[1].timelineStartFrame == 90)
+        #expect(commit.clips[1].timelineEndFrame == 210)
+        #expect(commit.clips[1].sourceStartFrame == 0)
+        #expect(commit.clips[2].timelineStartFrame == 210)
+        #expect(commit.clips[2].timelineEndFrame == 270)
     }
 
     // MARK: - Wiring guards (shadow renders and reports through the ghost path)
@@ -336,6 +343,80 @@ struct NLEClipBoundaryGhostBoundsTests {
         #expect(rebuild.contains("settleNLEClipTrimLivePreviewIfNeeded("))
         #expect(rebuild.contains("completionHandler:"))
         #expect(rebuild.contains("nleClipTrimPreviewPendingCompositionPlayer"))
+    }
+
+    @Test func boundaryLengthenOverflowContentOffsetDeltaExtendsLeadingPastFrameZeroAndStopsAtSourceHeadRoom() {
+        // Leading lengthen at drawn frame 0 with 300 frames of source head room.
+        let step1 = TimelineDragEdgeAutoScrollPolicy.boundaryLengthenOverflowContentOffsetDelta(
+            requestedContentOffsetDelta: 120,
+            edge: .leading,
+            currentGhostFrame: 0,
+            edgeFrame: 0,
+            lengthenRoomFrames: 300,
+            contentWidth: 1000,
+            totalFrames: 1000
+        )
+        #expect(step1 == 120)
+
+        // Clamp when remaining source room (50 frames = 50pt) is smaller than requested delta.
+        let step2 = TimelineDragEdgeAutoScrollPolicy.boundaryLengthenOverflowContentOffsetDelta(
+            requestedContentOffsetDelta: 120,
+            edge: .leading,
+            currentGhostFrame: -250,
+            edgeFrame: 0,
+            lengthenRoomFrames: 300,
+            contentWidth: 1000,
+            totalFrames: 1000
+        )
+        #expect(step2 == 50)
+
+        // Return 0 once source head room is exhausted.
+        let exhausted = TimelineDragEdgeAutoScrollPolicy.boundaryLengthenOverflowContentOffsetDelta(
+            requestedContentOffsetDelta: 120,
+            edge: .leading,
+            currentGhostFrame: -300,
+            edgeFrame: 0,
+            lengthenRoomFrames: 300,
+            contentWidth: 1000,
+            totalFrames: 1000
+        )
+        #expect(exhausted == 0)
+
+        // Symmetric trailing lengthen past totalFrames.
+        let trailingStep = TimelineDragEdgeAutoScrollPolicy.boundaryLengthenOverflowContentOffsetDelta(
+            requestedContentOffsetDelta: -100,
+            edge: .trailing,
+            currentGhostFrame: 1050,
+            edgeFrame: 1000,
+            lengthenRoomFrames: 80,
+            contentWidth: 1000,
+            totalFrames: 1000
+        )
+        #expect(trailingStep == -30)
+    }
+
+    @Test func mergeProposalArbitrationNeverResetsActiveTrimWhenLengthenRoomExists() {
+        #expect(
+            NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .leading,
+                translationX: -24,
+                lengthenRoomFrames: 500
+            )
+        )
+        #expect(
+            !NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .leading,
+                translationX: -24,
+                lengthenRoomFrames: 0
+            )
+        )
+        #expect(
+            NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .leading,
+                translationX: 12,
+                lengthenRoomFrames: 0
+            )
+        )
     }
 
     // MARK: - rev430 atomic F: synchronous immutable drag context

@@ -197,6 +197,12 @@ extension ContentViewModel {
 
     // MARK: - Auto Caption (Whisper / Apple Speech / Cohere / Cartesia / ElevenLabs)
 
+    func reportAutoCaptionStarted(requestID: UUID) {
+        guard !isBatchCaptionQueueWorker else { return }
+        resetStatusLogProgressState(for: .autoCaption, requestID: requestID)
+        EditorStatusEventCenter.post(AppUIStrings.autoCaptionStartingStatusMessage)
+    }
+
     func reportAutoCaptionModelLoading(requestID: UUID) {
         guard !isBatchCaptionQueueWorker else { return }
         EditorStatusEventCenter.post(AppUIStrings.autoCaptionModelLoadingStatusMessage)
@@ -219,7 +225,7 @@ extension ContentViewModel {
             requestID: requestID,
             stageKey: stageTemplate,
             now: now,
-            heartbeatInterval: 5.0
+            heartbeatInterval: 4.0
         ) else {
             return
         }

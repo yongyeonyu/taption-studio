@@ -147,6 +147,7 @@ extension EditorCanvasView {
             liveScrubAnchorFrame: onTimelineInteractionAnchorFrame,
             speechCleanupCoordinator: speechCleanupCoordinator
         )
+        .equatable()
         .overlay {
             if isPendingSliceDraftInteractionPresented {
                 EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)

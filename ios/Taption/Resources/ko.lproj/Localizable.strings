@@ -2018,6 +2018,8 @@
 "Video with subtitles saved: {value1}" = "자막 입힌 영상을 저장했습니다: {value1}";
 "videoWithSubtitlesExportFailed" = "자막 입힌 영상 내보내기 실패: {value1}";
 "Video with subtitles export failed: {value1}" = "자막 입힌 영상 내보내기 실패: {value1}";
+"backgroundBurnedExportInsufficientStorageMessage" = "자막 입힌 영상 내보내기 실패: 저장 공간이 부족합니다 (필요: {value1}, 여유: {value2}).";
+"Video with subtitles export failed: not enough storage space (required: {value1}, available: {value2})." = "자막 입힌 영상 내보내기 실패: 저장 공간이 부족합니다 (필요: {value1}, 여유: {value2}).";
 "videoWithSubtitlesExportInProgressMessage" = "이미 자막 입힌 영상을 내보내는 중입니다.";
 "Video with subtitles export already in progress." = "이미 자막 입힌 영상을 내보내는 중입니다.";
 "videoWithSubtitlesExportNoVideoMessage" = "자막 입힌 영상을 내보내려면 먼저 영상을 불러오세요.";
@@ -2127,6 +2129,8 @@
 "This project is locked while its export is running." = "내보내는 동안 이 프로젝트는 잠깁니다.";
 "backgroundBurnedExportHomeTitle" = "프로젝트 전환";
 "Switch projects" = "프로젝트 전환";
+"backgroundBurnedExportContinueInBackgroundTitle" = "백그라운드에서 계속";
+"Continue in background" = "백그라운드에서 계속";
 "backgroundBurnedExportShareResultTitle" = "영상 공유";
 "Share video" = "영상 공유";
 "backgroundBurnedExportSaveToPhotosTitle" = "사진 앱에 저장";
@@ -4571,6 +4575,8 @@
 "Speed Cut Export (Lossless)" = "스피드 컷 내보내기(무손실)";
 "subtitleStyleExportSRTTitle" = "SRT 자막 내보내기";
 "Export SRT Subtitles" = "SRT 자막 내보내기";
+"subtitleStyleExportTranslatedSRTTitle" = "SRT 번역자막 내보내기";
+"Export Translated SRT Subtitles" = "SRT 번역자막 내보내기";
 "subtitleStyleExportWebVTTTitle" = "WebVTT 자막 내보내기";
 "Export WebVTT Subtitles" = "WebVTT 자막 내보내기";
 "subtitleStyleFontAddTitle" = "추가";
@@ -5075,6 +5081,43 @@
 "Sticker" = "스티커";
 "decorEmoticonCanvasShapeKindTitle" = "도형";
 "Shape" = "도형";
+"decorHandwritingTapToAddTitle" = "여기를 눌러 손글씨를 추가하세요";
+"Tap here to add handwriting" = "여기를 눌러 손글씨를 추가하세요";
+"decorHandwritingTapToAddDescription" = "아래 격자 패드에 손글씨를 쓰고 ✓ 버튼을 누르면 영상에 추가됩니다.";
+"Write in the grid pad below and tap ✓ to place it on your video." = "아래 격자 패드에 손글씨를 쓰고 ✓ 버튼을 누르면 영상에 추가됩니다.";
+"decorHandwritingSettingsTitle" = "손글씨 설정";
+"Handwriting Settings" = "손글씨 설정";
+"decorHandwritingMaxColumnsTitle" = "가로 최대 글자 수";
+"Max Characters per Line" = "가로 최대 글자 수";
+"decorHandwritingMaxRowsTitle" = "세로 최대 줄";
+"Max Lines" = "세로 최대 줄";
+"decorHandwritingBackdropTitle" = "자동 배경";
+"Auto Background" = "자동 배경";
+"decorHandwritingBackdropNoneTitle" = "없음";
+"decorHandwritingBackdropOutlineTitle" = "글자 윤곽";
+"Stroke Outline" = "글자 윤곽";
+"decorHandwritingBackdropBoxTitle" = "전체 네모";
+"Full Box" = "전체 네모";
+"decorHandwritingBackdropThicknessTitle" = "두께 / 여백";
+"Padding" = "두께 / 여백";
+"decorHandwritingSoundTitle" = "쓰기 효과음";
+"Writing Sound" = "쓰기 효과음";
+"decorHandwritingSoundNoneTitle" = "없음";
+"decorHandwritingSoundPreviewAccessibilityTitle" = "효과음 미리듣기";
+"Preview Writing Sound" = "효과음 미리듣기";
+"decorHandwritingSfx01" = "연필";
+"decorHandwritingSfx02" = "부드러운 연필";
+"Soft Pencil" = "부드러운 연필";
+"decorHandwritingSfx03" = "볼펜";
+"Ballpoint Pen" = "볼펜";
+"decorHandwritingSfx04" = "사인펜";
+"Felt Pen" = "사인펜";
+"decorHandwritingSfx05" = "유성 매직";
+"Permanent Marker" = "유성 매직";
+"decorHandwritingSfx06" = "보드 마커";
+"Whiteboard Marker" = "보드 마커";
+"decorHandwritingSfx07" = "칠판 분필";
+"Chalkboard" = "칠판 분필";
 
 /* Screen: subtitles */
 "bilingualSubtitlePreparingMessage" = "이중 언어 자막 준비 중...";
@@ -6770,6 +6813,14 @@
 "Auto Translation complete ({count} languages)." = "자동 번역 완료 ({count}개 언어).";
 "translationFailedStatusMessage" = "자동 번역에 실패했습니다.";
 "Auto Translation failed." = "자동 번역에 실패했습니다.";
+"autoCaptionStartingStatusMessage" = "자동 자막 생성을 시작합니다...";
+"Starting Auto Caption..." = "자동 자막 생성을 시작합니다...";
+"autoTranslationUnlimitedTargetsDetail" = "번역할 언어를 여러 개 선택해 한 번에 번역할 수 있습니다.";
+"Select one or more languages to translate together." = "번역할 언어를 여러 개 선택해 한 번에 번역할 수 있습니다.";
+"autoTranslationSRTExportCompletedTemplate" = "번역 SRT 자막 {count}개 파일을 내보냈습니다.";
+"Exported {count} translated SRT files." = "번역 SRT 자막 {count}개 파일을 내보냈습니다.";
+"autoTranslationTracksAutosavedMessage" = "번역 자막을 자동으로 저장했습니다.";
+"Saved translated subtitles automatically." = "번역 자막을 자동으로 저장했습니다.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "마이크 파형";

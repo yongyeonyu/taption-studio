@@ -387,8 +387,10 @@ extension ContentViewModel {
             afterMarkers: timelineMarkers.markers,
             navigationAnchor: subtitleHistoryNavigationAnchor
         )
-        canUndoSubtitleEdit = isSubtitleUndoAvailable
-        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        let nextCanUndo = isSubtitleUndoAvailable
+        if canUndoSubtitleEdit != nextCanUndo { canUndoSubtitleEdit = nextCanUndo }
+        let nextCanRedo = subtitleEditHistory.canRedo
+        if canRedoSubtitleEdit != nextCanRedo { canRedoSubtitleEdit = nextCanRedo }
     }
 
     /// Registers a canvas-only edit in the shared subtitle history. The empty
@@ -407,8 +409,10 @@ extension ContentViewModel {
             afterVideoCanvasDisplaySettings: after,
             navigationAnchor: subtitleHistoryNavigationAnchor
         )
-        canUndoSubtitleEdit = isSubtitleUndoAvailable
-        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        let nextCanUndo = isSubtitleUndoAvailable
+        if canUndoSubtitleEdit != nextCanUndo { canUndoSubtitleEdit = nextCanUndo }
+        let nextCanRedo = subtitleEditHistory.canRedo
+        if canRedoSubtitleEdit != nextCanRedo { canRedoSubtitleEdit = nextCanRedo }
         subtitleEditHistoryFocusTarget = nil
     }
 
@@ -427,8 +431,10 @@ extension ContentViewModel {
             afterSubtitleStyle: after.normalized,
             navigationAnchor: subtitleHistoryNavigationAnchor
         )
-        canUndoSubtitleEdit = isSubtitleUndoAvailable
-        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        let nextCanUndo = isSubtitleUndoAvailable
+        if canUndoSubtitleEdit != nextCanUndo { canUndoSubtitleEdit = nextCanUndo }
+        let nextCanRedo = subtitleEditHistory.canRedo
+        if canRedoSubtitleEdit != nextCanRedo { canRedoSubtitleEdit = nextCanRedo }
         subtitleEditHistoryFocusTarget = nil
     }
 
@@ -443,8 +449,10 @@ extension ContentViewModel {
             translationTextEdit: edit,
             navigationAnchor: subtitleHistoryNavigationAnchor
         )
-        canUndoSubtitleEdit = isSubtitleUndoAvailable
-        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        let nextCanUndo = isSubtitleUndoAvailable
+        if canUndoSubtitleEdit != nextCanUndo { canUndoSubtitleEdit = nextCanUndo }
+        let nextCanRedo = subtitleEditHistory.canRedo
+        if canRedoSubtitleEdit != nextCanRedo { canRedoSubtitleEdit = nextCanRedo }
         subtitleEditHistoryFocusTarget = nil
     }
 
@@ -464,6 +472,90 @@ extension ContentViewModel {
     /// timeline edit into source overlays and published the canonical
     /// projection. Gesture releases use this seam to avoid assigning the
     /// transient timeline array before source write-back.
+    /// Zero-CoW single-row text edit registration for both legacy and
+    /// `.finalier` source-subtitle projects. Falls back cleanly to the full
+    /// `registerSubtitleEdit(before:)` path whenever the source projection is
+    /// non-authoritative or multiple non-contiguous clips share one source entry.
+    func registerSingleRowTextEdit(
+        index: Int,
+        previousRow: SubtitleSegment,
+        updatedRow: SubtitleSegment,
+        preEditSubtitleSourceRevision: Int,
+        foldsIntoCompositionEntry: Bool = false
+    ) {
+        let overlayCommit: SourceSubtitleOverlayCommit?
+        if usesSourceSubtitleStructure, latestSourceSubtitleProjection != nil {
+            guard let writeBack = applySingleRowTextEditSourceSubtitleWriteBackIfPossible(
+                previousRow: previousRow,
+                updatedRow: updatedRow,
+                preEditSubtitleSourceRevision: preEditSubtitleSourceRevision
+            ) else {
+                var reconstructedBefore = subtitles
+                if reconstructedBefore.indices.contains(index) {
+                    reconstructedBefore[index] = previousRow
+                }
+                registerSubtitleEdit(before: reconstructedBefore)
+                return
+            }
+            overlayCommit = writeBack.overlayCommit
+        } else {
+            overlayCommit = nil
+        }
+
+        if latestWhisperProgressiveSnapshot != nil
+            || !whisperProgressiveProtectedRanges.isEmpty
+            || !whisperProgressiveRecognizingSegmentIDs.isEmpty
+            || previousRow.source == Self.whisperProgressiveRecognitionSourceLabel
+            || updatedRow.source == Self.whisperProgressiveRecognitionSourceLabel {
+            var reconstructedBefore = subtitles
+            if reconstructedBefore.indices.contains(index) {
+                reconstructedBefore[index] = previousRow
+            }
+            syncWhisperProgressiveProtectedRanges(afterUserEditFrom: reconstructedBefore)
+        }
+
+        let folded = foldsIntoCompositionEntry
+            && subtitleEditHistory.foldTextEditIntoNewest(
+                previousRow: previousRow,
+                updatedRow: updatedRow,
+                afterSourceOverlays: overlayCommit?.afterOverlays
+            )
+        if !folded {
+            subtitleEditHistory.registerSingleRowChange(
+                index: index,
+                previousRow: previousRow,
+                updatedRow: updatedRow,
+                beforeSourceOverlays: overlayCommit?.beforeOverlays,
+                afterSourceOverlays: overlayCommit?.afterOverlays,
+                navigationAnchor: subtitleHistoryNavigationAnchor
+            )
+        }
+        let nextCanUndo = isSubtitleUndoAvailable
+        if canUndoSubtitleEdit != nextCanUndo {
+            canUndoSubtitleEdit = nextCanUndo
+        }
+        let nextCanRedo = subtitleEditHistory.canRedo
+        if canRedoSubtitleEdit != nextCanRedo {
+            canRedoSubtitleEdit = nextCanRedo
+        }
+        if subtitleEditHistoryFocusTarget != nil {
+            subtitleEditHistoryFocusTarget = nil
+        }
+        inheritSubtitleTypingEffect(from: [previousRow], into: [updatedRow])
+        inheritSubtitleEmphasis(from: [previousRow], into: [updatedRow])
+        let nextChanges = savedSubtitleBaseline.changes(
+            from: [previousRow],
+            to: [updatedRow],
+            updating: unsavedSubtitleChanges,
+            beforeRange: 0..<1,
+            afterRange: 0..<1
+        )
+        if unsavedSubtitleChanges != nextChanges {
+            unsavedSubtitleChanges = nextChanges
+        }
+        scheduleAutosaveBackupIfNeeded()
+    }
+
     func registerSubtitleEditAfterSourceWriteBack(
         before: [SubtitleSegment],
         overlayCommit: SourceSubtitleOverlayCommit?,
@@ -480,8 +572,14 @@ extension ContentViewModel {
             afterSourceOverlays: overlayCommit?.afterOverlays,
             navigationAnchor: subtitleHistoryNavigationAnchor
         )
-        canUndoSubtitleEdit = isSubtitleUndoAvailable
-        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        let nextCanUndo = isSubtitleUndoAvailable
+        if canUndoSubtitleEdit != nextCanUndo {
+            canUndoSubtitleEdit = nextCanUndo
+        }
+        let nextCanRedo = subtitleEditHistory.canRedo
+        if canRedoSubtitleEdit != nextCanRedo {
+            canRedoSubtitleEdit = nextCanRedo
+        }
         if subtitleEditHistoryFocusTarget != nil {
             subtitleEditHistoryFocusTarget = nil
         }
@@ -978,9 +1076,30 @@ extension ContentViewModel {
     }
 
     func selectSubtitleAndSyncPlayback(_ segmentID: UUID, preferredFrame: Int? = nil) {
-        guard let segment = subtitle(for: segmentID) else { return }
         let fps = videoState.normalizedFPS
-        let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+        let segmentRange: ClosedRange<Int>
+        let segmentIndex: Int
+        if nleTimelineDisplay.isCompressed {
+            if let drawnSegment = timelineSubtitleFrameIndexOnDrawnTimeline.segment(id: segmentID)
+                ?? timelineSubtitlesOnDrawnTimeline.first(where: { $0.id == segmentID }) {
+                segmentRange = FrameClockSync.segmentFrameRange(for: drawnSegment, fps: fps)
+                segmentIndex = drawnSegment.index
+            } else {
+                guard let storedSegment = subtitle(for: segmentID) else { return }
+                let rawRange = FrameClockSync.segmentFrameRange(for: storedSegment, fps: fps)
+                let drawnStart = nleTimelineDisplay.displayFrame(forTimelineFrame: rawRange.lowerBound)
+                let drawnEnd = max(
+                    drawnStart + 1,
+                    nleTimelineDisplay.displayFrame(forTimelineFrame: rawRange.upperBound)
+                )
+                segmentRange = drawnStart...drawnEnd
+                segmentIndex = storedSegment.index
+            }
+        } else {
+            guard let segment = subtitle(for: segmentID) else { return }
+            segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            segmentIndex = segment.index
+        }
         let upperPlayableFrame = max(segmentRange.lowerBound, segmentRange.upperBound - 1)
         // v360 (device 20260718-164344): a nil-preferredFrame re-anchor of the
         // already-selected segment (touch-widget relayout / text-focus
@@ -1017,7 +1136,7 @@ extension ContentViewModel {
             "subtitle_selection_playhead_synced",
             fields: [
                 "segment_id": .string(segmentID.uuidString),
-                "index": .int(segment.index),
+                "index": .int(segmentIndex),
                 "target_frame": .int(targetFrame),
                 "status": .string("ok")
             ]

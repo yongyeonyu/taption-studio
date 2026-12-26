@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import Translation
 @testable import Taption
 
 @MainActor
@@ -63,7 +64,9 @@ struct AutoCaptionTranslationCoordinatorTests {
     }
 
     @Test func cancellationInvalidatesTheRunBeforeAnotherTargetStarts() async throws {
-        let coordinator = AutoCaptionTranslationCoordinator()
+        let coordinator = AutoCaptionTranslationCoordinator(
+            languageAvailabilityChecker: { _, _ in .installed }
+        )
         let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "안녕")
         let request = SubtitleTranslationRunRequest(
             sourceSegments: [source],
@@ -96,7 +99,9 @@ struct AutoCaptionTranslationCoordinatorTests {
     }
 
     @Test func staleSourceCancellationPreservesItsFailureReason() async throws {
-        let coordinator = AutoCaptionTranslationCoordinator()
+        let coordinator = AutoCaptionTranslationCoordinator(
+            languageAvailabilityChecker: { _, _ in .installed }
+        )
         let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "안녕")
         let request = SubtitleTranslationRunRequest(
             sourceSegments: [source],
@@ -126,7 +131,8 @@ struct AutoCaptionTranslationCoordinatorTests {
     @Test func replacedRunCannotFinishTheCurrentBackgroundLease() async throws {
         let continuedAnalysisCoordinator = ContinuedAnalysisTaskCoordinator()
         let coordinator = AutoCaptionTranslationCoordinator(
-            continuedAnalysisCoordinator: continuedAnalysisCoordinator
+            continuedAnalysisCoordinator: continuedAnalysisCoordinator,
+            languageAvailabilityChecker: { _, _ in .installed }
         )
         let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "안녕")
         let request = SubtitleTranslationRunRequest(
@@ -159,5 +165,25 @@ struct AutoCaptionTranslationCoordinatorTests {
         coordinator.cancel()
         _ = await secondRun.value
         #expect(!continuedAnalysisCoordinator.isActive)
+    }
+
+    @Test func unsupportedLanguagePairFailsImmediatelyWithoutRequestingSession() async {
+        let coordinator = AutoCaptionTranslationCoordinator(
+            languageAvailabilityChecker: { _, _ in .unsupported }
+        )
+        let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "안녕")
+        let request = SubtitleTranslationRunRequest(
+            sourceSegments: [source],
+            sourceRevision: 7,
+            sourceLanguage: .init(languageTag: "ko", origin: .recognitionMetadata),
+            targetLanguageTags: ["en"],
+            outputStyle: .translatedOnly,
+            providerID: .apple
+        )
+        let result = await coordinator.run(request)
+        #expect(result.tracks.isEmpty)
+        #expect(result.failures["en"] == .providerUnavailable)
+        #expect(coordinator.presentation.phase == .failed(.providerUnavailable))
+        #expect(coordinator.translationConfiguration == nil)
     }
 }

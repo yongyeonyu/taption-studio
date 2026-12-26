@@ -894,6 +894,9 @@ struct ClipTransitionEditorView: View {
                 localized(AppUIStrings.clipTransitionSecondsPlaceholder),
                 text: $advancedDurationText
             )
+            .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .tint(editorInterfaceSettings.palette.accentPrimary)
             .textFieldStyle(.plain)
             .keyboardType(.decimalPad)
             .padding(.horizontal, 7)

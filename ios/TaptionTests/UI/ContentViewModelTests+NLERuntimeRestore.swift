@@ -1632,6 +1632,47 @@ extension ContentViewModelTests {
         #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
     }
 
+    @Test func photoLibraryRuntimeReattachmentDeduplicatesSharedIdentifierAcross178Clips() async throws {
+        let sharedURL = temporaryNLEVideoURL(filename: "shared-photo-178.mov")
+        try await makeTinyNLEVideo(at: sharedURL, frameCount: 30)
+        defer { try? FileManager.default.removeItem(at: sharedURL) }
+        let sharedIdentifier = "SHARED-PHOTO-UUID/L0/001"
+        let clipCount = 178
+        let clips = (0..<clipCount).map { idx in
+            makeNLEPhotoClip(
+                id: "clip_shared_\(idx)",
+                order: idx,
+                identifier: sharedIdentifier,
+                startFrame: idx * 30,
+                endFrame: (idx + 1) * 30
+            )
+        }
+        let model = ContentViewModel(previewMode: false)
+        model.replaceNLETimeline(
+            with: clips,
+            selectedClipID: "clip_shared_0",
+            primaryFPS: 30
+        )
+        model.nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        model.nlePhotoLibraryRuntimeReattachmentTask = nil
+
+        var loadCallCount = 0
+        let reattachedCount = await model.reattachNLEPhotoLibraryRuntimeAssets(
+            reason: "perf_w1_dedupe_test"
+        ) { identifier in
+            loadCallCount += 1
+            return PhotoLibraryVideoPlaybackAsset(
+                localIdentifier: identifier,
+                displayName: "shared.mov",
+                asset: AVURLAsset(url: sharedURL)
+            )
+        }
+
+        #expect(reattachedCount == clipCount)
+        #expect(loadCallCount == 1)
+        #expect(model.nleRuntimeAssetByClipID.count == clipCount)
+    }
+
     @Test func photoLibraryRuntimeReattachmentReportsMissingAssetFailureWithoutFalseOK() async throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

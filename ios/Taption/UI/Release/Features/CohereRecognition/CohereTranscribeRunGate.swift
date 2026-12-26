@@ -161,6 +161,7 @@ final class CohereTranscribeRunGate {
         pinnedLocaleIdentifier: String?,
         resolvedLocaleIdentifier: String,
         mediaDurationSeconds: TimeInterval,
+        cutBoundaryTimes: [TimeInterval] = [],
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> (output: AppleSpeechTranscriberRecognitionOutput, diagnostics: CohereTranscribeRunDiagnostics) {
         guard availability(run.modelID).isAvailable else {
@@ -194,6 +195,7 @@ final class CohereTranscribeRunGate {
                 duration: mediaDurationSeconds,
                 languageCode: languageCode,
                 decoder: decoder,
+                cutBoundaryTimes: cutBoundaryTimes,
                 onProgress: onProgress
             )
         }

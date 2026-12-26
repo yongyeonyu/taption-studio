@@ -1996,4 +1996,136 @@ struct ContentViewModelSourceSubtitleStructureTests {
             #expect(segment.end == FrameClockSync.time(for: range.upperBound, fps: Self.fps))
         }
     }
+
+    // MARK: - PERF20X1226 Wave 1: .finalier single-row text edit fast path & IME folding
+
+    private static func makeLargeFinalierModel(
+        subtitleCount: Int = 1_000,
+        clipCount: Int = 178
+    ) throws -> ContentViewModel {
+        let clipFrames = 500
+        let mediaFrames = clipCount * clipFrames + 1_000
+        let clips: [AISSProjectMappedClip] = (0..<clipCount).map { idx in
+            let start = idx * clipFrames
+            return makeNLESaveClip(
+                id: "clip_\(idx)",
+                order: idx,
+                sourcePath: sourcePath,
+                startFrame: start,
+                endFrame: start + clipFrames,
+                sourceStartFrame: start,
+                sourceEndFrame: start + clipFrames,
+                sourceMediaFrameCount: mediaFrames,
+                sourceInstanceID: "instance_large"
+            )
+        }
+        let entries: [NLESourceSubtitleEntry] = (0..<subtitleCount).map { idx in
+            let start = idx * 80
+            return NLESourceSubtitleEntry(
+                startFrame: start,
+                endFrame: start + 60,
+                text: "Original caption \(idx)",
+                origin: .importedFile
+            )
+        }
+        let model = ContentViewModel()
+        model.nleTimelinePrimaryFPS = fps
+        model.nleTimelineClips = clips
+        model.sourceSubtitleKeyByClipIDOverride = Dictionary(
+            uniqueKeysWithValues: clips.map { ($0.id, sourceKey) }
+        )
+        model.projectSourceSubtitleStructureEnabled = true
+        let domain = try #require(
+            NLESourceSubtitleDomain(
+                fps: fps,
+                mediaFrameCount: mediaFrames,
+                entries: entries
+            )
+        )
+        model.nleSourceSubtitleStore.promote(domain, for: sourceKey)
+        #expect(model.reprojectSourceSubtitles(reason: "perf_w1_activation"))
+        #expect(model.subtitles.count == subtitleCount)
+        return model
+    }
+
+    @Test
+    func finalierSingleRowTextEditFoldsIMEAndAdvancesRevisionOnceWithUndoRedo() throws {
+        let model = try Self.makeLargeFinalierModel(subtitleCount: 1_000, clipCount: 178)
+        let target = model.subtitles[500]
+        let originalText = target.text
+        let rev0 = model.subtitleSourceRevision
+
+        model.updateSubtitleText(for: target.id, to: "안", isComposing: true)
+        let rev1 = model.subtitleSourceRevision
+        model.updateSubtitleText(for: target.id, to: "안녕", isComposing: true)
+        let rev2 = model.subtitleSourceRevision
+        model.updateSubtitleText(for: target.id, to: "안녕하세요", isComposing: false)
+        let rev3 = model.subtitleSourceRevision
+
+        #expect(rev1 == rev0 + 1)
+        #expect(rev2 == rev1 + 1)
+        #expect(rev3 == rev2 + 1)
+        #expect(model.subtitleEditHistory.undoCount == 1)
+        #expect(model.subtitles[500].text == "안녕하세요")
+        let editedEntry = try #require(
+            model.nleSourceSubtitleStore.resolved(for: Self.sourceKey)
+                .first(where: { $0.id == target.id })?.entry
+        )
+        #expect(editedEntry.text == "안녕하세요")
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[500].text == originalText)
+        #expect(model.nleSourceSubtitleStore.overlay(for: Self.sourceKey).isEmpty)
+
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles[500].text == "안녕하세요")
+        let redoneEntry = try #require(
+            model.nleSourceSubtitleStore.resolved(for: Self.sourceKey)
+                .first(where: { $0.id == target.id })?.entry
+        )
+        #expect(redoneEntry.text == "안녕하세요")
+    }
+
+    @Test
+    func finalierTextEditAcrossDuplicateSourceEntryUpdatesBothRows() throws {
+        let shared = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 60,
+            text: "공유 자막",
+            origin: .importedFile
+        )
+        // Two non-contiguous clips displaying the exact same source range.
+        let clips = [
+            Self.clip(id: "clip_0", order: 0, timeline: 0..<60, source: 0..<60),
+            Self.clip(id: "clip_1", order: 1, timeline: 120..<180, source: 0..<60)
+        ]
+        let model = try Self.makeModel(clips: clips, entries: [shared])
+        #expect(model.subtitles.count == 2)
+
+        model.updateSubtitleText(for: model.subtitles[0].id, to: "동시 수정", isComposing: false)
+        #expect(model.subtitles.map(\.text) == ["동시 수정", "동시 수정"])
+    }
+
+    @Test
+    func benchmarkFinalierSingleRowTextEdit1000Subtitles178Clips() throws {
+        let model = try Self.makeLargeFinalierModel(subtitleCount: 1_000, clipCount: 178)
+        let target = model.subtitles[500]
+        // Warm up once
+        model.updateSubtitleText(for: target.id, to: "warmup", isComposing: false)
+        let iterations = 20
+        let started = ProcessInfo.processInfo.systemUptime
+        for i in 0..<iterations {
+            model.updateSubtitleText(for: target.id, to: "bench-\(i)", isComposing: false)
+        }
+        let elapsedMs = (ProcessInfo.processInfo.systemUptime - started) * 1_000
+        let avgMs = elapsedMs / Double(iterations)
+        print(
+            String(
+                format: "[PERF20X1226-BENCH] finalier_text_edit_20x_ms=%.3f avg_ms=%.3f",
+                elapsedMs,
+                avgMs
+            )
+        )
+        #expect(model.subtitles[500].text == "bench-\(iterations - 1)")
+    }
 }

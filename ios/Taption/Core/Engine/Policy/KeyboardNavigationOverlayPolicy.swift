@@ -536,9 +536,12 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         return controlRects + [centerRect]
     }
 
-    /// Normal-mode hardware arrows stay on one subtitle. End timestamps are
-    /// exclusive, so its last displayed frame is one before that boundary.
-    /// Touch previous/next controls continue to use adjacentEditableSubtitleID.
+    /// Hardware vertical arrows move to the current segment's edge first, then
+    /// advance to the adjacent segment's facing edge on the next press.
+    /// Silence/empty gap segments (`isGap`) are traversed identically to empty
+    /// subtitle segments. End timestamps are exclusive, so a segment's last
+    /// displayed frame is one before its upper bound.
+    /// Touch previous/next controls continue to use `adjacentEditableSubtitleID`.
     static func currentSubtitleBoundaryTarget(
         in subtitles: [SubtitleSegment],
         selectedID: UUID?,
@@ -547,17 +550,49 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         fps: Double,
         direction: KeyboardNavigationOverlayVerticalDirection
     ) -> (segmentID: UUID, frame: Int)? {
-        let selected = selectedID.flatMap { id in subtitles.first { $0.id == id } }
-        let active = activeID.flatMap { id in subtitles.first { $0.id == id } }
-        let segment = selected ?? active ?? subtitles.first { subtitle in
+        let selectedIndex = selectedID.flatMap { id in subtitles.firstIndex { $0.id == id } }
+        let activeIndex = activeID.flatMap { id in subtitles.firstIndex { $0.id == id } }
+        let playheadIndex = subtitles.firstIndex { subtitle in
             let range = FrameClockSync.segmentFrameRange(for: subtitle, fps: fps)
             return currentFrame >= range.lowerBound && currentFrame < range.upperBound
         }
-        guard let segment, !segment.isGap, segment.end > 0 else { return nil }
+        guard let currentIndex = selectedIndex ?? activeIndex ?? playheadIndex else { return nil }
+        let segment = subtitles[currentIndex]
+        guard segment.end > 0 else { return nil }
         let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
         let firstFrame = max(0, range.lowerBound)
         let lastFrame = max(firstFrame, range.upperBound - 1)
-        return (segment.id, direction == .up ? firstFrame : lastFrame)
+        switch direction {
+        case .up:
+            if currentFrame != firstFrame {
+                return (segment.id, firstFrame)
+            }
+            if currentIndex > 0 {
+                for index in stride(from: currentIndex - 1, through: 0, by: -1) {
+                    let prev = subtitles[index]
+                    guard prev.end > 0 else { continue }
+                    let prevRange = FrameClockSync.segmentFrameRange(for: prev, fps: fps)
+                    let prevFirst = max(0, prevRange.lowerBound)
+                    let prevLast = max(prevFirst, prevRange.upperBound - 1)
+                    return (prev.id, prevLast)
+                }
+            }
+            return (segment.id, firstFrame)
+        case .down:
+            if currentFrame != lastFrame {
+                return (segment.id, lastFrame)
+            }
+            if currentIndex + 1 < subtitles.count {
+                for index in (currentIndex + 1)..<subtitles.count {
+                    let next = subtitles[index]
+                    guard next.end > 0 else { continue }
+                    let nextRange = FrameClockSync.segmentFrameRange(for: next, fps: fps)
+                    let nextFirst = max(0, nextRange.lowerBound)
+                    return (next.id, nextFirst)
+                }
+            }
+            return (segment.id, lastFrame)
+        }
     }
 
     static func adjacentEditableSubtitleID(

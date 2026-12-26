@@ -43,6 +43,18 @@ nonisolated enum NLEClipStripTimelineLayout {
         ).contentX(forFrame: frame)
     }
 
+    static func unclampedContentX(
+        forFrame frame: Int,
+        totalFrames: Int,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> CGFloat {
+        TimelineFrameXTransform(
+            contentWidth: max(contentWidth, viewportWidth),
+            totalFrames: totalFrames
+        ).unclampedContentX(forFrame: frame)
+    }
+
     static func clipGeometry(
         startFrame: Int,
         endFrame: Int,

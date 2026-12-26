@@ -1581,7 +1581,7 @@ extension ContentViewModel {
         reason: String
     ) {
         guard usesSourceSubtitleStructure else {
-            latestSourceSubtitleProjection = nil
+            clearSourceSubtitleProjectionState()
             return
         }
         guard sourceStructuredSubtitlesForNLEClipReorder(
@@ -1592,7 +1592,7 @@ extension ContentViewModel {
             // Never leave a projection describing the preview clip topology
             // attached to the restored document. The next complete hydration
             // pass will install fresh source truth on the canonical order.
-            latestSourceSubtitleProjection = nil
+            clearSourceSubtitleProjectionState()
             return
         }
         _ = reprojectSourceSubtitles(reason: reason)

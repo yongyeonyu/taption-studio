@@ -1024,11 +1024,13 @@ struct NLEMulticlipTimelinePlannerTests {
                 minimumFrameCount: 10
             )
         )
-        #expect(lengthenedTrailing.appliedFrameDelta == 30)
-        #expect(lengthenedTrailing.clips[1].timelineEndFrame == 130)
-        #expect(lengthenedTrailing.clips[1].sourceFrameCount == 40)
+        #expect(lengthenedTrailing.appliedFrameDelta == 110)
+        #expect(lengthenedTrailing.clips[1].timelineEndFrame == 210)
+        #expect(lengthenedTrailing.clips[1].sourceFrameCount == 120)
         #expect(lengthenedTrailing.clips[1].sourceStartFrame == 0)
-        #expect(lengthenedTrailing.clips[1].sourceEndFrame == 40)
+        #expect(lengthenedTrailing.clips[1].sourceEndFrame == 120)
+        #expect(lengthenedTrailing.clips[2].timelineStartFrame == 210)
+        #expect(lengthenedTrailing.clips[2].timelineEndFrame == 270)
         #expect(
             NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: "clip_b",
@@ -1152,8 +1154,9 @@ struct NLEMulticlipTimelinePlannerTests {
             )
         )
         #expect(availability.nextGapFrames == 0)
-        #expect(!availability.canLengthenTrailing)
-        #expect(
+        #expect(availability.canLengthenTrailing)
+        #expect(availability.trailingLengthenRoomFrames == 90)
+        let lengthened = try #require(
             NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: "clip_a",
                 edge: .trailing,
@@ -1162,8 +1165,12 @@ struct NLEMulticlipTimelinePlannerTests {
                 in: clips,
                 timelineFPS: 30,
                 minimumFrameCount: 10
-            ) == nil
+            )
         )
+        #expect(lengthened.appliedFrameDelta == 30)
+        #expect(lengthened.clips.map(\.timelineStartFrame) == [0, 120, 180])
+        #expect(lengthened.clips.map(\.timelineEndFrame) == [120, 180, 240])
+        #expect(lengthened.timelineTotalFrames == 240)
     }
 
     @Test func trailingLengthenExtendsLastClipIntoRemainingSource() throws {
@@ -1206,8 +1213,9 @@ struct NLEMulticlipTimelinePlannerTests {
             )
         )
         #expect(availability.previousGapFrames == 0)
-        #expect(!availability.canLengthenLeading)
-        #expect(
+        #expect(availability.canLengthenLeading)
+        #expect(availability.leadingLengthenRoomFrames == 30)
+        let lengthened = try #require(
             NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: "clip_b",
                 edge: .leading,
@@ -1216,8 +1224,14 @@ struct NLEMulticlipTimelinePlannerTests {
                 in: clips,
                 timelineFPS: 30,
                 minimumFrameCount: 10
-            ) == nil
+            )
         )
+        #expect(lengthened.appliedFrameDelta == 30)
+        #expect(lengthened.clips.map(\.timelineStartFrame) == [0, 90, 180])
+        #expect(lengthened.clips.map(\.timelineEndFrame) == [90, 180, 240])
+        #expect(lengthened.clips[1].sourceStartFrame == 0)
+        #expect(lengthened.clips[1].sourceEndFrame == 90)
+        #expect(lengthened.timelineTotalFrames == 240)
     }
 
     // MARK: - KPD-154 #5 per-instance lineage

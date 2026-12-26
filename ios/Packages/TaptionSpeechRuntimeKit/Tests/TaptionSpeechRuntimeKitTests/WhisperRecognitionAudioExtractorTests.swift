@@ -244,4 +244,97 @@ struct WhisperRecognitionAudioExtractorTests {
         }
         try file.write(from: buffer)
     }
+
+    @Test("PTS offset and mid-stream gap are padded with exact silence samples")
+    func ptsOffsetAndMidStreamGapArePaddedWithExactSilenceSamples() async throws {
+        let directory = try fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("tone.wav")
+        try writeConstantTone(to: source, frameCount: 8_000, amplitude: 0.25)
+        let asset = AVURLAsset(url: source)
+        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let composition = AVMutableComposition()
+        let outTrack = try #require(composition.addMutableTrack(
+            withMediaType: .audio,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        ))
+        let halfSecond = CMTime(value: 8_000, timescale: 16_000)
+        // Clip 1 at 0.25s..0.75s (4000..12000), Clip 2 at 1.25s..1.75s (20000..28000)
+        try outTrack.insertTimeRange(
+            CMTimeRange(start: .zero, duration: halfSecond),
+            of: track,
+            at: CMTime(value: 4_000, timescale: 16_000)
+        )
+        try outTrack.insertTimeRange(
+            CMTimeRange(start: .zero, duration: halfSecond),
+            of: track,
+            at: CMTime(value: 20_000, timescale: 16_000)
+        )
+
+        let result = try await WhisperRecognitionMediaAudioExtractor().extractAudio(
+            request: WhisperRecognitionAudioAssetExtractionRequest(
+                sourceAsset: composition,
+                sourceMediaURL: source,
+                outputDirectory: directory,
+                maximumDuration: 1.75,
+                startTime: 0,
+                preprocessingMode: .filterOff
+            )
+        )
+        #expect(result.sourceStartTime == 0)
+        let samples = try readSamples(result.rawAudioURL)
+        #expect(samples.count == 28_000)
+        #expect(samples[0..<3_950].allSatisfy { abs($0) < 0.001 })
+        #expect(samples[4_100..<11_900].contains { abs($0) > 0.1 })
+        #expect(samples[12_100..<19_900].allSatisfy { abs($0) < 0.001 })
+        #expect(samples[20_100..<27_900].contains { abs($0) > 0.1 })
+    }
+
+    @Test("Canonical PCM window returns sample-aligned source start time")
+    func canonicalPCMWindowReturnsSampleAlignedSourceStartTime() async throws {
+        let directory = try fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("canonical.caf")
+        try writeCanonicalCAF(to: sourceURL, frameCount: 32_000)
+
+        let result = try await WhisperRecognitionMediaAudioExtractor().extractAudio(
+            request: WhisperRecognitionAudioExtractionRequest(
+                sourceMediaURL: sourceURL,
+                outputDirectory: directory,
+                maximumDuration: 0.5,
+                startTime: 0.25003,
+                preprocessingMode: .filterOff
+            )
+        )
+        #expect(result.sourceStartTime == 4_000.0 / 16_000.0)
+    }
+
+    private func writeConstantTone(to url: URL, frameCount: AVAudioFrameCount, amplitude: Float) throws {
+        let format = try #require(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 16_000,
+            channels: 1,
+            interleaved: false
+        ))
+        let file = try AVAudioFile(
+            forWriting: url,
+            settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: 16_000,
+                AVNumberOfChannelsKey: 1,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false
+            ],
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false
+        )
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount))
+        buffer.frameLength = frameCount
+        let samples = try #require(buffer.floatChannelData?[0])
+        for index in 0..<Int(frameCount) {
+            samples[index] = index.isMultiple(of: 2) ? amplitude : -amplitude
+        }
+        try file.write(from: buffer)
+    }
 }

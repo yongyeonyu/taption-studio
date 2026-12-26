@@ -21,7 +21,6 @@ enum BackgroundBurnedExportRuntime {
             throw BackgroundBurnedExportRuntimeError.invalidSnapshot
         }
         let directory = try await store.jobDirectoryURL(for: snapshot.jobID)
-        try await store.validateInputFiles(for: snapshot)
         job = try await store.validateCompletedChunks(job).0
         guard let outputConfiguration = snapshot.outputConfiguration,
               let renderResourcesSnapshot = snapshot.renderResources,
@@ -36,6 +35,23 @@ enum BackgroundBurnedExportRuntime {
                   $0.formatSignature == outputConfiguration.videoFormatSignature
               }) ?? true else {
             throw BackgroundBurnedExportRuntimeError.outputValidationFailed
+        }
+        if let outputArtifact = job.outputArtifact,
+           job.completedFrameCount == snapshot.totalFrameCount,
+           job.audioStageComplete {
+            _ = try await store.resolveArtifactURL(outputArtifact, jobID: snapshot.jobID)
+            job.phase = .delivering
+            job.inFlightRange = nil
+            job.phaseProgress = 1
+            try await store.save(job)
+            await report(job)
+            return job
+        }
+        let needsSourceInputs = job.completedFrameCount < snapshot.totalFrameCount
+            || !job.audioStageComplete
+            || (snapshot.loudnessNormalization?.enabled == true && job.loudnessCorrectionCount == 0)
+        if needsSourceInputs {
+            try await store.validateInputFiles(for: snapshot)
         }
         var renderResources = try SubtitleVideoExportRenderResources(
             snapshot: renderResourcesSnapshot,
@@ -68,21 +84,16 @@ enum BackgroundBurnedExportRuntime {
             throw BackgroundBurnedExportRuntimeError.invalidSnapshot
         }
 
-        if let outputArtifact = job.outputArtifact,
-           job.completedFrameCount == snapshot.totalFrameCount,
-           job.audioStageComplete {
-            _ = try await store.resolveArtifactURL(outputArtifact, jobID: snapshot.jobID)
-            job.phase = .delivering
-            job.inFlightRange = nil
-            job.phaseProgress = 1
-            try await store.save(job)
-            await report(job)
-            return job
+        var cachedSource: BurnedSubtitleVideoExportSource?
+        func resolveSource() async throws -> BurnedSubtitleVideoExportSource {
+            if let cachedSource { return cachedSource }
+            let resolved = try await makeSource(snapshot: snapshot, jobDirectory: directory)
+            cachedSource = resolved
+            return resolved
         }
-
-        let source = try await makeSource(snapshot: snapshot, jobDirectory: directory)
         let outputFPS = snapshot.framesPerSecond
         for range in ranges.dropFirst(job.completedChunks.count) {
+            let source = try await resolveSource()
             try Task.checkCancellation()
             job.phase = .renderingVideo
             job.inFlightRange = range
@@ -223,6 +234,7 @@ enum BackgroundBurnedExportRuntime {
         try await store.save(job)
         await report(job)
         if !job.audioStageComplete {
+            let source = try await resolveSource()
             if job.snapshot.loudnessNormalization?.enabled == true,
                !job.loudnessAnalysisComplete {
                 let duration = FrameTimeQuantizer.cmTime(for: snapshot.totalFrameCount, fps: outputFPS)
@@ -323,6 +335,16 @@ enum BackgroundBurnedExportRuntime {
             job.phaseProgress = 1
             try await store.save(job)
             await report(job)
+        }
+
+        if snapshot.loudnessNormalization?.enabled != true || job.loudnessCorrectionCount > 0 {
+            let reclaimedBytes = (try? await store.reclaimStagedInputs(for: snapshot.jobID)) ?? 0
+            AutomationLogger.shared.log("background_burned_export_storage_reclaimed", fields: [
+                "job_id": .string(snapshot.jobID.uuidString),
+                "stage": .string("before_assembly"),
+                "reclaimed_bytes": .int(Int(reclaimedBytes)),
+                "reclaimed_gb": .double(Double(reclaimedBytes) / 1_000_000_000)
+            ])
         }
 
         job.phase = .assembling
@@ -471,6 +493,15 @@ enum BackgroundBurnedExportRuntime {
         job.inFlightRange = nil
         job.phaseProgress = 1
         try await store.save(job)
+        let reclaimedAfterCommit = (try? await store.reclaimIntermediateStorageAfterOutputCommit(
+            for: snapshot.jobID
+        )) ?? 0
+        AutomationLogger.shared.log("background_burned_export_storage_reclaimed", fields: [
+            "job_id": .string(snapshot.jobID.uuidString),
+            "stage": .string("after_output_commit"),
+            "reclaimed_bytes": .int(Int(reclaimedAfterCommit)),
+            "reclaimed_gb": .double(Double(reclaimedAfterCommit) / 1_000_000_000)
+        ])
         AutomationLogger.shared.log("background_burned_output_artifact_committed", fields: [
             "job_id": .string(snapshot.jobID.uuidString),
             "run_generation": .string(job.executionGeneration.uuidString),
@@ -482,6 +513,38 @@ enum BackgroundBurnedExportRuntime {
         ])
         await report(job)
         return job
+    }
+
+    nonisolated static func cachedURLAssets(
+        for snapshot: BackgroundBurnedExportSnapshot,
+        jobDirectory: URL
+    ) throws -> (qualityAssets: [AVURLAsset], assetsByCanonicalURL: [URL: AVURLAsset]) {
+        var assetsByCanonicalURL: [URL: AVURLAsset] = [:]
+        var qualityAssets: [AVURLAsset] = []
+        qualityAssets.reserveCapacity(snapshot.mediaAssets.count)
+        for media in snapshot.mediaAssets {
+            let mediaURL = media.fileURL(in: jobDirectory)
+            let canonicalURL = mediaURL.standardizedFileURL.resolvingSymlinksInPath()
+            if let existing = assetsByCanonicalURL[canonicalURL] {
+                qualityAssets.append(existing)
+            } else {
+                let asset = AVURLAsset(url: mediaURL)
+                assetsByCanonicalURL[canonicalURL] = asset
+                qualityAssets.append(asset)
+            }
+        }
+        for clip in snapshot.clips {
+            guard let sourceURL = clip.sourceURL,
+                  sourceURL.isFileURL,
+                  FileManager.default.fileExists(atPath: sourceURL.path) else {
+                throw BackgroundBurnedExportRuntimeError.missingInput
+            }
+            let canonicalURL = sourceURL.standardizedFileURL.resolvingSymlinksInPath()
+            if assetsByCanonicalURL[canonicalURL] == nil {
+                assetsByCanonicalURL[canonicalURL] = AVURLAsset(url: sourceURL)
+            }
+        }
+        return (qualityAssets, assetsByCanonicalURL)
     }
 
     nonisolated static func makeSource(
@@ -499,9 +562,10 @@ enum BackgroundBurnedExportRuntime {
             return .fileURL(url)
         }
 
-        let qualityAssets = snapshot.mediaAssets.map {
-            AVURLAsset(url: $0.fileURL(in: jobDirectory))
-        }
+        let (qualityAssets, assetsByCanonicalURL) = try cachedURLAssets(
+            for: snapshot,
+            jobDirectory: jobDirectory
+        )
         let product = try await NLEMultisourceCompositionBuilder.buildProduct(
             clips: snapshot.clips,
             fillerClips: snapshot.fillerClips,
@@ -510,10 +574,12 @@ enum BackgroundBurnedExportRuntime {
             assetForClip: { clip in
                 guard let sourceURL = clip.sourceURL,
                       sourceURL.isFileURL,
-                      FileManager.default.fileExists(atPath: sourceURL.path) else {
+                      let asset = assetsByCanonicalURL[
+                        sourceURL.standardizedFileURL.resolvingSymlinksInPath()
+                      ] else {
                     throw BackgroundBurnedExportRuntimeError.missingInput
                 }
-                return AVURLAsset(url: sourceURL)
+                return asset
             },
             timelineFPS: snapshot.framesPerSecond,
             minimumTimelineFrames: snapshot.minimumTimelineFrames
@@ -777,12 +843,21 @@ enum BackgroundBurnedExportRuntime {
     }
 }
 
-enum BackgroundBurnedExportRuntimeError: LocalizedError {
+enum BackgroundBurnedExportRuntimeError: LocalizedError, Equatable {
     case invalidSnapshot
     case missingInput
     case outputFormatUnavailable
     case outputValidationFailed
-    case insufficientStorage
+    case insufficientStorage(requiredBytes: Int64? = nil, availableBytes: Int64? = nil)
+
+    nonisolated static func formattedByteCount(_ byteCount: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useGB, .useMB]
+        formatter.countStyle = .file
+        formatter.includesUnit = true
+        formatter.isAdaptive = true
+        return formatter.string(fromByteCount: max(0, byteCount))
+    }
 
     var errorDescription: String? {
         switch self {
@@ -794,8 +869,15 @@ enum BackgroundBurnedExportRuntimeError: LocalizedError {
             AppUIStrings.backgroundBurnedExportFormatUnavailableMessage
         case .outputValidationFailed:
             AppUIStrings.backgroundBurnedExportOutputValidationFailedMessage
-        case .insufficientStorage:
-            BatchCaptionQueueStrings.diskFull
+        case .insufficientStorage(let requiredBytes, let availableBytes):
+            if let requiredBytes, let availableBytes {
+                AppUIStrings.backgroundBurnedExportInsufficientStorageMessage(
+                    required: Self.formattedByteCount(requiredBytes),
+                    available: Self.formattedByteCount(availableBytes)
+                )
+            } else {
+                BatchCaptionQueueStrings.diskFull
+            }
         }
     }
 }

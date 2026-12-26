@@ -70,6 +70,9 @@ struct AITranslationPresentationTests {
         #expect(translationSource.contains("chatgpt.prepare"))
         #expect(translationSource.contains("chatgpt.import"))
         #expect(translationSource.contains("local_llm_model"))
+        #expect(translationSource.contains("field.auto_caption_menu.translation.language_search"))
+        #expect(translationSource.contains(".foregroundStyle(editorInterfaceSettings.palette.primaryText)"))
+        #expect(translationSource.contains(".tint(editorInterfaceSettings.palette.accentPrimary)"))
 
         let settingsSource = try String(contentsOf: repositoryURL(
             "ios/Taption/UI/Release/Features/AISettings/AISettingsProviderModelActionsView.swift"

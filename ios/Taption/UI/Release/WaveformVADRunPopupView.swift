@@ -128,6 +128,7 @@ struct WaveformVADRunPopupView: View {
     let clipAnalysisProgress: Double?
     let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     let canStartSpeakerRecognition: Bool
+    var hasSourceSubtitlesForTranslation: Bool = false
     /// Owner gate, relocated from 설정 › 음성 into the 화자 인식 tab. When off the
     /// tab stays visible and offers the switch, but no run can start the engine.
     let isSpeakerRecognitionEnabled: Bool
@@ -246,6 +247,7 @@ struct WaveformVADRunPopupView: View {
         clipAnalysisProgress: Double? = nil,
         clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail? = nil,
         canStartSpeakerRecognition: Bool = false,
+        hasSourceSubtitlesForTranslation: Bool = false,
         isSpeakerRecognitionEnabled: Bool = EditorInterfaceSettings.defaultSpeakerRecognitionEnabled,
         isSpeakerLearningEnabled: Bool = EditorInterfaceSettings.defaultSpeakerLearningEnabled,
         speakerDiarizationProgress: Double? = nil,
@@ -328,6 +330,7 @@ struct WaveformVADRunPopupView: View {
         self.clipAnalysisProgress = clipAnalysisProgress
         self.clipAnalysisProgressDetail = clipAnalysisProgressDetail
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
+        self.hasSourceSubtitlesForTranslation = hasSourceSubtitlesForTranslation
         self.isSpeakerRecognitionEnabled = isSpeakerRecognitionEnabled
         self.isSpeakerLearningEnabled = isSpeakerLearningEnabled
         self.speakerDiarizationProgress = speakerDiarizationProgress
@@ -1893,7 +1896,7 @@ struct WaveformVADRunPopupView: View {
             languageCandidates: subtitleTranslationLanguageCandidates,
             searchText: subtitleTranslationSearchText,
             sourceLanguageTag: subtitleTranslationSourceLanguageTag,
-            hasSourceSubtitles: canStartSpeakerRecognition,
+            hasSourceSubtitles: hasSourceSubtitlesForTranslation,
             onSetEnabled: onSetTranslationEnabled,
             onSetOutputStyle: onSetTranslationOutputStyle,
             onUpdateSearch: onUpdateTranslationSearch,

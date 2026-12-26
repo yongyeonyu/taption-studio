@@ -62,7 +62,43 @@ private struct SubtitleSpeakerFilterMenuPopoverFramePreferenceKey: PreferenceKey
     }
 }
 
-struct SubtitleEditorPanelView: View {
+struct SubtitleEditorPanelView: View, Equatable {
+    static func == (lhs: SubtitleEditorPanelView, rhs: SubtitleEditorPanelView) -> Bool {
+        lhs.subtitlesRevision == rhs.subtitlesRevision
+            && lhs.subtitles.count == rhs.subtitles.count
+            && (lhs.subtitlesRevision != 0 || lhs.subtitles == rhs.subtitles)
+            && lhs.committedPresentationCoordinator === rhs.committedPresentationCoordinator
+            && lhs.keyboardNavigationController === rhs.keyboardNavigationController
+            && lhs.sourceName == rhs.sourceName
+            && lhs.subtitleSourceFilename == rhs.subtitleSourceFilename
+            && lhs.isPlaying == rhs.isPlaying
+            && lhs.showsPlaybackSelectionChrome == rhs.showsPlaybackSelectionChrome
+            && lhs.activeSubtitleID == rhs.activeSubtitleID
+            && lhs.selectedSubtitleID == rhs.selectedSubtitleID
+            && lhs.visibleTarget == rhs.visibleTarget
+            && lhs.navigationFocusFrame == rhs.navigationFocusFrame
+            && lhs.overlappingSubtitleIDs == rhs.overlappingSubtitleIDs
+            && lhs.subtitleLintFindings == rhs.subtitleLintFindings
+            && lhs.lowConfidenceSubtitleIDs == rhs.lowConfidenceSubtitleIDs
+            && lhs.unsavedSubtitleChanges == rhs.unsavedSubtitleChanges
+            && lhs.subtitleStyleSettings == rhs.subtitleStyleSettings
+            && lhs.isPremiumActive == rhs.isPremiumActive
+            && lhs.showsSpeakerIcon == rhs.showsSpeakerIcon
+            && lhs.allowsEditing == rhs.allowsEditing
+            && lhs.hidesTopActions == rhs.hidesTopActions
+            && lhs.hidesTimeTags == rhs.hidesTimeTags
+            && lhs.usesEditModeRowPresentation == rhs.usesEditModeRowPresentation
+            && lhs.timelineMarkers == rhs.timelineMarkers
+            && lhs.activeEditingSubtitleEditorID == rhs.activeEditingSubtitleEditorID
+            && lhs.focusedSubtitleEditorID == rhs.focusedSubtitleEditorID
+            && lhs.suppressRowTextFocus == rhs.suppressRowTextFocus
+            && lhs.allowsActiveAutoScroll == rhs.allowsActiveAutoScroll
+            && lhs.scrollFollowSource == rhs.scrollFollowSource
+            && lhs.timelineMarkerFrames == rhs.timelineMarkerFrames
+            && lhs.timelineMarkersFPS == rhs.timelineMarkersFPS
+            && lhs.topMenuRailLift == rhs.topMenuRailLift
+    }
+
     @Environment(\.appUILocalization) private var appUILocalization
     let subtitles: [SubtitleSegment]
     let subtitlesRevision: Int
@@ -615,6 +651,14 @@ struct SubtitleEditorPanelView: View {
                                                     scrubTranscriptRowReuseToken(
                                                         for: segment
                                                     )
+                                                },
+                                                rowHeightProvider: { segment in
+                                                    viewportWindowCache.rowHeight(for: segment.id)
+                                                        ?? SubtitleEditorPanelLayoutMetrics.rowHeight(
+                                                            for: segment,
+                                                            settings: editorInterfaceSettings,
+                                                            maxLineCount: subtitleEditorDisplayMaxLineCount
+                                                        )
                                                 },
                                                 textSynchronizationStore:
                                                     keyboardNavigationController.textSynchronizationStore

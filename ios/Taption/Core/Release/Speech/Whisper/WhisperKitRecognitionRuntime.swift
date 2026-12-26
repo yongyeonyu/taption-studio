@@ -413,6 +413,8 @@ actor WhisperKitRecognitionRuntime {
         // S2/S3 stage still runs.
         timelineFramesPerSecond: Double? = nil,
         resumeStartTime: TimeInterval? = nil,
+        cutBoundaryTimes: [TimeInterval] = [],
+        maximumDecodeWindowDuration: TimeInterval? = 60,
         resourceGovernorStateProvider: (@MainActor @Sendable () -> WhisperRecognitionResourceGovernorState)? = nil
     ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
         let reportActivity = capturedActivityReporter()
@@ -435,7 +437,9 @@ actor WhisperKitRecognitionRuntime {
                         performanceProfile: performanceProfile,
                         windowStrategy: windowStrategy,
                         vadSpeechRanges: vadSpeechRanges,
-                        vadWindowPolicy: vadWindowPolicy
+                        vadWindowPolicy: vadWindowPolicy,
+                        cutBoundaryTimes: cutBoundaryTimes,
+                        maximumDecodeWindowDuration: maximumDecodeWindowDuration
                     )
                     var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
                     var progressController = WhisperRecognitionProgressController()
@@ -717,7 +721,7 @@ actor WhisperKitRecognitionRuntime {
                                     fromDecodedSegments: decodedSegments,
                                     jobID: jobID,
                                     windowID: item.window.id,
-                                    timeOffset: item.window.timeRange.start,
+                                    timeOffset: item.audioResult.sourceStartTime,
                                     isStable: false
                                 )
                                 let windowTiming = baseTimingContext
@@ -729,7 +733,7 @@ actor WhisperKitRecognitionRuntime {
                                     .withWordTimings(
                                         Self.subtitleWordTimings(
                                             fromDecodedSegments: decodedSegments,
-                                            timeOffset: item.window.timeRange.start
+                                            timeOffset: item.audioResult.sourceStartTime
                                         ),
                                         elapsed: transcriptionResult.timings?.wordTimestampsElapsed,
                                         alignmentRuns: transcriptionResult.timings?.timestampAlignmentRunCount,
@@ -877,7 +881,7 @@ actor WhisperKitRecognitionRuntime {
                             fromDecodedSegments: decodedSegments,
                             jobID: jobID,
                             windowID: window.id,
-                            timeOffset: window.timeRange.start,
+                            timeOffset: audioResult.sourceStartTime,
                             isStable: false
                         )
                         let windowTiming = baseTimingContext
@@ -889,7 +893,7 @@ actor WhisperKitRecognitionRuntime {
                             .withWordTimings(
                                 Self.subtitleWordTimings(
                                     fromDecodedSegments: decodedSegments,
-                                    timeOffset: window.timeRange.start
+                                    timeOffset: audioResult.sourceStartTime
                                 ),
                                 elapsed: transcriptionResults.last?.timings?.wordTimestampsElapsed,
                                 alignmentRuns: transcriptionResults.last?.timings?.timestampAlignmentRunCount,
@@ -1115,6 +1119,7 @@ actor WhisperKitRecognitionRuntime {
                 isFinalDecodeWindow: isFinalDecodeWindow,
                 startedAt: windowStartedAt,
                 extractionElapsed: extractionElapsed,
+                audioStartTime: audioResult.sourceStartTime,
                 audioExtractionRoute: audioResult.extractionRoute,
                 audioExtractionAttemptCount: audioResult.extractionAttemptCount,
                 audioExtractionRecoveredFailure: audioResult.recoveredFailure,
@@ -1364,7 +1369,7 @@ actor WhisperKitRecognitionRuntime {
                 fromDecodedSegments: decodedSegments,
                 jobID: jobID,
                 windowID: preparedRange.windowID,
-                timeOffset: preparedRange.range.start,
+                timeOffset: preparedRange.audioResult.sourceStartTime,
                 isStable: true
             )
             let rangeTiming = SubtitleTimingRefinementContext(
@@ -1388,7 +1393,7 @@ actor WhisperKitRecognitionRuntime {
             .withWordTimings(
                 Self.subtitleWordTimings(
                     fromDecodedSegments: decodedSegments,
-                    timeOffset: preparedRange.range.start
+                    timeOffset: preparedRange.audioResult.sourceStartTime
                 ),
                 elapsed: transcriptionResult.timings?.wordTimestampsElapsed,
                 alignmentRuns: transcriptionResult.timings?.timestampAlignmentRunCount,
@@ -1734,6 +1739,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         let isFinalDecodeWindow: Bool
         let startedAt: TimeInterval
         let extractionElapsed: TimeInterval
+        let audioStartTime: TimeInterval
         let audioExtractionRoute: WhisperRecognitionAudioExtractionRoute
         let audioExtractionAttemptCount: Int
         let audioExtractionRecoveredFailure: WhisperRecognitionAudioExtractionFailure?
@@ -1832,6 +1838,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         isFinalDecodeWindow: Bool,
         startedAt: TimeInterval,
         extractionElapsed: TimeInterval,
+        audioStartTime: TimeInterval? = nil,
         audioExtractionRoute: WhisperRecognitionAudioExtractionRoute = .assetReaderWriter,
         audioExtractionAttemptCount: Int = 1,
         audioExtractionRecoveredFailure: WhisperRecognitionAudioExtractionFailure? = nil,
@@ -1846,6 +1853,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
             isFinalDecodeWindow: isFinalDecodeWindow,
             startedAt: startedAt,
             extractionElapsed: extractionElapsed,
+            audioStartTime: audioStartTime ?? decodeWindow.decodeRange.start,
             audioExtractionRoute: audioExtractionRoute,
             audioExtractionAttemptCount: audioExtractionAttemptCount,
             audioExtractionRecoveredFailure: audioExtractionRecoveredFailure,
@@ -2010,7 +2018,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
             fromDecodedSegments: segments,
             jobID: jobID,
             windowID: batchWindowID,
-            timeOffset: context.decodeWindow.decodeRange.start,
+            timeOffset: context.audioStartTime,
             isStable: false,
             sequenceOffset: sequenceOffset
         )
@@ -2029,7 +2037,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
             .withWordTimings(
                 WhisperKitRecognitionRuntime.subtitleWordTimings(
                     fromDecodedSegments: segments,
-                    timeOffset: context.decodeWindow.decodeRange.start
+                    timeOffset: context.audioStartTime
                 ),
                 elapsed: timings?.wordTimestampsElapsed,
                 alignmentRuns: timings?.timestampAlignmentRunCount,

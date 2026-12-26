@@ -520,6 +520,17 @@ nonisolated struct NLESourceSubtitleOverlay: Equatable, Codable, Sendable {
             .sorted(by: NLESourceSubtitleEntry.entryOrder)
     }
 
+    /// Pre-normalized initializer used by `O(log R + R)` sorted-splice updates
+    /// so single-row edits avoid rebuilding dictionaries, sets and re-sorting
+    /// both arrays on every keystroke.
+    private init(
+        normalizedRevisions: [NLESourceSubtitleRevision],
+        normalizedInsertions: [NLESourceSubtitleEntry]
+    ) {
+        self.revisions = normalizedRevisions
+        self.insertions = normalizedInsertions
+    }
+
     /// Same reason as `NLESourceSubtitleEntry`: a decoded overlay is normalized
     /// (ill-formed revisions dropped, duplicates collapsed, both arrays sorted)
     /// so restore cannot smuggle in an ordering the encoder would never produce.
@@ -550,10 +561,32 @@ nonisolated struct NLESourceSubtitleOverlay: Equatable, Codable, Sendable {
 
     /// Records an edit of a raw caption. The replacement keeps the raw id, which
     /// is what makes the edit stick across reopen and re-trim.
+    /// Binary-searches the already-sorted `revisions` array by `entryID.uuidString`
+    /// so single-row edits avoid dictionary/set allocation and full re-sorting.
     func applyingEdit(_ entry: NLESourceSubtitleEntry) -> NLESourceSubtitleOverlay {
-        NLESourceSubtitleOverlay(
-            revisions: revisions.filter { $0.entryID != entry.id } + [.edited(entry)],
-            insertions: insertions
+        let replacement = NLESourceSubtitleRevision.edited(entry)
+        guard replacement.isWellFormed else { return self }
+        let targetKey = replacement.entryID.uuidString
+        var low = 0
+        var high = revisions.count
+        while low < high {
+            let mid = (low + high) >> 1
+            let midKey = revisions[mid].entryID.uuidString
+            if midKey < targetKey {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        var nextRevisions = revisions
+        if low < nextRevisions.count, nextRevisions[low].entryID == replacement.entryID {
+            nextRevisions[low] = replacement
+        } else {
+            nextRevisions.insert(replacement, at: low)
+        }
+        return NLESourceSubtitleOverlay(
+            normalizedRevisions: nextRevisions,
+            normalizedInsertions: insertions
         )
     }
 

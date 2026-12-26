@@ -6,8 +6,8 @@ nonisolated enum SubtitleTranslationOutputStyle: String, Codable, CaseIterable, 
 
     var maximumTargetCount: Int {
         switch self {
-        case .translatedOnly: 5
-        case .translationAndOriginal: 1
+        case .translatedOnly, .translationAndOriginal:
+            Int.max
         }
     }
 }

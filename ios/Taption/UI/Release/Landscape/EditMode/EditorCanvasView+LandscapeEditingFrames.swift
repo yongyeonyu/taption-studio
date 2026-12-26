@@ -544,6 +544,7 @@ extension EditorCanvasView {
                     clipTrimSnapCandidateProvider: onResolveClipTrimSnapCandidates,
                     speechCleanupCoordinator: speechCleanupCoordinator
                 )
+                .equatable()
                 .frame(height: waveformHeight)
 
                 SubtitleSegmentsPanelView(

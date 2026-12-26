@@ -2991,6 +2991,58 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionStartingStatusMessage",
+      "source": "Starting Auto Caption...",
+      "eng": "Starting Auto Caption...",
+      "kor": "자동 자막 생성을 시작합니다...",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationUnlimitedTargetsDetail",
+      "source": "Select one or more languages to translate together.",
+      "eng": "Select one or more languages to translate together.",
+      "kor": "번역할 언어를 여러 개 선택해 한 번에 번역할 수 있습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationSRTExportCompletedTemplate",
+      "source": "Exported {count} translated SRT files.",
+      "eng": "Exported {count} translated SRT files.",
+      "kor": "번역 SRT 자막 {count}개 파일을 내보냈습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationTracksAutosavedMessage",
+      "source": "Saved translated subtitles automatically.",
+      "eng": "Saved translated subtitles automatically.",
+      "kor": "번역 자막을 자동으로 저장했습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

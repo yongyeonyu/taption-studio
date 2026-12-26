@@ -19,12 +19,18 @@ nonisolated enum WhisperRecognitionEmptyGapPolicy {
 
     static func windows(
         enabled: Bool, rows: [WhisperRecognitionDraftRow],
-        protectedRanges: [RecognitionTimeRange], duration: Double, fps: Double
+        protectedRanges: [RecognitionTimeRange], duration: Double, fps: Double,
+        cutBoundaryTimes: [TimeInterval] = []
     ) -> [WhisperRecognitionEmptyGapWindow] {
         guard enabled, duration.isFinite, duration > 0, fps.isFinite, fps > 0,
               duration * fps < Double(Int.max), maximumWindowSeconds * fps < Double(Int.max) else { return [] }
         let total = Int((duration * fps).rounded(.down))
         let limit = max(1, Int((maximumWindowSeconds * fps).rounded(.down)))
+        let cutFrames = cutBoundaryTimes
+            .filter { $0.isFinite && $0 > 0 && $0 < duration }
+            .map { Int(($0 * fps).rounded()) }
+            .filter { $0 > 0 && $0 < total }
+            .sorted()
         let occupied = rows.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map { RecognitionTimeRange(start: $0.start, end: $0.end) } + protectedRanges
         let frames = occupied.compactMap { range -> Range<Int>? in
@@ -37,7 +43,10 @@ nonisolated enum WhisperRecognitionEmptyGapPolicy {
         var result: [WhisperRecognitionEmptyGapWindow] = []
         func appendGap(until end: Int) {
             while cursor < end {
-                let upper = cursor + min(limit, end - cursor)
+                var upper = cursor + min(limit, end - cursor)
+                if let interiorCut = cutFrames.first(where: { $0 > cursor && $0 < upper }) {
+                    upper = interiorCut
+                }
                 result.append(.init(startFrame: cursor, endFrame: upper, fps: fps))
                 cursor = upper
             }
@@ -66,13 +75,20 @@ nonisolated enum WhisperRecognitionEmptyGapPolicy {
             guard end > start else { continue }
             let lower = Double(start) / window.fps
             let upper = Double(end) / window.fps
+            let candidateRow = WhisperRecognitionDraftRow(
+                id: row.id, start: lower, end: upper, text: row.text,
+                speakerID: row.speakerID, confidence: row.confidence,
+                state: .finalized, sourceWindowID: row.sourceWindowID
+            )
             guard !protectedRanges.contains(where: { overlaps(lower, upper, $0.start, $0.end) }),
                   !(occupied + accepted).contains(where: {
                       $0.id == row.id || overlaps(lower, upper, $0.start, $0.end)
-                  }) else { continue }
-            accepted.append(.init(id: row.id, start: lower, end: upper, text: row.text,
-                                  speakerID: row.speakerID, confidence: row.confidence,
-                                  state: .finalized, sourceWindowID: row.sourceWindowID))
+                  }),
+                  !SubtitleDocumentDeduplicationPolicy.isDuplicateOfExisting(
+                    candidateRow,
+                    in: occupied + accepted
+                  ) else { continue }
+            accepted.append(candidateRow)
         }
         return accepted
     }

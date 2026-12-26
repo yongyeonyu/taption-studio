@@ -37,7 +37,12 @@ nonisolated enum DecorHandwritingCapture {
     /// HWPAD1213: `frameWidth` canvas points stand for the video's width. Ink
     /// wider than that is fitted to the width of the video.
     static func drawing(
-        from strokes: [RawStroke], frameWidth: CGFloat, playback: DecorDrawing.Playback, speed: Double = 1
+        from strokes: [RawStroke],
+        frameWidth: CGFloat,
+        playback: DecorDrawing.Playback,
+        speed: Double = 1,
+        backdrop: DecorDrawing.Backdrop? = nil,
+        soundEffectID: String? = nil
     ) -> DecorDrawing? {
         let inked = strokes.filter { !$0.samples.isEmpty }
         guard !inked.isEmpty, frameWidth > 1 else { return nil }
@@ -71,7 +76,9 @@ nonisolated enum DecorHandwritingCapture {
             widthFraction: width / frame,
             aspectRatio: width / height,
             playback: playback,
-            speed: speed
+            speed: speed,
+            backdrop: backdrop,
+            soundEffectID: soundEffectID
         ).normalized()
     }
 }
@@ -101,16 +108,83 @@ nonisolated enum DecorHandwritingPadLayout {
 
     /// Convert the editor’s measured touch widget from window coordinates.
     /// A collapsed widget still gets a writing strip above the safe edge.
-    static func trackpad(measured: CGRect?, container: CGRect) -> CGRect {
+    /// When `rows >= 2` (EMOHW1226 1C full M×N grid), the pad expands vertically
+    /// so every row fits comfortably on one screen without clipping.
+    static func trackpad(measured: CGRect?, container: CGRect, rows: Int = 1) -> CGRect {
         let width = max(1, container.width)
         let height = max(1, container.height)
         let strip = measured?.intersection(container) ?? .null
         let useStrip = !strip.isNull && strip.width >= 160 && strip.height >= 40
         let bottom = useStrip ? strip.maxY - container.minY : height - 6
-        let h = min(max(1, height - 120), max(100, useStrip ? strip.height : height * 0.27))
+        let baseHeight = useStrip ? strip.height : height * 0.27
+        let desiredHeight = rows >= 2 ? max(baseHeight, CGFloat(rows) * 92) : baseHeight
+        let maxHeight = rows >= 2 ? max(100, height - 220) : max(1, height - 120)
+        let h = min(maxHeight, max(100, desiredHeight))
         return CGRect(x: useStrip ? strip.minX - container.minX : 4,
                       y: min(height - h, max(112, bottom - h)),
                       width: useStrip ? strip.width : max(1, width - 8), height: h)
+    }
+
+    /// EMOHW1226 (1C): metrics for a fixed `rows × columns` square cell grid
+    /// that fits completely inside `viewport` without horizontal scrolling.
+    nonisolated struct GridMetrics: Equatable, Sendable {
+        var columns: Int
+        var rows: Int
+        var cell: CGFloat
+        var gap: CGFloat
+        var originX: CGFloat
+        var originY: CGFloat
+        var pitch: CGFloat { cell + gap }
+    }
+
+    static func gridMetrics(viewport: CGSize, columns: Int, rows: Int) -> GridMetrics {
+        let cols = min(max(1, columns), 20)
+        let rws = min(max(1, rows), 5)
+        let inset: CGFloat = 10
+        let availW = max(16, viewport.width - inset * 2)
+        let availH = max(16, viewport.height - inset * 2)
+        let denomW = CGFloat(cols) + CGFloat(max(0, cols - 1)) * gapFraction
+        let denomH = CGFloat(rws) + CGFloat(max(0, rws - 1)) * gapFraction
+        let cell = max(16, min(availW / max(1, denomW), availH / max(1, denomH)))
+        let gap = cell * gapFraction
+        let totalW = CGFloat(cols) * cell + CGFloat(max(0, cols - 1)) * gap
+        let totalH = CGFloat(rws) * cell + CGFloat(max(0, rws - 1)) * gap
+        return GridMetrics(
+            columns: cols,
+            rows: rws,
+            cell: cell,
+            gap: gap,
+            originX: max(inset, (viewport.width - totalW) / 2),
+            originY: max(inset, (viewport.height - totalH) / 2)
+        )
+    }
+
+    static func gridCellRect(row: Int, column: Int, _ metrics: GridMetrics) -> CGRect {
+        CGRect(
+            x: metrics.originX + CGFloat(column) * metrics.pitch,
+            y: metrics.originY + CGFloat(row) * metrics.pitch,
+            width: metrics.cell,
+            height: metrics.cell
+        )
+    }
+
+    static func gridFrameWidth(_ metrics: GridMetrics) -> CGFloat {
+        max(1, CGFloat(metrics.columns) * metrics.pitch - metrics.gap)
+    }
+
+    static let trackpadDockRowHeight: CGFloat = 48
+    static let trackpadDockRowSpacing: CGFloat = 6
+    static let trackpadDockPadGap: CGFloat = 6
+    static let trackpadDockHeight: CGFloat = trackpadDockRowHeight * 2 + trackpadDockRowSpacing
+
+    /// HWDOCK1226: keeps all handwriting tools and pinned cancel/done buttons
+    /// directly above the writing pad, leaving the upper video area clear.
+    static func trackpadDockFrame(pad: CGRect, containerSize: CGSize) -> CGRect {
+        let inset: CGFloat = 6
+        let width = max(1, containerSize.width - inset * 2)
+        let maxY = max(trackpadDockHeight, pad.minY - trackpadDockPadGap)
+        let minY = max(0, maxY - trackpadDockHeight)
+        return CGRect(x: inset, y: minY, width: width, height: trackpadDockHeight)
     }
 
     static func metrics(viewport: CGSize) -> Metrics {
@@ -174,17 +248,37 @@ final class DecorHandwritingCanvasUIView: UIView {
         didSet { if showsGuide != oldValue { setNeedsDisplay() } }
     }
     var quickShapeEnabled = true
+    var gridColumns = 6 {
+        didSet { if gridColumns != oldValue { setNeedsDisplay() } }
+    }
+    var gridRows = 1 {
+        didSet { if gridRows != oldValue { setNeedsDisplay() } }
+    }
+    var usesFixedGrid = false {
+        didSet { if usesFixedGrid != oldValue { setOffset(0, animated: false); setNeedsDisplay() } }
+    }
+    var backdrop: DecorDrawing.Backdrop?
+    var soundEffectID: String?
     var contentWidth: CGFloat = 0 {
         didSet { if contentWidth != oldValue { setOffset(offset, animated: false) } }
     }
     weak var previewOwner: DecorCoordinator?
     private var erasedBaseline: [DecorHandwritingCapture.RawStroke]?
 
+    var activeFrameWidth: CGFloat {
+        if usesFixedGrid {
+            return DecorHandwritingPadLayout.gridFrameWidth(
+                DecorHandwritingPadLayout.gridMetrics(viewport: bounds.size, columns: gridColumns, rows: gridRows)
+            )
+        }
+        return DecorHandwritingPadLayout.frameWidth(metrics)
+    }
+
     func previewItem(at frame: Int) -> DecorItem? {
         guard bounds.width > 1, bounds.height > 1,
               let drawing = DecorHandwritingCapture.drawing(
-                from: strokes, frameWidth: DecorHandwritingPadLayout.frameWidth(metrics),
-                playback: .none) else { return nil }
+                from: strokes, frameWidth: activeFrameWidth,
+                playback: .none, backdrop: backdrop, soundEffectID: soundEffectID) else { return nil }
         return DecorItem(id: "handwriting-preview", startFrame: frame, endFrameExclusive: frame + 1,
                          layer: DecorLimits.maximumLayer, content: .drawing(drawing))
     }
@@ -523,6 +617,52 @@ final class DecorHandwritingCanvasUIView: UIView {
     /// cross through its middle, so each character lands in its own cell at
     /// the same size.
     private func drawGuide(in context: CGContext) {
+        if usesFixedGrid {
+            let gm = DecorHandwritingPadLayout.gridMetrics(
+                viewport: bounds.size, columns: gridColumns, rows: gridRows
+            )
+            let spacing = gm.pitch / CGFloat(DecorHandwritingPadLayout.dotsPerPitch)
+            context.saveGState()
+            if spacing > 2 {
+                context.setFillColor(guideColor.withAlphaComponent(0.16).cgColor)
+                let dot: CGFloat = 1.6
+                var x = gm.originX.truncatingRemainder(dividingBy: spacing)
+                if x < 0 { x += spacing }
+                while x <= bounds.width {
+                    var y = gm.originY.truncatingRemainder(dividingBy: spacing)
+                    if y < 0 { y += spacing }
+                    while y <= bounds.height {
+                        context.fillEllipse(in: CGRect(x: x - dot / 2, y: y - dot / 2, width: dot, height: dot))
+                        y += spacing
+                    }
+                    x += spacing
+                }
+            }
+            for row in 0..<gm.rows {
+                for col in 0..<gm.columns {
+                    let cell = DecorHandwritingPadLayout.gridCellRect(row: row, column: col, gm)
+                    let box = UIBezierPath(roundedRect: cell, cornerRadius: max(4, gm.cell * 0.06))
+                    context.setFillColor(guideColor.withAlphaComponent(0.035).cgColor)
+                    context.addPath(box.cgPath)
+                    context.fillPath()
+                    context.setStrokeColor(guideColor.withAlphaComponent(0.22).cgColor)
+                    context.setLineWidth(1)
+                    context.addPath(box.cgPath)
+                    context.strokePath()
+                    let crossInset = min(6, gm.cell * 0.14)
+                    context.setStrokeColor(guideColor.withAlphaComponent(0.12).cgColor)
+                    context.setLineDash(phase: 0, lengths: [4, 5])
+                    context.move(to: CGPoint(x: cell.midX, y: cell.minY + crossInset))
+                    context.addLine(to: CGPoint(x: cell.midX, y: cell.maxY - crossInset))
+                    context.move(to: CGPoint(x: cell.minX + crossInset, y: cell.midY))
+                    context.addLine(to: CGPoint(x: cell.maxX - crossInset, y: cell.midY))
+                    context.strokePath()
+                    context.setLineDash(phase: 0, lengths: [])
+                }
+            }
+            context.restoreGState()
+            return
+        }
         let metrics = metrics
         let pitch = metrics.pitch
         let spacing = pitch / CGFloat(DecorHandwritingPadLayout.dotsPerPitch)
@@ -580,6 +720,11 @@ private struct DecorHandwritingCanvas: UIViewRepresentable {
     let isEraserActive: Bool
     let showsGuide: Bool
     let quickShapeEnabled: Bool
+    let gridColumns: Int
+    let gridRows: Int
+    let usesFixedGrid: Bool
+    let backdrop: DecorDrawing.Backdrop?
+    let soundEffectID: String?
     let previewOwner: DecorCoordinator?
     let onStrokesCommitted: ([DecorHandwritingCapture.RawStroke]) -> Void
 
@@ -596,6 +741,11 @@ private struct DecorHandwritingCanvas: UIViewRepresentable {
         view.isEraserActive = isEraserActive
         view.showsGuide = showsGuide
         view.quickShapeEnabled = quickShapeEnabled
+        view.gridColumns = gridColumns
+        view.gridRows = gridRows
+        view.usesFixedGrid = usesFixedGrid
+        view.backdrop = backdrop
+        view.soundEffectID = soundEffectID
         if view.guideColor != guideColor {
             view.guideColor = guideColor
             view.setNeedsDisplay()
@@ -618,6 +768,15 @@ nonisolated enum DecorHandwritingStageInputPolicy {
     static let shieldsVideoStage = true
 }
 
+/// HWDOCK1226: reports key handwriting toolbar control frames in global coordinates.
+struct DecorHandwritingControlFramePreferenceKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
 /// The handwriting screen: nearly full-screen edge-to-edge drawing canvas
 /// (Procreate / Apple Notes / Freeform style) with floating compact tool pills,
 /// full Undo/Redo, stroke eraser, toggleable character grid, QuickShape snap,
@@ -627,6 +786,7 @@ struct DecorHandwritingSheet: View {
     let onCancel: () -> Void
     var previewOwner: DecorCoordinator? = nil
     var trackpadFrame: CGRect? = nil
+    @ObservedObject var preferences: DecorHandwritingPreferencesStore = .shared
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -660,7 +820,18 @@ struct DecorHandwritingSheet: View {
         DecorHandwritingPadLayout.metrics(viewport: padSize)
     }
 
+    private var usesFixedGrid: Bool {
+        preferences.maxRows > 1 || preferences.maxColumns != 6
+    }
+
+    private var gridMetrics: DecorHandwritingPadLayout.GridMetrics {
+        DecorHandwritingPadLayout.gridMetrics(
+            viewport: padSize, columns: preferences.maxColumns, rows: preferences.maxRows
+        )
+    }
+
     private var contentWidth: CGFloat {
+        if usesFixedGrid { return max(1, padSize.width) }
         let count = DecorHandwritingPadLayout.cellCount(
             viewportWidth: padSize.width, inkMaxX: DecorHandwritingPadLayout.inkMaxX(strokes), metrics)
         return DecorHandwritingPadLayout.contentWidth(
@@ -674,9 +845,17 @@ struct DecorHandwritingSheet: View {
     /// What ✓ adds, and what the preview shows.
     private var drawing: DecorDrawing? {
         guard padSize.width > 1 else { return nil }
+        let frameWidth = usesFixedGrid
+            ? DecorHandwritingPadLayout.gridFrameWidth(gridMetrics)
+            : DecorHandwritingPadLayout.frameWidth(metrics)
         return DecorHandwritingCapture.drawing(
-            from: strokes, frameWidth: DecorHandwritingPadLayout.frameWidth(metrics),
-            playback: replaysAsWritten ? .asWritten : .none, speed: speed.speed)
+            from: strokes,
+            frameWidth: frameWidth,
+            playback: replaysAsWritten ? .asWritten : .none,
+            speed: speed.speed,
+            backdrop: preferences.backdrop,
+            soundEffectID: preferences.soundEffectID
+        )
     }
 
     private func commitStrokes(_ next: [DecorHandwritingCapture.RawStroke]) {
@@ -823,10 +1002,13 @@ struct DecorHandwritingSheet: View {
 
             Spacer(minLength: 4)
 
-            ScrollView(.horizontal, showsIndicators: false) {
+            ViewThatFits(in: .horizontal) {
                 penTools
+                ScrollView(.horizontal, showsIndicators: false) {
+                    penTools
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
             .frame(height: TaptionControlMetrics.minimumTouchTargetHeight + 4)
 
             Spacer(minLength: 4)
@@ -845,7 +1027,7 @@ struct DecorHandwritingSheet: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(palette.panelBackground)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 36, height: 36)
                         .background(Circle().fill(
                             strokes.isEmpty ? palette.chromeInk(0.25) : palette.menuSelectionAccent))
                         .frame(
@@ -855,6 +1037,14 @@ struct DecorHandwritingSheet: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(strokes.isEmpty)
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: DecorHandwritingControlFramePreferenceKey.self,
+                            value: ["done": proxy.frame(in: .global)]
+                        )
+                    }
+                )
                 .accessibilityLabel(text(AppUIStrings.decorHandwritingDoneTitle))
                 .accessibilityIdentifier("button.decor.handwriting.done")
             }
@@ -864,25 +1054,34 @@ struct DecorHandwritingSheet: View {
     private var trackpadEditor: some View {
         GeometryReader { proxy in
             let area = DecorHandwritingPadLayout.trackpad(
-                measured: trackpadFrame, container: proxy.frame(in: .global))
+                measured: trackpadFrame, container: proxy.frame(in: .global), rows: preferences.maxRows)
+            let dock = DecorHandwritingPadLayout.trackpadDockFrame(
+                pad: area, containerSize: proxy.size)
             ZStack(alignment: .topLeading) {
                 Color.clear.contentShape(Rectangle()).onTapGesture {}
                 pad
                     .frame(width: area.width, height: area.height)
                     .position(x: area.midX, y: area.midY)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    bottomDock.padding(.horizontal, 6)
+                VStack(spacing: DecorHandwritingPadLayout.trackpadDockRowSpacing) {
+                    topBar
+                        .frame(height: DecorHandwritingPadLayout.trackpadDockRowHeight)
+                    ViewThatFits(in: .horizontal) {
+                        bottomDock
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            bottomDock
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                    }
+                    .frame(height: DecorHandwritingPadLayout.trackpadDockRowHeight)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: 52)
-                .position(x: proxy.size.width / 2, y: area.minY - 28)
-                if showsPreview, !strokes.isEmpty, area.minY > 220 {
+                .frame(width: dock.width, height: dock.height)
+                .position(x: dock.midX, y: dock.midY)
+                if showsPreview, !strokes.isEmpty, dock.minY >= 96 {
                     DecorHandwritingPreview(drawing: drawing)
                         .frame(width: 144, height: 81)
-                        .position(x: proxy.size.width - 80, y: area.minY - 103)
+                        .position(x: proxy.size.width - 80, y: dock.minY - 48.5)
                         .allowsHitTesting(false)
                 }
-                topBar.padding(.horizontal, 6).padding(.top, 4)
             }
         }
         .background(VideoSurfaceControlExclusion().ignoresSafeArea())
@@ -904,7 +1103,13 @@ struct DecorHandwritingSheet: View {
                     strokes: $strokes, offset: $offset, contentWidth: contentWidth, tool: tool,
                     colorHex: colorHex, lineWidth: lineWidth, guideColor: .white,
                     isEraserActive: isEraserActive, showsGuide: showsGuide,
-                    quickShapeEnabled: quickShapeEnabled, previewOwner: previewOwner,
+                    quickShapeEnabled: quickShapeEnabled,
+                    gridColumns: preferences.maxColumns,
+                    gridRows: preferences.maxRows,
+                    usesFixedGrid: usesFixedGrid,
+                    backdrop: preferences.backdrop,
+                    soundEffectID: preferences.soundEffectID,
+                    previewOwner: previewOwner,
                     onStrokesCommitted: commitStrokes)
                     .onAppear { padSize = proxy.size }
                     .onChange(of: proxy.size) { _, size in padSize = size }
@@ -1055,6 +1260,16 @@ struct DecorHandwritingSheet: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background(
+            GeometryReader { proxy in
+                if id == "cancel" {
+                    Color.clear.preference(
+                        key: DecorHandwritingControlFramePreferenceKey.self,
+                        value: ["cancel": proxy.frame(in: .global)]
+                    )
+                }
+            }
+        )
         .accessibilityLabel(text(label))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("button.decor.handwriting.\(id)")

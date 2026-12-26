@@ -7,6 +7,7 @@ nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sen
     /// source samples, cut GOPs re-encoded, subtitles as a soft track.
     case smartCutVideo
     case srt
+    case translatedSRT
     case webVTT
     /// CMP-003: display-only transcript text built from the current subtitles.
     case transcriptText
@@ -20,7 +21,7 @@ nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sen
         switch self {
         case .transcriptText, .transcriptMarkdown, .qcReportCSV, .qcReportText:
             true
-        case .transparentMOV, .videoWithSubtitles, .smartCutVideo, .srt, .webVTT:
+        case .transparentMOV, .videoWithSubtitles, .smartCutVideo, .srt, .translatedSRT, .webVTT:
             false
         }
     }
@@ -29,7 +30,7 @@ nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sen
     /// video render or project save.
     var isDirectSubtitleFileExport: Bool {
         switch self {
-        case .srt, .webVTT, .transcriptText, .transcriptMarkdown, .qcReportCSV, .qcReportText:
+        case .srt, .translatedSRT, .webVTT, .transcriptText, .transcriptMarkdown, .qcReportCSV, .qcReportText:
             true
         case .transparentMOV, .videoWithSubtitles, .smartCutVideo:
             false
@@ -38,6 +39,7 @@ nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sen
 }
 
 struct SubtitleStyleFooterExportPopupView: View {
+    var isTranslatedSRTEnabled: Bool = false
     let onExport: (SubtitleStyleFooterExportDestination) -> Void
     let onDismiss: () -> Void
 
@@ -184,6 +186,19 @@ struct SubtitleStyleFooterExportPopupView: View {
             }
             .accessibilityIdentifier(
                 "button.subtitle_style.footer_export.srt"
+            )
+
+            STTPopupCommandButton(
+                title: AppUIStrings.subtitleStyleExportTranslatedSRTTitle,
+                systemImage: "doc.on.doc",
+                isEnabled: isTranslatedSRTEnabled
+            ) {
+                onExport(.translatedSRT)
+            }
+            .disabled(!isTranslatedSRTEnabled)
+            .taptionDisabledAppearance(!isTranslatedSRTEnabled)
+            .accessibilityIdentifier(
+                "button.subtitle_style.footer_export.translatedSRT"
             )
 
             STTPopupCommandButton(

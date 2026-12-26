@@ -266,7 +266,9 @@ extension ContentViewModel {
             selectAdjacentVoiceScriptSegment(direction: direction)
             return
         }
-        let candidates = editorSubtitles
+        let candidates = nleTimelineDisplay.isCompressed
+            ? timelineSubtitlesOnDrawnTimeline
+            : editorSubtitles
         guard !candidates.isEmpty else { return }
         let activeID = selectedSubtitleID
         let activeIndex = activeID.flatMap { id in

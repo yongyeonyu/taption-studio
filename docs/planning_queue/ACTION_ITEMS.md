@@ -15,7 +15,7 @@ closes a physical gate. **AGENT** = an agent can do and prove it alone.
 **OWNER** = only 대표님 can do or decide it; prepare everything, then ask as
 multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 
-## Current state (2026-12-24)
+## Current state (2026-12-26)
 
 - **On sale:** 00.03.79 (387), iPad-only, paid upfront (read 2026-12-04:
   KR 22,000원, US$14.99), no in-app purchase. App Store read 2026-12-08:
@@ -24,29 +24,26 @@ multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 - **TestFlight only, none submitted for review:** 00.03.80 (388), 00.03.81
   (389, 2026-12-10), 00.03.82 (390, 2026-12-11), 00.03.85 (393,
   2026-12-14, PR #99 `8ef4f904d`), 00.03.92 (400, 2026-12-20), 00.03.92
-  (401, 2026-12-21), 00.03.93 (402, 2026-12-23, `7af2a299b`), and
-  **00.03.94 (403, 2026-12-24, `04381c696`)**, each VALID/VALID
-  (`ios/Reports/TestFlight/<version>-<build>.json`). 00.03.94 (403) returned
-  `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
-  `BUILD-AUDIENCE-TYPE: APP_STORE_ELIGIBLE`
-  (`DELIVERY-UUID: d8d6f142-d197-4817-a370-74f2908cd2ea`,
-  `ios/Reports/TF4031224/result.md`). None of these builds was submitted for
-  App Review.
+  (401, 2026-12-21), 00.03.93 (402, 2026-12-23, `7af2a299b`), 00.03.94
+  (403, 2026-12-24, `04381c696`), and **00.03.95 (404, 2026-12-25,
+  `dead3cf09`)**, each VALID/VALID (`ios/Reports/TestFlight/<version>-<build>.json`).
+  00.03.95 (404) recorded `buildStatus: VALID`, `importStatus: VALID`,
+  `deliveryID: ff8632e6-702a-4281-8695-b697c3df716c` (recorded in `942813ea6`).
+  None of these builds was submitted for App Review.
 - **Last physical-device read:** `FINALiER (com.taption.studio)` on iPad Pro
-  was over-installed and read back at `00.03.94 (403)` on 2026-12-24
-  (`00008112-000964980E45401E`, Debug `-O`, `Documents` `876 → 876`,
-  `ios/Reports/BGRESM1224/result.md`). On 2026-12-22,
+  was over-installed and read back at `00.04.12 (421)` on 2026-12-26
+  (`00008112-000964980E45401E`, Debug `-O`, `Documents` `968 → 968`,
+  `missing=0`, `LAUNCH_STATUS=OK`, screenshot `2732x2048`,
+  `ios/Reports/ENDGAP1226/result.md`). On 2026-12-22,
   `Taption Tests (com.taption.studio.tests)` `00.03.93 (402)` was installed
   and read back on iPhone 18 Pro Max (`00008160-000E195A1140000A`,
-  `ios/Reports/IPH18D1222/result.md`). No TestFlight device install/readback
-  has been performed for `FINALiER` `00.03.94 (403)`.
+  `ios/Reports/IPH18D1222/result.md`).
 - **Current main version:** read `AppVersion.current` and the matching active
   note in `docs/release_notes/` for the candidate and its gates.
-  Since 393 it adds the full-screen handwriting pad and clean-room ink engine
-  (`HWUX1215`), emoticon playhead/VoiceOver/pen badge (`EMOPLH1215`,
-  `EMOBAR1215`), UI chrome polish (`UIPOL1215`), on-device Scribble candidate
-  chips (`SCRCHP1215`) and the default-off Pencil zigzag capture view
-  (`ZIGZAG1215`).
+  Since 404 it lands `ARWNAV1225`, `EXPCRS1225`/`EXPDISK1226`/`EXPBGC1226`,
+  `RIPTRM1226`, `PERF20X1226`, `CLPDEL1226`, `DEVBUG1226`, `EXTSUB1226`,
+  `EDTDWN1226`, `STTSYN1226`, `MKRLST1226`, `HWDOCK1226`, `EMOHW1226`,
+  `TRNSRT1226`, `CHPBLK1226`, `HWSFX1226` and `ENDGAP1226`.
 - **XCUITest runs on the owner's iPad** once the passcode was entered
   (2026-12-14, `ios/Reports/DEVALL1213/result.md`). **No physical gate below
   has closed**; the owner's hand pass (checklist 2A) has not started.
@@ -991,6 +988,24 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   392 over the app (backup taken, `DEVALL1213/backup`), read back, then the
   unit suite in chunks; the UI-test lane already runs
   (`/Volumes/TaptionScratch2/DEVALL1213/uitest.sh`).
+- [ ] **ENDGAP1226 / 2026-12-25–26 iPad Pro checks** (installed build):
+  - `ENDGAP1226`: open `BMW 740.finalier`, scrub playhead to the trailing
+    silent subtitle (and jump with `>>`) → focus stays on the trailing silent
+    segment instead of snapping 6 segments earlier or to the preceding caption.
+  - `HWSFX1226`: preview and export the 7 CC0 writing sound effects; audio
+    tracks each stroke start/end, velocity and silent pen lifts.
+  - `CHPBLK1226`: chapter list Edit/Delete and memo popup respond cleanly
+    without triggering background play/pause.
+  - `TRNSRT1226`: multi-language auto-translation saves tracks, search field
+    text is readable across light/dark themes, and `"SRT 번역자막 내보내기"`
+    exports `<title>.srt` / `<title>_<lang>.srt` files.
+  - `EMOHW1226` / `HWDOCK1226` / `MKRLST1226` / `STTSYN1226` / `EDTDWN1226` /
+    `EXTSUB1226` / `DEVBUG1226` / `CLPDEL1226` / `RIPTRM1226` / `ARWNAV1225` /
+    `EXPCRS1225`–`EXPBGC1226` / `PERF20X1226`: emoticon trim arrows,
+    handwriting empty-row prompt & settings, marker list at `22:28.40`,
+    cut-aligned STT dedup, arrow navigation + empty-segment unification,
+    first-clip extend & clip-subtitle linking, ripple lengthen, and large
+    background burned export OOM/disk/cancel.
 
 #### 2B. iPhone (before iPhone ships, `FEAT-035`)
 

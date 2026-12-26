@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import TaptionCoreEngine
 import TaptionVideoOutputKit
@@ -760,6 +761,22 @@ actor BackgroundBurnedExportJobStore {
         }
     }
 
+    private static let cancelledTombstoneFilename = ".cancelled"
+
+    nonisolated func markJobCancelledImmediately(_ jobID: UUID) {
+        guard let rootURL else { return }
+        let directory = rootURL.appendingPathComponent(jobID.uuidString.lowercased(), isDirectory: true)
+        guard FileManager.default.fileExists(atPath: directory.path) else { return }
+        let markerURL = directory.appendingPathComponent(Self.cancelledTombstoneFilename)
+        try? Data().write(to: markerURL, options: .atomic)
+    }
+
+    private func isCancelledTombstonePresent(in directory: URL) -> Bool {
+        fileManager.fileExists(
+            atPath: directory.appendingPathComponent(Self.cancelledTombstoneFilename).path
+        )
+    }
+
     func createJob(snapshot: BackgroundBurnedExportSnapshot) throws -> BackgroundBurnedExportJob {
         guard snapshot.isValid() else {
             throw BackgroundBurnedExportJobStoreError.invalidSnapshot
@@ -819,8 +836,9 @@ actor BackgroundBurnedExportJobStore {
         ) where (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
             let manifestURL = directory.appendingPathComponent("job.json")
             let stagingURL = directory.appendingPathComponent(".staging")
-            if fileManager.fileExists(atPath: stagingURL.path),
-               !fileManager.fileExists(atPath: manifestURL.path) {
+            if isCancelledTombstonePresent(in: directory)
+                || (fileManager.fileExists(atPath: stagingURL.path)
+                    && !fileManager.fileExists(atPath: manifestURL.path)) {
                 try fileManager.removeItem(at: directory)
             }
         }
@@ -828,6 +846,10 @@ actor BackgroundBurnedExportJobStore {
 
     func loadJob(_ jobID: UUID) throws -> BackgroundBurnedExportJob {
         let directory = jobDirectory(for: jobID, root: try requireRootURL())
+        if isCancelledTombstonePresent(in: directory) {
+            try? fileManager.removeItem(at: directory)
+            throw BackgroundBurnedExportJobStoreError.missingJob
+        }
         let manifestURL = directory.appendingPathComponent("job.json")
         guard fileManager.fileExists(atPath: manifestURL.path) else {
             throw BackgroundBurnedExportJobStoreError.missingJob
@@ -898,6 +920,14 @@ actor BackgroundBurnedExportJobStore {
     func loadActiveJob() throws -> BackgroundBurnedExportJob? {
         let root = try requireRootURL()
         guard fileManager.fileExists(atPath: root.path) else { return nil }
+        for directory in try fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) where (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            && isCancelledTombstonePresent(in: directory) {
+            try? fileManager.removeItem(at: directory)
+        }
         let directories = try activeJobDirectories(in: root)
         guard directories.count <= 1 else {
             throw BackgroundBurnedExportJobStoreError.invalidManifest
@@ -953,6 +983,9 @@ actor BackgroundBurnedExportJobStore {
         }
         guard fileManager.fileExists(atPath: directory.path) else {
             throw BackgroundBurnedExportJobStoreError.missingJob
+        }
+        if isCancelledTombstonePresent(in: directory) {
+            throw CancellationError()
         }
         let persisted = try loadJob(job.snapshot.jobID)
         if job.phase == .completed,
@@ -1023,6 +1056,47 @@ actor BackgroundBurnedExportJobStore {
         return merged
     }
 
+    @discardableResult
+    func reclaimStagedInputs(for jobID: UUID) throws -> Int64 {
+        let directory = jobDirectory(for: jobID, root: try requireRootURL())
+        return removeDirectoryReclaimingBytes(directory.appendingPathComponent("inputs", isDirectory: true))
+    }
+
+    @discardableResult
+    func reclaimIntermediateStorageAfterOutputCommit(for jobID: UUID) throws -> Int64 {
+        let directory = jobDirectory(for: jobID, root: try requireRootURL())
+        let job = try loadJob(jobID)
+        guard let outputArtifact = job.outputArtifact,
+              isValid(outputArtifact, in: directory) else {
+            throw BackgroundBurnedExportJobStoreError.invalidManifest
+        }
+        var reclaimedBytes: Int64 = 0
+        for name in ["inputs", "chunks", "audio"] {
+            reclaimedBytes += removeDirectoryReclaimingBytes(
+                directory.appendingPathComponent(name, isDirectory: true)
+            )
+        }
+        return reclaimedBytes
+    }
+
+    private func removeDirectoryReclaimingBytes(_ targetDirectory: URL) -> Int64 {
+        guard fileManager.fileExists(atPath: targetDirectory.path) else { return 0 }
+        var totalBytes: Int64 = 0
+        if let enumerator = fileManager.enumerator(
+            at: targetDirectory,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: []
+        ) {
+            for case let fileURL as URL in enumerator {
+                guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                      values.isRegularFile == true else { continue }
+                totalBytes += Int64(values.fileSize ?? 0)
+            }
+        }
+        try? fileManager.removeItem(at: targetDirectory)
+        return totalBytes
+    }
+
     func validateInputFiles(for snapshot: BackgroundBurnedExportSnapshot) throws {
         let directory = jobDirectory(for: snapshot.jobID, root: try requireRootURL())
         guard snapshot.isValid(),
@@ -1030,6 +1104,7 @@ actor BackgroundBurnedExportJobStore {
             throw BackgroundBurnedExportJobStoreError.invalidManifest
         }
         for media in snapshot.mediaAssets + (snapshot.standaloneMedia.map { [$0] } ?? []) {
+            try Task.checkCancellation()
             let url = media.fileURL(in: directory)
             guard fileManager.fileExists(atPath: url.path),
                   let attributes = try? fileManager.attributesOfItem(atPath: url.path),
@@ -1039,6 +1114,7 @@ actor BackgroundBurnedExportJobStore {
             }
         }
         for resource in snapshot.renderResources?.files ?? [] {
+            try Task.checkCancellation()
             let url = resource.fileURL(in: directory)
             guard resource.isValid,
                   isRegularFileWithoutSymlink(url, containedIn: directory),
@@ -1075,7 +1151,8 @@ actor BackgroundBurnedExportJobStore {
         from sourceURL: URL,
         jobID: UUID,
         sourceIdentifier: String,
-        clipIDs: [String]
+        clipIDs: [String],
+        moveSource: Bool = false
     ) throws -> BackgroundBurnedExportMediaAsset {
         guard sourceURL.isFileURL,
               fileManager.fileExists(atPath: sourceURL.path) else {
@@ -1089,7 +1166,11 @@ actor BackgroundBurnedExportJobStore {
         let fileName = "media-\(UUID().uuidString.lowercased())"
             + (extensionValue.isEmpty ? "" : ".\(extensionValue)")
         let destinationURL = inputDirectory.appendingPathComponent(fileName)
-        try fileManager.copyItem(at: sourceURL, to: destinationURL)
+        if moveSource {
+            try fileManager.moveItem(at: sourceURL, to: destinationURL)
+        } else {
+            try fileManager.copyItem(at: sourceURL, to: destinationURL)
+        }
         try applyProtection(to: destinationURL)
         let values = try destinationURL.resourceValues(forKeys: [.fileSizeKey])
         let byteCount = Int64(values.fileSize ?? 0)
@@ -1181,6 +1262,10 @@ actor BackgroundBurnedExportJobStore {
         frameCount: Int,
         formatSignature: String
     ) throws -> (BackgroundBurnedExportJob, BackgroundBurnedExportChunk) {
+        let directory = jobDirectory(for: job.snapshot.jobID, root: try requireRootURL())
+        if isCancelledTombstonePresent(in: directory) {
+            throw CancellationError()
+        }
         var current = try loadJob(job.snapshot.jobID)
         guard current.executionGeneration == job.executionGeneration,
               current.phase != .cancelled else {
@@ -1197,7 +1282,6 @@ actor BackgroundBurnedExportJobStore {
               current.completedChunks.first.map({ $0.formatSignature == formatSignature }) ?? true else {
             throw BackgroundBurnedExportJobStoreError.invalidChunk
         }
-        let directory = jobDirectory(for: job.snapshot.jobID, root: try requireRootURL())
         guard isContained(temporaryURL, in: directory),
               fileManager.fileExists(atPath: temporaryURL.path) else {
             throw BackgroundBurnedExportJobStoreError.fileOutsideJob
@@ -1238,11 +1322,18 @@ actor BackgroundBurnedExportJobStore {
     ) throws -> (BackgroundBurnedExportJob, Int) {
         var job = job
         let directory = jobDirectory(for: job.snapshot.jobID, root: try requireRootURL())
+        if let outputArtifact = job.outputArtifact,
+           job.completedFrameCount == job.snapshot.totalFrameCount,
+           job.audioStageComplete,
+           isValid(outputArtifact, in: directory) {
+            return (job, job.completedFrameCount)
+        }
         var validated: [BackgroundBurnedExportChunk] = []
         var nextFrame = 0
         let expectedRanges = Self.expectedChunkRanges(for: job.snapshot)
         var didChange = false
         for chunk in job.completedChunks {
+            try Task.checkCancellation()
             guard expectedRanges.indices.contains(validated.count),
                   chunk.range == expectedRanges[validated.count],
                   chunk.range.startFrame == nextFrame,
@@ -1315,6 +1406,10 @@ actor BackgroundBurnedExportJobStore {
         kind: BackgroundBurnedExportArtifactKind,
         formatSignature: String
     ) throws -> (BackgroundBurnedExportJob, BackgroundBurnedExportArtifact) {
+        let directory = jobDirectory(for: job.snapshot.jobID, root: try requireRootURL())
+        if isCancelledTombstonePresent(in: directory) {
+            throw CancellationError()
+        }
         var current = try loadJob(job.snapshot.jobID)
         guard current.executionGeneration == job.executionGeneration,
               current.phase != .cancelled,
@@ -1335,7 +1430,6 @@ actor BackgroundBurnedExportJobStore {
                 throw BackgroundBurnedExportJobStoreError.invalidManifest
             }
         }
-        let directory = jobDirectory(for: job.snapshot.jobID, root: try requireRootURL())
         guard isContained(temporaryURL, in: directory),
               fileManager.fileExists(atPath: temporaryURL.path) else {
             throw BackgroundBurnedExportJobStoreError.fileOutsideJob
@@ -1377,6 +1471,10 @@ actor BackgroundBurnedExportJobStore {
     }
 
     func markAudioStageComplete(_ job: BackgroundBurnedExportJob) throws -> BackgroundBurnedExportJob {
+        let directory = jobDirectory(for: job.snapshot.jobID, root: try requireRootURL())
+        if isCancelledTombstonePresent(in: directory) {
+            throw CancellationError()
+        }
         var current = try loadJob(job.snapshot.jobID)
         guard current.executionGeneration == job.executionGeneration,
               current.phase == .processingAudio,
@@ -1387,7 +1485,7 @@ actor BackgroundBurnedExportJobStore {
         }
         current.audioStageComplete = true
         current.audioRelativePath = current.audioArtifact?.relativePath
-        try write(current, to: jobDirectory(for: job.snapshot.jobID, root: try requireRootURL()))
+        try write(current, to: directory)
         return current
     }
 
@@ -1515,6 +1613,7 @@ actor BackgroundBurnedExportJobStore {
                 return false
             }
             guard UUID(uuidString: url.lastPathComponent) != nil else { return false }
+            if isCancelledTombstonePresent(in: url) { return false }
             let manifestURL = url.appendingPathComponent("job.json")
             guard let data = try? Data(contentsOf: manifestURL) else {
                 return FileManager.default.fileExists(
@@ -1646,12 +1745,45 @@ actor BackgroundBurnedExportJobStore {
         isSafeRelativePath(path) && path.hasPrefix("\(directoryName)/")
     }
 
-    private static func sha256(of url: URL) throws -> String {
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
+    static func sha256(of url: URL) throws -> String {
+        try Task.checkCancellation()
+        let fd: Int32 = try url.withUnsafeFileSystemRepresentation { path in
+            guard let path else {
+                throw BackgroundBurnedExportJobStoreError.fileIntegrityFailure
+            }
+            let opened = Darwin.open(path, O_RDONLY)
+            guard opened >= 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ENOENT)
+            }
+            return opened
+        }
+        defer { _ = Darwin.close(fd) }
+        _ = Darwin.fcntl(fd, F_NOCACHE, 1)
+
+        let bufferSize = 1_048_576
+        var buffer = [UInt8](repeating: 0, count: bufferSize)
         var hasher = SHA256()
-        while let data = try file.read(upToCount: 1_048_576), !data.isEmpty {
-            hasher.update(data: data)
+        var chunkIndex = 0
+        try buffer.withUnsafeMutableBytes { rawBuffer in
+            guard let baseAddress = rawBuffer.baseAddress else { return }
+            while true {
+                if chunkIndex & 15 == 0 {
+                    try Task.checkCancellation()
+                }
+                let bytesRead = Darwin.read(fd, baseAddress, bufferSize)
+                if bytesRead > 0 {
+                    chunkIndex += 1
+                    hasher.update(
+                        bufferPointer: UnsafeRawBufferPointer(start: baseAddress, count: bytesRead)
+                    )
+                } else if bytesRead == 0 {
+                    break
+                } else if errno == EINTR {
+                    continue
+                } else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            }
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }

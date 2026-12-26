@@ -517,7 +517,8 @@ struct PropertyDocument {
         let paths: [WritableKeyPath<EditorModalInputBlockPolicy.Inputs, Bool>] = [
             \.isHelpPresented, \.hasSRTDocumentPreview, \.isQueueImportMenuPresented,
             \.isQueueSourceMenuPresented, \.isQueueOutputMenuPresented,
-            \.isPickingQueueOutputFolder, \.hasSubtitleDamageRepairPrompt
+            \.isPickingQueueOutputFolder, \.hasSubtitleDamageRepairPrompt,
+            \.hasChapterMarkerMemoPopup
         ]
         for mask in 0..<(1 << paths.count) {
             var inputs = EditorModalInputBlockPolicy.Inputs()

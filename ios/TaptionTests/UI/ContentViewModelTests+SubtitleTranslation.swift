@@ -312,16 +312,15 @@ struct ContentViewModelSubtitleTranslationTests {
         )
     }
 
-    @Test func staleResultAndSixthTargetAreRejected() {
+    @Test func staleResultIsRejectedAndSixthTargetIsAccepted() {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1, text: "원문")
         ]
         model.setSubtitleTranslationEnabled(true)
-        for tag in ["en", "ja", "fr", "de", "es"] {
+        for tag in ["en", "ja", "fr", "de", "es", "pt"] {
             #expect(model.addSubtitleTranslationTarget(tag))
         }
-        #expect(!model.addSubtitleTranslationTarget("pt"))
         let stale = SubtitleTranslationRunResult(
             generationID: UUID(),
             sourceRevision: model.subtitleSourceRevision - 1,
@@ -464,5 +463,76 @@ struct ContentViewModelSubtitleTranslationTests {
         model.hasUnsavedSubtitleTranslationChanges = false
         #expect(model.addSubtitleTranslationTarget("ja"))
         #expect(model.hasUnsavedSubtitleTranslationChanges)
+    }
+
+    @Test func installingTranslationTracksAutosavesToProjectAndEnablesExportMenu() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("trnsrt-autosave-\(UUID().uuidString)", isDirectory: true)
+        let projectURL = tempRoot.appendingPathComponent("BMW 740 리뷰.finalier", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
+
+        let model = ContentViewModel(previewMode: false)
+        model.loadedAISSProjectURL = projectURL
+        let source = SubtitleSegment(index: 1, start: 0, end: 1.5, text: "안녕하세요")
+        model.subtitles = [source]
+        model.setSubtitleTranslationEnabled(true)
+        model.setSubtitleTranslationOutputStyle(.translationAndOriginal)
+        for tag in ["ja", "en"] {
+            #expect(model.addSubtitleTranslationTarget(tag))
+        }
+        #expect(!model.hasExportableSubtitleTranslationTracks)
+
+        let jaTrack = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: model.subtitleSourceRevision,
+            sourceLanguage: .init(languageTag: "ko", origin: .importMetadata),
+            targetLanguageTag: "ja",
+            providerID: .apple,
+            outputStyle: .translationAndOriginal,
+            responses: [.init(clientIdentifier: source.id.uuidString, translatedText: "こんにちは")]
+        ))
+        let enTrack = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: model.subtitleSourceRevision,
+            sourceLanguage: .init(languageTag: "ko", origin: .importMetadata),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translationAndOriginal,
+            responses: [.init(clientIdentifier: source.id.uuidString, translatedText: "Hello")]
+        ))
+
+        #expect(model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: model.subtitleSourceRevision,
+            tracks: [jaTrack, enTrack],
+            failures: [:]
+        )))
+        #expect(model.hasExportableSubtitleTranslationTracks)
+        #expect(!model.hasUnsavedSubtitleTranslationChanges)
+
+        let restored = try #require(SubtitleTranslationTrackStore.restore(projectURL: projectURL))
+        #expect(restored.tracks.count == 2)
+
+        // Fallback to project stem when no video is loaded.
+        let plans = try model.subtitleTranslationSRTPlans(displayLocaleIdentifier: "ko")
+        #expect(plans.map(\.filename) == ["BMW 740 리뷰_일본어.srt", "BMW 740 리뷰_영어.srt"])
+    }
+
+    @Test func runRequestOrErrorReportsSourceTargetMatchClearly() {
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "안녕")]
+        model.applyEditorInterfaceSettings(
+            EditorInterfaceSettings(voiceInputLocaleIdentifier: "ko-KR")
+        )
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("ko"))
+
+        switch model.subtitleTranslationRunRequestOrError() {
+        case .success:
+            Issue.record("Expected sourceTargetMatch error for ko-KR vs ko")
+        case .failure(let error):
+            #expect(error == .sourceTargetMatch)
+        }
     }
 }

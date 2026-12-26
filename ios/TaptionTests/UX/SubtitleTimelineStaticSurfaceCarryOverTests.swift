@@ -240,4 +240,110 @@ struct SubtitleTimelineStaticSurfaceCarryOverTests {
             ) == nil
         )
     }
+
+    @Test func blockCollectionCacheIncrementallyPatchesTextOnlyEditWithoutFullRebuild() {
+        let fps: Double = 30
+        let count = 1_000
+        let totalFrames = count * 60
+        let baseSubtitles: [SubtitleSegment] = (0..<count).map { idx in
+            let startFrame = idx * 60
+            return SubtitleSegment(
+                index: idx + 1,
+                start: FrameClockSync.time(for: startFrame, fps: fps),
+                end: FrameClockSync.time(for: startFrame + 50, fps: fps),
+                text: "Row \(idx)"
+            )
+        }
+        let cache = SubtitleFrameTrackBlockCollectionCache()
+        func makePayload(_ rows: [SubtitleSegment]) -> SubtitleFrameTrackBlockCollectionCachePayload {
+            var blocks: [SegmentTimelineBlock] = []
+            var blocksByID: [UUID: SegmentTimelineBlock] = [:]
+            var blockIndexByID: [UUID: Int] = [:]
+            blocks.reserveCapacity(rows.count)
+            blocksByID.reserveCapacity(rows.count)
+            blockIndexByID.reserveCapacity(rows.count)
+            for (idx, seg) in rows.enumerated() {
+                let r = FrameClockSync.segmentFrameRange(for: seg, fps: fps)
+                let startFrame = FrameClockSync.clampedFrame(r.lowerBound, totalFrames: totalFrames)
+                let endFrame = max(startFrame + 1, FrameClockSync.clampedFrame(r.upperBound, totalFrames: totalFrames))
+                let block = SegmentTimelineBlock(
+                    id: seg.id,
+                    segment: seg,
+                    startFrame: startFrame,
+                    endFrame: endFrame
+                )
+                blocks.append(block)
+                blocksByID[seg.id] = block
+                blockIndexByID[seg.id] = idx
+            }
+            return SubtitleFrameTrackBlockCollectionCachePayload(
+                blockCollection: SegmentTimelineBlockCollection(
+                    blocks: blocks,
+                    blocksByID: blocksByID,
+                    blockIndexByID: blockIndexByID
+                ),
+                attachedDiamondHandleKeys: SubtitleBoundaryAdjustment.attachedBoundaryHandleKeys(
+                    from: rows,
+                    fps: fps,
+                    frameRanges: nil
+                )
+            )
+        }
+
+        let gen1 = SubtitleFrameTrackCacheGeneration.blockCollection(
+            subtitlesRevision: 1,
+            totalFrames: totalFrames,
+            fps: fps,
+            displayFrameRanges: nil,
+            splitPreview: nil,
+            forcedSelectionMovePreviewFrameRanges: nil,
+            magnetSnappingStrengthStep: 0
+        )
+        let first = cache.resolve(
+            generation: gen1,
+            displaySubtitles: baseSubtitles,
+            totalFrames: totalFrames,
+            fps: fps,
+            displayFrameRanges: nil,
+            splitPreview: nil,
+            forcedSelectionMovePreviewFrameRanges: nil,
+            magnetSnappingStrengthStep: 0
+        ) {
+            makePayload(baseSubtitles)
+        }
+        #expect(cache.rebuildCount == 1)
+        #expect(first.blockCollection.blocks.count == count)
+
+        var updatedSubtitles = baseSubtitles
+        let editedID = updatedSubtitles[500].id
+        updatedSubtitles[500] = updatedSubtitles[500].updatingText("Updated row 500")
+        let gen2 = SubtitleFrameTrackCacheGeneration.blockCollection(
+            subtitlesRevision: 2,
+            totalFrames: totalFrames,
+            fps: fps,
+            displayFrameRanges: nil,
+            splitPreview: nil,
+            forcedSelectionMovePreviewFrameRanges: nil,
+            magnetSnappingStrengthStep: 0
+        )
+        let second = cache.resolve(
+            generation: gen2,
+            displaySubtitles: updatedSubtitles,
+            totalFrames: totalFrames,
+            fps: fps,
+            displayFrameRanges: nil,
+            splitPreview: nil,
+            forcedSelectionMovePreviewFrameRanges: nil,
+            magnetSnappingStrengthStep: 0
+        ) {
+            makePayload(updatedSubtitles)
+        }
+
+        #expect(cache.rebuildCount == 1)
+        #expect(second.blockCollection.blocks.count == count)
+        #expect(second.blockCollection.blocks[500].segment.text == "Updated row 500")
+        #expect(second.blockCollection.blocksByID[editedID]?.segment.text == "Updated row 500")
+        #expect(second.blockCollection.blockIndexByID[editedID] == 500)
+        #expect(second.attachedDiamondHandleKeys == first.attachedDiamondHandleKeys)
+    }
 }

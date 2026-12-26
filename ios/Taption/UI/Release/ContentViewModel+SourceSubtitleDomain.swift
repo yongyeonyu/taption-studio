@@ -149,7 +149,7 @@ extension ContentViewModel {
 
     func resetSourceSubtitleDomainSession(reason: String) {
         cancelSourceSubtitleRecognition()
-        latestSourceSubtitleProjection = nil
+        clearSourceSubtitleProjectionState()
         let hadResidentState = !nleSourceSubtitleStore.domains.isEmpty
             || !nleSourceSubtitleStore.overlays.isEmpty
         guard projectSourceSubtitleStructureEnabled || hadResidentState else { return }

@@ -135,11 +135,10 @@ extension ContentViewModel {
         guard hasSourceContent || subtitles.filter({ !$0.isGap }).isEmpty else {
             // Undo or project hydration can restore timeline-only captions.
             // An older projection must not keep those rows on the write-back path.
-            latestSourceSubtitleProjection = nil
+            clearSourceSubtitleProjectionState()
             logSourceSubtitleProjectionSkipped(reason: reason, detail: "no_source_content")
             return false
         }
-        latestSourceSubtitleProjection = projection
         // Projection owns timeline order and frame-exact timing, but an edit
         // must not renumber every untouched caption. Besides rewriting project
         // metadata, that old normalization widened a two-row reorder into a
@@ -156,6 +155,7 @@ extension ContentViewModel {
         if subtitles != projected {
             subtitles = projected
         }
+        installAuthoritativeSourceSubtitleProjection(projection)
         logAutomation(
             "source_subtitle_projection_applied",
             fields: [
@@ -167,6 +167,125 @@ extension ContentViewModel {
             ]
         )
         return true
+    }
+
+    func clearSourceSubtitleProjectionState() {
+        latestSourceSubtitleProjection = nil
+        sourceSubtitleProjectionAuthoritativeRevision = nil
+        sourceSubtitleProjectionIndexByID = [:]
+        sourceSubtitleProjectionCountBySourceEntryID = [:]
+    }
+
+    func installAuthoritativeSourceSubtitleProjection(
+        _ projection: NLESourceSubtitleProjection.Projection
+    ) {
+        var indexByID: [UUID: Int] = [:]
+        var countBySourceEntryID: [UUID: Int] = [:]
+        indexByID.reserveCapacity(projection.subtitles.count)
+        countBySourceEntryID.reserveCapacity(projection.subtitles.count)
+        for (index, placement) in projection.subtitles.enumerated() {
+            indexByID[placement.id] = index
+            countBySourceEntryID[placement.sourceEntryID, default: 0] += 1
+        }
+        latestSourceSubtitleProjection = projection
+        sourceSubtitleProjectionIndexByID = indexByID
+        sourceSubtitleProjectionCountBySourceEntryID = countBySourceEntryID
+        sourceSubtitleProjectionAuthoritativeRevision = subtitleSourceRevision
+    }
+
+    /// `O(1)` + `O(log R)` write-back for a single-row text edit when the
+    /// resident projection is authoritative at `preEditSubtitleSourceRevision`
+    /// and the edited `sourceEntryID` has exactly one projected placement.
+    /// Returns `nil` to fail open to the full write-back path for any other case.
+    func applySingleRowTextEditSourceSubtitleWriteBackIfPossible(
+        previousRow: SubtitleSegment,
+        updatedRow: SubtitleSegment,
+        preEditSubtitleSourceRevision: Int
+    ) -> SourceSubtitleWriteBackResult? {
+        guard usesSourceSubtitleStructure,
+              let projection = latestSourceSubtitleProjection,
+              sourceSubtitleProjectionAuthoritativeRevision == preEditSubtitleSourceRevision,
+              !previousRow.isGap,
+              !updatedRow.isGap,
+              previousRow.id == updatedRow.id,
+              previousRow.start == updatedRow.start,
+              previousRow.end == updatedRow.end,
+              previousRow.speaker == updatedRow.speaker,
+              previousRow.speakerLineAssignments == updatedRow.speakerLineAssignments,
+              previousRow.source == updatedRow.source,
+              let projIdx = sourceSubtitleProjectionIndexByID[previousRow.id],
+              projection.subtitles.indices.contains(projIdx) else {
+            return nil
+        }
+        let placement = projection.subtitles[projIdx]
+        guard placement.id == previousRow.id,
+              sourceSubtitleProjectionCountBySourceEntryID[placement.sourceEntryID] == 1,
+              placement.text == previousRow.text,
+              placement.speaker == previousRow.speaker else {
+            return nil
+        }
+
+        let key = placement.sourceKey
+        let beforeOverlays = normalizedSourceSubtitleOverlays
+        let entry = nleSourceSubtitleStore.resolvedEntry(
+            for: key,
+            entryID: placement.sourceEntryID
+        ) ?? NLESourceSubtitleEntry(
+            id: placement.sourceEntryID,
+            startFrame: placement.sourceStartFrame,
+            endFrame: placement.sourceEndFrame,
+            text: placement.text,
+            speaker: placement.speaker,
+            speakerLineAssignments: placement.speakerLineAssignments,
+            speakerAvatarLinePerformances: placement.speakerAvatarLinePerformances,
+            origin: .userInserted,
+            recognitionSource: placement.recognitionSource
+        )
+        let revised = NLESourceSubtitleEntry(
+            id: entry.id,
+            startFrame: entry.startFrame,
+            endFrame: entry.endFrame,
+            text: updatedRow.text,
+            speaker: updatedRow.speaker,
+            speakerLineAssignments: updatedRow.speakerLineAssignments,
+            speakerAvatarLinePerformances: updatedRow.speakerAvatarLinePerformances,
+            origin: entry.origin,
+            recognitionSource: entry.recognitionSource
+        )
+        var afterOverlays = beforeOverlays
+        if revised != entry {
+            let changed = nleSourceSubtitleStore.updateOverlayEntryInPlace(
+                for: key,
+                revisedEntry: revised
+            )
+            if changed {
+                let updatedOverlay = nleSourceSubtitleStore.overlay(for: key)
+                if updatedOverlay.isEmpty {
+                    afterOverlays.removeValue(forKey: key)
+                } else {
+                    afterOverlays[key] = updatedOverlay
+                }
+            }
+        }
+        let updatedPlacement = placement.updatingText(
+            updatedRow.text,
+            speakerAvatarLinePerformances: updatedRow.speakerAvatarLinePerformances
+        )
+        latestSourceSubtitleProjection = projection.replacingSubtitle(
+            at: projIdx,
+            with: updatedPlacement
+        )
+        sourceSubtitleProjectionAuthoritativeRevision = subtitleSourceRevision
+        let overlayCommit = beforeOverlays != afterOverlays
+            ? SourceSubtitleOverlayCommit(
+                beforeOverlays: beforeOverlays,
+                afterOverlays: afterOverlays
+            )
+            : nil
+        return SourceSubtitleWriteBackResult(
+            overlayCommit: overlayCommit,
+            projectionApplied: true
+        )
     }
 
     private func logSourceSubtitleProjectionSkipped(reason: String, detail: String) {

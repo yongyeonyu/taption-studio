@@ -2,12 +2,12 @@ import Foundation
 
 /// FEAT-027 4b-iii, the drawing half's subtitle rows.
 ///
-/// The strip draws the drawn timeline — the clips are projected, the waveform is
-/// projected and the length is the drawn one — so the rows laid over it have to be
-/// projected too, or a subtitle that was hidden with its clip stays on screen
-/// under the wrong footage. `timelineSubtitles` stays stored, because the editor
-/// panel, the timing popup and the write-back all address the document's own
-/// timeline.
+/// The strip and editor panel draw the drawn timeline — the clips are
+/// projected, the waveform is projected and the length is the drawn one — so
+/// the rows laid over them have to be projected too, or a subtitle that was
+/// hidden with its clip stays on screen under the wrong footage.
+/// `timelineSubtitles` stays stored, and write-backs (including timing-popup
+/// edits and strip gestures) translate drawn frames back to stored frames.
 ///
 /// The hard part is not the drawing, it is the return trip. The strip's gestures
 /// speak drawn frames and every write is a stored frame, so each entry point has
@@ -142,6 +142,53 @@ extension ContentViewModel {
         )
         drawnTimelineRowsCache?.frameIndex = index
         return index
+    }
+
+    var displayedSubtitleFrameIndexOnDrawnTimeline: FrameClockSegmentIndex {
+        guard nleTimelineDisplay.isCompressed else {
+            return displayedSubtitleFrameIndex
+        }
+        let rows = timelineSubtitlesOnDrawnTimeline
+        if let index = drawnTimelineRowsCache?.displayedFrameIndex {
+            return index
+        }
+        let index = FrameClockSegmentIndex(
+            subtitles: rows.filter { !$0.isGap },
+            fps: canvasVideoState.normalizedFPS
+        )
+        drawnTimelineRowsCache?.displayedFrameIndex = index
+        return index
+    }
+
+    var playbackBoundarySnapshotOnDrawnTimeline: PlaybackSubtitleSync.PlaybackBoundarySnapshot {
+        guard nleTimelineDisplay.isCompressed else {
+            return timelineDerivedState().playbackBoundarySnapshot
+        }
+        let frameIndex = timelineSubtitleFrameIndexOnDrawnTimeline
+        if let snapshot = drawnTimelineRowsCache?.playbackBoundarySnapshot {
+            return snapshot
+        }
+        let snapshot = PlaybackSubtitleSync.PlaybackBoundarySnapshot(
+            frameIndex: frameIndex
+        )
+        drawnTimelineRowsCache?.playbackBoundarySnapshot = snapshot
+        return snapshot
+    }
+
+    var timelinePresentationSegmentsOnDrawnTimeline: [TimelineSnapshot.Segment] {
+        guard nleTimelineDisplay.isCompressed else {
+            return timelineDerivedState().timelinePresentationSegments
+        }
+        let rows = timelineSubtitlesOnDrawnTimeline
+        if let segments = drawnTimelineRowsCache?.presentationSegments {
+            return segments
+        }
+        let segments = TimelineSnapshot.presentationSegments(
+            from: rows,
+            normalizedFPS: canvasVideoState.normalizedFPS
+        )
+        drawnTimelineRowsCache?.presentationSegments = segments
+        return segments
     }
 
     /// The stored frame a drawn strip frame is asking for.
@@ -280,5 +327,35 @@ extension ContentViewModel {
             candidates = storedRows
         }
         return candidates.first(where: { $0.isGap })
+    }
+
+    /// Translates drawn timing-edit popup frames back to stored document frames.
+    func storedTimingEditFrames(
+        for segmentID: UUID,
+        drawnStartFrame: Int,
+        drawnEndFrame: Int
+    ) -> (startFrame: Int, endFrame: Int)? {
+        guard nleTimelineDisplay.isCompressed else {
+            return (drawnStartFrame, max(drawnStartFrame + 1, drawnEndFrame))
+        }
+        guard let startAnchors = stripEdgeAnchors(segmentID: segmentID, edge: .start),
+              let endAnchors = stripEdgeAnchors(segmentID: segmentID, edge: .end) else {
+            return nil
+        }
+        let storedStart = drawnStartFrame < 0
+            ? drawnStartFrame
+            : storedStripFrame(
+                drawnStartFrame,
+                anchoredAt: startAnchors.drawn,
+                storedAnchor: startAnchors.stored
+            )
+        let storedEnd = drawnEndFrame < 0
+            ? drawnEndFrame
+            : storedStripFrame(
+                drawnEndFrame,
+                anchoredAt: endAnchors.drawn,
+                storedAnchor: endAnchors.stored
+            )
+        return (storedStart, max(storedStart + 1, storedEnd))
     }
 }

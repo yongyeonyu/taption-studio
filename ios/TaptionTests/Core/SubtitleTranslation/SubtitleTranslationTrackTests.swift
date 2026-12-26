@@ -4,23 +4,22 @@ import Testing
 
 @Suite("Subtitle translation tracks")
 struct SubtitleTranslationTrackTests {
-    @Test func translatedOnlyAcceptsFiveTargetsAndRejectsTheSixth() {
+    @Test func bothOutputStylesAcceptUnlimitedDistinctTargets() {
         var state = SubtitleTranslationProjectState.initial
         state.isEnabled = true
-        for tag in ["en", "ja", "fr", "de", "es"] {
+        for tag in ["en", "ja", "fr", "de", "es", "pt", "it"] {
             let didAdd = state.addTargetLanguage(tag)
             #expect(didAdd)
         }
-        let didAddSixth = state.addTargetLanguage("pt")
         let didAddDuplicate = state.addTargetLanguage("EN")
-        #expect(!didAddSixth)
         #expect(!didAddDuplicate)
-        #expect(state.targetLanguageTags == ["en", "ja", "fr", "de", "es"])
+        #expect(state.targetLanguageTags == ["en", "ja", "fr", "de", "es", "pt", "it"])
 
         state.setOutputStyle(.translationAndOriginal)
-        #expect(state.targetLanguageTags == ["en"])
-        let didAddSecondBilingualTarget = state.addTargetLanguage("ja")
-        #expect(!didAddSecondBilingualTarget)
+        #expect(state.targetLanguageTags == ["en", "ja", "fr", "de", "es", "pt", "it"])
+        let didAddEighth = state.addTargetLanguage("zh-Hans")
+        #expect(didAddEighth)
+        #expect(state.targetLanguageTags.count == 8)
     }
 
     @Test func outOfOrderResponsesMapByStableIDAndIdenticalNamesSucceed() throws {

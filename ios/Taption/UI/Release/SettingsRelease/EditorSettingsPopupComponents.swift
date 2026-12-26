@@ -22,6 +22,8 @@ private struct SettingsPopupValueChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .tint(editorInterfaceSettings.palette.accentPrimary)
             .frame(width: width)
             .frame(minHeight: EditorSettingsPopupView.Metrics.valueBadgeHeight)
             .background(editorInterfaceSettings.palette.badgeBackground)

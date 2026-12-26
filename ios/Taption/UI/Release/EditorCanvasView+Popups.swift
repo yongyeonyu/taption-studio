@@ -1459,6 +1459,7 @@ extension EditorCanvasView {
             }
             if isSubtitleStyleExportPopupPresented && !isDocumentEditingBlocked {
                 SubtitleStyleFooterExportPopupView(
+                    isTranslatedSRTEnabled: hasExportableSubtitleTranslationTracks,
                     onExport: { destination in
                         isSubtitleStyleExportPopupPresented = false
                         NotificationCenter.default.post(
@@ -1759,6 +1760,10 @@ extension EditorCanvasView {
                         !$0.isGap
                             && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     },
+                    hasSourceSubtitlesForTranslation: timelineSubtitles.contains {
+                        !$0.isGap
+                            && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    },
                     isSpeakerRecognitionEnabled: editorInterfaceSettings.speakerRecognitionEnabled,
                     isSpeakerLearningEnabled: editorInterfaceSettings.resolvedSpeakerLearningEnabled,
                     speakerDiarizationProgress: speakerDiarizationProgress,
@@ -1942,8 +1947,9 @@ extension EditorCanvasView {
                     onSelectTranslationTrack: onSelectSubtitleTranslationTrack,
                     onStartTranslation: {
                         guard !isBatchCaptionQueueMode, !isDocumentEditingBlocked else { return }
-                        onStartSubtitleTranslation()
-                        dismissAutoCaptionMenu()
+                        if onStartSubtitleTranslation() {
+                            dismissAutoCaptionMenu()
+                        }
                     },
                     onCancelTranslation: onCancelSubtitleTranslation,
                     onExportTranslationSRT: onExportSubtitleTranslationSRT,

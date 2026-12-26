@@ -873,6 +873,7 @@ extension ContentViewModel {
         let mediaURL = recognitionSource.mediaURL
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
         defer { finishWhisperRecognitionRequest(requestID) }
+        reportAutoCaptionStarted(requestID: requestID)
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         var recognitionModelURL: URL?
@@ -1175,6 +1176,16 @@ extension ContentViewModel {
             try checkWhisperRecognitionRequest(requestID)
             preparationActivity.finish()
             preparationProgressTask.cancel()
+            if autoCaptionRunAlignsCutsAndGaps || subtitleAutoSnapToCutEnabled {
+                await awaitConcurrentCutAnalysisForFinalAutoCaptionPublication(
+                    task: concurrentCutAnalysisTask,
+                    cutRequestID: concurrentCutAnalysisRequestID,
+                    recognitionRequestID: requestID,
+                    sourceRevision: mediaSourceRevision
+                )
+                try checkWhisperRecognitionRequest(requestID)
+            }
+            let cutBoundaryTimes = autoCaptionCutBoundaryTimes(duration: duration)
             updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
                 progress: WhisperMenuContinuedPreparationStage.sttStarted.autoCaptionProgress
@@ -1200,6 +1211,7 @@ extension ContentViewModel {
                 // Interim windows remain visible; the final packet is published
                 // once below with the effective policy and cut evidence.
                 defersFinalPublication: true,
+                cutBoundaryTimes: cutBoundaryTimes,
                 requestID: requestID
             )
             let snapshotCount = stt1Result.snapshotCount
@@ -1224,7 +1236,8 @@ extension ContentViewModel {
                 primaryPacket: lastPacket, primaryModelID: modelID, primaryModelURL: modelURL,
                 sourceAudioURL: sharedClipAudioCache.audioResult.audioURL, duration: duration,
                 scratchDirectory: scratchURL, performanceProfile: performanceProfile,
-                learnedPolicy: effectiveLearnedPolicy, requestID: requestID
+                learnedPolicy: effectiveLearnedPolicy, cutBoundaryTimes: cutBoundaryTimes,
+                requestID: requestID
             )
             let retainedSecondaryURL = preparedEmptyGaps.flatMap {
                 installedWhisperMenuModelURL(for: $0.secondaryModelID)
@@ -1241,6 +1254,7 @@ extension ContentViewModel {
                 usesLoRA: effectiveUsesLoRA,
                 usesDL: effectiveUsesDL,
                 learnedPolicy: effectiveLearnedPolicy,
+                cutBoundaryTimes: cutBoundaryTimes,
                 requestID: requestID,
                 retainSecondaryForEmptyGaps: preparedEmptyGaps?.needsSecondaryModel == true
                     ? preparedEmptyGaps?.secondaryModelID : nil
@@ -1253,7 +1267,7 @@ extension ContentViewModel {
                     sourceAudioURL: sharedClipAudioCache.audioResult.audioURL,
                     duration: duration, scratchDirectory: scratchURL,
                     performanceProfile: performanceProfile, learnedPolicy: effectiveLearnedPolicy,
-                    requestID: requestID
+                    cutBoundaryTimes: cutBoundaryTimes, requestID: requestID
                 )
             } catch {
                 if isCurrentWhisperRecognitionRequest(requestID), let retainedSecondaryURL {
@@ -1317,9 +1331,21 @@ extension ContentViewModel {
             try checkWhisperRecognitionRequest(requestID)
             if let finalPacket = stt2Postpass.finalPacket ?? lastPacket {
                 try checkWhisperRecognitionRequest(requestID)
+                let finalCutBoundaryTimes = autoCaptionCutBoundaryTimes(duration: duration)
+                let dedup = SubtitleDocumentDeduplicationPolicy.deduplicated(
+                    finalPacket.snapshot.rows,
+                    wordTimings: finalPacket.snapshot.wordTimings,
+                    cutBoundaryTimes: finalCutBoundaryTimes
+                )
+                logAutomation("subtitle_dedup_audit", fields: dedup.metrics.automationFields)
+                let driftReport = STTSyncDriftAudit.audit(
+                    rows: dedup.rows,
+                    vadSpeechRanges: vadPlan.speechRanges
+                )
+                logAutomation("stt_sync_drift_audit", fields: driftReport.automationFields)
                 let effectivePacket = Self.whisperPacket(
                     finalPacket,
-                    replacingRows: finalPacket.snapshot.rows,
+                    replacingRows: dedup.rows,
                     resolvedLocaleIdentifier: effectiveLearnedPolicy.effectiveLanguageTag,
                     detectedLocaleIdentifier: effectiveLearnedPolicy.detectedLanguageTag,
                     dlTimingProfile: effectiveLearnedPolicy.dlTimingProfile,
@@ -1724,6 +1750,21 @@ extension ContentViewModel {
     /// An explicit project language pins Whisper. Automatic retains the iPad's
     /// primary language only as a display/provenance hint; the runtime detects
     /// the language spoken in the prepared audio before decoding.
+    func autoCaptionCutBoundaryTimes(duration: TimeInterval) -> [TimeInterval] {
+        guard autoCaptionRunAlignsCutsAndGaps || subtitleAutoSnapToCutEnabled,
+              duration.isFinite, duration > 0 else {
+            return []
+        }
+        let fps = FrameClockSync.normalizeFPS(
+            nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : videoState.normalizedFPS
+        )
+        guard fps > 0 else { return [] }
+        return exactSubtitleAlignmentCutFrames()
+            .sorted()
+            .map { FrameClockSync.time(for: $0, fps: fps) }
+            .filter { $0 > 0.15 && $0 < duration - 0.15 }
+    }
+
     func whisperRecognitionLanguageResolution() -> WhisperRecognitionLanguagePinResolution {
         let deviceLocaleIdentifier = WhisperRecognitionLanguagePinPolicy.deviceLocaleIdentifier(
             preferredLanguageIdentifiers: Locale.preferredLanguages,
@@ -1753,6 +1794,7 @@ extension ContentViewModel {
         learnedPolicy: LearnedSubtitlePolicyResolution,
         stt2Pending: Bool,
         defersFinalPublication: Bool,
+        cutBoundaryTimes: [TimeInterval] = [],
         requestID: UUID
     ) async throws -> WhisperMenuSTT1ProgressiveResult {
         try checkWhisperRecognitionRequest(requestID)
@@ -1822,6 +1864,8 @@ extension ContentViewModel {
             // A-1: no 30fps substitution — an unknown rate skips quantization.
             timelineFramesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
             resumeStartTime: resumeStartTime,
+            cutBoundaryTimes: cutBoundaryTimes,
+            maximumDecodeWindowDuration: 60,
             resourceGovernorStateProvider: { [weak self] in
                 self?.whisperRecognitionResourceGovernorState() ?? .idle
             }
@@ -2019,6 +2063,7 @@ extension ContentViewModel {
         usesLoRA: Bool,
         usesDL: Bool,
         learnedPolicy: LearnedSubtitlePolicyResolution,
+        cutBoundaryTimes: [TimeInterval] = [],
         requestID: UUID,
         retainSecondaryForEmptyGaps: WhisperRecognitionModelID? = nil
     ) async throws -> WhisperMenuSTT2PostpassResult {
@@ -2218,7 +2263,8 @@ extension ContentViewModel {
                     recheckPlan = WhisperRecognitionSelectiveSTT2Planner.plan(
                         stt1Rows: stt1FinalPacket.snapshot.rows,
                         vadRanges: vadPlan.speechRanges,
-                        mediaDuration: duration
+                        mediaDuration: duration,
+                        cutBoundaryTimes: cutBoundaryTimes
                     )
                     fields["stt2_raw_range_count"] = .int(recheckPlan.rawRangeCount)
                     fields["stt2_range_count"] = .int(recheckPlan.ranges.count)
@@ -2327,6 +2373,8 @@ extension ContentViewModel {
                     timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
                         ? nleTimelinePrimaryFPS
                         : nil,
+                    cutBoundaryTimes: cutBoundaryTimes,
+                    maximumDecodeWindowDuration: 60,
                     resourceGovernorStateProvider: { [weak self] in
                         self?.whisperRecognitionResourceGovernorState() ?? .idle
                     }
@@ -2348,7 +2396,8 @@ extension ContentViewModel {
                 recheckPlan = WhisperRecognitionSelectiveSTT2Planner.plan(
                     stt1Rows: stt1FinalPacket.snapshot.rows,
                     vadRanges: vadPlan.speechRanges,
-                    mediaDuration: duration
+                    mediaDuration: duration,
+                    cutBoundaryTimes: cutBoundaryTimes
                 )
                 fields["stt2_raw_range_count"] = .int(recheckPlan.rawRangeCount)
                 fields["stt2_range_count"] = .int(recheckPlan.ranges.count)

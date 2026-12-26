@@ -31,6 +31,10 @@ struct DrawnTimelineRowsCache {
     let canvasFPS: Double
     let rows: [SubtitleSegment]
     var frameIndex: FrameClockSegmentIndex?
+    var displayedFrameIndex: FrameClockSegmentIndex?
+    var playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot?
+    var presentationSegments: [TimelineSnapshot.Segment]?
+    var editorPanelSubtitles: [SubtitleSegment]?
 }
 
 /// The drawn subtitle extent is part of the timeline cache's own key, so it is
@@ -163,6 +167,7 @@ final class ContentViewModel: ObservableObject {
             nleSyncedClipIndex = nil
             nleLastPlaybackClipDiagnosticID = nil
             playbackBoundaryNavigationCache = nil
+            playbackTimelineCacheSnapshot = nil
             invalidateTimelineCache(
                 defersPlaybackSnapshotDuringActivePlayback: true,
                 reason: .clipTimelineChanged
@@ -399,7 +404,11 @@ final class ContentViewModel: ObservableObject {
     @Published var unsupportedMediaFormatPrompt: UnsupportedMediaFormatPrompt?
     @Published var photoLibraryAccessDeniedPromptContext: String?
     @Published var editorExitSaveFailurePrompt: EditorExitSaveFailurePrompt?
-    @Published var statusMessage: String
+    let statusMessageStore: EditorStatusMessageStore
+    var statusMessage: String {
+        get { statusMessageStore.statusMessage }
+        set { statusMessageStore.set(newValue) }
+    }
     @Published var isPlaying = false
     @Published var playbackVisualIsPlaying = false
     @Published var isSelectedSubtitleLoopPlaybackActive = false
@@ -607,21 +616,92 @@ final class ContentViewModel: ObservableObject {
     var statusLogProgressLastPostedUptimeByOperation: [String: TimeInterval] = [:]
     var statusLogProgressLastStageByOperation: [String: String] = [:]
     var statusLogProgressLastDetailCountByOperation: [String: Int] = [:]
-    @Published var isSRTExportPresented = false
-    @Published var isWebVTTExportPresented = false
+    let exportPresentationStore = EditorExportPresentationStore()
+    var isSRTExportPresented: Bool {
+        get { exportPresentationStore.isSRTExportPresented }
+        set {
+            if exportPresentationStore.isSRTExportPresented != newValue {
+                exportPresentationStore.isSRTExportPresented = newValue
+            }
+        }
+    }
+    var isWebVTTExportPresented: Bool {
+        get { exportPresentationStore.isWebVTTExportPresented }
+        set {
+            if exportPresentationStore.isWebVTTExportPresented != newValue {
+                exportPresentationStore.isWebVTTExportPresented = newValue
+            }
+        }
+    }
     /// Transcript / QC report delivery (see `ContentViewModel+TextReportExport`).
-    @Published var isTextReportExportPresented = false
+    var isTextReportExportPresented: Bool {
+        get { exportPresentationStore.isTextReportExportPresented }
+        set {
+            if exportPresentationStore.isTextReportExportPresented != newValue {
+                exportPresentationStore.isTextReportExportPresented = newValue
+            }
+        }
+    }
     var textReportExportPayload: TextReportExportPayload?
-    @Published var isSubtitleVideoExportPickerPresented = false
-    @Published var isFCPXMLExportPickerPresented = false
-    @Published var isLumaExportPickerPresented = false
-    @Published var isTaptionProjectExportPickerPresented = false
+    var isSubtitleVideoExportPickerPresented: Bool {
+        get { exportPresentationStore.isSubtitleVideoExportPickerPresented }
+        set {
+            if exportPresentationStore.isSubtitleVideoExportPickerPresented != newValue {
+                exportPresentationStore.isSubtitleVideoExportPickerPresented = newValue
+            }
+        }
+    }
+    var isFCPXMLExportPickerPresented: Bool {
+        get { exportPresentationStore.isFCPXMLExportPickerPresented }
+        set {
+            if exportPresentationStore.isFCPXMLExportPickerPresented != newValue {
+                exportPresentationStore.isFCPXMLExportPickerPresented = newValue
+            }
+        }
+    }
+    var isLumaExportPickerPresented: Bool {
+        get { exportPresentationStore.isLumaExportPickerPresented }
+        set {
+            if exportPresentationStore.isLumaExportPickerPresented != newValue {
+                exportPresentationStore.isLumaExportPickerPresented = newValue
+            }
+        }
+    }
+    var isTaptionProjectExportPickerPresented: Bool {
+        get { exportPresentationStore.isTaptionProjectExportPickerPresented }
+        set {
+            if exportPresentationStore.isTaptionProjectExportPickerPresented != newValue {
+                exportPresentationStore.isTaptionProjectExportPickerPresented = newValue
+            }
+        }
+    }
     /// "프로젝트 내보내기" popup: native Taption + Luma + Final Cut.
-    @Published var isProjectExportPopupPresented = false
+    var isProjectExportPopupPresented: Bool {
+        get { exportPresentationStore.isProjectExportPopupPresented }
+        set {
+            if exportPresentationStore.isProjectExportPopupPresented != newValue {
+                exportPresentationStore.isProjectExportPopupPresented = newValue
+            }
+        }
+    }
     /// Final Cut export options in the popup. Owner defaults: 영상 제외 = ON,
     /// target = 아이패드용.
-    @Published var fcpExportExcludeVideo = true
-    @Published var fcpExportTargetIsMacbook = false
+    var fcpExportExcludeVideo: Bool {
+        get { exportPresentationStore.fcpExportExcludeVideo }
+        set {
+            if exportPresentationStore.fcpExportExcludeVideo != newValue {
+                exportPresentationStore.fcpExportExcludeVideo = newValue
+            }
+        }
+    }
+    var fcpExportTargetIsMacbook: Bool {
+        get { exportPresentationStore.fcpExportTargetIsMacbook }
+        set {
+            if exportPresentationStore.fcpExportTargetIsMacbook != newValue {
+                exportPresentationStore.fcpExportTargetIsMacbook = newValue
+            }
+        }
+    }
     @Published var srtExportFilename: String
     @Published var webVTTExportFilename = "edited_subtitles.vtt"
     @Published var subtitleVideoExportPreparedURL: URL?
@@ -762,7 +842,11 @@ final class ContentViewModel: ObservableObject {
     /// only; the document changes only on an explicit `[Repair]` tap.
     @Published var subtitleDamageRepairPrompt: SubtitleDamageRepairPromptState? = nil
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
-    @Published var subtitleLintFindings: [UUID: [SubtitleLintFinding]] = [:]
+    let subtitleLintStore = EditorSubtitleLintStore()
+    var subtitleLintFindings: [UUID: [SubtitleLintFinding]] {
+        get { subtitleLintStore.findings }
+        set { subtitleLintStore.setFindings(newValue) }
+    }
     @Published var betaDeviceTestEditModeProbeRequestID: UUID? = nil
     @Published var betaDeviceTestEditModeProbeSegmentID: UUID? = nil
     @Published var betaDeviceTestEditModeProbeStatus: String = "idle"
@@ -1062,6 +1146,17 @@ final class ContentViewModel: ObservableObject {
     /// it to (sourceKey, sourceEntryID, source slice). Refreshed on every
     /// reprojection; nil until the structure is activated for the session.
     var latestSourceSubtitleProjection: NLESourceSubtitleProjection.Projection?
+    /// `subtitleSourceRevision` at which `latestSourceSubtitleProjection` is
+    /// guaranteed to match `subtitles` row-for-row. Any unpatched mutation to
+    /// `subtitles` advances `subtitleSourceRevision` and automatically falls
+    /// back to the full write-back verification path.
+    var sourceSubtitleProjectionAuthoritativeRevision: Int?
+    /// Cached `projectedSubtitle.id -> index` map for `latestSourceSubtitleProjection`.
+    var sourceSubtitleProjectionIndexByID: [UUID: Int] = [:]
+    /// Cached count of projected placements per `sourceEntryID` so single-row
+    /// text edits only take the `O(1)` fast path when no second non-contiguous
+    /// clip shares the same source entry.
+    var sourceSubtitleProjectionCountBySourceEntryID: [UUID: Int] = [:]
     /// Test seam: fixture clips point at nonexistent files, so canonical media
     /// identity resolution would fail. Production always resolves through
     /// `nleWaveformSourceKeyByClipID(for:)`.
@@ -1577,7 +1672,9 @@ final class ContentViewModel: ObservableObject {
         self.subtitles = previewMode ? SubtitleSegment.examples : []
         self.unsavedSubtitleChanges = .empty
         self.savedSubtitleBaseline = SubtitleSavedChangeBaseline(previewMode ? SubtitleSegment.examples : [])
-        self.statusMessage = previewMode ? AppUIStrings.previewStatusMessage : AppUIStrings.defaultStatusMessage
+        self.statusMessageStore = EditorStatusMessageStore(
+            initialMessage: previewMode ? AppUIStrings.previewStatusMessage : AppUIStrings.defaultStatusMessage
+        )
         self.videoState = previewMode ? .preview : .empty
         self.silentVideoState = previewMode ? .preview : .empty
         self.nleTimelineClips = []
@@ -2057,6 +2154,25 @@ final class ContentViewModel: ObservableObject {
                 clips: []
             )
         }
+        let drawnSnapshot: TimelineSnapshot?
+        let drawnPresentationRevision: Int?
+        if preparedSnapshot == nil && nleTimelineDisplay.isCompressed {
+            let drawnRevision = drawnTimelineSubtitlePresentationRevision(
+                baseRevision: revision,
+                hasTimingPreview: false
+            )
+            drawnPresentationRevision = drawnRevision
+            drawnSnapshot = TimelineSnapshot(
+                documentVersion: UInt64(bitPattern: Int64(drawnRevision)),
+                totalFrames: cache.timelineTotalFrames,
+                fps: normalizedFPS,
+                segments: timelinePresentationSegmentsOnDrawnTimeline,
+                clips: []
+            )
+        } else {
+            drawnSnapshot = nil
+            drawnPresentationRevision = nil
+        }
         let packet = SubtitleTimelineCommittedPresentationPacket(
             revision: revision,
             mutationID: mutationID,
@@ -2064,7 +2180,9 @@ final class ContentViewModel: ObservableObject {
             presentationReplacementRange: presentationReplacementRange,
             selectedSegmentID: selectedSubtitleID,
             createdUptime: ProcessInfo.processInfo.systemUptime,
-            snapshot: snapshot
+            snapshot: snapshot,
+            drawnSnapshot: drawnSnapshot,
+            drawnPresentationRevision: drawnPresentationRevision
         )
         let publishSummary = committedSubtitlePresentationCoordinator.publish(packet)
         let timelineCacheRevision = cache.signature.sourceFingerprint
@@ -2112,6 +2230,17 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    func publishCurrentCommittedSubtitlePresentationForDrawnTimelineChange() {
+        publishCommittedSubtitlePresentation(
+            revision: subtitleSourceRevision,
+            editScript: .unsupported,
+            timelineSpliceInstalled: false,
+            presentationReplacementRange: nil,
+            preparedSnapshot: nil,
+            sourceIsSortedByStartTimeHint: nil
+        )
+    }
+
     func scriptEditableSegmentIndex(for segmentID: UUID) -> Int? {
         _ = scriptEditableSegments
         return scriptEditableSegmentsCache?.indexByID[segmentID]
@@ -2145,6 +2274,16 @@ final class ContentViewModel: ObservableObject {
     /// leave trailing empty space. `nil` rather than the stored value when nothing
     /// is deleted keeps every project that never used a delete on exactly the
     /// arithmetic it had.
+    func drawnTimelineSubtitlePresentationRevision(
+        baseRevision: Int,
+        hasTimingPreview: Bool
+    ) -> Int {
+        guard !hasTimingPreview, nleTimelineDisplay.isCompressed else {
+            return baseRevision
+        }
+        return baseRevision &* 1_000_003 &+ nleTimelineClipsRevision &+ 1
+    }
+
     private func drawnSubtitleExtentFrames(
         for source: [SubtitleSegment],
         sourceFingerprint: Int
@@ -2166,9 +2305,10 @@ final class ContentViewModel: ObservableObject {
         // An empty result is 0, not nil. nil means "nothing is deleted, use the
         // stored extent"; a projection that removed every row is the opposite
         // case, and falling back there would put the hidden rows' length back.
-        let extentFrames = display.projectedSubtitles(source)
-            .map { SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps) }
-            .max() ?? 0
+        let extentFrames = FrameClockSync.maxUpperFrame(
+            for: display.projectedSubtitles(source),
+            fps: fps
+        )
         drawnSubtitleExtentCache = DrawnSubtitleExtentCache(
             sourceFingerprint: sourceFingerprint,
             clipsRevision: nleTimelineClipsRevision,
@@ -2239,6 +2379,7 @@ final class ContentViewModel: ObservableObject {
                 signature: signature,
                 normalizedFPS: normalizedFPS,
                 rawCanvasTotalFrames: canvasVideoState.totalFrames,
+                storedVideoTotalFrames: storedVideoEnvelopeTotalFrames,
                 quantizationCorrectionFPS: quantizationCorrectionFPS,
                 sourceIsSortedByStartTimeHint: sourceIsSortedByStartTimeHint,
                 drawnSubtitleExtentFrames: drawnSubtitleExtentFrames,
@@ -2318,6 +2459,7 @@ final class ContentViewModel: ObservableObject {
         signature: TimelineCacheSignature,
         normalizedFPS: Double,
         rawCanvasTotalFrames: Int,
+        storedVideoTotalFrames: Int? = nil,
         quantizationCorrectionFPS: Double?,
         sourceIsSortedByStartTimeHint: Bool? = nil,
         drawnSubtitleExtentFrames: Int? = nil,
@@ -2430,14 +2572,15 @@ final class ContentViewModel: ObservableObject {
                 assumeSortedByStartTime: sourceIsSortedByStartTime
             )
         }
+        let resolvedStoredVideoTotalFrames = storedVideoTotalFrames ?? rawCanvasTotalFrames
         let videoEndTime = FrameTimeQuantizer.time(
-            for: max(0, rawCanvasTotalFrames),
+            for: max(0, resolvedStoredVideoTotalFrames),
             rate: frameRate
         )
         overlappingIDs.formUnion(
             correctedSubtitles.compactMap { segment in
                 segment.start < 0
-                    || (rawCanvasTotalFrames > 0
+                    || (resolvedStoredVideoTotalFrames > 0
                         && segment.end > videoEndTime + 0.000_000_1)
                     ? segment.id
                     : nil
@@ -2514,6 +2657,16 @@ final class ContentViewModel: ObservableObject {
         return max(1, videoState.totalFrames, storedClipTotal, storedSubtitleTail)
     }
 
+    /// The video's end frame in the same coordinate space as stored `subtitles`.
+    /// When hidden clips compress the drawn timeline, `canvasVideoState.totalFrames`
+    /// is the drawn length while `subtitles` remain stored, so out-of-video checks
+    /// must compare stored subtitles against the stored video length (`nleTimelineTotalFrames`).
+    var storedVideoEnvelopeTotalFrames: Int {
+        nleTimelineDisplay.isCompressed
+            ? max(canvasVideoState.totalFrames, nleTimelineTotalFrames)
+            : canvasVideoState.totalFrames
+    }
+
     var timelineDurationFrameTime: TimeInterval {
         return timelineDerivedState().timelineDurationFrameTime
     }
@@ -2530,6 +2683,32 @@ final class ContentViewModel: ObservableObject {
     private var cachedEditorPanelSubtitles: [SubtitleSegment] = []
 
     func editorPanelSubtitles(using cache: TimelineCache) -> [SubtitleSegment] {
+        if nleTimelineDisplay.isCompressed {
+            if let preview = subtitleTimingPreviewPresentation {
+                let previewRows = preview.projectedSubtitles
+                    ?? nleTimelineDisplay.projectedSubtitles(cache.editorSubtitles)
+                return prioritizeErrorSegmentsForPanelDisplay(
+                    previewRows,
+                    overlappingSubtitleIDs: cache.overlappingSubtitleIDs
+                )
+            }
+            if cache.signature == timelineDerivedState().signature {
+                let drawnRows = timelineSubtitlesOnDrawnTimeline
+                if let cached = drawnTimelineRowsCache?.editorPanelSubtitles {
+                    return cached
+                }
+                let ordered = prioritizeErrorSegmentsForPanelDisplay(
+                    drawnRows,
+                    overlappingSubtitleIDs: cache.overlappingSubtitleIDs
+                )
+                drawnTimelineRowsCache?.editorPanelSubtitles = ordered
+                return ordered
+            }
+            return prioritizeErrorSegmentsForPanelDisplay(
+                nleTimelineDisplay.projectedSubtitles(cache.editorSubtitles),
+                overlappingSubtitleIDs: cache.overlappingSubtitleIDs
+            )
+        }
         // This is evaluated eagerly inside ContentView.body, so without a memo the
         // full prioritizing sort (O(n log n) + an array copy over all editor rows)
         // re-ran on every unrelated @Published mutation. Memoize on the cache
@@ -2710,8 +2889,11 @@ final class ContentViewModel: ObservableObject {
     }
 
     func activeSubtitleText(using cache: TimelineCache, activeSubtitleID: UUID?) -> String {
-        PlaybackSubtitleSync.activeSubtitleText(
-            in: cache.displayedSubtitleFrameIndex,
+        let index = nleTimelineDisplay.isCompressed
+            ? displayedSubtitleFrameIndexOnDrawnTimeline
+            : cache.displayedSubtitleFrameIndex
+        return PlaybackSubtitleSync.activeSubtitleText(
+            in: index,
             activeSubtitleID: activeSubtitleID
         )
     }
@@ -2723,22 +2905,35 @@ final class ContentViewModel: ObservableObject {
     /// Owner (2026-07-29): a silence row highlights exactly like a caption row.
     ///
     /// IMPORTANT!! `displayedSubtitleFrameIndex` is built over the RAW captions
-    /// only, so it reports `nil` for every frame inside a silence. Playback
-    /// already resolves against the gap-inclusive projection (the bus publishes
-    /// the silence row id at a boundary crossing), and a released timeline
-    /// scrub already leaves the silence row SELECTED — but a paused playhead
-    /// resting in a silence, or a waveform scrub into one, produced no id at
-    /// all and the editor had nothing to highlight. Fall back to the same
-    /// gap-inclusive index the highlight bus uses instead of switching the
-    /// primary lookup, so caption resolution (including the past-the-end
-    /// "last caption stays active" rule) is untouched.
+    /// only, so it reports `nil` for interior silences and clamps past-the-end
+    /// frames to the last caption. Checking the gap-inclusive index first for
+    /// a paused selection or an active gap row prevents a trailing silence
+    /// segment from being hijacked by the preceding caption while leaving
+    /// non-gap caption lookup unchanged.
     func activeSubtitleID(using cache: TimelineCache) -> UUID? {
         if isPlaying && hasPlaybackVisualActiveSubtitleState {
             return playbackVisualActiveSubtitleID
         }
         let currentFrame = activeTimelineScrubPreviewFrame ?? videoState.currentFrame
+        let primaryIndex = nleTimelineDisplay.isCompressed
+            ? displayedSubtitleFrameIndexOnDrawnTimeline
+            : cache.displayedSubtitleFrameIndex
+        let fallbackIndex = nleTimelineDisplay.isCompressed
+            ? timelineSubtitleFrameIndexOnDrawnTimeline
+            : cache.timelineSubtitleFrameIndex
+        if !isPlaying,
+           let selectedSubtitleID,
+           fallbackIndex.contains(id: selectedSubtitleID) {
+            return selectedSubtitleID
+        }
+        if let gapProjection = PlaybackSubtitleSync.activeSubtitleProjection(
+            in: fallbackIndex,
+            currentFrame: currentFrame
+        ), gapProjection.segment.isGap {
+            return gapProjection.id
+        }
         if let resolvedID = PlaybackSubtitleSync.resolvedActiveSubtitleID(
-            in: cache.displayedSubtitleFrameIndex,
+            in: primaryIndex,
             currentFrame: currentFrame,
             selectedSubtitleID: selectedSubtitleID,
             isPlaying: isPlaying
@@ -2746,7 +2941,7 @@ final class ContentViewModel: ObservableObject {
             return resolvedID
         }
         return PlaybackSubtitleSync.activeSubtitleID(
-            in: cache.timelineSubtitleFrameIndex,
+            in: fallbackIndex,
             currentFrame: currentFrame
         )
     }
@@ -2768,8 +2963,11 @@ final class ContentViewModel: ObservableObject {
     }
 
     func activeSubtitleSegment(using cache: TimelineCache, activeSubtitleID: UUID?) -> SubtitleSegment? {
+        let index = nleTimelineDisplay.isCompressed
+            ? displayedSubtitleFrameIndexOnDrawnTimeline
+            : cache.displayedSubtitleFrameIndex
         guard let activeID = activeSubtitleID,
-              let segment = cache.displayedSubtitleFrameIndex.segment(id: activeID),
+              let segment = index.segment(id: activeID),
               !segment.isGap else {
             return nil
         }
@@ -4412,8 +4610,6 @@ extension ContentViewModel {
             \ContentViewModel._photoLibraryAccessDeniedPromptContext,
             \ContentViewModel.editorExitSaveFailurePrompt,
             \ContentViewModel._editorExitSaveFailurePrompt,
-            \ContentViewModel.statusMessage,
-            \ContentViewModel._statusMessage,
             \ContentViewModel.isPlaying,
             \ContentViewModel._isPlaying,
             \ContentViewModel.playbackVisualIsPlaying,
@@ -4456,26 +4652,6 @@ extension ContentViewModel {
             \ContentViewModel._subtitleEditHistoryFocusTarget,
             \ContentViewModel.closedEditorRestorePoints,
             \ContentViewModel._closedEditorRestorePoints,
-            \ContentViewModel.isSRTExportPresented,
-            \ContentViewModel._isSRTExportPresented,
-            \ContentViewModel.isWebVTTExportPresented,
-            \ContentViewModel._isWebVTTExportPresented,
-            \ContentViewModel.isTextReportExportPresented,
-            \ContentViewModel._isTextReportExportPresented,
-            \ContentViewModel.isSubtitleVideoExportPickerPresented,
-            \ContentViewModel._isSubtitleVideoExportPickerPresented,
-            \ContentViewModel.isFCPXMLExportPickerPresented,
-            \ContentViewModel._isFCPXMLExportPickerPresented,
-            \ContentViewModel.isLumaExportPickerPresented,
-            \ContentViewModel._isLumaExportPickerPresented,
-            \ContentViewModel.isTaptionProjectExportPickerPresented,
-            \ContentViewModel._isTaptionProjectExportPickerPresented,
-            \ContentViewModel.isProjectExportPopupPresented,
-            \ContentViewModel._isProjectExportPopupPresented,
-            \ContentViewModel.fcpExportExcludeVideo,
-            \ContentViewModel._fcpExportExcludeVideo,
-            \ContentViewModel.fcpExportTargetIsMacbook,
-            \ContentViewModel._fcpExportTargetIsMacbook,
             \ContentViewModel.srtExportFilename,
             \ContentViewModel._srtExportFilename,
             \ContentViewModel.webVTTExportFilename,
@@ -4556,8 +4732,6 @@ extension ContentViewModel {
             \ContentViewModel._subtitleDamageRepairPrompt,
             \ContentViewModel.subtitleSpeakerSavePrompt,
             \ContentViewModel._subtitleSpeakerSavePrompt,
-            \ContentViewModel.subtitleLintFindings,
-            \ContentViewModel._subtitleLintFindings,
             \ContentViewModel.betaDeviceTestEditModeProbeRequestID,
             \ContentViewModel._betaDeviceTestEditModeProbeRequestID,
             \ContentViewModel.betaDeviceTestEditModeProbeSegmentID,

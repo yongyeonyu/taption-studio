@@ -23,18 +23,81 @@ struct EditorTextInputNavigationControllerTests {
         controller.onMoveUp = { rowMoves += 1 }
         controller.onMoveDown = { rowMoves += 1 }
         textView.selectedRange = NSRange(location: 1, length: 2)
-        #expect(controller.moveHardwareEditingCaretToBoundary(towardEnd: false))
+        #expect(controller.moveHardwareEditingCaretToBoundaryOutcome(towardEnd: false) == .movedWithinCurrentText)
         #expect(controller.synchronizedTextState?.selectedRange == NSRange(location: 0, length: 0))
+        #expect(controller.moveHardwareEditingCaretToBoundaryOutcome(towardEnd: false) == .alreadyAtBoundary)
         #expect(controller.moveHardwareEditingCaretToBoundary(towardEnd: true))
         #expect(controller.synchronizedTextState?.selectedRange == NSRange(location: 6, length: 0))
-        #expect(controller.moveHardwareEditingCaretToBoundary(towardEnd: true))
+        #expect(controller.moveHardwareEditingCaretToBoundaryOutcome(towardEnd: true) == .alreadyAtBoundary)
         #expect(controller.synchronizedTextState?.segmentID == segmentID)
         #expect(controller.synchronizedTextState?.text == "가👋나\n끝")
         #expect(textView.isFirstResponder && rowMoves == 0)
 
         controller.syncNavigationTargetForEditingEntry(to: UUID(), isGap: true, mode: .timeline)
+        #expect(controller.moveHardwareEditingCaretToBoundaryOutcome(towardEnd: false) == .unavailable)
         #expect(!controller.moveHardwareEditingCaretToBoundary(towardEnd: false))
         #expect(textView.selectedRange == NSRange(location: 6, length: 0))
+    }
+
+    @MainActor
+    @Test func retentionFieldForwardsPlainVerticalArrowsOnlyWhenActive() throws {
+        let controller = EditorTextInputNavigationController()
+        let field = KeyboardRetentionUITextField()
+        var upCount = 0
+        var downCount = 0
+        controller.onMoveUp = { upCount += 1 }
+        controller.onMoveDown = { downCount += 1 }
+        field.onVerticalArrow = { towardEnd in
+            controller.handleKeyboardRetentionVerticalArrow(towardEnd: towardEnd)
+        }
+        defer { controller.clear() }
+
+        let upCommand = try #require(field.keyCommands?.first {
+            $0.input == UIKeyCommand.inputUpArrow && $0.modifierFlags.isEmpty
+        })
+        let downCommand = try #require(field.keyCommands?.first {
+            $0.input == UIKeyCommand.inputDownArrow && $0.modifierFlags.isEmpty
+        })
+        #expect(upCommand.wantsPriorityOverSystemBehavior)
+        #expect(downCommand.wantsPriorityOverSystemBehavior)
+
+        // Inactive retention ignores vertical arrows.
+        _ = field.perform(upCommand.action, with: upCommand)
+        #expect(upCount == 0 && downCount == 0)
+
+        controller.armKeyboardRetentionInput(for: UUID())
+        _ = field.perform(upCommand.action, with: upCommand)
+        _ = field.perform(downCommand.action, with: downCommand)
+        #expect(upCount == 1 && downCount == 1)
+
+        // Modified vertical arrows are not forwarded.
+        field.pressesBegan([TestArrowPress(code: .keyboardUpArrow, modifiers: [.shift])], with: nil)
+        #expect(upCount == 1 && downCount == 1)
+    }
+
+    @MainActor
+    private final class TestArrowKey: UIKey {
+        let code: UIKeyboardHIDUsage
+        let modifiers: UIKeyModifierFlags
+        init(code: UIKeyboardHIDUsage, modifiers: UIKeyModifierFlags = []) {
+            self.code = code
+            self.modifiers = modifiers
+            super.init()
+        }
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+        override var keyCode: UIKeyboardHIDUsage { code }
+        override var modifierFlags: UIKeyModifierFlags { modifiers }
+    }
+
+    @MainActor
+    private final class TestArrowPress: UIPress {
+        let arrowKey: TestArrowKey
+        init(code: UIKeyboardHIDUsage, modifiers: UIKeyModifierFlags = []) {
+            self.arrowKey = TestArrowKey(code: code, modifiers: modifiers)
+            super.init()
+        }
+        override var key: UIKey? { arrowKey }
     }
 
     @MainActor

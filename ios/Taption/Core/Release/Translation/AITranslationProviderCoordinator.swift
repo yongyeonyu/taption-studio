@@ -125,11 +125,18 @@ final class AITranslationProviderCoordinator: ObservableObject {
         let generationID = UUID()
         var tracks: [SubtitleTranslationTrack] = []
         var failures: [String: AutoCaptionTranslationError] = [:]
-        for target in run.targetLanguageTags {
+        EditorStatusEventCenter.post(AppUIStrings.translationStartingStatusMessage)
+        let total = max(1, run.targetLanguageTags.count)
+        for (index, target) in run.targetLanguageTags.enumerated() {
             guard !Task.isCancelled else {
                 failures[target] = .cancelled
                 break
             }
+            let percent = Int((Double(index) / Double(total) * 100).rounded(.down))
+            EditorStatusEventCenter.post(
+                AppUIStrings.translationProgressTemplate,
+                replacements: ["{percent}": String(percent)]
+            )
             do {
                 let request = makeRequest(from: run, target: target)
                 let adapter = LocalQwenSubtitleTranslationAdapter<LocalLLMTranslationRuntime>(modelID: selectedModelID)
@@ -139,6 +146,11 @@ final class AITranslationProviderCoordinator: ObservableObject {
                     continue
                 }
                 tracks.append(track)
+                let donePercent = Int((Double(index + 1) / Double(total) * 100).rounded(.down))
+                EditorStatusEventCenter.post(
+                    AppUIStrings.translationProgressTemplate,
+                    replacements: ["{percent}": String(donePercent)]
+                )
             } catch is CancellationError {
                 failures[target] = .cancelled
                 break
@@ -149,6 +161,14 @@ final class AITranslationProviderCoordinator: ObservableObject {
             } catch {
                 failures[target] = .providerFailure(String(describing: error))
             }
+        }
+        if !tracks.isEmpty && failures.isEmpty {
+            EditorStatusEventCenter.post(
+                AppUIStrings.translationCompletedStatusTemplate,
+                replacements: ["{count}": String(tracks.count)]
+            )
+        } else if tracks.isEmpty && !failures.values.contains(.cancelled) {
+            EditorStatusEventCenter.post(AppUIStrings.translationFailedStatusMessage)
         }
         return SubtitleTranslationRunResult(generationID: generationID, sourceRevision: run.sourceRevision, tracks: tracks, failures: failures)
     }

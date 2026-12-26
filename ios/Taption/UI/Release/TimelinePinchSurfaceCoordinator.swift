@@ -557,6 +557,10 @@ final class TimelinePinchSurfaceCoordinator {
               sharedFrame,
               sharedWidth,
               sharedTotalFrames else {
+            let totalFramesByRole = live
+                .map { "\($0.timelinePinchSurfaceRole)=\($0.timelinePinchPreparedTotalFrames)" }
+                .sorted()
+                .joined(separator: ";")
             AutomationLogger.shared.log(
                 "timeline_pinch_atomic_surface_barrier",
                 fields: [
@@ -572,6 +576,8 @@ final class TimelinePinchSurfaceCoordinator {
                         .double(Double(maximumWidth)),
                     "prepared_total_frame_variant_count":
                         .int(Set(preparedTotalFrames).count),
+                    "prepared_total_frames_by_role":
+                        .string(totalFramesByRole),
                     "status": .string("waiting")
                 ]
             )
@@ -882,8 +888,7 @@ final class TimelinePinchSurfaceCoordinator {
 
     private func scheduleSettleDeadlineIfNeeded() {
         guard activeSourceRole != nil,
-              finishUptime != nil,
-              !pendingCommittedSurfaceIDs.isEmpty else {
+              finishUptime != nil else {
             return
         }
         let token = settleSessionToken
@@ -897,8 +902,7 @@ final class TimelinePinchSurfaceCoordinator {
     private func forceSettleFinishedPinch(token: UInt64) {
         guard token == settleSessionToken,
               activeSourceRole != nil,
-              let finishUptime,
-              !pendingCommittedSurfaceIDs.isEmpty else {
+              let finishUptime else {
             return
         }
         logFinishedPinch(

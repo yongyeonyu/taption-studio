@@ -220,6 +220,30 @@ enum PhotoLibraryVideoPlaybackPipeline {
             throw PhotoLibraryVideoPlaybackPipelineError.missingIdentifier
         }
 
+        // Fast memory-cache hit before PhotoKit auth/fetch IPC when read access
+        // is already granted (eliminates redundant lookups across 178-clip projects).
+        let currentAuth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if currentAuth == .authorized || currentAuth == .limited {
+            for candidate in candidateIdentifiers {
+                if let cached = playbackAssetCache.value(for: candidate) {
+                    let finishedUptime = ProcessInfo.processInfo.systemUptime
+                    logSuccessfulLoad(
+                        cacheHit: true,
+                        inFlightReuse: false,
+                        reuseSource: "memory_cache_fast",
+                        preferredDeliveryMode: preferredDeliveryMode(),
+                        loadStartedUptime: loadStartedUptime,
+                        authorizationFinishedUptime: finishedUptime,
+                        assetLookupFinishedUptime: finishedUptime,
+                        resourceLookupElapsedMilliseconds: 0,
+                        assetPrepareElapsedMilliseconds: 0,
+                        finishedUptime: finishedUptime
+                    )
+                    return cached
+                }
+            }
+        }
+
         try await ensureReadAccess()
         let authorizationFinishedUptime = ProcessInfo.processInfo.systemUptime
         guard let asset = firstAvailableAsset(localIdentifiers: candidateIdentifiers) else {

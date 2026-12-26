@@ -89,9 +89,16 @@ extension ContentViewModel {
                 "status": .string("ready")
             ]
         )
+        let projectStem = loadedAISSProjectURL?.deletingPathExtension().lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let srtStem = activeSRTSaveURL?.deletingPathExtension().lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let fallbackStem = !projectStem.isEmpty ? projectStem : (!srtStem.isEmpty ? srtStem : nil)
+        let suggestedFilename = exactLoadedMediaSRTFilename
+            ?? fallbackStem.map { "\($0).srt" }
         routeConfirmedSRTSave(
             .saveAs,
-            suggestedFilename: exactLoadedMediaSRTFilename
+            suggestedFilename: suggestedFilename
         )
     }
 

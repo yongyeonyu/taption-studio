@@ -259,6 +259,71 @@ final class BackgroundBurnedExportCoordinatorTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))
     }
 
+    func testCancelCancelsRunningJobImmediatelyAndNeverResurrects() async throws {
+        let rootURL = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let store = BackgroundBurnedExportJobStore(rootURL: rootURL)
+        let snapshot = makeSnapshot(projectIdentifier: "project:/fixture/zombie-cancel.aiss")
+        let started = expectation(description: "runner started")
+        let cancelled = expectation(description: "runner observed cancellation")
+
+        let coordinator = BackgroundBurnedExportCoordinator(store: store) { job, _, _ in
+            started.fulfill()
+            do {
+                try await Task.sleep(nanoseconds: 10_000_000_000)
+                return job
+            } catch is CancellationError {
+                cancelled.fulfill()
+                throw CancellationError()
+            }
+        }
+        try await coordinator.start(snapshot: snapshot)
+        await fulfillment(of: [started], timeout: 2)
+
+        await coordinator.cancelActiveExport()
+        await fulfillment(of: [cancelled], timeout: 2)
+
+        for _ in 0..<200 where coordinator.job != nil || coordinator.isStopping {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertNil(coordinator.job)
+        XCTAssertFalse(coordinator.isStopping)
+        XCTAssertFalse(coordinator.isMinimizedToBackgroundChip)
+
+        let freshCoordinator = BackgroundBurnedExportCoordinator(
+            store: BackgroundBurnedExportJobStore(rootURL: rootURL)
+        )
+        await freshCoordinator.recoverPendingJob()
+        XCTAssertNil(freshCoordinator.job, "Cancelled job must not resurrect on recovery.")
+    }
+
+    func testMinimizeToBackgroundChipAndCancelDuringSnapshotPreparation() async {
+        let rootURL = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let coordinator = BackgroundBurnedExportCoordinator(
+            store: BackgroundBurnedExportJobStore(rootURL: rootURL)
+        )
+
+        XCTAssertTrue(
+            BackgroundBurnedExportCoordinator.publishedKeyPathsForPrewarm()
+                .contains(\BackgroundBurnedExportCoordinator.isMinimizedToBackgroundChip)
+        )
+
+        XCTAssertTrue(coordinator.beginSnapshotPreparation(
+            projectIdentifier: "project:/fixture/bg-prep.aiss",
+            projectDisplayName: "BG Prep"
+        ))
+        coordinator.minimizeToBackgroundChip()
+        XCTAssertTrue(coordinator.isMinimizedToBackgroundChip)
+        XCTAssertTrue(coordinator.showsStatusChip)
+
+        await coordinator.cancelActiveExport()
+        XCTAssertFalse(coordinator.isPreparingSnapshot)
+        XCTAssertFalse(coordinator.isStopping)
+        XCTAssertFalse(coordinator.isMinimizedToBackgroundChip)
+        XCTAssertFalse(coordinator.showsStatusChip)
+    }
+
     private func createDeliveringOutput(
         snapshot: BackgroundBurnedExportSnapshot,
         store: BackgroundBurnedExportJobStore

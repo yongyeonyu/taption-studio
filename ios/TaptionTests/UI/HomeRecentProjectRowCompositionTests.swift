@@ -317,7 +317,7 @@ import Testing
         let source = try sourceText("Taption/ContentView.swift")
         let editorCanvas = try sourceSlice(
             in: source,
-            from: "private var editorCanvasView: AnyView",
+            from: "private var editorCanvasView: some View",
             to: "private extension View {"
         )
 

@@ -1,3 +1,4 @@
+import AVFoundation
 import FinalierDecorKit
 import SwiftUI
 import Testing
@@ -31,6 +32,85 @@ struct DecorHandwritingPadTests {
             y: host.view.safeAreaInsets.top + 14 + TaptionControlMetrics.minimumTouchTargetHeight / 2)
         for point in [doneCorner, CGPoint(x: size.width / 2, y: size.height / 2), CGPoint(x: 30, y: size.height - 30)] {
             #expect(VideoSurfaceControlExclusionRegistry.contains(point, in: window), "\(point)")
+        }
+    }
+
+    @Test func trackpadHandwritingPlacesDoneAndCancelDirectlyAbovePadLeavingUpperAreaClear() async throws {
+        final class FrameBox {
+            var frames: [String: CGRect] = [:]
+        }
+        struct ProbeWrapper: View {
+            let owner: DecorCoordinator
+            let trackpadFrame: CGRect
+            let box: FrameBox
+            var body: some View {
+                DecorHandwritingSheet(
+                    onDone: { _ in },
+                    onCancel: {},
+                    previewOwner: owner,
+                    trackpadFrame: trackpadFrame
+                )
+                .onPreferenceChange(DecorHandwritingControlFramePreferenceKey.self) { next in
+                    box.frames.merge(next, uniquingKeysWith: { _, new in new })
+                }
+            }
+        }
+
+        let size = CGSize(width: 1_366, height: 1_024)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previousKey = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: size)
+        let owner = DecorCoordinator()
+        let box = FrameBox()
+        let trackpadFrame = CGRect(x: 0, y: 725, width: 1_366, height: 235)
+        let host = UIHostingController(rootView: ProbeWrapper(owner: owner, trackpadFrame: trackpadFrame, box: box))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; previousKey?.makeKey() }
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+
+        func findCanvas(in view: UIView) -> DecorHandwritingCanvasUIView? {
+            if let canvas = view as? DecorHandwritingCanvasUIView { return canvas }
+            for sub in view.subviews {
+                if let found = findCanvas(in: sub) { return found }
+            }
+            return nil
+        }
+
+        let canvas = try #require(findCanvas(in: host.view))
+        let padFrame = canvas.convert(canvas.bounds, to: window)
+        let doneFrame = try #require(box.frames["done"])
+        let cancelFrame = try #require(box.frames["cancel"])
+
+        #expect(window.bounds.contains(doneFrame))
+        #expect(window.bounds.contains(cancelFrame))
+        #expect(doneFrame.maxY <= padFrame.minY + 1)
+        #expect(doneFrame.minY >= padFrame.minY - 130)
+        #expect(cancelFrame.maxY <= padFrame.minY + 1)
+        #expect(cancelFrame.minY >= padFrame.minY - 130)
+        #expect(doneFrame.minX > cancelFrame.maxX)
+        #expect(doneFrame.maxX >= window.bounds.width - 40)
+        #expect(VideoSurfaceControlExclusionRegistry.contains(CGPoint(x: doneFrame.midX, y: doneFrame.midY), in: window))
+    }
+
+    @Test func trackpadDockSitsDirectlyAbovePadAcrossIPadAndIPhoneSizes() {
+        let cases: [(CGSize, CGRect?)] = [
+            (CGSize(width: 1_366, height: 1_024), CGRect(x: 0, y: 725, width: 1_366, height: 235)),
+            (CGSize(width: 390, height: 844), nil),
+            (CGSize(width: 844, height: 390), nil),
+        ]
+        for (size, measured) in cases {
+            let container = CGRect(origin: .zero, size: size)
+            let pad = DecorHandwritingPadLayout.trackpad(measured: measured, container: container)
+            let dock = DecorHandwritingPadLayout.trackpadDockFrame(pad: pad, containerSize: size)
+            #expect(dock.height == DecorHandwritingPadLayout.trackpadDockHeight)
+            #expect(dock.width == size.width - 12)
+            #expect(dock.minY >= 0)
+            #expect(dock.maxY == pad.minY - DecorHandwritingPadLayout.trackpadDockPadGap)
+            #expect(container.contains(dock))
         }
     }
 
@@ -200,5 +280,191 @@ struct DecorHandwritingPadTests {
         let tabs = DecorAddMenuTab.visibleTabs(hasMyStickers: false)
         #expect(DecorAddMenuTab.resolved(.mine, among: tabs) == .emoji)
         #expect(DecorAddMenuTab.resolved(.handwriting, among: tabs) == .handwriting)
+    }
+
+    // MARK: EMOHW1226 — Full M×N Grid, Preferences, 20 Writing SFX, Sync & Export Mix
+
+    @Test func fullGridFitsAllRowsAndColumnsSimultaneouslyInsideViewport() {
+        let viewports = [
+            CGSize(width: 1_358, height: 420),
+            CGSize(width: 382, height: 320),
+        ]
+        let configs = [(6, 1), (10, 2), (16, 4), (20, 5)]
+        for viewport in viewports {
+            let bounds = CGRect(origin: .zero, size: viewport)
+            for (cols, rows) in configs {
+                let gm = DecorHandwritingPadLayout.gridMetrics(viewport: viewport, columns: cols, rows: rows)
+                #expect(gm.columns == cols)
+                #expect(gm.rows == rows)
+                for row in 0..<rows {
+                    for col in 0..<cols {
+                        let rect = DecorHandwritingPadLayout.gridCellRect(row: row, column: col, gm)
+                        #expect(abs(rect.width - rect.height) < 0.001)
+                        #expect(rect.minX >= 0 && rect.minY >= 0)
+                        if gm.cell > 16 {
+                            #expect(bounds.contains(rect.insetBy(dx: 0.5, dy: 0.5)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func handwritingPreferencesPersistAndBuildBackdrop() throws {
+        let suiteName = "taption.tests.hwprefs.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = DecorHandwritingPreferencesStore(userDefaults: defaults)
+        #expect(store.maxColumns == 6)
+        #expect(store.maxRows == 1)
+        #expect(store.backdrop == nil)
+        #expect(store.soundEffectID == nil)
+
+        store.maxColumns = 12
+        store.maxRows = 3
+        store.backdropStyle = .outline
+        store.backdropColorHex = "#000000"
+        store.backdropOpacity = 0.85
+        store.backdropThickness = 40
+        store.soundEffectID = "ballpoint_pen"
+
+        let reloaded = DecorHandwritingPreferencesStore(userDefaults: defaults)
+        #expect(reloaded.maxColumns == 12)
+        #expect(reloaded.maxRows == 3)
+        #expect(reloaded.backdrop?.style == .outline)
+        #expect(reloaded.backdrop?.opacity == 0.85)
+        #expect(reloaded.backdrop?.thickness == 40)
+        #expect(reloaded.soundEffectID == "ballpoint_pen")
+    }
+
+    // MARK: HWSFX1226 — Real CC0 Curated SFX & Stroke-Synchronized Audio Engine
+
+    @Test func allCuratedWritingSoundEffectsExistInAppBundleAndLegacyIDsResolve() throws {
+        #expect(DecorHandwritingSoundCatalog.all.count == 7)
+        #expect(Set(DecorHandwritingSoundCatalog.all.map(\.id)).count == 7)
+        for preset in DecorHandwritingSoundCatalog.all {
+            let url = try #require(DecorHandwritingSoundCatalog.audioURL(for: preset.id), Comment(rawValue: preset.id))
+            let player = try AVAudioPlayer(contentsOf: url)
+            #expect(player.duration >= 2.0)
+        }
+        // Legacy IDs saved by earlier builds still resolve cleanly.
+        #expect(DecorHandwritingSoundCatalog.preset(for: "pencil_classic")?.id == "pencil")
+        #expect(DecorHandwritingSoundCatalog.preset(for: "chalk_board")?.id == "chalk")
+        #expect(DecorHandwritingSoundCatalog.preset(for: "fountain_pen")?.id == "ballpoint_pen")
+        #expect(DecorHandwritingSoundCatalog.preset(for: "felt_marker")?.id == "felt_pen")
+        #expect(DecorHandwritingSoundCatalog.preset(for: "bold_marker")?.id == "marker")
+        #expect(DecorHandwritingSoundCatalog.preset(for: "whiteboard_marker")?.id == "whiteboard_marker")
+    }
+
+    @Test func strokeAudioEngineSyncsToExactStrokesSilencesPenLiftsAndModulatesVelocity() throws {
+        // Stroke 1: fast horizontal sweep (0...300 ms, distance 0.9)
+        // Pen lift gap: 300...550 ms (250 ms silence)
+        // Stroke 2: slow short stroke (550...850 ms, distance 0.12)
+        let drawing = DecorDrawing(
+            strokes: [
+                .init(points: [
+                    .init(x: 0.0, y: 0.5, timeMS: 0, force: 1.0),
+                    .init(x: 0.9, y: 0.5, timeMS: 300, force: 1.0),
+                ]),
+                .init(points: [
+                    .init(x: 0.2, y: 0.5, timeMS: 550, force: 0.8),
+                    .init(x: 0.32, y: 0.5, timeMS: 850, force: 0.8),
+                ]),
+            ],
+            aspectRatio: 1.0,
+            playback: .asWritten,
+            speed: 1,
+            soundEffectID: "pencil"
+        )
+        let item = DecorItem(id: "hw_sync", startFrame: 30, endFrameExclusive: 120, content: .drawing(drawing))
+        let spans = DecorHandwritingStrokeAudioEngine.strokeSpans(for: item, fps: 30)
+        #expect(spans.count == 2)
+        #expect(abs(spans[0].startSeconds - 0.00) < 0.001)
+        #expect(abs(spans[0].endSeconds - 0.30) < 0.001)
+        #expect(abs(spans[1].startSeconds - 0.55) < 0.001)
+        #expect(abs(spans[1].endSeconds - 0.85) < 0.001)
+
+        let wavData = try #require(DecorHandwritingStrokeAudioEngine.renderStrokeSyncedWAV(
+            spans: spans,
+            soundEffectID: "pencil"
+        ))
+        // Extract raw 16-bit mono PCM samples past 44-byte RIFF header.
+        let pcmData = wavData.dropFirst(44)
+        let sampleCount = pcmData.count / 2
+        let samples: [Double] = pcmData.withUnsafeBytes { raw in
+            let buf = raw.bindMemory(to: Int16.self)
+            return (0..<sampleCount).map { Double(buf[$0]) / 32_768.0 }
+        }
+        func rms(fromMS startMS: Int, toMS endMS: Int) -> Double {
+            let sr = DecorHandwritingStrokeAudioEngine.sampleRate
+            let s = max(0, startMS * sr / 1_000)
+            let e = min(samples.count, endMS * sr / 1_000)
+            guard e > s else { return 0 }
+            let sumSq = samples[s..<e].reduce(0.0) { $0 + $1 * $1 }
+            return (sumSq / Double(e - s)).squareRoot()
+        }
+        let stroke1RMS = rms(fromMS: 50, toMS: 250)
+        let penLiftGapRMS = rms(fromMS: 350, toMS: 500)
+        let stroke2RMS = rms(fromMS: 600, toMS: 800)
+
+        #expect(stroke1RMS > 0.01)
+        #expect(penLiftGapRMS == 0.0)
+        #expect(stroke2RMS > 0.01)
+        #expect(stroke1RMS > stroke2RMS)
+
+        // Active cue lookup matches exact span bounds.
+        #expect(DecorHandwritingSoundPlayer.activeSoundCue(atFrame: 29, fps: 30, items: [item]) == nil)
+        let hit = DecorHandwritingSoundPlayer.activeSoundCue(atFrame: 45, fps: 30, items: [item])
+        #expect(hit?.item.id == "hw_sync")
+        #expect(hit?.soundEffectID == "pencil")
+        #expect(DecorHandwritingSoundPlayer.activeSoundCue(atFrame: 60, fps: 30, items: [item]) == nil)
+
+        // `.none` without `.writeOn` produces zero spans; with `.writeOn` scales to entrance frames.
+        let staticDrawing = DecorDrawing(
+            strokes: drawing.strokes, playback: .none, speed: 1, soundEffectID: "pencil"
+        )
+        let staticItem = DecorItem(id: "hw_static", startFrame: 0, endFrameExclusive: 90, content: .drawing(staticDrawing))
+        #expect(DecorHandwritingStrokeAudioEngine.strokeSpans(for: staticItem, fps: 30).isEmpty)
+
+        var writeOnItem = staticItem
+        writeOnItem.animation = DecorAnimation(entrance: .writeOn, entranceFrames: 30)
+        let writeOnSpans = DecorHandwritingStrokeAudioEngine.strokeSpans(for: writeOnItem, fps: 30)
+        #expect(writeOnSpans.count == 2)
+        #expect(abs((writeOnSpans.last?.endSeconds ?? 0) - 1.0) < 0.01)
+    }
+
+    @Test func exportAudioMixComposerGeneratesCuesAndComposesAudioTrackWithSFX() async throws {
+        let drawing = DecorDrawing(
+            strokes: [
+                .init(points: [.init(x: 0, y: 0, timeMS: 0), .init(x: 0.8, y: 0.8, timeMS: 300)]),
+                .init(points: [.init(x: 0.1, y: 0.5, timeMS: 500), .init(x: 0.9, y: 0.5, timeMS: 1_000)]),
+            ],
+            playback: .asWritten,
+            speed: 1,
+            soundEffectID: "chalk_board"
+        )
+        let doc = DecorDocument(items: [
+            DecorItem(id: "hw_sfx", startFrame: 30, endFrameExclusive: 120, content: .drawing(drawing))
+        ])
+        let cues = DecorHandwritingAudioMixComposer.cues(from: doc, fps: 30)
+        #expect(cues.count == 1)
+        #expect(cues[0].soundEffectID == "chalk")
+        #expect(cues[0].spans.count == 2)
+        #expect(abs(cues[0].startSeconds - 1.0) < 0.001)
+        #expect(abs(cues[0].durationSeconds - 1.0) < 0.01)
+
+        // Compose over a real bundled SFX file acting as the source audio asset.
+        let sourceURL = try #require(DecorHandwritingSoundCatalog.audioURL(for: "pencil"))
+        let sourceAsset = AVURLAsset(url: sourceURL)
+        let decorData = try DecorDocumentCodec.encode(doc)
+        let composed = try #require(await DecorHandwritingAudioMixComposer.composeAudioAsset(
+            sourceAsset: sourceAsset,
+            sourceAudioMix: nil,
+            decorData: decorData,
+            fps: 30
+        ))
+        #expect(composed.audioTracks.count >= 2)
+        #expect(composed.audioMix != nil)
     }
 }

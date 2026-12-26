@@ -404,6 +404,7 @@ extension ContentViewModel.TimelineCache {
         normalizedFPS: Double,
         quantizationCorrectionFPS: Double?,
         rawCanvasTotalFrames: Int,
+        storedVideoTotalFrames: Int? = nil,
         sourceFingerprint: Int
     ) -> ContentViewModel.TimelineCache? {
         // The cache must describe the same fps/video envelope the caller sees.
@@ -643,7 +644,7 @@ extension ContentViewModel.TimelineCache {
             beforeFrameIndex: displayedSubtitleFrameIndex,
             afterFrameIndex: displayedFrameIndex,
             previousWarningIDs: overlappingSubtitleIDs,
-            rawCanvasTotalFrames: rawCanvasTotalFrames,
+            rawCanvasTotalFrames: storedVideoTotalFrames ?? rawCanvasTotalFrames,
             normalizedFPS: normalizedFPS
         ) else {
             return nil
@@ -689,6 +690,7 @@ extension ContentViewModel.TimelineCache {
         normalizedFPS: Double,
         quantizationCorrectionFPS: Double?,
         rawCanvasTotalFrames: Int,
+        storedVideoTotalFrames: Int? = nil,
         sourceFingerprint: Int,
         normalizesPersistentIndices: Bool = false
     ) -> ContentViewModel.TimelineCache? {
@@ -1052,7 +1054,7 @@ extension ContentViewModel.TimelineCache {
                 beforeFrameIndex: displayedSubtitleFrameIndex,
                 afterFrameIndex: displayedFrameIndex,
                 previousWarningIDs: overlappingSubtitleIDs,
-                rawCanvasTotalFrames: rawCanvasTotalFrames,
+                rawCanvasTotalFrames: storedVideoTotalFrames ?? rawCanvasTotalFrames,
                 normalizedFPS: normalizedFPS
               ) else {
             return nil
@@ -1330,6 +1332,7 @@ extension ContentViewModel {
         normalizedFPS: Double,
         quantizationCorrectionFPS: Double?,
         rawCanvasTotalFrames: Int,
+        storedVideoTotalFrames: Int? = nil,
         sourceFingerprint: Int
     ) -> TimelineCache? {
         switch editScript {
@@ -1358,6 +1361,7 @@ extension ContentViewModel {
                 normalizedFPS: normalizedFPS,
                 quantizationCorrectionFPS: quantizationCorrectionFPS,
                 rawCanvasTotalFrames: rawCanvasTotalFrames,
+                storedVideoTotalFrames: storedVideoTotalFrames,
                 sourceFingerprint: sourceFingerprint
             ) {
                 return timingSplice
@@ -1378,6 +1382,7 @@ extension ContentViewModel {
                 normalizedFPS: normalizedFPS,
                 quantizationCorrectionFPS: quantizationCorrectionFPS,
                 rawCanvasTotalFrames: rawCanvasTotalFrames,
+                storedVideoTotalFrames: storedVideoTotalFrames,
                 sourceFingerprint: sourceFingerprint
             )
         case .replacement(let beforeRange):
@@ -1387,6 +1392,7 @@ extension ContentViewModel {
                 normalizedFPS: normalizedFPS,
                 quantizationCorrectionFPS: quantizationCorrectionFPS,
                 rawCanvasTotalFrames: rawCanvasTotalFrames,
+                storedVideoTotalFrames: storedVideoTotalFrames,
                 sourceFingerprint: sourceFingerprint
             )
         case .replacementWithIndexNormalization(let beforeRange):
@@ -1396,6 +1402,7 @@ extension ContentViewModel {
                 normalizedFPS: normalizedFPS,
                 quantizationCorrectionFPS: quantizationCorrectionFPS,
                 rawCanvasTotalFrames: rawCanvasTotalFrames,
+                storedVideoTotalFrames: storedVideoTotalFrames,
                 sourceFingerprint: sourceFingerprint,
                 normalizesPersistentIndices: true
             )
@@ -1473,6 +1480,7 @@ extension ContentViewModel {
             normalizedFPS: canvasVideoState.normalizedFPS,
             quantizationCorrectionFPS: quantizationCorrectionFPS,
             rawCanvasTotalFrames: canvasVideoState.totalFrames,
+            storedVideoTotalFrames: storedVideoEnvelopeTotalFrames,
             sourceFingerprint: subtitleSourceRevision
         ) else {
             noteTimelineCacheRebuildReason(

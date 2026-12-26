@@ -78,6 +78,19 @@ struct EditorChromePaletteWhiteModeContrastTests {
         #expect(ContrastMath.ratio(of: palette.popupButtonSelectionStroke(on: .yellow), on: .yellow) >= 3)
     }
 
+    @Test func valueChromePrimaryTextContrastsWithBadgeBackgroundAcrossAllThirtySixThemes() {
+        #expect(EditorAccentTheme.allCases.count == 36)
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            let background = ContrastMath.composite(palette.badgeBackground, over: palette.popupBackground)
+            let ratio = ContrastMath.ratio(of: palette.primaryText, on: background)
+            #expect(
+                ratio >= 4.5,
+                "\(theme.rawValue) value-chrome primaryText on badgeBackground contrast \(ratio) < 4.5"
+            )
+        }
+    }
+
     private static let textMinimum = 4.5
     private static let graphicMinimum = 3.0
     private static let decorativeMinimum = 1.6

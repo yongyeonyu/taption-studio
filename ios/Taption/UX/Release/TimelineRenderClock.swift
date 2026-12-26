@@ -290,6 +290,22 @@ nonisolated struct SceneDisplayRefreshTick: Equatable, Sendable {
     let timestamp: CFTimeInterval
     let targetTimestamp: CFTimeInterval
     let duration: CFTimeInterval
+    let sampleUptime: TimeInterval
+    let hasExplicitSampleUptime: Bool
+
+    init(
+        timestamp: CFTimeInterval,
+        targetTimestamp: CFTimeInterval,
+        duration: CFTimeInterval,
+        sampleUptime: TimeInterval = ProcessInfo.processInfo.systemUptime,
+        hasExplicitSampleUptime: Bool = false
+    ) {
+        self.timestamp = timestamp
+        self.targetTimestamp = targetTimestamp
+        self.duration = duration
+        self.sampleUptime = sampleUptime
+        self.hasExplicitSampleUptime = hasExplicitSampleUptime
+    }
 }
 
 nonisolated enum SceneDisplayRefreshLeaseReason: String, Sendable {
@@ -298,6 +314,18 @@ nonisolated enum SceneDisplayRefreshLeaseReason: String, Sendable {
     case legacyTimelinePlayback
     case timelineDragPreview
     case timelineDragEdgeAutoScroll
+
+    /// Deterministic phase order inside one shared `CADisplayLink` tick:
+    /// AVPlayer time mailbox drains strictly before any render clock samples.
+    var dispatchPriority: Int {
+        switch self {
+        case .videoPlaybackTimeMailbox: return 0
+        case .timelineDragPreview: return 1
+        case .timelineDragEdgeAutoScroll: return 2
+        case .timelineRenderClock: return 3
+        case .legacyTimelinePlayback: return 4
+        }
+    }
 }
 
 @MainActor
@@ -331,23 +359,40 @@ final class SceneDisplayRefreshCoordinator {
     private final class WeakClient {
         weak var client: (any SceneDisplayRefreshClient)?
         var reason: SceneDisplayRefreshLeaseReason
+        let registrationOrder: UInt64
         var isActive = true
 
         init(
             _ client: any SceneDisplayRefreshClient,
-            reason: SceneDisplayRefreshLeaseReason
+            reason: SceneDisplayRefreshLeaseReason,
+            registrationOrder: UInt64
         ) {
             self.client = client
             self.reason = reason
+            self.registrationOrder = registrationOrder
         }
     }
+
+    private struct SharedPlaybackAnchorKey: Equatable {
+        let fallbackTimeMicros: Int64
+        let isPlaying: Bool
+    }
+
+    /// Maximum window within which multiple canvases receiving the same
+    /// `playTimePublisher` broadcast lock onto the identical `anchorUptime`.
+    private static let sharedAnchorCoalesceWindow: TimeInterval = 0.05
 
     let sceneID: SceneID
     private var displayLink: CADisplayLink?
     private var clients: [ObjectIdentifier: WeakClient] = [:]
     private var pendingClients: [ObjectIdentifier: WeakClient] = [:]
+    private var orderedClientBoxes: [WeakClient] = []
+    private var isClientOrderDirty = false
+    private var nextRegistrationOrder: UInt64 = 0
     private var isDispatchingTick = false
     private var needsPruning = false
+    private var lastSharedPlaybackAnchorKey: SharedPlaybackAnchorKey?
+    private var lastSharedPlaybackAnchorUptime: TimeInterval = 0
     private(set) var displayLinkMountCount: UInt64 = 0
 
     var isDisplayLinkActive: Bool { displayLink != nil }
@@ -371,6 +416,31 @@ final class SceneDisplayRefreshCoordinator {
         displayLink?.invalidate()
     }
 
+    /// Coalesces `anchorUptime` across sibling `TimelineRenderClock`s that
+    /// receive the same `playTimePublisher` frame within one broadcast window.
+    func resolvedSharedAnchorUptime(
+        resolvedFallbackTime: TimeInterval,
+        isPlaying: Bool,
+        now: TimeInterval
+    ) -> TimeInterval {
+        guard isPlaying else {
+            lastSharedPlaybackAnchorKey = nil
+            return now
+        }
+        let key = SharedPlaybackAnchorKey(
+            fallbackTimeMicros: Int64((resolvedFallbackTime * 1_000_000).rounded()),
+            isPlaying: isPlaying
+        )
+        if lastSharedPlaybackAnchorKey == key,
+           now >= lastSharedPlaybackAnchorUptime,
+           now - lastSharedPlaybackAnchorUptime <= Self.sharedAnchorCoalesceWindow {
+            return lastSharedPlaybackAnchorUptime
+        }
+        lastSharedPlaybackAnchorKey = key
+        lastSharedPlaybackAnchorUptime = now
+        return now
+    }
+
     func acquireContinuousLease(
         reason: SceneDisplayRefreshLeaseReason,
         client: any SceneDisplayRefreshClient
@@ -380,12 +450,24 @@ final class SceneDisplayRefreshCoordinator {
             // An address can be reused after a weak client deallocates but
             // before the next display callback prunes its box.
             existing.client = client
-            existing.reason = reason
+            if existing.reason != reason {
+                existing.reason = reason
+                isClientOrderDirty = true
+            }
             existing.isActive = true
-        } else if isDispatchingTick {
-            pendingClients[id] = WeakClient(client, reason: reason)
         } else {
-            clients[id] = WeakClient(client, reason: reason)
+            nextRegistrationOrder &+= 1
+            let box = WeakClient(
+                client,
+                reason: reason,
+                registrationOrder: nextRegistrationOrder
+            )
+            if isDispatchingTick {
+                pendingClients[id] = box
+            } else {
+                clients[id] = box
+                isClientOrderDirty = true
+            }
         }
         mountDisplayLinkIfNeeded()
     }
@@ -407,15 +489,49 @@ final class SceneDisplayRefreshCoordinator {
         return false
     }
 
+    private func rebuildOrderedClientBoxesIfNeeded() {
+        guard isClientOrderDirty else { return }
+        orderedClientBoxes = clients.values.sorted { lhs, rhs in
+            if lhs.reason.dispatchPriority != rhs.reason.dispatchPriority {
+                return lhs.reason.dispatchPriority < rhs.reason.dispatchPriority
+            }
+            return lhs.registrationOrder < rhs.registrationOrder
+        }
+        isClientOrderDirty = false
+    }
+
     fileprivate func displayLinkDidTick(_ tick: SceneDisplayRefreshTick) {
+        rebuildOrderedClientBoxesIfNeeded()
         isDispatchingTick = true
-        for client in clients.values where client.isActive {
+        var renderClockWaveTick: SceneDisplayRefreshTick?
+        for client in orderedClientBoxes where client.isActive {
             guard let target = client.client else {
                 client.isActive = false
                 needsPruning = true
                 continue
             }
-            target.sceneDisplayRefreshDidTick(tick)
+            let effectiveTick: SceneDisplayRefreshTick
+            if client.reason == .timelineRenderClock {
+                if let renderClockWaveTick {
+                    effectiveTick = renderClockWaveTick
+                } else {
+                    let waveSampleUptime = tick.hasExplicitSampleUptime
+                        ? tick.sampleUptime
+                        : ProcessInfo.processInfo.systemUptime
+                    let wave = SceneDisplayRefreshTick(
+                        timestamp: tick.timestamp,
+                        targetTimestamp: tick.targetTimestamp,
+                        duration: tick.duration,
+                        sampleUptime: waveSampleUptime,
+                        hasExplicitSampleUptime: tick.hasExplicitSampleUptime
+                    )
+                    renderClockWaveTick = wave
+                    effectiveTick = wave
+                }
+            } else {
+                effectiveTick = tick
+            }
+            target.sceneDisplayRefreshDidTick(effectiveTick)
         }
         isDispatchingTick = false
 
@@ -424,6 +540,7 @@ final class SceneDisplayRefreshCoordinator {
                 clients[id] = client
             }
             pendingClients.removeAll(keepingCapacity: true)
+            isClientOrderDirty = true
         }
         if needsPruning || !hasActiveClient {
             pruneClientsAndParkIfEmpty()
@@ -436,13 +553,16 @@ final class SceneDisplayRefreshCoordinator {
     func displayLinkTickForTesting(
         timestamp: CFTimeInterval = CACurrentMediaTime(),
         targetTimestamp: CFTimeInterval? = nil,
-        duration: CFTimeInterval = 1.0 / 120.0
+        duration: CFTimeInterval = 1.0 / 120.0,
+        sampleUptime: TimeInterval? = nil
     ) {
         displayLinkDidTick(
             SceneDisplayRefreshTick(
                 timestamp: timestamp,
                 targetTimestamp: targetTimestamp ?? timestamp + duration,
-                duration: duration
+                duration: duration,
+                sampleUptime: sampleUptime ?? ProcessInfo.processInfo.systemUptime,
+                hasExplicitSampleUptime: sampleUptime != nil
             )
         )
     }
@@ -480,8 +600,12 @@ final class SceneDisplayRefreshCoordinator {
 
     private func pruneClientsAndParkIfEmpty() {
         if needsPruning {
+            let previousCount = clients.count
             clients = clients.filter { _, client in
                 client.isActive && client.client != nil
+            }
+            if clients.count != previousCount {
+                isClientOrderDirty = true
             }
             needsPruning = false
         }
@@ -1110,7 +1234,12 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
         // frame anchor round-trips to itself regardless of the media rate.
         self.fallbackTime = resolvedFallbackTime
         self.hasTimeAnchor = true
-        self.anchorUptime = currentUptime()
+        let anchorNow = currentUptime()
+        self.anchorUptime = refreshCoordinator.resolvedSharedAnchorUptime(
+            resolvedFallbackTime: resolvedFallbackTime,
+            isPlaying: isPlaying,
+            now: anchorNow
+        )
         self.isPlaying = isPlaying
         if presentationChanged {
             dirtyGenerationState.markUnversionedDirty()
@@ -1318,7 +1447,8 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
         refreshCoordinator.releaseLease(self)
     }
 
-    fileprivate func displayLinkDidTick() {
+    fileprivate func displayLinkDidTick(sampleUptime: TimeInterval? = nil) {
+        let resolvedNow = sampleUptime ?? currentUptime()
         if isPlaying, playbackLeaseUptime <= 0 {
             // Background sentinel (see `noteBackgroundTransition`): the OS
             // suspended this link and the position publisher together, so the
@@ -1326,18 +1456,18 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
             // instead of being charged to the lease. Exactly one tick is
             // excluded; if the publisher then stays silent past the lease the
             // claim is genuinely stale.
-            playbackLeaseUptime = currentUptime()
+            playbackLeaseUptime = resolvedNow
         }
         // IMPORTANT!! The watchdog gates only the *display-link* lifecycle. It
         // never suppresses a tick a caller asked for: `requestSettlingTick()`,
         // the paused settle tick and every scrub input still reach consumers
         // through `tickOnce()` untouched, and a scrub never claims `isPlaying`
         // so it can never be idled by this path.
-        guard !shouldIdleStalePlaybackAnchor() else {
-            idleStalePlaybackAnchor()
+        guard !shouldIdleStalePlaybackAnchor(now: resolvedNow) else {
+            idleStalePlaybackAnchor(now: resolvedNow)
             return
         }
-        tickOnce()
+        tickOnce(sampleUptime: resolvedNow)
         if !isPlaying {
             // Paused dirtiness owns exactly one scene tick. Static canvases do
             // not keep a display link alive after their final settle frame.
@@ -1346,14 +1476,27 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
     }
 
     func sceneDisplayRefreshDidTick(_ tick: SceneDisplayRefreshTick) {
-        _ = tick
-        displayLinkDidTick()
+        displayLinkDidTick(sampleUptime: resolvedTickUptime(for: tick))
     }
 
-    private func shouldIdleStalePlaybackAnchor() -> Bool {
+    private func resolvedTickUptime(for tick: SceneDisplayRefreshTick?) -> TimeInterval {
+        if let tick, tick.hasExplicitSampleUptime {
+            return tick.sampleUptime
+        }
+#if DEBUG
+        if let uptimeProviderOverride {
+            return uptimeProviderOverride()
+        }
+#endif
+        if let tick {
+            return tick.sampleUptime
+        }
+        return ProcessInfo.processInfo.systemUptime
+    }
+
+    private func shouldIdleStalePlaybackAnchor(now: TimeInterval) -> Bool {
         // Fail closed: an unanchored lease keeps the existing exact path.
         guard playbackLeaseUptime > 0 else { return false }
-        let now = currentUptime()
         return TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
             isPlaying: isPlaying,
             msSincePlaybackAnchor: (now - playbackLeaseUptime) * 1_000.0,
@@ -1375,14 +1518,14 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
     /// past the real stop position. One settle tick presents that frame before
     /// the link is parked, so consumers end on a non-playing frame rather than
     /// on whatever the last extrapolated tick showed.
-    private func idleStalePlaybackAnchor() {
+    private func idleStalePlaybackAnchor(now: TimeInterval) {
         isPlaying = false
         didIdleStalePlayback = true
         dirtyGenerationState.markUnversionedDirty()
         // The idle span is not a foreground stall, same exclusion the manual
         // pause/resume and background paths already use.
         lastTickUptime = 0
-        tickOnce(isIdleTransition: true)
+        tickOnce(isIdleTransition: true, sampleUptime: now)
         pause()
     }
 
@@ -1392,16 +1535,20 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
     // 세그먼트 표면과 자막/클립 translation을 모두 갱신한다. 어느 consumer도
     // 재생 중 정지시키거나 release-only로 지연하는 최적화는 허용하지 않는다.
     @discardableResult
-    private func tickOnce(isIdleTransition: Bool = false) -> Bool {
+    private func tickOnce(
+        isIdleTransition: Bool = false,
+        sampleUptime: TimeInterval? = nil
+    ) -> Bool {
         guard hasConsumers else { return false }
-        let time = currentSampledTime()
+        let resolvedNow = sampleUptime ?? currentUptime()
+        let time = currentSampledTime(now: resolvedNow)
         let frame = FrameClockSync.clampedFrame(
             FrameClockSync.frame(for: time, fps: snapshot.fps, mode: .nearest),
             totalFrames: max(1, snapshot.totalFrames)
         )
         tickCount &+= 1
         if isPlaying {
-            recordTickHealth()
+            recordTickHealth(now: resolvedNow)
         }
         let sampledContentOffsetX = contentOffsetXForSampledTime(time)
         let frameInput = TimelineFrameInput(
@@ -1472,8 +1619,8 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
         )
     }
 
-    private func recordTickHealth() {
-        let now = currentUptime()
+    private func recordTickHealth(now: TimeInterval? = nil) {
+        let now = now ?? currentUptime()
         defer { lastTickUptime = now }
         guard lastTickUptime > 0 else { return }
         let gapMs = (now - lastTickUptime) * 1_000.0
@@ -1563,7 +1710,7 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
     /// (facade integration slice), the last anchor time is extrapolated by
     /// wall-clock uptime while playing — the same technique the legacy
     /// render clock uses.
-    private func currentSampledTime() -> TimeInterval {
+    private func currentSampledTime(now: TimeInterval? = nil) -> TimeInterval {
         guard isPlaying else {
             return fallbackTime
         }
@@ -1573,7 +1720,7 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
                 return FrameTimeQuantizer.seconds(from: time)
             }
         }
-        let elapsed = currentUptime() - anchorUptime
+        let elapsed = (now ?? currentUptime()) - anchorUptime
         return fallbackTime + max(0, elapsed)
     }
 }

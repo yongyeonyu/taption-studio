@@ -15,6 +15,47 @@ struct EditorModalInputBlockPolicyTests {
     }
 
     @Test
+    func chapterMarkerMemoPopupBlocksEditorInput() {
+        var inputs = EditorModalInputBlockPolicy.Inputs()
+        #expect(!EditorModalInputBlockPolicy.isBlocked(inputs))
+        inputs.hasChapterMarkerMemoPopup = true
+        #expect(EditorModalInputBlockPolicy.isBlocked(inputs))
+    }
+
+    @Test
+    func videoStageInputDisablesForChapterListAndEveryCanvasPopup() {
+        let idle = EditorModalInputBlockPolicy.VideoStageInputs()
+        #expect(EditorModalInputBlockPolicy.isVideoStageInputEnabled(idle))
+
+        let each: [WritableKeyPath<EditorModalInputBlockPolicy.VideoStageInputs, Bool>] = [
+            \.isAppModalInputBlocked,
+            \.isWritingOnTrackpad,
+            \.isEditorSettingsPopupPresented,
+            \.isSubtitleStylePopupPresented,
+            \.isWhisperRecognitionPopupPresented,
+            \.isChapterNavigationListPresented,
+            \.hasTimelineMarkerMemoPopup,
+            \.hasPlayheadKnobActionPopup,
+            \.isProjectMenuPopupPresented,
+            \.isSubtitleStyleExportPopupPresented,
+            \.isPhoneMoreMenuPopupPresented,
+            \.hasVideoFrameJumpDraft,
+            \.isVideoInfoPopupPresented,
+            \.hasSubtitleTimeEditDraft,
+            \.hasSubtitleSpeakerSavePrompt,
+            \.hasSubtitleImportRepairPrompt,
+            \.hasAV1TranscodingPrompt,
+            \.isSubtitleVideoExportInProgress,
+            \.isAV1TranscodingInProgress
+        ]
+        for keyPath in each {
+            var inputs = EditorModalInputBlockPolicy.VideoStageInputs()
+            inputs[keyPath: keyPath] = true
+            #expect(!EditorModalInputBlockPolicy.isVideoStageInputEnabled(inputs))
+        }
+    }
+
+    @Test
     func existingBlockersStillBlockOnTheirOwn() {
         let each: [WritableKeyPath<EditorModalInputBlockPolicy.Inputs, Bool>] = [
             \.isHelpPresented,
@@ -22,7 +63,8 @@ struct EditorModalInputBlockPolicyTests {
             \.isQueueImportMenuPresented,
             \.isQueueSourceMenuPresented,
             \.isQueueOutputMenuPresented,
-            \.isPickingQueueOutputFolder
+            \.isPickingQueueOutputFolder,
+            \.hasChapterMarkerMemoPopup
         ]
         for keyPath in each {
             var inputs = EditorModalInputBlockPolicy.Inputs()

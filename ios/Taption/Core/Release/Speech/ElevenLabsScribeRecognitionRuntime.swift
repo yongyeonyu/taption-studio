@@ -223,7 +223,8 @@ actor ElevenLabsScribeRecognitionRuntime {
             chunks: CartesiaInkChunkMapper.chunks(from: words),
             wordCount: words.count,
             languageCode: ElevenLabsScribeAPI.localeIdentifier(forResponseLanguage: decoded.languageCode),
-            reportedDuration: decoded.audioDurationSeconds
+            reportedDuration: decoded.audioDurationSeconds,
+            words: words
         )
     }
 }

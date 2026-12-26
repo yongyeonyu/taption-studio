@@ -462,6 +462,29 @@ struct BottomMenuPresentationTests {
         #expect(state.displayEntries.map(\.message) == ["Two", "Three", "Four"])
     }
 
+    @Test func statusLogDoesNotSuppressRapidProgressTemplateWhenPercentChanges() {
+        var state = BottomMenuStatusLogState()
+        let firstID = state.enqueue(
+            AppUIStrings.autoCaptionStatusProgressTemplate,
+            now: 10.0,
+            replacements: ["{percent}": "15"]
+        )
+        #expect(firstID != nil)
+        let duplicateID = state.enqueue(
+            AppUIStrings.autoCaptionStatusProgressTemplate,
+            now: 10.1,
+            replacements: ["{percent}": "15"]
+        )
+        #expect(duplicateID == nil)
+        let updatedID = state.enqueue(
+            AppUIStrings.autoCaptionStatusProgressTemplate,
+            now: 10.2,
+            replacements: ["{percent}": "20"]
+        )
+        #expect(updatedID == firstID)
+        #expect(state.entries.first?.replacements["{percent}"] == "20")
+    }
+
     @Test func portraitStatusLogShowsOnlyNewestEntryAndAllowsWrapping() {
         var state = BottomMenuStatusLogState()
         #expect(state.enqueue("One", now: 1) != nil)

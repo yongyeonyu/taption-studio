@@ -27,6 +27,7 @@ final class NLESourceSubtitleStore {
     private(set) var overlays: [String: NLESourceSubtitleOverlay] = [:]
     private var accessOrder: [String] = []
     private var resolvedCache: [String: [NLEResolvedSourceSubtitle]] = [:]
+    private var resolvedIndexByKey: [String: [UUID: Int]] = [:]
     /// `projectPath|sourceKey` pairs already persisted at their current content,
     /// a pure I/O dedupe — correctness never depends on it because the bundle
     /// save is idempotent.
@@ -62,12 +63,14 @@ final class NLESourceSubtitleStore {
         }
         domains[key] = merged
         resolvedCache.removeValue(forKey: key)
+        resolvedIndexByKey.removeValue(forKey: key)
         unmarkDomainPersisted(sourceKey: key)
         touch(key)
         while accessOrder.count > Self.maximumDomainCount {
             let evicted = accessOrder.removeFirst()
             domains.removeValue(forKey: evicted)
             resolvedCache.removeValue(forKey: evicted)
+            resolvedIndexByKey.removeValue(forKey: evicted)
         }
         return outcome
     }
@@ -90,7 +93,45 @@ final class NLESourceSubtitleStore {
         guard updated != overlays[key] else { return }
         overlays[key] = updated
         resolvedCache.removeValue(forKey: key)
+        resolvedIndexByKey.removeValue(forKey: key)
         unmarkOverlayPersisted(sourceKey: key)
+    }
+
+    /// Single-entry overlay edit that preserves the cached resolved array and
+    /// its UUID index when the entry's source frame range is unchanged. Falls
+    /// back to cache invalidation for timing changes or newly inserted entries.
+    @discardableResult
+    func updateOverlayEntryInPlace(
+        for key: String,
+        revisedEntry: NLESourceSubtitleEntry
+    ) -> Bool {
+        guard !key.isEmpty else { return false }
+        let currentOverlay = overlay(for: key)
+        let updatedOverlay = currentOverlay.applyingEdit(revisedEntry)
+        guard updatedOverlay != overlays[key] else { return false }
+        overlays[key] = updatedOverlay
+        unmarkOverlayPersisted(sourceKey: key)
+        if var cachedResolved = resolvedCache[key] {
+            let indexMap = resolvedIndex(for: key, in: cachedResolved)
+            if let idx = indexMap[revisedEntry.id],
+               cachedResolved.indices.contains(idx),
+               cachedResolved[idx].entry.startFrame == revisedEntry.startFrame,
+               cachedResolved[idx].entry.endFrame == revisedEntry.endFrame {
+                let nextProvenance: NLESourceSubtitleProvenance =
+                    cachedResolved[idx].provenance == .inserted ? .inserted : .revised
+                cachedResolved[idx] = NLEResolvedSourceSubtitle(
+                    entry: revisedEntry,
+                    provenance: nextProvenance
+                )
+                resolvedCache[key] = cachedResolved
+            } else {
+                resolvedCache.removeValue(forKey: key)
+                resolvedIndexByKey.removeValue(forKey: key)
+            }
+        } else {
+            resolvedIndexByKey.removeValue(forKey: key)
+        }
+        return true
     }
 
     func setOverlay(_ overlay: NLESourceSubtitleOverlay, for key: String) {
@@ -109,7 +150,35 @@ final class NLESourceSubtitleStore {
             overlay: overlay(for: key)
         )
         resolvedCache[key] = resolved
+        resolvedIndexByKey.removeValue(forKey: key)
         return resolved
+    }
+
+    /// `O(1)` lookup of one resolved entry via a lazily built per-source UUID
+    /// index tied to `resolvedCache[key]`.
+    func resolvedEntry(for key: String, entryID: UUID) -> NLESourceSubtitleEntry? {
+        let entries = resolved(for: key)
+        let indexMap = resolvedIndex(for: key, in: entries)
+        guard let idx = indexMap[entryID], entries.indices.contains(idx) else {
+            return nil
+        }
+        return entries[idx].entry
+    }
+
+    private func resolvedIndex(
+        for key: String,
+        in entries: [NLEResolvedSourceSubtitle]
+    ) -> [UUID: Int] {
+        if let cached = resolvedIndexByKey[key] {
+            return cached
+        }
+        var map: [UUID: Int] = [:]
+        map.reserveCapacity(entries.count)
+        for (idx, item) in entries.enumerated() {
+            map[item.id] = idx
+        }
+        resolvedIndexByKey[key] = map
+        return map
     }
 
     // MARK: - Persistence bookkeeping
@@ -173,6 +242,7 @@ final class NLESourceSubtitleStore {
         overlays.removeAll()
         accessOrder.removeAll()
         resolvedCache.removeAll()
+        resolvedIndexByKey.removeAll()
         persistedDomainPairs.removeAll()
         persistedOverlayPairs.removeAll()
     }

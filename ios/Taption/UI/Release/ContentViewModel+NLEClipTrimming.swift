@@ -196,7 +196,8 @@ extension ContentViewModel {
     ) {
         if nleClipTrimPreviewSequence == sequence { return }
         cancelNLEClipTrimLivePreview(reason: "superseded_begin")
-        guard let clip = nleTimelineClips.first(where: { $0.id == clipID }) else {
+        guard let clip = nleTimelineDrawnClips.first(where: { $0.id == clipID })
+            ?? nleTimelineClips.first(where: { $0.id == clipID }) else {
             return
         }
         let asset = nleSeekOptimizedPreviewAssetByClipID[clipID]
@@ -891,16 +892,19 @@ extension ContentViewModel {
     /// Built once per drag at handle touch-down, never per move sample.
     func nleClipTrimSnapCandidates() -> [SubtitleBoundarySnapCandidate] {
         let normalizedFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let isCompressed = nleTimelineDisplay.isCompressed
         let totalFrames = max(
             videoState.totalFrames,
-            nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+            isCompressed
+                ? nleTimelineDrawnTotalFrames
+                : (nleTimelineClips.map(\.timelineEndFrame).max() ?? 0)
         )
         return SubtitleBoundarySnapping.clipTrimCandidates(
-            subtitles: subtitles,
+            subtitles: isCompressed ? timelineSubtitlesOnDrawnTimeline : subtitles,
             fps: normalizedFPS,
             totalFrames: totalFrames,
             playheadFrame: nil,
-            speechRanges: waveformSpeechRanges,
+            speechRanges: isCompressed ? waveformSpeechRangesOnDrawnTimeline : waveformSpeechRanges,
             cutCandidates: timelineMagneticCutBoundaryCandidates()
         )
     }

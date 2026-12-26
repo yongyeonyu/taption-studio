@@ -1054,7 +1054,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             shortcutSource.contains(
                 """
                 if editorMode.isEditing {
-                            textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: false)
+                            handleEditingVerticalArrowForKeyboardShortcut(direction: .up)
                 """
             )
         )
@@ -1062,9 +1062,15 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             shortcutSource.contains(
                 """
                 if editorMode.isEditing {
-                            textInputNavigationController.moveHardwareEditingCaretToBoundary(towardEnd: true)
+                            handleEditingVerticalArrowForKeyboardShortcut(direction: .down)
                 """
             )
+        )
+        #expect(
+            shortcutSource.contains("moveHardwareEditingCaretToBoundaryOutcome(")
+        )
+        #expect(
+            shortcutSource.contains("includesGaps: true")
         )
         #expect(
             !shortcutSource.contains(
@@ -1072,8 +1078,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             )
         )
 
-        // Normal hardware arrows seek within the selected subtitle and preserve
-        // its identity. On-screen previous/next controls retain their owner.
+        // Normal hardware arrows step to the current segment edge and then to
+        // the adjacent segment's facing edge (including silence/empty gaps).
         #expect(shortcutSource.contains("KeyboardNavigationOverlayPolicy.currentSubtitleBoundaryTarget("))
         #expect(shortcutSource.contains("onSelectSubtitleWithPlayhead(target.segmentID, target.frame)"))
         #expect(!shortcutSource.contains("selectAdjacentSubtitle(direction:"))
@@ -1085,8 +1091,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             "Taption/UI/Release/SubtitleMultilineUITextView.swift"
         )
         #expect(textViewSource.contains("handleHardwareVerticalArrow(keyCode: key.keyCode, modifierFlags: key.modifierFlags)"))
-        #expect(!textViewSource.contains("onMoveUp?()"))
-        #expect(!textViewSource.contains("onMoveDown?()"))
+        #expect(textViewSource.contains("allowsAdjacentRowNavigation"))
     }
 
     @Test func editorInteractionTraceSchemaHasDedicatedDiagnosticsOwner() throws {

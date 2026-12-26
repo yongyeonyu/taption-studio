@@ -173,7 +173,11 @@ extension EditorCanvasView {
 
     @discardableResult
     func applySubtitleEditModeVerticalNavigation(
-        _ direction: KeyboardNavigationOverlayVerticalDirection
+        _ direction: KeyboardNavigationOverlayVerticalDirection,
+        includesGaps: Bool = false,
+        preferredFrameForTarget: ((SubtitleSegment, ClosedRange<Int>) -> Int?)? = nil,
+        setsExplicitCaretOffset: Bool = false,
+        preferredCaretUTF16Offset: Int? = nil
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         guard editorMode.activeEditingSession != nil else { return false }
@@ -182,7 +186,7 @@ extension EditorCanvasView {
         let index = SubtitleEditModeCoordinator.navigationIndex(
             subtitles: subtitles,
             fps: videoState.normalizedFPS,
-            includesGaps: false
+            includesGaps: includesGaps
         )
         guard let currentID = textInputNavigationController.keyboardNavigationCurrentSegmentID(
             fallback: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID ?? activeSubtitleID
@@ -192,6 +196,12 @@ extension EditorCanvasView {
             return false
         }
 
+        let targetSurface = editorMode.activeEditingSession?.surface
+        let usesSubtitleEditorSurface = targetSurface == .subtitleEditor
+        let nextMode: EditorMode = usesSubtitleEditorSurface
+            ? .editingSubtitleEditor(segmentID: targetID)
+            : .editingTimeline(segmentID: targetID)
+
         textInputNavigationController.beginFastVerticalNavigation(
             to: targetID,
             from: currentID
@@ -199,7 +209,7 @@ extension EditorCanvasView {
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = nil
         guard editorModeTransitionStore.retargetEditing(
-            .editingTimeline(segmentID: targetID),
+            nextMode,
             trigger: .sessionContinuation
         ) else {
             textInputNavigationController.endKeyboardNavigationInteraction()
@@ -208,17 +218,40 @@ extension EditorCanvasView {
         if index.isGap(targetID) {
             textInputNavigationController.armKeyboardRetentionInput(for: targetID)
         } else {
-            requestImmediateSubtitleEditTextFocus(to: targetID)
+            if setsExplicitCaretOffset {
+                textInputNavigationController.requestDocumentEndCaretOnNextFocus(
+                    for: targetID,
+                    utf16Offset: preferredCaretUTF16Offset
+                )
+            }
+            if usesSubtitleEditorSurface {
+                textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
+                subtitleEditTextFocusTargetID = targetID
+                scheduleDeferredSubtitleEditorTextFocus(to: targetID, initialDelayNanoseconds: 0)
+            } else {
+                requestImmediateSubtitleEditTextFocus(to: targetID)
+            }
         }
         cancelVoiceInputPanels()
         subtitleEditorScrollFollowSource = .keyboardNavigation
         timelineNavigationFocusFrame = index.centerFrame(for: targetID)
             ?? selectionCenterFrame(for: targetID)
+        let preferredFrame: Int?
+        if let preferredFrameForTarget,
+           let targetSegment = subtitles.first(where: { $0.id == targetID }) {
+            let range = FrameClockSync.segmentFrameRange(
+                for: targetSegment,
+                fps: videoState.normalizedFPS
+            )
+            preferredFrame = preferredFrameForTarget(targetSegment, range)
+        } else {
+            preferredFrame = nil
+        }
         // Keep fast vertical navigation aligned with the older inline-edit
         // contract: special next/previous should move the playback anchor with
         // the selected segment so follow-up scrubs do not start from stale
         // player time.
-        onSelectSubtitleWithPlayhead(targetID, nil)
+        onSelectSubtitleWithPlayhead(targetID, preferredFrame)
         timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = "subtitle-edit-vertical-nav:\(targetID.uuidString):\(UUID().uuidString)"
         ensureVisibleTimelineContextForVerticalSubtitleNavigation()

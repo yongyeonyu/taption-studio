@@ -31,6 +31,9 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         textField.onHardwareTextCommand = { [weak controller] command in
             controller?.handleKeyboardRetentionHardwareCommand(command)
         }
+        textField.onVerticalArrow = { [weak controller] towardEnd in
+            controller?.handleKeyboardRetentionVerticalArrow(towardEnd: towardEnd)
+        }
         textField.shortcutLocalization = appUILocalization
         textField.onUserRequestedKeyboardDismiss = { [weak controller] in
             controller?.requestSoftwareKeyboardDismissFromResponder(
@@ -73,6 +76,9 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         }
         uiView.onHardwareTextCommand = { [weak controller] command in
             controller?.handleKeyboardRetentionHardwareCommand(command)
+        }
+        uiView.onVerticalArrow = { [weak controller] towardEnd in
+            controller?.handleKeyboardRetentionVerticalArrow(towardEnd: towardEnd)
         }
         uiView.onUserRequestedKeyboardDismiss = { [weak controller] in
             controller?.requestSoftwareKeyboardDismissFromResponder(
@@ -117,6 +123,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         let _ = logKeyboardLifecycleFunction()
         let wasFirstResponder = uiView.isFirstResponder
         uiView.onHardwareTextCommand = nil
+        uiView.onVerticalArrow = nil
         uiView.onInsertedText = nil
         uiView.onUserRequestedKeyboardDismiss = nil
         uiView.shouldTreatResignAsUserKeyboardDismiss = nil
@@ -200,6 +207,7 @@ struct WeakKeyboardRetentionTextField {
 final class KeyboardRetentionUITextField: UITextField {
     var onInsertedText: ((String) -> Void)?
     var onHardwareTextCommand: ((SubtitleHardwareTextCommand) -> Void)?
+    var onVerticalArrow: ((Bool) -> Void)?
     var shortcutLocalization: AppUILocalization = .english
     var diagnosticLifecycleID: UUID?
     var onResponderTransition: ((String, Bool) -> Void)?
@@ -360,6 +368,8 @@ final class KeyboardRetentionUITextField: UITextField {
                 switch spec.id {
                 case "text.return_key": action = #selector(handleReturnKeyCommand)
                 case "text.shift_return": action = #selector(handleShiftReturnKeyCommand)
+                case "text.document_start": action = #selector(handleDocumentStartKeyCommand)
+                case "text.document_end": action = #selector(handleDocumentEndKeyCommand)
                 default: return nil
                 }
                 return KeyboardShortcutCommandFactory.makeCommand(
@@ -382,17 +392,31 @@ final class KeyboardRetentionUITextField: UITextField {
         onHardwareTextCommand?(.commitAndInsertSoftBreak)
     }
 
+    @objc func handleDocumentStartKeyCommand() {
+        onVerticalArrow?(false)
+    }
+
+    @objc func handleDocumentEndKeyCommand() {
+        onVerticalArrow?(true)
+    }
+
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if let key = presses.first?.key,
-           let command = SubtitleHardwareTextCommandPolicy.command(
-               keyCode: key.keyCode, modifierFlags: key.modifierFlags
-           ) {
-            switch command {
-            case .commitAndExitEditing, .commitAndInsertSoftBreak:
-                onHardwareTextCommand?(command)
+        if let key = presses.first?.key {
+            if (key.keyCode == .keyboardUpArrow || key.keyCode == .keyboardDownArrow),
+               key.modifierFlags.intersection([.shift, .control, .alternate, .command]).isEmpty {
+                onVerticalArrow?(key.keyCode == .keyboardDownArrow)
                 return
-            case .undo, .redo:
-                break
+            }
+            if let command = SubtitleHardwareTextCommandPolicy.command(
+                keyCode: key.keyCode, modifierFlags: key.modifierFlags
+            ) {
+                switch command {
+                case .commitAndExitEditing, .commitAndInsertSoftBreak:
+                    onHardwareTextCommand?(command)
+                    return
+                case .undo, .redo:
+                    break
+                }
             }
         }
         super.pressesBegan(presses, with: event)

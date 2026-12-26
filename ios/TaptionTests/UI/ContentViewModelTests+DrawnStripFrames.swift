@@ -403,6 +403,152 @@ extension ContentViewModelTests {
         model.videoState.currentFrame = 30
         #expect(model.storedPlayheadFrame == 30)
     }
+
+    @Test func editorPanelSubtitlesHideDeletedClipRowsAndRestoreWithClips() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0, deleted: true),
+            drawnStripClip("b", 60, 120, order: 1, deleted: true),
+            drawnStripClip("c", 120, 360, order: 2)
+        ])
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.0, end: 2.0, text: ""),
+            SubtitleSegment(index: 2, start: 2.0, end: 4.0, text: ""),
+            SubtitleSegment(index: 3, start: 6.0, end: 7.0, text: "안녕하세요")
+        ]
+
+        let drawnPanel = model.editorPanelSubtitles
+        #expect(drawnPanel.count >= 2)
+        #expect(drawnPanel[0].isGap)
+        #expect(abs(drawnPanel[0].start - 0.0) < 0.0001)
+        #expect(abs(drawnPanel[0].end - 2.0) < 0.0001)
+        #expect(drawnPanel[1].text == "안녕하세요")
+        #expect(abs(drawnPanel[1].start - 2.0) < 0.0001)
+        #expect(abs(drawnPanel[1].end - 3.0) < 0.0001)
+        #expect(drawnPanel.filter { !$0.isGap }.map(\.text) == ["안녕하세요"])
+
+        model.nleTimelineClips = [
+            drawnStripClip("a", 0, 60, order: 0),
+            drawnStripClip("b", 60, 120, order: 1),
+            drawnStripClip("c", 120, 360, order: 2)
+        ]
+
+        let restoredPanel = model.editorPanelSubtitles
+        let restoredSpoken = restoredPanel.first { $0.text == "안녕하세요" }
+        #expect(restoredPanel.filter { !$0.isGap }.count == 3)
+        #expect(abs((restoredSpoken?.start ?? -1) - 6.0) < 0.0001)
+        #expect(abs((restoredSpoken?.end ?? -1) - 7.0) < 0.0001)
+    }
+
+    @Test func selectSubtitleAndSyncPlaybackUsesDrawnFramesOnCompressedTimeline() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0, deleted: true),
+            drawnStripClip("b", 60, 180, order: 1)
+        ])
+        let spoken = SubtitleSegment(index: 1, start: 3.0, end: 4.0, text: "visible")
+        model.subtitles = [spoken]
+
+        model.selectSubtitleAndSyncPlayback(spoken.id)
+
+        #expect(model.videoState.currentFrame == 30)
+        #expect(model.selectedNLEClipID == "b")
+    }
+
+    @Test func storedTimingEditFramesTranslatesDrawnPopupEditsBackToStored() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0, deleted: true),
+            drawnStripClip("b", 60, 180, order: 1)
+        ])
+        let spoken = SubtitleSegment(index: 1, start: 3.0, end: 4.0, text: "visible")
+        model.subtitles = [spoken]
+
+        let noop = model.storedTimingEditFrames(
+            for: spoken.id,
+            drawnStartFrame: 30,
+            drawnEndFrame: 60
+        )
+        #expect(noop?.startFrame == 90)
+        #expect(noop?.endFrame == 120)
+
+        let shifted = model.storedTimingEditFrames(
+            for: spoken.id,
+            drawnStartFrame: 40,
+            drawnEndFrame: 65
+        )
+        #expect(shifted?.startFrame == 100)
+        #expect(shifted?.endFrame == 125)
+
+        model.updateSubtitleTimingFrames(
+            for: spoken.id,
+            startFrame: shifted?.startFrame ?? -1,
+            endFrame: shifted?.endFrame ?? -1
+        )
+
+        let updatedRow = model.editorPanelSubtitles.first { $0.id == spoken.id }
+        let fps = model.canvasVideoState.normalizedFPS
+        #expect(updatedRow.map { FrameClockSync.frame(for: $0.start, fps: fps, mode: .nearest) } == 40)
+        #expect(updatedRow.map { FrameClockSync.frame(for: $0.end, fps: fps, mode: .nearest) } == 65)
+    }
+
+    @Test func focusTimelineNavigationFindsDrawnSubtitleAtDrawnFrame() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 60, order: 0, deleted: true),
+            drawnStripClip("b", 60, 180, order: 1)
+        ])
+        let hidden = SubtitleSegment(index: 1, start: 0.5, end: 1.5, text: "hidden")
+        let visible = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "visible")
+        model.subtitles = [hidden, visible]
+
+        model.focusTimelineNavigation(atFrame: 35)
+        #expect(model.selectedSubtitleID == visible.id)
+        #expect(model.videoState.currentFrame == 35)
+
+        model.selectedSubtitleID = nil
+        model.focusTimelineNavigationWithSelectionOnly(atFrame: 35)
+        #expect(model.selectedSubtitleID == visible.id)
+    }
+
+    @Test func scrubReleaseAtCompressedTimelineTrailingSilenceSelectsTrailingGapNotEarlierSubtitle() {
+        let model = drawnStripModel(clips: [
+            drawnStripClip("a", 0, 180, order: 0, deleted: true),
+            drawnStripClip("b", 180, 360, order: 1)
+        ])
+        let trailingGap = SubtitleSegment(index: 6, start: 11.0, end: 12.0, text: "", isGap: true)
+        let subtitles: [SubtitleSegment] = [
+            SubtitleSegment(index: 1, start: 0.5, end: 2.0, text: "hidden-1"),
+            SubtitleSegment(index: 2, start: 2.5, end: 5.5, text: "hidden-2"),
+            SubtitleSegment(index: 3, start: 6.0, end: 7.0, text: "kept-1"),
+            SubtitleSegment(index: 4, start: 7.5, end: 9.0, text: "kept-2"),
+            SubtitleSegment(index: 5, start: 9.5, end: 11.0, text: "kept-3"),
+            trailingGap
+        ]
+        model.subtitles = subtitles
+        #expect(model.nleTimelineDisplay.isCompressed)
+        #expect(model.timelineSubtitlesOnDrawnTimeline.last?.id == trailingGap.id)
+
+        model.scrubTimelineNavigation(toFrame: 175, finished: true, bypassesVADSnapping: true)
+        #expect(model.selectedSubtitleID == trailingGap.id)
+        #expect(model.activeSubtitleID == trailingGap.id)
+        #expect(model.activeSubtitleText == "")
+
+        model.videoState = TimelinePlayerSync.synchronizedTimelineState(
+            from: model.videoState,
+            targetFrame: 150
+        )
+        model.selectedSubtitleID = subtitles[3].id
+        model.syncEditorSelectionAfterBoundaryJump()
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.activeSubtitleID == trailingGap.id)
+        #expect(model.activeSubtitleText == "")
+
+        // Also cover the unified empty-text trailing subtitle representation.
+        let trailingEmpty = SubtitleSegment(index: 6, start: 11.0, end: 12.0, text: "")
+        model.subtitles = Array(subtitles.dropLast()) + [trailingEmpty]
+        #expect(model.timelineSubtitlesOnDrawnTimeline.last?.id == trailingEmpty.id)
+        model.scrubTimelineNavigation(toFrame: 175, finished: true, bypassesVADSnapping: true)
+        #expect(model.selectedSubtitleID == trailingEmpty.id)
+        #expect(model.activeSubtitleID == trailingEmpty.id)
+        #expect(model.activeSubtitleText == "")
+    }
 }
 
 @MainActor

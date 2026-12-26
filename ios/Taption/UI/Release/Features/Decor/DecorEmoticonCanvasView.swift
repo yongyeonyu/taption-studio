@@ -97,7 +97,14 @@ struct DecorEmoticonCanvasView: View {
     private func barView(_ bar: DecorEmoticonCanvasLayout.Bar, index: Int) -> some View {
         let isSelected = bar.id == decor.selectedItemID
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        let showsTrimGrips = isSelected && bar.canChangeTime && bar.rect.width >= DecorEmoticonCanvasLayout.minimumWidthForEdgeZones
+        let showsTrimHandles = DecorEmoticonCanvasLayout.showsTrimHandles(for: bar)
+        let arrowSize = DecorEmoticonCanvasLayout.trimArrowSize(for: bar.rect.height)
+        let arrowFill = isSelected
+            ? palette.menuSelectionAccent
+            : palette.globalCanvasBackground.opacity(0.88)
+        let arrowStroke = isSelected
+            ? palette.globalCanvasBackground
+            : palette.chromeInk(0.55)
         return shape
             .fill(color(for: bar.kind).opacity(bar.isHidden ? 0.3 : 1))
             .overlay(
@@ -123,21 +130,37 @@ struct DecorEmoticonCanvasView: View {
                 }
             }
             .overlay(alignment: .leading) {
-                if showsTrimGrips {
-                    Capsule(style: .continuous)
-                        .fill(palette.globalCanvasBackground.opacity(0.85))
-                        .frame(width: 2.5, height: min(16, max(8, bar.rect.height * 0.42)))
-                        .padding(.leading, 4)
+                if showsTrimHandles {
+                    DecorEmoticonBoundaryArrowShape(edge: .start, hugsMinX: true)
+                        .fill(arrowFill)
+                        .overlay(
+                            DecorEmoticonBoundaryArrowShape(edge: .start, hugsMinX: true)
+                                .stroke(arrowStroke, style: StrokeStyle(
+                                    lineWidth: SubtitleSegmentVisualContract.boundaryHandleStrokeWidth,
+                                    lineCap: .round,
+                                    lineJoin: .round
+                                ))
+                        )
+                        .frame(width: arrowSize.width, height: arrowSize.height)
+                        .padding(.leading, 2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
             .overlay(alignment: .trailing) {
-                if showsTrimGrips {
-                    Capsule(style: .continuous)
-                        .fill(palette.globalCanvasBackground.opacity(0.85))
-                        .frame(width: 2.5, height: min(16, max(8, bar.rect.height * 0.42)))
-                        .padding(.trailing, 4)
+                if showsTrimHandles {
+                    DecorEmoticonBoundaryArrowShape(edge: .end, hugsMinX: false)
+                        .fill(arrowFill)
+                        .overlay(
+                            DecorEmoticonBoundaryArrowShape(edge: .end, hugsMinX: false)
+                                .stroke(arrowStroke, style: StrokeStyle(
+                                    lineWidth: SubtitleSegmentVisualContract.boundaryHandleStrokeWidth,
+                                    lineCap: .round,
+                                    lineJoin: .round
+                                ))
+                        )
+                        .frame(width: arrowSize.width, height: arrowSize.height)
+                        .padding(.trailing, 2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -272,6 +295,16 @@ struct DecorEmoticonBarHitShape: Shape {
         var path = Path()
         for hitRect in rects { path.addRect(hitRect) }
         return path
+    }
+}
+
+/// EMOHW1226: reuses the exact subtitle-segment boundary arrow geometry.
+private struct DecorEmoticonBoundaryArrowShape: Shape {
+    let edge: SubtitleBoundaryEdge
+    let hugsMinX: Bool
+
+    func path(in rect: CGRect) -> Path {
+        Path(SubtitleSegmentVisualContract.boundaryHandlePath(edge: edge, hugsMinX: hugsMinX, in: rect))
     }
 }
 

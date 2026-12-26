@@ -506,6 +506,39 @@ struct SubtitleEditHistory: Equatable, Codable {
         )
     }
 
+    /// Single-row edit registration without retaining or passing a full
+    /// pre/post document array. Avoids Swift `Array` Copy-on-Write cloning on
+    /// every keystroke in large subtitle documents.
+    mutating func registerSingleRowChange(
+        index: Int,
+        previousRow: SubtitleSegment,
+        updatedRow: SubtitleSegment,
+        beforeSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
+        afterSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil,
+        navigationAnchor: SubtitleEditHistoryNavigationAnchor? = nil
+    ) {
+        guard index >= 0,
+              previousRow != updatedRow || beforeSourceOverlays != afterSourceOverlays else {
+            return
+        }
+        registerChange(
+            delta: SubtitleEditHistoryDelta(
+                prefixCount: index,
+                removed: [previousRow],
+                inserted: [updatedRow]
+            ),
+            beforeNLE: nil,
+            afterNLE: nil,
+            beforeMarkers: nil,
+            afterMarkers: nil,
+            beforeSourceOverlays: beforeSourceOverlays,
+            afterSourceOverlays: afterSourceOverlays,
+            beforeSubtitleStyle: nil,
+            afterSubtitleStyle: nil,
+            navigationAnchor: navigationAnchor
+        )
+    }
+
     /// Folds a one-row text edit into the newest entry instead of pushing a
     /// new one. Used while an IME composition (Hangul jamo) is in flight, so
     /// undo never lands on a half-composed syllable such as '소설ㄱ'. Refuses
@@ -513,10 +546,19 @@ struct SubtitleEditHistory: Equatable, Codable {
     /// result is still the live row, and nothing was undone since.
     mutating func foldTextEditIntoNewest(
         previousRow: SubtitleSegment,
-        updatedRow: SubtitleSegment
+        updatedRow: SubtitleSegment,
+        afterSourceOverlays: [String: NLESourceSubtitleOverlay]? = nil
     ) -> Bool {
+        let overlaysMatch: Bool
+        if let afterSourceOverlays {
+            overlaysMatch = newestOverlayPairCompatible(afterSourceOverlays: afterSourceOverlays)
+        } else {
+            overlaysMatch = undoEntries.last?.beforeSourceOverlays == nil
+                && undoEntries.last?.afterSourceOverlays == nil
+        }
         guard compositionEntrySegmentID == updatedRow.id,
               redoEntries.isEmpty,
+              overlaysMatch,
               let newest = undoEntries.last,
               newest.delta.removed.count == 1,
               newest.delta.inserted.count == 1,
@@ -524,7 +566,6 @@ struct SubtitleEditHistory: Equatable, Codable {
               newest.delta.removed[0].id == updatedRow.id,
               newest.beforeNLE == nil, newest.afterNLE == nil,
               newest.beforeMarkers == nil, newest.afterMarkers == nil,
-              newest.beforeSourceOverlays == nil, newest.afterSourceOverlays == nil,
               newest.beforeSubtitleStyle == nil, newest.afterSubtitleStyle == nil,
               newest.beforeVideoCanvasDisplaySettings == nil,
               newest.afterVideoCanvasDisplaySettings == nil,
@@ -535,7 +576,8 @@ struct SubtitleEditHistory: Equatable, Codable {
         }
         undoEntries.removeLast()
         let original = newest.delta.removed[0]
-        guard original != updatedRow else {
+        let originalOverlays = newest.beforeSourceOverlays
+        guard original != updatedRow || originalOverlays != afterSourceOverlays else {
             compositionEntrySegmentID = nil
             return true
         }
@@ -548,10 +590,19 @@ struct SubtitleEditHistory: Equatable, Codable {
                 ),
                 beforeNLE: nil,
                 afterNLE: nil,
+                beforeSourceOverlays: originalOverlays,
+                afterSourceOverlays: afterSourceOverlays,
                 navigationAnchor: newest.navigationAnchor
             )
         )
         return true
+    }
+
+    private func newestOverlayPairCompatible(
+        afterSourceOverlays _: [String: NLESourceSubtitleOverlay]
+    ) -> Bool {
+        guard let newest = undoEntries.last else { return false }
+        return newest.beforeSourceOverlays != nil && newest.afterSourceOverlays != nil
     }
 
     /// Marks (or clears) the newest entry as an in-flight composition commit

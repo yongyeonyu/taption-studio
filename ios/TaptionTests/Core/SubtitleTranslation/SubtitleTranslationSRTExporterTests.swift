@@ -70,7 +70,7 @@ struct SubtitleTranslationSRTExporterTests {
         }
     }
 
-    @Test func translationAndOriginalAllowsOnlyOneTarget() throws {
+    @Test func translationAndOriginalAllowsMultipleTargetsAndPreservesOrder() throws {
         let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "원문")
         let tracks = try ["en", "ja"].map { language in
             try #require(SubtitleTranslationTrackBuilder.build(
@@ -88,12 +88,27 @@ struct SubtitleTranslationSRTExporterTests {
                 ]
             ))
         }
-        #expect(throws: SubtitleTranslationSRTExportError.incompatibleStyle) {
-            _ = try SubtitleTranslationSRTExporter.plans(
-                tracks: tracks,
-                baseStem: "Video",
-                localizedLanguageName: { $0 }
-            )
+        let plans = try SubtitleTranslationSRTExporter.plans(
+            tracks: tracks,
+            baseStem: "Video",
+            localizedLanguageName: { $0 == "ja" ? "일본어" : "영어" }
+        )
+        #expect(plans.map(\.filename) == ["Video_영어.srt", "Video_일본어.srt"])
+        #expect(plans[0].content.contains("en\n(원문)"))
+        #expect(plans[1].content.contains("ja\n(원문)"))
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "translation-srt-individual-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        let urls = try SubtitleTranslationSRTExporter.writeIndividualFilesAtomically(
+            plans,
+            to: root.appendingPathComponent("files", isDirectory: true)
+        )
+        #expect(urls.map(\.lastPathComponent) == ["Video_영어.srt", "Video_일본어.srt"])
+        for url in urls {
+            #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
 

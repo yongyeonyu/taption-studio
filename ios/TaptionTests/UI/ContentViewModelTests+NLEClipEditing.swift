@@ -2539,7 +2539,7 @@ extension ContentViewModelTests {
         #expect(availability.clipID == "clip_1_second_cut_120")
         #expect(availability.canShortenLeading == true)
         #expect(availability.canShortenTrailing == true)
-        #expect(availability.canLengthenLeading == false)
+        #expect(availability.canLengthenLeading == true)
         #expect(availability.canLengthenTrailing == false)
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_split"
@@ -2575,10 +2575,10 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
         #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 130])
         #expect(model.videoState.currentFrame == 120)
-        #expect(model.selectedNLEClipAdjustmentAvailability(minimumFrameCount: 2)?.canLengthenLeading == false)
+        #expect(model.selectedNLEClipAdjustmentAvailability(minimumFrameCount: 2)?.canLengthenLeading == true)
 
         #expect(
-            !model.adjustSelectedNLEClip(
+            model.adjustSelectedNLEClip(
                 edge: .leading,
                 direction: .lengthen,
                 frameDelta: 50,
@@ -2586,8 +2586,8 @@ extension ContentViewModelTests {
             )
         )
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 130])
-        #expect(model.nleTimelineClips[2].sourceStartFrame == 32)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 170])
+        #expect(model.nleTimelineClips[2].sourceStartFrame == 0)
         #expect(model.nleTimelineClips[2].sourceEndFrame == 40)
         #expect(model.videoState.currentFrame == 120)
         #expect(
@@ -2598,7 +2598,7 @@ extension ContentViewModelTests {
                 minimumFrameCount: 2
             )
         )
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 131])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 171])
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_adjusted"
                 && fields["clip_id"] == .string("clip_1_second_cut_120")
@@ -5082,6 +5082,542 @@ extension ContentViewModelTests {
 
         #expect(model.isSameRuntimeMedia(first, sameSourceDescendant))
         #expect(!model.isSameRuntimeMedia(first, distinctSource))
+    }
+
+    @Test func rippleLengthenLeadingAndTrailingPushesFollowingClipsSubtitlesAndSpeechRanges() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        func mapped(
+            id: String,
+            order: Int,
+            start: Int,
+            end: Int,
+            sourceStart: Int,
+            sourceEnd: Int,
+            mediaFrames: Int
+        ) -> AISSProjectMappedClip {
+            let sourceCount = max(1, sourceEnd - sourceStart)
+            return AISSProjectMappedClip(
+                id: id,
+                timelineTrackID: "video_track_0",
+                timelineTrackType: "video",
+                timelineTrackOrder: 0,
+                order: order,
+                kind: .video,
+                sourceURL: URL(fileURLWithPath: "/tmp/\(id).mov"),
+                displayName: "\(id).mov",
+                timelineStartFrame: start,
+                timelineEndFrame: end,
+                timelineStart: FrameClockSync.time(for: start, fps: 30),
+                timelineEnd: FrameClockSync.time(for: end, fps: 30),
+                sourceFrameCount: sourceCount,
+                sourceDuration: FrameClockSync.time(for: sourceCount, fps: 30),
+                sourceStartFrame: sourceStart,
+                sourceEndFrame: sourceEnd,
+                sourceMediaFrameCount: mediaFrames,
+                fps: 30,
+                sourceSize: CGSize(width: 1920, height: 1080),
+                sourceInstanceID: "instance_\(id)"
+            )
+        }
+        let initialClips = [
+            mapped(id: "clip_a", order: 0, start: 0, end: 60, sourceStart: 0, sourceEnd: 60, mediaFrames: 180),
+            mapped(id: "clip_b", order: 1, start: 60, end: 120, sourceStart: 30, sourceEnd: 90, mediaFrames: 180),
+            mapped(id: "clip_c", order: 2, start: 120, end: 180, sourceStart: 0, sourceEnd: 60, mediaFrames: 180)
+        ]
+        model.nleTimelineClips = initialClips
+        model.videoState.totalFrames = 180
+        model.videoState.fps = 30
+        let subA = SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "a")
+        let subB = SubtitleSegment(index: 2, start: 2.5, end: 3.5, text: "b")
+        let subC = SubtitleSegment(index: 3, start: 4.5, end: 5.5, text: "c")
+        model.subtitles = [subA, subB, subC]
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 2.5, end: 3.5),
+            WaveformSpeechRange(start: 4.5, end: 5.5)
+        ]
+        let initialSubtitles = model.subtitles
+
+        model.selectedNLEClipID = "clip_b"
+        #expect(model.adjustSelectedNLEClip(edge: .leading, direction: .lengthen, frameDelta: 30, minimumFrameCount: 1))
+        #expect(model.nleTimelineClips[0].timelineStartFrame == 0)
+        #expect(model.nleTimelineClips[0].timelineEndFrame == 60)
+        #expect(model.nleTimelineClips[1].timelineStartFrame == 60)
+        #expect(model.nleTimelineClips[1].timelineEndFrame == 150)
+        #expect(model.nleTimelineClips[1].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[1].sourceEndFrame == 90)
+        #expect(model.nleTimelineClips[2].timelineStartFrame == 150)
+        #expect(model.nleTimelineClips[2].timelineEndFrame == 210)
+        let afterLeadingSubB = try #require(model.subtitles.first { $0.id == subB.id })
+        let afterLeadingSubC = try #require(model.subtitles.first { $0.id == subC.id })
+        #expect(abs(afterLeadingSubB.start - 3.5) < 0.04)
+        #expect(abs(afterLeadingSubB.end - 4.5) < 0.04)
+        #expect(abs(afterLeadingSubC.start - 5.5) < 0.04)
+        #expect(abs(afterLeadingSubC.end - 6.5) < 0.04)
+        #expect(model.waveformSpeechRanges.count == 2)
+        #expect(abs(model.waveformSpeechRanges[0].start - 3.5) < 0.04)
+        #expect(abs(model.waveformSpeechRanges[1].start - 5.5) < 0.04)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120, 180])
+        #expect(model.subtitles == initialSubtitles)
+
+        model.selectedNLEClipID = "clip_b"
+        #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .lengthen, frameDelta: 30, minimumFrameCount: 1))
+        #expect(model.nleTimelineClips[1].timelineStartFrame == 60)
+        #expect(model.nleTimelineClips[1].timelineEndFrame == 150)
+        #expect(model.nleTimelineClips[1].sourceStartFrame == 30)
+        #expect(model.nleTimelineClips[1].sourceEndFrame == 120)
+        #expect(model.nleTimelineClips[2].timelineStartFrame == 150)
+        #expect(model.nleTimelineClips[2].timelineEndFrame == 210)
+        let afterTrailingSubB = try #require(model.subtitles.first { $0.id == subB.id })
+        let afterTrailingSubC = try #require(model.subtitles.first { $0.id == subC.id })
+        #expect(abs(afterTrailingSubB.start - 2.5) < 0.04)
+        #expect(abs(afterTrailingSubC.start - 5.5) < 0.04)
+        #expect(model.waveformSpeechRanges.count == 2)
+        #expect(abs(model.waveformSpeechRanges[1].start - 5.5) < 0.04)
+    }
+
+    @Test func hidingAndRestoringClipAdvancesDrawnSubtitlePresentationRevisionAndInvalidatesDisplayRowsCache() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.2, end: 0.8, text: "first"),
+            SubtitleSegment(index: 2, start: 3.5, end: 4.8, text: "second")
+        ]
+        let baseRevisionBefore = model.subtitleSourceRevision
+        let presentationRevisionBefore = model.drawnTimelineSubtitlePresentationRevision(
+            baseRevision: baseRevisionBefore,
+            hasTimingPreview: false
+        )
+        #expect(presentationRevisionBefore == baseRevisionBefore)
+
+        let cache = SubtitleTimelineDisplayRowsCache()
+        let rowsBefore = cache.rows(
+            subtitlesRevision: presentationRevisionBefore,
+            subtitles: model.timelineSubtitlesOnDrawnTimeline,
+            splitPreview: nil,
+            fps: 30
+        )
+        // timelineSubtitles pads the trailing silence gap to the 150-frame video end.
+        #expect(FrameClockSync.maxUpperFrame(for: rowsBefore, fps: 30) == 150)
+
+        // Hide clip_0_first (90 frames): canonical subtitles array is untouched,
+        // so subtitleSourceRevision stays unchanged while drawn rows compress.
+        model.selectedNLEClipID = "clip_0_first"
+        #expect(model.hideFocusedNLEClipFromVideoPlayer())
+        #expect(model.subtitleSourceRevision == baseRevisionBefore)
+        #expect(model.nleTimelineDrawnTotalFrames == 60)
+
+        let presentationRevisionAfterHide = model.drawnTimelineSubtitlePresentationRevision(
+            baseRevision: model.subtitleSourceRevision,
+            hasTimingPreview: false
+        )
+        #expect(presentationRevisionAfterHide != presentationRevisionBefore)
+
+        // A cache keyed on the drawn presentation revision MUST refresh instead
+        // of returning the stale pre-delete rows (maxUpperFrame 144 > 60).
+        let rowsAfterHide = cache.rows(
+            subtitlesRevision: presentationRevisionAfterHide,
+            subtitles: model.timelineSubtitlesOnDrawnTimeline,
+            splitPreview: nil,
+            fps: 30
+        )
+        let hiddenUpper = FrameClockSync.maxUpperFrame(for: rowsAfterHide, fps: 30)
+        #expect(hiddenUpper <= model.timelineTotalFrames)
+        #expect(hiddenUpper <= 60)
+
+        // Timing preview must keep its own base revision untouched.
+        #expect(
+            model.drawnTimelineSubtitlePresentationRevision(
+                baseRevision: 12345,
+                hasTimingPreview: true
+            ) == 12345
+        )
+
+        // Restore brings back the uncompressed revision and full rows.
+        #expect(model.restoreHiddenNLEClip(id: "clip_0_first"))
+        let presentationRevisionAfterRestore = model.drawnTimelineSubtitlePresentationRevision(
+            baseRevision: model.subtitleSourceRevision,
+            hasTimingPreview: false
+        )
+        #expect(presentationRevisionAfterRestore == baseRevisionBefore)
+        let rowsAfterRestore = cache.rows(
+            subtitlesRevision: presentationRevisionAfterRestore,
+            subtitles: model.timelineSubtitlesOnDrawnTimeline,
+            splitPreview: nil,
+            fps: 30
+        )
+        #expect(FrameClockSync.maxUpperFrame(for: rowsAfterRestore, fps: 30) == 150)
+    }
+
+    @Test func compressedTimelineActiveSubtitlePreviewResolvesDrawnFrameSubtitle() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let hiddenSubtitle = SubtitleSegment(index: 1, start: 0.2, end: 2.0, text: "hidden")
+        let visibleSubtitle = SubtitleSegment(index: 2, start: 3.0, end: 5.0, text: "visible")
+        model.subtitles = [hiddenSubtitle, visibleSubtitle]
+
+        model.selectedNLEClipID = "clip_0_first"
+        #expect(model.hideFocusedNLEClipFromVideoPlayer())
+        #expect(model.nleTimelineDrawnTotalFrames == 60)
+
+        // Drawn frame 15 maps to stored frame 105 (inside visibleSubtitle).
+        model.seek(toFrame: 15, exact: true, clearsSelection: true)
+        let cache = model.timelineDerivedState()
+        let activeID = model.activeSubtitleID(using: cache)
+        #expect(activeID == visibleSubtitle.id)
+        #expect(model.activeSubtitleText(using: cache, activeSubtitleID: activeID) == "visible")
+        let activeSegment = try #require(
+            model.activeSubtitleSegment(using: cache, activeSubtitleID: activeID)
+        )
+        #expect(activeSegment.id == visibleSubtitle.id)
+        #expect(abs(activeSegment.start - 0.0) < 0.001)
+        #expect(abs(activeSegment.end - 2.0) < 0.001)
+
+        // Playback sync on drawn frame 15 must also resolve to visibleSubtitle.
+        model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+        #expect(model.lastPlaybackActiveSubtitleID == visibleSubtitle.id)
+    }
+
+    @Test func compressedTimelineCommittedPresentationPublishesDrawnSnapshotWithoutMutatingStoredSnapshot() throws {
+        @MainActor
+        final class RecordingConsumer: SubtitleTimelineCommittedPresentationConsumer {
+            var lastPacket: SubtitleTimelineCommittedPresentationPacket?
+            func applyCommittedSubtitlePresentation(
+                _ packet: SubtitleTimelineCommittedPresentationPacket
+            ) -> SubtitleTimelineCommittedPresentationReceipt {
+                lastPacket = packet
+                return SubtitleTimelineCommittedPresentationReceipt(
+                    applied: true,
+                    revision: packet.revision,
+                    elapsedMilliseconds: 0,
+                    visibleNodeCount: 0
+                )
+            }
+            func applyLiveSubtitlePresentation(
+                _ packet: SubtitleTimelineLivePresentationPacket
+            ) -> SubtitleTimelineLivePresentationReceipt {
+                SubtitleTimelineLivePresentationReceipt(
+                    applied: true,
+                    generation: packet.generation,
+                    elapsedMilliseconds: 0,
+                    visibleNodeCount: 0
+                )
+            }
+        }
+
+        let model = ContentViewModel(previewMode: false)
+        let consumer = RecordingConsumer()
+        model.committedSubtitlePresentationCoordinator.register(consumer)
+        defer { model.committedSubtitlePresentationCoordinator.unregister(consumer) }
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let visibleSubtitle = SubtitleSegment(index: 1, start: 3.0, end: 5.0, text: "visible")
+        model.subtitles = [
+            SubtitleSegment(index: 0, start: 0.0, end: 2.0, text: "hidden"),
+            visibleSubtitle
+        ]
+        let baseRevision = model.subtitleSourceRevision
+
+        model.selectedNLEClipID = "clip_0_first"
+        #expect(model.hideFocusedNLEClipFromVideoPlayer())
+
+        let hidePacket = try #require(consumer.lastPacket)
+        // Stored snapshot and canonical revision remain untouched for the editor list.
+        #expect(hidePacket.revision == baseRevision)
+        #expect(hidePacket.snapshot.segments.contains(where: { $0.text == "hidden" }))
+        let storedVisible = try #require(
+            hidePacket.snapshot.segments.first(where: { $0.id == visibleSubtitle.id })
+        )
+        #expect(storedVisible.startFrame == 90)
+        #expect(storedVisible.endFrame == 150)
+
+        // Drawn snapshot carries compressed coordinates and drawn revision for the timeline lane.
+        let drawnSnapshot = try #require(hidePacket.drawnSnapshot)
+        #expect(hidePacket.drawnPresentationRevision != baseRevision)
+        #expect(hidePacket.effectiveTimelineLaneSnapshot == drawnSnapshot)
+        #expect(hidePacket.effectiveTimelineLaneRevision == hidePacket.drawnPresentationRevision)
+        #expect(!drawnSnapshot.segments.contains(where: { $0.text == "hidden" }))
+        let drawnVisible = try #require(
+            drawnSnapshot.segments.first(where: { $0.id == visibleSubtitle.id })
+        )
+        #expect(drawnVisible.startFrame == 0)
+        #expect(drawnVisible.endFrame == 60)
+
+        // Restoring clears drawnSnapshot while keeping revision monotonic.
+        #expect(model.restoreHiddenNLEClip(id: "clip_0_first"))
+        let restorePacket = try #require(consumer.lastPacket)
+        #expect(restorePacket.revision == baseRevision)
+        #expect(restorePacket.drawnSnapshot == nil)
+        #expect(restorePacket.drawnPresentationRevision == nil)
+    }
+
+    @Test func restoreHiddenNLEClipFromMultiClipMarkerRestoresEntireContiguousRunInOneUndoStep() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "ClipA.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "ClipB.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "ClipC.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "ClipD.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let ids = model.nleTimelineClips.map(\.id)
+        try #require(ids.count == 4)
+
+        for clipID in ids.prefix(3) {
+            model.selectedNLEClipID = clipID
+            #expect(model.hideFocusedNLEClipFromVideoPlayer())
+        }
+        #expect(model.nleTimelineHiddenMarkers.count == 1)
+        #expect(model.nleTimelineHiddenMarkers[0].clipCount == 3)
+        #expect(model.nleTimelineDrawnClips.count == 1)
+        #expect(model.nleTimelineDrawnTotalFrames == 60)
+
+        let firstHiddenID = try #require(model.nleTimelineHiddenMarkers[0].clipIDs.first)
+        #expect(model.restoreHiddenNLEClip(id: firstHiddenID))
+        #expect(model.nleTimelineHiddenMarkers.isEmpty)
+        #expect(model.nleTimelineDrawnClips.count == 4)
+        #expect(model.nleTimelineDrawnTotalFrames == 150)
+
+        // Single undo restores the entire hidden run back to the 3-clip marker.
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineHiddenMarkers.count == 1)
+        #expect(model.nleTimelineHiddenMarkers[0].clipCount == 3)
+        #expect(model.nleTimelineDrawnClips.count == 1)
+        #expect(model.nleTimelineDrawnTotalFrames == 60)
+    }
+
+    @Test func compressedTimelineLiveTrimPreviewUsesDrawnClipFrames() throws {
+        let model = ContentViewModel(previewMode: false)
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("devbug1226-live-trim-\(UUID().uuidString).mov")
+        try Data("stub".utf8).write(to: tempURL)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let clipA = AISSProjectMappedClip(
+            id: "clip_a",
+            order: 0,
+            kind: .video,
+            sourceURL: tempURL,
+            displayName: "Source.mov",
+            timelineStartFrame: 0,
+            timelineEndFrame: 90,
+            timelineStart: 0,
+            timelineEnd: 3,
+            sourceFrameCount: 90,
+            sourceDuration: 3,
+            sourceStartFrame: 0,
+            sourceEndFrame: 90,
+            sourceMediaFrameCount: 150,
+            fps: 30,
+            sourceSize: CGSize(width: 1920, height: 1080),
+            sourceInstanceID: "src_1",
+            isDeleted: true
+        )
+        let clipB = AISSProjectMappedClip(
+            id: "clip_b",
+            order: 1,
+            kind: .video,
+            sourceURL: tempURL,
+            displayName: "Source.mov",
+            timelineStartFrame: 90,
+            timelineEndFrame: 150,
+            timelineStart: 3,
+            timelineEnd: 5,
+            sourceFrameCount: 60,
+            sourceDuration: 2,
+            sourceStartFrame: 90,
+            sourceEndFrame: 150,
+            sourceMediaFrameCount: 150,
+            fps: 30,
+            sourceSize: CGSize(width: 1920, height: 1080),
+            sourceInstanceID: "src_1"
+        )
+        model.nleTimelineClips = [clipA, clipB]
+        model.nleSeekOptimizedPreviewAssetByClipID["clip_b"] = AVURLAsset(url: tempURL)
+        let sequence = UUID()
+
+        model.handleNLEClipTrimLivePreviewEvent(.began(clipID: "clip_b", sequence: sequence))
+        model.handleNLEClipTrimLivePreviewEvent(
+            .changed(
+                NLEClipTrimLivePreviewRequest(
+                    sequence: sequence,
+                    clipID: "clip_b",
+                    edge: .leading,
+                    boundaryFrame: -30
+                )
+            )
+        )
+
+        let presentation = try #require(model.nleClipTrimLivePreviewStore.presentation)
+        #expect(presentation.changedTimelineRange == -30..<0)
+        #expect(presentation.sourcePreviewFrame == 60)
+        model.cancelNLEClipTrimLivePreview(reason: "test_done")
+    }
+
+    @Test func compressedTimelineLeadingLengthenDoesNotFlagTrailingSubtitlesAsOutOfBoundsError() throws {
+        let model = ContentViewModel(previewMode: false)
+        let url = URL(fileURLWithPath: "/tmp/extsub1226-source.mov")
+        let clip0 = AISSProjectMappedClip(
+            id: "clip_0",
+            order: 0,
+            kind: .video,
+            sourceURL: url,
+            displayName: "Source.mov",
+            timelineStartFrame: 0,
+            timelineEndFrame: 90,
+            timelineStart: 0,
+            timelineEnd: 3,
+            sourceFrameCount: 90,
+            sourceDuration: 3,
+            sourceStartFrame: 0,
+            sourceEndFrame: 90,
+            sourceMediaFrameCount: 150,
+            fps: 30,
+            sourceSize: CGSize(width: 1920, height: 1080),
+            sourceInstanceID: "src_extsub"
+        )
+        let clip1 = AISSProjectMappedClip(
+            id: "clip_1",
+            order: 1,
+            kind: .video,
+            sourceURL: url,
+            displayName: "Source.mov",
+            timelineStartFrame: 90,
+            timelineEndFrame: 150,
+            timelineStart: 3,
+            timelineEnd: 5,
+            sourceFrameCount: 60,
+            sourceDuration: 2,
+            sourceStartFrame: 90,
+            sourceEndFrame: 150,
+            sourceMediaFrameCount: 150,
+            fps: 30,
+            sourceSize: CGSize(width: 1920, height: 1080),
+            sourceInstanceID: "src_extsub"
+        )
+        model.nleTimelineClips = [clip0, clip1]
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        let tailSubtitle = SubtitleSegment(
+            index: 1,
+            start: 110.0 / 30.0,
+            end: 148.0 / 30.0,
+            text: "tail"
+        )
+        model.subtitles = [tailSubtitle]
+
+        // Hide clip_0 (0..<90): drawn timeline shrinks to 60 frames while stored tail stays 148/150.
+        model.selectedNLEClipID = "clip_0"
+        #expect(model.hideFocusedNLEClipFromVideoPlayer())
+        #expect(model.nleTimelineDrawnTotalFrames == 60)
+        #expect(model.nleTimelineTotalFrames == 150)
+        #expect(model.overlappingSubtitleIDs.isEmpty)
+
+        // Extend clip_1 forward to source frame 0: stored timeline becomes 240, drawn becomes 150.
+        // Tail subtitle shifts to stored 200..<238 (drawn 110..<148) and must NOT be flagged.
+        model.selectedNLEClipID = "clip_1"
+        #expect(model.adjustSelectedNLEClip(edge: .leading, direction: .lengthen, frameDelta: 90))
+        #expect(model.nleTimelineTotalFrames == 240)
+        #expect(model.nleTimelineDrawnTotalFrames == 150)
+        #expect(model.overlappingSubtitleIDs.isEmpty)
+
+        // Timing-splice edit on the compressed timeline must also keep tailSubtitle error-free.
+        let shiftedTail = try #require(model.subtitles.first(where: { $0.id == tailSubtitle.id }))
+        model.updateSubtitleTimingFrames(
+            for: shiftedTail.id,
+            startFrame: 202,
+            endFrame: 239,
+            movesPreviousSubtitles: false,
+            movesFollowingSubtitles: false
+        )
+        #expect(model.overlappingSubtitleIDs.isEmpty)
+
+        // Discriminating negative control: a subtitle genuinely past stored video end (240) MUST be flagged.
+        let pastEndSubtitle = SubtitleSegment(
+            index: 2,
+            start: 245.0 / 30.0,
+            end: 260.0 / 30.0,
+            text: "past end"
+        )
+        model.subtitles = model.subtitles + [pastEndSubtitle]
+        #expect(model.overlappingSubtitleIDs.contains(pastEndSubtitle.id))
+        #expect(!model.overlappingSubtitleIDs.contains(tailSubtitle.id))
     }
 
     private func makeMarkerOnlyClipReorderFixture(

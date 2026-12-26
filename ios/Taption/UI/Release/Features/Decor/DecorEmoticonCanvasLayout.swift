@@ -22,6 +22,15 @@ nonisolated enum DecorEmoticonCanvasLayout {
     static let edgeZoneWidth: CGFloat = 14
     /// A bar narrower than this is moved as a whole; it has no trim zones.
     static let minimumWidthForEdgeZones: CGFloat = 44
+    /// EMOHW1226: left/right trim arrow handles appear on every trimmable bar.
+    static func showsTrimHandles(for bar: Bar) -> Bool {
+        bar.canChangeTime && bar.rect.width >= minimumWidthForEdgeZones
+    }
+
+    static func trimArrowSize(for rowHeight: CGFloat) -> CGSize {
+        let height = min(22, max(12, rowHeight * 0.56))
+        return CGSize(width: 14, height: height)
+    }
     /// A touch that travels less than this is a tap.
     static let tapSlop: CGFloat = 6
 

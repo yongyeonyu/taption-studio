@@ -2372,23 +2372,50 @@ final class EditorTextInputNavigationController: ObservableObject {
         applySpecialCursorMove(direction: "right") { $0.moveCursorRight() }
     }
 
+    enum HardwareEditingCaretBoundaryOutcome: Equatable {
+        case movedWithinCurrentText
+        case alreadyAtBoundary
+        case unavailable
+    }
+
     @discardableResult
-    func moveHardwareEditingCaretToBoundary(towardEnd: Bool) -> Bool {
+    func moveHardwareEditingCaretToBoundaryOutcome(towardEnd: Bool) -> HardwareEditingCaretBoundaryOutcome {
         guard let textView = activeTextView,
               let segmentID = activeSegmentID,
               keyboardNavigationCurrentSegmentID(fallback: segmentID) == segmentID,
               textView.isFirstResponder,
               textView.isEditable,
-              !isExplicitKeyboardHideSuppressionActive else { return false }
+              !isExplicitKeyboardHideSuppressionActive else { return .unavailable }
+        let beforeRange = textView.selectedRange
+        let hadMarkedText = textView.markedTextRange != nil
         let consumed = textView.handleHardwareVerticalArrow(
-            keyCode: towardEnd ? .keyboardDownArrow : .keyboardUpArrow
+            keyCode: towardEnd ? .keyboardDownArrow : .keyboardUpArrow,
+            allowsAdjacentRowNavigation: false
         )
+        guard consumed else { return .unavailable }
         synchronizeTextState(
             segmentID: segmentID,
             text: textView.text ?? "",
             selectedRange: textView.selectedRange
         )
-        return consumed
+        return (hadMarkedText || textView.selectedRange != beforeRange)
+            ? .movedWithinCurrentText
+            : .alreadyAtBoundary
+    }
+
+    @discardableResult
+    func moveHardwareEditingCaretToBoundary(towardEnd: Bool) -> Bool {
+        moveHardwareEditingCaretToBoundaryOutcome(towardEnd: towardEnd) != .unavailable
+    }
+
+    func handleKeyboardRetentionVerticalArrow(towardEnd: Bool) {
+        guard isKeyboardRetentionActive,
+              !isExplicitKeyboardHideSuppressionActive else { return }
+        if towardEnd {
+            onMoveDown?()
+        } else {
+            onMoveUp?()
+        }
     }
 
     /// Owner report: the special widget's `←` / `→` (one-character caret move)

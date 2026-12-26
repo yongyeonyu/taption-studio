@@ -130,6 +130,20 @@ struct SubtitleTimelineCommittedPresentationPacket {
     let selectedSegmentID: UUID?
     let createdUptime: TimeInterval
     let snapshot: TimelineSnapshot
+    /// Optional compressed-timeline (drawn-space) counterpart for timeline
+    /// lane and subtitle editor transcript surfaces when hidden clips remove
+    /// timeline width. Stored `snapshot` and `revision` remain unchanged for
+    /// document/edit identity.
+    let drawnSnapshot: TimelineSnapshot?
+    let drawnPresentationRevision: Int?
+
+    var effectiveTimelineLaneSnapshot: TimelineSnapshot {
+        drawnSnapshot ?? snapshot
+    }
+
+    var effectiveTimelineLaneRevision: Int {
+        drawnPresentationRevision ?? revision
+    }
 
     init(
         revision: Int,
@@ -138,7 +152,9 @@ struct SubtitleTimelineCommittedPresentationPacket {
         presentationReplacementRange: Range<Int>? = nil,
         selectedSegmentID: UUID?,
         createdUptime: TimeInterval,
-        snapshot: TimelineSnapshot
+        snapshot: TimelineSnapshot,
+        drawnSnapshot: TimelineSnapshot? = nil,
+        drawnPresentationRevision: Int? = nil
     ) {
         self.revision = revision
         self.mutationID = mutationID
@@ -147,6 +163,8 @@ struct SubtitleTimelineCommittedPresentationPacket {
         self.selectedSegmentID = selectedSegmentID
         self.createdUptime = createdUptime
         self.snapshot = snapshot
+        self.drawnSnapshot = drawnSnapshot
+        self.drawnPresentationRevision = drawnPresentationRevision
     }
 }
 

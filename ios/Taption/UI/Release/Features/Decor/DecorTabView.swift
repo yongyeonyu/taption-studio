@@ -64,6 +64,7 @@ struct DecorTabView: View {
     let panel: DecorCoordinator.EditorPanel
     @ObservedObject private var decor: DecorCoordinator
     @ObservedObject private var library: DecorLibraryStore
+    @ObservedObject private var handwritingPreferences = DecorHandwritingPreferencesStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var draftText = ""
@@ -191,17 +192,30 @@ struct DecorTabView: View {
                         .fill(Color.black.opacity(0.55))
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(palette.chromeInk(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
-                    Image(systemName: "pencil.and.scribble")
-                        .font(.system(size: 34, weight: .regular))
-                        .foregroundStyle(palette.chromeInk(0.85))
+                    VStack(spacing: 8) {
+                        Image(systemName: "pencil.and.scribble")
+                            .font(.system(size: 32, weight: .regular))
+                            .foregroundStyle(palette.chromeInk(0.9))
+                        Text(text(AppUIStrings.decorHandwritingTapToAddTitle))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(palette.chromeInk(0.95))
+                            .multilineTextAlignment(.center)
+                        Text(text(AppUIStrings.decorHandwritingTapToAddDescription))
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(palette.chromeInk(0.68))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 132)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(text(AppUIStrings.decorHandwritingOpenAccessibilityTitle))
             .accessibilityIdentifier("button.decor.handwriting")
+            handwritingSettingsCard
         case .shapes:
             grid(AppUIStrings.decorShapesTitle, templates: DecorBuiltInPresets.shapeTemplates)
         case .mine:
@@ -348,6 +362,63 @@ struct DecorTabView: View {
             }
             if case .drawing(let drawing) = item.content {
                 drawingEffectRow(item, drawing)
+                drawingBackdropControls(
+                    style: Binding(
+                        get: { drawing.backdrop?.style ?? .none },
+                        set: { nextStyle in
+                            binding.update(item.id) { current in
+                                guard case .drawing(var d) = current.content else { return }
+                                if nextStyle == .none {
+                                    d.backdrop = nil
+                                } else {
+                                    var next = d.backdrop ?? DecorDrawing.Backdrop(style: nextStyle)
+                                    next.style = nextStyle
+                                    d.backdrop = next
+                                }
+                                current.content = .drawing(d)
+                            }
+                        }
+                    ),
+                    colorHex: drawing.backdrop?.colorHex ?? "#000000",
+                    opacity: (drawing.backdrop?.opacity ?? 0.72) * 100,
+                    thickness: drawing.backdrop?.thickness ?? 28,
+                    onSelectColor: { hex in
+                        binding.update(item.id) { current in
+                            guard case .drawing(var d) = current.content, var bg = d.backdrop else { return }
+                            bg.colorHex = hex
+                            d.backdrop = bg
+                            current.content = .drawing(d)
+                        }
+                    },
+                    onChangeOpacity: { live, value in
+                        var next = item
+                        guard case .drawing(var d) = next.content, var bg = d.backdrop else { return }
+                        bg.opacity = value / 100
+                        d.backdrop = bg
+                        next.content = .drawing(d)
+                        apply(next, live: live)
+                    },
+                    onChangeThickness: { live, value in
+                        var next = item
+                        guard case .drawing(var d) = next.content, var bg = d.backdrop else { return }
+                        bg.thickness = value
+                        d.backdrop = bg
+                        next.content = .drawing(d)
+                        apply(next, live: live)
+                    }
+                )
+                drawingSoundRow(
+                    selectedID: Binding(
+                        get: { drawing.soundEffectID ?? "" },
+                        set: { nextID in
+                            binding.update(item.id) { current in
+                                guard case .drawing(var d) = current.content else { return }
+                                d.soundEffectID = nextID.isEmpty ? nil : nextID
+                                current.content = .drawing(d)
+                            }
+                        }
+                    )
+                )
             }
             slider(
                 AppUIStrings.decorSizeTitle, value: item.transform.scale * 100, range: 10...400, id: "size"
@@ -372,6 +443,154 @@ struct DecorTabView: View {
 
     /// HWFX1213: the writing effect, set the way the typing effect is: on or
     /// off, and four speeds on one slider committed once on release.
+    private var handwritingSettingsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle(AppUIStrings.decorHandwritingSettingsTitle)
+
+            HStack(spacing: 10) {
+                Text(text(AppUIStrings.decorHandwritingMaxColumnsTitle))
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.chromeInk(0.86))
+                Spacer(minLength: 0)
+                Text("\(handwritingPreferences.maxColumns)")
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(palette.chromeInk(0.95))
+                    .frame(minWidth: 24, alignment: .trailing)
+                Stepper(
+                    "",
+                    value: $handwritingPreferences.maxColumns,
+                    in: DecorHandwritingPreferencesStore.maxColumnsRange
+                )
+                .labelsHidden()
+                .accessibilityLabel(text(AppUIStrings.decorHandwritingMaxColumnsTitle))
+                .accessibilityIdentifier("stepper.decor.handwriting.max_columns")
+            }
+
+            HStack(spacing: 10) {
+                Text(text(AppUIStrings.decorHandwritingMaxRowsTitle))
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.chromeInk(0.86))
+                Spacer(minLength: 0)
+                Text("\(handwritingPreferences.maxRows)")
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(palette.chromeInk(0.95))
+                    .frame(minWidth: 24, alignment: .trailing)
+                Stepper(
+                    "",
+                    value: $handwritingPreferences.maxRows,
+                    in: DecorHandwritingPreferencesStore.maxRowsRange
+                )
+                .labelsHidden()
+                .accessibilityLabel(text(AppUIStrings.decorHandwritingMaxRowsTitle))
+                .accessibilityIdentifier("stepper.decor.handwriting.max_rows")
+            }
+
+            drawingBackdropControls(
+                style: $handwritingPreferences.backdropStyle,
+                colorHex: handwritingPreferences.backdropColorHex,
+                opacity: handwritingPreferences.backdropOpacity * 100,
+                thickness: handwritingPreferences.backdropThickness,
+                onSelectColor: { handwritingPreferences.backdropColorHex = $0 },
+                onChangeOpacity: { _, value in handwritingPreferences.backdropOpacity = value / 100 },
+                onChangeThickness: { _, value in handwritingPreferences.backdropThickness = value }
+            )
+
+            drawingSoundRow(
+                selectedID: Binding(
+                    get: { handwritingPreferences.soundEffectID ?? "" },
+                    set: { handwritingPreferences.soundEffectID = $0.isEmpty ? nil : $0 }
+                )
+            )
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.chromeInk(0.06))
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("panel.decor.handwriting.settings")
+    }
+
+    @ViewBuilder
+    private func drawingBackdropControls(
+        style: Binding<DecorDrawing.Backdrop.Style>,
+        colorHex: String,
+        opacity: Double,
+        thickness: Double,
+        onSelectColor: @escaping (String) -> Void,
+        onChangeOpacity: @escaping (_ live: Bool, _ value: Double) -> Void,
+        onChangeThickness: @escaping (_ live: Bool, _ value: Double) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(text(AppUIStrings.decorHandwritingBackdropTitle))
+                .font(.system(size: 13))
+                .foregroundStyle(palette.chromeInk(0.86))
+            Picker(text(AppUIStrings.decorHandwritingBackdropTitle), selection: style) {
+                Text(text(AppUIStrings.decorHandwritingBackdropNoneTitle)).tag(DecorDrawing.Backdrop.Style.none)
+                Text(text(AppUIStrings.decorHandwritingBackdropOutlineTitle)).tag(DecorDrawing.Backdrop.Style.outline)
+                Text(text(AppUIStrings.decorHandwritingBackdropBoxTitle)).tag(DecorDrawing.Backdrop.Style.box)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("picker.decor.handwriting.backdrop")
+
+            if style.wrappedValue != .none {
+                colorRow(selected: colorHex.uppercased(), onSelect: onSelectColor)
+                slider(
+                    AppUIStrings.decorOpacityTitle,
+                    value: opacity,
+                    range: 10...100,
+                    id: "handwriting.backdrop_opacity",
+                    onChange: onChangeOpacity
+                )
+                slider(
+                    AppUIStrings.decorHandwritingBackdropThicknessTitle,
+                    value: thickness,
+                    range: 8...96,
+                    id: "handwriting.backdrop_thickness",
+                    onChange: onChangeThickness
+                )
+            }
+        }
+    }
+
+    private func drawingSoundRow(selectedID: Binding<String>) -> some View {
+        HStack(spacing: 8) {
+            Text(text(AppUIStrings.decorHandwritingSoundTitle))
+                .font(.system(size: 13))
+                .foregroundStyle(palette.chromeInk(0.86))
+            Spacer(minLength: 0)
+            Picker(text(AppUIStrings.decorHandwritingSoundTitle), selection: selectedID) {
+                Text(text(AppUIStrings.decorHandwritingSoundNoneTitle)).tag("")
+                ForEach(DecorHandwritingSoundCatalog.all) { preset in
+                    Text(text(preset.titleKey)).tag(preset.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(palette.menuSelectionAccent)
+            .accessibilityIdentifier("picker.decor.handwriting.sound")
+
+            Button {
+                DecorHandwritingSoundPlayer.shared.preview(
+                    soundEffectID: selectedID.wrappedValue.isEmpty ? nil : selectedID.wrappedValue
+                )
+            } label: {
+                Image(systemName: "speaker.wave.2.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(
+                        selectedID.wrappedValue.isEmpty ? palette.chromeInk(0.3) : palette.menuSelectionAccent
+                    )
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(selectedID.wrappedValue.isEmpty)
+            .accessibilityLabel(text(AppUIStrings.decorHandwritingSoundPreviewAccessibilityTitle))
+            .accessibilityIdentifier("button.decor.handwriting.sound_preview")
+        }
+    }
+
     private func drawingEffectRow(_ item: DecorItem, _ drawing: DecorDrawing) -> some View {
         let isOn = drawing.playback != .none
         let storedIndex = Double(SubtitleTypingEffectSpeedSliderPolicy.index(forSpeed: drawing.speed))

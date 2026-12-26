@@ -668,6 +668,11 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
         index.verticalRange(for: id)
     }
 
+    func rowHeight(for id: UUID) -> CGFloat? {
+        guard let range = index.verticalRange(for: id) else { return nil }
+        return max(1, range.maxY - range.minY)
+    }
+
     func displayIndex(for id: UUID) -> Int {
         (index.rowIndexByID[id] ?? 0) + 1
     }

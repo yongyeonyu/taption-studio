@@ -2018,6 +2018,8 @@
 "Video with subtitles saved: {value1}" = "Video with subtitles saved: {value1}";
 "videoWithSubtitlesExportFailed" = "Video with subtitles export failed: {value1}";
 "Video with subtitles export failed: {value1}" = "Video with subtitles export failed: {value1}";
+"backgroundBurnedExportInsufficientStorageMessage" = "Video with subtitles export failed: not enough storage space (required: {value1}, available: {value2}).";
+"Video with subtitles export failed: not enough storage space (required: {value1}, available: {value2})." = "Video with subtitles export failed: not enough storage space (required: {value1}, available: {value2}).";
 "videoWithSubtitlesExportInProgressMessage" = "Video with subtitles export already in progress.";
 "Video with subtitles export already in progress." = "Video with subtitles export already in progress.";
 "videoWithSubtitlesExportNoVideoMessage" = "Load a video before exporting video with subtitles.";
@@ -2127,6 +2129,8 @@
 "This project is locked while its export is running." = "This project is locked while its export is running.";
 "backgroundBurnedExportHomeTitle" = "Switch projects";
 "Switch projects" = "Switch projects";
+"backgroundBurnedExportContinueInBackgroundTitle" = "Continue in background";
+"Continue in background" = "Continue in background";
 "backgroundBurnedExportShareResultTitle" = "Share video";
 "Share video" = "Share video";
 "backgroundBurnedExportSaveToPhotosTitle" = "Save to Photos";
@@ -4571,6 +4575,8 @@
 "Speed Cut Export (Lossless)" = "Speed Cut Export (Lossless)";
 "subtitleStyleExportSRTTitle" = "Export SRT Subtitles";
 "Export SRT Subtitles" = "Export SRT Subtitles";
+"subtitleStyleExportTranslatedSRTTitle" = "Export Translated SRT Subtitles";
+"Export Translated SRT Subtitles" = "Export Translated SRT Subtitles";
 "subtitleStyleExportWebVTTTitle" = "Export WebVTT Subtitles";
 "Export WebVTT Subtitles" = "Export WebVTT Subtitles";
 "subtitleStyleFontAddTitle" = "Add";
@@ -5075,6 +5081,43 @@
 "Sticker" = "Sticker";
 "decorEmoticonCanvasShapeKindTitle" = "Shape";
 "Shape" = "Shape";
+"decorHandwritingTapToAddTitle" = "Tap here to add handwriting";
+"Tap here to add handwriting" = "Tap here to add handwriting";
+"decorHandwritingTapToAddDescription" = "Write in the grid pad below and tap ✓ to place it on your video.";
+"Write in the grid pad below and tap ✓ to place it on your video." = "Write in the grid pad below and tap ✓ to place it on your video.";
+"decorHandwritingSettingsTitle" = "Handwriting Settings";
+"Handwriting Settings" = "Handwriting Settings";
+"decorHandwritingMaxColumnsTitle" = "Max Characters per Line";
+"Max Characters per Line" = "Max Characters per Line";
+"decorHandwritingMaxRowsTitle" = "Max Lines";
+"Max Lines" = "Max Lines";
+"decorHandwritingBackdropTitle" = "Auto Background";
+"Auto Background" = "Auto Background";
+"decorHandwritingBackdropNoneTitle" = "None";
+"decorHandwritingBackdropOutlineTitle" = "Stroke Outline";
+"Stroke Outline" = "Stroke Outline";
+"decorHandwritingBackdropBoxTitle" = "Full Box";
+"Full Box" = "Full Box";
+"decorHandwritingBackdropThicknessTitle" = "Padding";
+"Padding" = "Padding";
+"decorHandwritingSoundTitle" = "Writing Sound";
+"Writing Sound" = "Writing Sound";
+"decorHandwritingSoundNoneTitle" = "None";
+"decorHandwritingSoundPreviewAccessibilityTitle" = "Preview Writing Sound";
+"Preview Writing Sound" = "Preview Writing Sound";
+"decorHandwritingSfx01" = "Pencil";
+"decorHandwritingSfx02" = "Soft Pencil";
+"Soft Pencil" = "Soft Pencil";
+"decorHandwritingSfx03" = "Ballpoint Pen";
+"Ballpoint Pen" = "Ballpoint Pen";
+"decorHandwritingSfx04" = "Felt Pen";
+"Felt Pen" = "Felt Pen";
+"decorHandwritingSfx05" = "Permanent Marker";
+"Permanent Marker" = "Permanent Marker";
+"decorHandwritingSfx06" = "Whiteboard Marker";
+"Whiteboard Marker" = "Whiteboard Marker";
+"decorHandwritingSfx07" = "Chalkboard";
+"Chalkboard" = "Chalkboard";
 
 /* Screen: subtitles */
 "bilingualSubtitlePreparingMessage" = "Preparing bilingual subtitles...";
@@ -6770,6 +6813,14 @@
 "Auto Translation complete ({count} languages)." = "Auto Translation complete ({count} languages).";
 "translationFailedStatusMessage" = "Auto Translation failed.";
 "Auto Translation failed." = "Auto Translation failed.";
+"autoCaptionStartingStatusMessage" = "Starting Auto Caption...";
+"Starting Auto Caption..." = "Starting Auto Caption...";
+"autoTranslationUnlimitedTargetsDetail" = "Select one or more languages to translate together.";
+"Select one or more languages to translate together." = "Select one or more languages to translate together.";
+"autoTranslationSRTExportCompletedTemplate" = "Exported {count} translated SRT files.";
+"Exported {count} translated SRT files." = "Exported {count} translated SRT files.";
+"autoTranslationTracksAutosavedMessage" = "Saved translated subtitles automatically.";
+"Saved translated subtitles automatically." = "Saved translated subtitles automatically.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "Microphone waveform";

@@ -78,6 +78,7 @@ struct SubtitleStyleFooterButtonContractTests {
             .videoWithSubtitles,
             .smartCutVideo,
             .srt,
+            .translatedSRT,
             .webVTT,
             .transcriptText,
             .transcriptMarkdown,
@@ -88,20 +89,26 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(source.contains("AppUIStrings.subtitleStyleExportTransparentMOVTitle"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportVideoTitle"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportSRTTitle"))
+        #expect(source.contains("AppUIStrings.subtitleStyleExportTranslatedSRTTitle"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportWebVTTTitle"))
         #expect(source.contains("onExport(.transparentMOV)"))
         #expect(source.contains("onExport(.videoWithSubtitles)"))
         #expect(source.contains("onExport(.srt)"))
+        #expect(source.contains("onExport(.translatedSRT)"))
         #expect(source.contains("button.subtitle_style.footer_export.srt"))
+        #expect(source.contains("button.subtitle_style.footer_export.translatedSRT"))
         #expect(source.contains("button.subtitle_style.footer_export.webvtt"))
         #expect(source.contains("systemImage: \"doc.text\""))
         let transparentIndex = try #require(source.range(of: "onExport(.transparentMOV)")?.lowerBound)
         let videoIndex = try #require(source.range(of: "onExport(.videoWithSubtitles)")?.lowerBound)
         let smartCutIndex = try #require(source.range(of: "onExport(.smartCutVideo)")?.lowerBound)
         let srtIndex = try #require(source.range(of: "onExport(.srt)")?.lowerBound)
+        let translatedSRTIndex = try #require(source.range(of: "onExport(.translatedSRT)")?.lowerBound)
         let webVTTIndex = try #require(source.range(of: "onExport(.webVTT)")?.lowerBound)
         let transcriptIndex = try #require(source.range(of: "onExport(.transcriptText)")?.lowerBound)
         let qcIndex = try #require(source.range(of: "onExport(.qcReportCSV)")?.lowerBound)
+        #expect(srtIndex < translatedSRTIndex)
+        #expect(translatedSRTIndex < webVTTIndex)
         #expect(webVTTIndex < transcriptIndex)
         #expect(transcriptIndex < qcIndex)
         #expect(source.contains("button.subtitle_style.footer_export.transcriptMarkdown"))

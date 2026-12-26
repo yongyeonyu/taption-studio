@@ -15,6 +15,7 @@ nonisolated struct SubtitleTimingPreviewPresentation: Equatable, Sendable {
     let leadingTranslationFrames: Int
     let totalFrames: Int
     let revision: Int
+    var projectedSubtitles: [SubtitleSegment]? = nil
 }
 
 private struct SubtitleTimingEditResolution {
@@ -119,15 +120,17 @@ extension ContentViewModel {
         diagnosticOutcome = "unchanged"
         guard current.text != newText else { return }
 
-        let before = subtitles
+        let preEditRevision = subtitleSourceRevision
         let previousTimelineCache = timelineCache
         let previousPlaybackTimelineCache = playbackTimelineCacheSnapshot
         let previousScriptCache = scriptEditableSegmentsCache
         let previousSubtitleIndexCache = subtitleIndexByIDCache
         let previousSnapCandidateCache = playheadSnapCandidateCache
-        subtitles[index] = preanalyzingSpeakerAvatarPerformance(
+        let updatedRow = preanalyzingSpeakerAvatarPerformance(
             in: current.updatingText(newText)
         )
+        pendingSubtitleTimelineEditScript = .textOnly(offset: index)
+        subtitles[index] = updatedRow
         // R5 — a user edit supersedes the recognizer's confidence, so clear the
         // low-confidence review highlight for this row.
         whisperLowConfidenceSegmentIDs.remove(segmentID)
@@ -140,11 +143,14 @@ extension ContentViewModel {
             previousSubtitleIndexCache: previousSubtitleIndexCache,
             previousSnapCandidateCache: previousSnapCandidateCache
         )
-        selectedSubtitleID = segmentID
-        registerSubtitleEdit(
-            before: before,
-            beforeRange: index..<(index + 1),
-            afterRange: index..<(index + 1),
+        if selectedSubtitleID != segmentID {
+            selectedSubtitleID = segmentID
+        }
+        registerSingleRowTextEdit(
+            index: index,
+            previousRow: current,
+            updatedRow: updatedRow,
+            preEditSubtitleSourceRevision: preEditRevision,
             foldsIntoCompositionEntry: true
         )
         subtitleEditHistory.setCompositionEntrySegmentID(isComposing ? segmentID : nil)
@@ -152,7 +158,9 @@ extension ContentViewModel {
             wordCorrectionLearning.stage(edited)
         }
         markWhisperProgressiveInteractiveEditActive()
-        statusMessage = AppUIStrings.subtitleTextEditedMessage
+        if statusMessage != AppUIStrings.subtitleTextEditedMessage {
+            statusMessage = AppUIStrings.subtitleTextEditedMessage
+        }
         diagnosticOutcome = "applied"
         logAutomation(
             "subtitle_text_edited",
@@ -301,6 +309,7 @@ extension ContentViewModel {
                 SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
             }.max() ?? 0
         )
+        let leadingTranslationFrames = preview.fillerPlan.leadingTranslationFrames
         let previewTimelineCache = Self.buildTimelineCache(
             sourceSubtitles: preview.subtitles,
             signature: TimelineCacheSignature(
@@ -310,11 +319,11 @@ extension ContentViewModel {
             ),
             normalizedFPS: fps,
             rawCanvasTotalFrames: canvasVideoState.totalFrames,
+            storedVideoTotalFrames: storedVideoEnvelopeTotalFrames + leadingTranslationFrames,
             // An intentional overlap is editor data, not an import rounding
             // artifact. Keep it intact so the existing error chrome appears.
             quantizationCorrectionFPS: nil
         )
-        let leadingTranslationFrames = preview.fillerPlan.leadingTranslationFrames
         let previewClips = TaptionTimelineFillerPlanner.translating(
             clips: nleTimelineClips,
             by: leadingTranslationFrames,
@@ -345,16 +354,38 @@ extension ContentViewModel {
             totalFrames: totalFrames
         )
         subtitleTimingPreviewTimelineCache = previewTimelineCache
-        subtitleTimingPreviewPresentation = SubtitleTimingPreviewPresentation(
-            fillerState: preview.fillerPlan.state,
-            clips: previewClips,
-            speechRanges: previewSpeechRanges,
-            cutBoundaryCandidates: previewCutBoundaryCandidates,
-            markers: previewMarkers,
-            leadingTranslationFrames: leadingTranslationFrames,
-            totalFrames: totalFrames,
-            revision: previewTimelineCache.signature.sourceFingerprint
-        )
+        let previewDisplay = NLETimelineDisplay(clips: previewClips, fps: fps)
+        if previewDisplay.isCompressed {
+            let presentedClips = previewDisplay.projectedClips(previewClips)
+            let presentedSpeechRanges = previewDisplay.projectedSpeechRanges(previewSpeechRanges)
+            let presentedSubtitles = previewDisplay.projectedSubtitles(previewTimelineCache.timelineSubtitles)
+            let projectedTail = presentedSubtitles.compactMap {
+                SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
+            }.max() ?? 0
+            let presentedTotalFrames = max(1, previewDisplay.displayFrameCount, projectedTail)
+            subtitleTimingPreviewPresentation = SubtitleTimingPreviewPresentation(
+                fillerState: preview.fillerPlan.state,
+                clips: presentedClips,
+                speechRanges: presentedSpeechRanges,
+                cutBoundaryCandidates: previewCutBoundaryCandidates,
+                markers: previewMarkers,
+                leadingTranslationFrames: leadingTranslationFrames,
+                totalFrames: presentedTotalFrames,
+                revision: previewTimelineCache.signature.sourceFingerprint,
+                projectedSubtitles: presentedSubtitles
+            )
+        } else {
+            subtitleTimingPreviewPresentation = SubtitleTimingPreviewPresentation(
+                fillerState: preview.fillerPlan.state,
+                clips: previewClips,
+                speechRanges: previewSpeechRanges,
+                cutBoundaryCandidates: previewCutBoundaryCandidates,
+                markers: previewMarkers,
+                leadingTranslationFrames: leadingTranslationFrames,
+                totalFrames: totalFrames,
+                revision: previewTimelineCache.signature.sourceFingerprint
+            )
+        }
     }
 
     func cancelSubtitleTimingPreview() {

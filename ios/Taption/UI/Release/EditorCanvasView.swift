@@ -96,7 +96,8 @@ struct EditorCanvasView: View {
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     let committedSubtitlePresentationCoordinator:
         SubtitleTimelineCommittedPresentationCoordinator
-    let statusMessage: String
+    let statusMessageStore: EditorStatusMessageStore
+    var statusMessageOverride: String? = nil
     let subtitleSourceFilename: String
     let editorSubtitles: [SubtitleSegment]
     let editorPanelSubtitles: [SubtitleSegment]
@@ -117,7 +118,7 @@ struct EditorCanvasView: View {
     let selectedSubtitleID: UUID?
     let subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
     let overlappingSubtitleIDs: Set<UUID>
-    let subtitleLintFindings: [UUID: [SubtitleLintFinding]]
+    let subtitleLintStore: EditorSubtitleLintStore
     var lowConfidenceSubtitleIDs: Set<UUID> = []
     let onShowSubtitleWarnings: (UUID, Int, [String]) -> Void
     let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
@@ -166,6 +167,7 @@ struct EditorCanvasView: View {
     var subtitleTranslationSearchText: String = ""
     var subtitleTranslationSourceLanguageTag: String = Locale.current.identifier
     var subtitleTranslationProviderPresentation: SubtitleTranslationProviderPresentation = .initial
+    var hasExportableSubtitleTranslationTracks: Bool = false
     var onSetSubtitleTranslationEnabled: (Bool) -> Void = { _ in }
     var onSetSubtitleTranslationOutputStyle: (SubtitleTranslationOutputStyle) -> Void = { _ in }
     var onUpdateSubtitleTranslationSearch: (String) -> Void = { _ in }
@@ -173,7 +175,7 @@ struct EditorCanvasView: View {
     var onAddSubtitleTranslationTarget: (String) -> Void = { _ in }
     var onRemoveSubtitleTranslationTarget: (String) -> Void = { _ in }
     var onSelectSubtitleTranslationTrack: (UUID?) -> Void = { _ in }
-    var onStartSubtitleTranslation: () -> Void = {}
+    var onStartSubtitleTranslation: () -> Bool = { false }
     var onCancelSubtitleTranslation: () -> Void = {}
     var onExportSubtitleTranslationSRT: () -> Void = {}
     var onSelectTranslationProvider: (SubtitleTranslationPresentationProvider) -> Void = { _ in }
@@ -1585,13 +1587,17 @@ struct EditorCanvasView: View {
             }
         }
         // Phone Phase 1: the persistent BottomMenuStatusLogView left the phone
-        // bottom bar, so BOTH status channels (the published `statusMessage`
+        // bottom bar, so BOTH status channels (the leaf `statusMessageStore`
         // and the template/replacements notification lane) are routed into the
-        // center-toast lane. `presentPhoneStatusToast` is a no-op on iPad,
-        // whose footer log keeps consuming `statusMessage` untouched.
-        .onChange(of: statusMessage) { _, message in
-            presentPhoneStatusToast(message)
-        }
+        // center-toast lane. Observing inside `EditorPhoneStatusToastBridge`
+        // keeps footer status updates from invalidating `EditorCanvasView`.
+        .modifier(
+            EditorPhoneStatusToastBridge(
+                statusMessageStore: statusMessageStore,
+                statusMessageOverride: statusMessageOverride,
+                onMessageChanged: { presentPhoneStatusToast($0) }
+            )
+        )
         .onReceive(
             NotificationCenter.default.publisher(for: .taptionEditorStatusEvent)
         ) { notification in

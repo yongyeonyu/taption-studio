@@ -90,4 +90,50 @@ struct ContentViewModelChapterMenuTests {
         // And the clipboard write is announced in the bottom status log.
         #expect(model.statusMessage == AppUIStrings.chapterCopiedForYouTubeMessage)
     }
+
+    @Test func chapterListIncludesPlainAndMemoMarkersWhileCopyKeepsChaptersOnly() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.timelineMarkers = TimelineMarkerStore(
+            markers: [
+                TimelineMarker(id: "plain", frame: 300),
+                TimelineMarker(id: "memo", frame: 600, label: "Check audio"),
+                TimelineMarker(id: "chapter", frame: 900, label: "Intro note", chapterTitle: "Intro")
+            ]
+        )
+
+        let entries = model.chapterNavigationEntries()
+        #expect(entries.count == 3)
+        #expect(entries.map(\.id) == ["plain", "memo", "chapter"])
+        #expect(entries.map(\.contentKind) == [.unannotated, .memo, .chapterAndMemo])
+        #expect(entries.map(\.isChapter) == [false, false, true])
+
+        #expect(model.copyChapterNavigationListToClipboard() == true)
+        #expect(try #require(UIPasteboard.general.string) == "0:30 Intro")
+
+        #expect(model.copyYouTubeChaptersToClipboard() == true)
+        #expect(try #require(UIPasteboard.general.string) == "0:00 Intro")
+    }
+
+    @Test func plainOnlyMarkersAreVisibleInListButClipboardCopyRefusesAndDoesNotLeak() {
+        let model = ContentViewModel(previewMode: false)
+        model.timelineMarkers = TimelineMarkerStore(
+            markers: [
+                TimelineMarker(id: "m1", frame: 50_372),
+                TimelineMarker(id: "m2", frame: 80_894)
+            ]
+        )
+
+        #expect(model.presentChapterNavigationList() == true)
+        #expect(model.isChapterNavigationListPresented == true)
+
+        let entries = model.chapterNavigationEntries()
+        #expect(entries.map(\.id) == ["m1", "m2"])
+        #expect(entries.allSatisfy { !$0.isChapter })
+        #expect(model.canExportYouTubeChapters == false)
+
+        let statusBefore = model.statusMessage
+        #expect(model.copyChapterNavigationListToClipboard() == false)
+        #expect(model.copyYouTubeChaptersToClipboard() == false)
+        #expect(model.statusMessage == statusBefore)
+    }
 }

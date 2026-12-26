@@ -932,8 +932,11 @@ extension ContentViewModel {
     /// discrete user intent, and clears any pending playback selection
     /// override/deferral so a stale selection cannot linger on the left.
     func syncEditorSelectionAfterBoundaryJump() {
+        let frameIndex = nleTimelineDisplay.isCompressed
+            ? timelineSubtitleFrameIndexOnDrawnTimeline
+            : timelineSubtitleFrameIndex
         let selectionID = PlaybackSubtitleSync.boundaryJumpSelectionID(
-            in: displayedSubtitleFrameIndex,
+            in: frameIndex,
             currentFrame: videoState.currentFrame
         )
         pendingPlaybackSelectionOverride = nil
@@ -1209,6 +1212,14 @@ extension ContentViewModel {
         let frame = max(0, state.currentFrame)
         _ = syncSelectedNLEClipWithPlayhead(frame)
         recordNLEPlaybackSourceCrossingIfNeeded(frame: frame)
+        if isPlaying {
+            DecorHandwritingSoundPlayer.shared.syncPlayback(
+                isPlaying: true,
+                frame: frame,
+                fps: decorFPS,
+                items: decor.presentedDocument.items
+            )
+        }
         guard force || lastLivePlaybackPositionPublishFrame != frame else {
             return
         }
@@ -1327,7 +1338,7 @@ extension ContentViewModel {
         if let index = nleSyncedClipIndex {
             return index.syncedClipID(at: frame)
         }
-        let index = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineClips)
+        let index = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineDrawnClips)
         nleSyncedClipIndex = index
         return index.syncedClipID(at: frame)
     }
@@ -1613,8 +1624,11 @@ extension ContentViewModel {
     }
 
     func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {
+        let frameIndex = nleTimelineDisplay.isCompressed
+            ? timelineSubtitleFrameIndexOnDrawnTimeline
+            : timelineSubtitleFrameIndex
         let focusedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
-            in: timelineSubtitleFrameIndex,
+            in: frameIndex,
             frame: targetFrame,
             allowEdgeFallback: allowEdgeFallback
         )
@@ -1712,6 +1726,8 @@ extension ContentViewModel {
         if playing {
             publishLivePlaybackPosition(videoState, force: true, reason: "playback_started")
             replayLatestWhisperProgressiveSnapshotForPlaybackStartIfNeeded()
+        } else {
+            DecorHandwritingSoundPlayer.shared.stopPlayback()
         }
         updatePlaybackVisualPresentationAfterPlaybackStateChange(playing: playing)
         if !playing {

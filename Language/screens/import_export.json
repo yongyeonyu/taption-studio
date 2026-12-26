@@ -2125,6 +2125,20 @@
       "template": true
     },
     {
+      "variable": "backgroundBurnedExportInsufficientStorageMessage",
+      "source": "Video with subtitles export failed: not enough storage space (required: {value1}, available: {value2}).",
+      "eng": "Video with subtitles export failed: not enough storage space (required: {value1}, available: {value2}).",
+      "kor": "자막 입힌 영상 내보내기 실패: 저장 공간이 부족합니다 (필요: {value1}, 여유: {value2}).",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
       "variable": "videoWithSubtitlesExportInProgressMessage",
       "source": "Video with subtitles export already in progress.",
       "eng": "Video with subtitles export already in progress.",
@@ -2838,6 +2852,19 @@
       "source": "Switch projects",
       "eng": "Switch projects",
       "kor": "프로젝트 전환",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "backgroundBurnedExportContinueInBackgroundTitle",
+      "source": "Continue in background",
+      "eng": "Continue in background",
+      "kor": "백그라운드에서 계속",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

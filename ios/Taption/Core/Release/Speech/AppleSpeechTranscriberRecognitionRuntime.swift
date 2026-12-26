@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import CoreMedia
 import Foundation
+import TaptionSpeechRuntimeKit
 #if canImport(Speech)
 import Speech
 #endif
@@ -21,6 +22,9 @@ nonisolated struct AppleSpeechTranscriberRecognitionOutput: Equatable, Sendable 
     /// is false, `mean_confidence` in the probe has no samples and the drift
     /// indicator is unavailable for this engine.
     let confidenceAttributeRequested: Bool
+    /// Word-level timings (populated by cloud STT engines with word granularities)
+    /// so cut-boundary word splitting avoids cloning straddling subtitle text.
+    var wordTimings: [SubtitleWordTiming] = []
 
     init(
         chunks: [AppleSpeechTranscriptionChunk],
@@ -30,7 +34,8 @@ nonisolated struct AppleSpeechTranscriberRecognitionOutput: Equatable, Sendable 
         elapsed: TimeInterval,
         producedChunkCount: Int = 0,
         analyzedDurationSeconds: TimeInterval = 0,
-        confidenceAttributeRequested: Bool = false
+        confidenceAttributeRequested: Bool = false,
+        wordTimings: [SubtitleWordTiming] = []
     ) {
         self.chunks = chunks
         self.resolvedLocaleIdentifier = resolvedLocaleIdentifier
@@ -40,6 +45,7 @@ nonisolated struct AppleSpeechTranscriberRecognitionOutput: Equatable, Sendable 
         self.producedChunkCount = producedChunkCount
         self.analyzedDurationSeconds = analyzedDurationSeconds
         self.confidenceAttributeRequested = confidenceAttributeRequested
+        self.wordTimings = wordTimings
     }
 }
 
@@ -135,7 +141,10 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         audioURL: URL,
         requestedLocaleIdentifier: String,
         jobID: UUID = UUID(),
-        mediaDurationSeconds: TimeInterval = 0
+        mediaDurationSeconds: TimeInterval = 0,
+        vadSpeechRanges: [RecognitionTimeRange] = [],
+        cutBoundaryTimes: [TimeInterval] = [],
+        scratchDirectory: URL? = nil
     ) async throws -> AppleSpeechTranscriberRecognitionOutput {
         guard AppleSpeechTranscriberModelAvailability.currentStatus != .requiresIOS26 else {
             throw AppleSpeechTranscriberRecognitionError.requiresIOS26
@@ -146,7 +155,10 @@ actor AppleSpeechTranscriberRecognitionRuntime {
                 audioURL: audioURL,
                 requestedLocaleIdentifier: requestedLocaleIdentifier,
                 jobID: jobID,
-                requestedMediaDurationSeconds: mediaDurationSeconds
+                requestedMediaDurationSeconds: mediaDurationSeconds,
+                vadSpeechRanges: vadSpeechRanges,
+                cutBoundaryTimes: cutBoundaryTimes,
+                scratchDirectory: scratchDirectory
             )
         }
         #endif
@@ -159,7 +171,10 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         audioURL: URL,
         requestedLocaleIdentifier: String,
         jobID: UUID,
-        requestedMediaDurationSeconds: TimeInterval
+        requestedMediaDurationSeconds: TimeInterval,
+        vadSpeechRanges: [RecognitionTimeRange],
+        cutBoundaryTimes: [TimeInterval],
+        scratchDirectory: URL?
     ) async throws -> AppleSpeechTranscriberRecognitionOutput {
         guard SpeechTranscriber.isAvailable else {
             throw AppleSpeechTranscriberRecognitionError.frameworkUnavailable
@@ -223,17 +238,102 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         let reservedLocale = try await AssetInventory.reserve(locale: supportedLocale)
             || reservedBeforeInstallCheck
         do {
-            let output = try await analyze(
-                audioURL: audioURL,
-                transcriber: transcriber,
-                modules: modules,
-                resolvedLocaleIdentifier: supportedLocale.identifier,
-                assetStatusBeforeRecognition: Self.assetStatusLabel(initialAssetStatus),
-                installedAssetsDuringRecognition: installedAssetsDuringRecognition,
-                started: started,
-                jobID: jobID,
-                requestedMediaDurationSeconds: requestedMediaDurationSeconds
+            let fileDuration: TimeInterval = (try? AVAudioFile(forReading: audioURL))
+                .map(Self.duration(of:)) ?? 0
+            let effectiveDuration = max(requestedMediaDurationSeconds, fileDuration)
+            let segments = LongFormSTTSegmentPlanner.segments(
+                duration: effectiveDuration,
+                vadSpeechRanges: vadSpeechRanges,
+                cutBoundaryTimes: cutBoundaryTimes,
+                maximumSegmentDuration: 240,
+                minimumSegmentDuration: 1.5
             )
+            let output: AppleSpeechTranscriberRecognitionOutput
+            if segments.count <= 1 {
+                output = try await analyze(
+                    audioURL: audioURL,
+                    transcriber: transcriber,
+                    modules: modules,
+                    resolvedLocaleIdentifier: supportedLocale.identifier,
+                    assetStatusBeforeRecognition: Self.assetStatusLabel(initialAssetStatus),
+                    installedAssetsDuringRecognition: installedAssetsDuringRecognition,
+                    started: started,
+                    jobID: jobID,
+                    requestedMediaDurationSeconds: requestedMediaDurationSeconds
+                )
+            } else {
+                let sliceDir = (scratchDirectory ?? audioURL.deletingLastPathComponent())
+                    .appendingPathComponent("AppleSpeechSlices-\(UUID().uuidString)", isDirectory: true)
+                try? FileManager.default.createDirectory(at: sliceDir, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: sliceDir) }
+                let extractor = WhisperRecognitionMediaAudioExtractor()
+                var allChunks: [AppleSpeechTranscriptionChunk] = []
+                var producedTotal = 0
+                var analyzedTotal: TimeInterval = 0
+                for segment in segments {
+                    try Task.checkCancellation()
+                    let slice = try await extractor.extractAudio(
+                        request: WhisperRecognitionAudioExtractionRequest(
+                            sourceMediaURL: audioURL,
+                            outputDirectory: sliceDir,
+                            maximumDuration: segment.duration,
+                            startTime: segment.start,
+                            preprocessingMode: .filterOff
+                        )
+                    )
+                    defer {
+                        for url in slice.temporaryAudioURLs {
+                            try? FileManager.default.removeItem(at: url)
+                        }
+                    }
+                    let sliceTranscriber = SpeechTranscriber(
+                        locale: supportedLocale,
+                        transcriptionOptions: preset.transcriptionOptions,
+                        reportingOptions: preset.reportingOptions,
+                        attributeOptions: preset.attributeOptions
+                    )
+                    let sliceOutput = try await analyze(
+                        audioURL: slice.audioURL,
+                        transcriber: sliceTranscriber,
+                        modules: [sliceTranscriber],
+                        resolvedLocaleIdentifier: supportedLocale.identifier,
+                        assetStatusBeforeRecognition: Self.assetStatusLabel(initialAssetStatus),
+                        installedAssetsDuringRecognition: installedAssetsDuringRecognition,
+                        started: started,
+                        jobID: jobID,
+                        requestedMediaDurationSeconds: segment.duration
+                    )
+                    producedTotal += sliceOutput.producedChunkCount
+                    analyzedTotal += sliceOutput.analyzedDurationSeconds
+                    let offset = slice.sourceStartTime
+                    allChunks.append(contentsOf: sliceOutput.chunks.compactMap { chunk in
+                        let start = min(max(segment.start, offset + chunk.startTime), segment.end)
+                        let end = min(max(start, offset + chunk.endTime), segment.end)
+                        guard end > start else { return nil }
+                        return AppleSpeechTranscriptionChunk(
+                            startTime: start,
+                            endTime: end,
+                            text: chunk.text,
+                            isFinal: chunk.isFinal,
+                            confidence: chunk.confidence,
+                            speaker: chunk.speaker,
+                            backend: chunk.backend,
+                            localeIdentifier: chunk.localeIdentifier
+                        )
+                    })
+                }
+                let finalized = Self.finalizedChunks(allChunks)
+                output = AppleSpeechTranscriberRecognitionOutput(
+                    chunks: finalized,
+                    resolvedLocaleIdentifier: supportedLocale.identifier,
+                    assetStatusBeforeRecognition: Self.assetStatusLabel(initialAssetStatus),
+                    installedAssetsDuringRecognition: installedAssetsDuringRecognition,
+                    elapsed: max(0, ProcessInfo.processInfo.systemUptime - started),
+                    producedChunkCount: producedTotal,
+                    analyzedDurationSeconds: analyzedTotal,
+                    confidenceAttributeRequested: Self.presetRequestsConfidence
+                )
+            }
             if reservedLocale {
                 _ = await AssetInventory.release(reservedLocale: supportedLocale)
             }

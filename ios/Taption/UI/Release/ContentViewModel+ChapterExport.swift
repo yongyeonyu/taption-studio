@@ -36,20 +36,20 @@ extension ContentViewModel {
 
     // MARK: - Owner P2 #2: chapter navigation list
 
-    /// Navigable chapter rows for the chapter list panel. Same marker source as
-    /// the export; only the formatting differs (real timeline positions instead
-    /// of the export's pinned `0:00` first line).
+    /// Navigable marker/chapter rows for the bottom flag list panel.
+    /// Includes all timeline markers (plain, memo-only, and chapter); clipboard
+    /// and YouTube exports still filter strictly to chapter-titled markers.
     func chapterNavigationEntries(
         titlePrefix: String = TaptionChapterTextCodec.defaultTitlePrefix
     ) -> [ChapterNavigationEntry] {
         ChapterNavigationList.entries(
-            markers: YouTubeChapterExport.chapterMarkers(timelineMarkers.markers),
+            markers: timelineMarkers.markers,
             fps: nleTimelinePrimaryFPS,
             titlePrefix: titlePrefix
         )
     }
 
-    /// Opens the chapter list panel.
+    /// Opens the marker/chapter list panel.
     ///
     /// Owner 07-29: this no longer refuses to open on an empty project. The
     /// empty panel is the guidance surface — it says what a chapter is and
@@ -57,13 +57,15 @@ extension ContentViewModel {
     /// dead end that made the feature undiscoverable.
     @discardableResult
     func presentChapterNavigationList() -> Bool {
+        let markerCount = timelineMarkers.markers.count
         let chapterCount = YouTubeChapterExport.chapterMarkers(timelineMarkers.markers).count
         isChapterNavigationListPresented = true
         logAutomation(
             "chapter_list_opened",
             fields: [
+                "marker_count": .int(markerCount),
                 "chapter_count": .int(chapterCount),
-                "is_empty_state": .bool(chapterCount == 0)
+                "is_empty_state": .bool(markerCount == 0)
             ]
         )
         return true
@@ -153,8 +155,16 @@ extension ContentViewModel {
     func copyChapterNavigationListToClipboard(
         titlePrefix: String = TaptionChapterTextCodec.defaultTitlePrefix
     ) -> Bool {
-        let entries = chapterNavigationEntries(titlePrefix: titlePrefix)
-        guard let text = ChapterNavigationList.copyText(entries: entries) else {
+        let chapterEntries = ChapterNavigationList.entries(
+            markers: YouTubeChapterExport.chapterMarkers(timelineMarkers.markers),
+            fps: nleTimelinePrimaryFPS,
+            titlePrefix: titlePrefix
+        )
+        guard let text = ChapterNavigationList.copyText(entries: chapterEntries) else {
+            logAutomation(
+                "chapter_navigation_list_copy_skipped",
+                fields: ["reason": .string("no_chapter_markers")]
+            )
             return false
         }
         UIPasteboard.general.string = text
@@ -162,9 +172,9 @@ extension ContentViewModel {
         logAutomation(
             "chapter_navigation_list_copied",
             fields: [
-                "marker_count": .int(entries.count),
-                "first_frame": .int(entries.first?.frame ?? -1),
-                "first_timestamp": .string(entries.first?.timestamp ?? "")
+                "marker_count": .int(chapterEntries.count),
+                "first_frame": .int(chapterEntries.first?.frame ?? -1),
+                "first_timestamp": .string(chapterEntries.first?.timestamp ?? "")
             ]
         )
         return true

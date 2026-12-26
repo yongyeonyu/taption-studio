@@ -158,8 +158,10 @@ struct NLESingleVideoTrackEngineTests {
         ] = [
             (.leading, .shorten, 10, 40, 90, 40, 90, 100, 130, 10),
             (.trailing, .shorten, 10, 40, 90, 30, 80, 100, 130, 10),
-            (.leading, .lengthen, 20, 30, 100, 20, 90, 110, 140, 10),
-            (.trailing, .lengthen, 20, 40, 110, 30, 100, 110, 140, 10)
+            // Leading lengthen consumes the 10-frame preceding gap first, then ripples the remaining 10 frames right.
+            (.leading, .lengthen, 20, 30, 110, 10, 90, 120, 150, 20),
+            // Trailing lengthen consumes the 10-frame following gap first, then ripples the remaining 10 frames right.
+            (.trailing, .lengthen, 20, 40, 120, 30, 110, 120, 150, 20)
         ]
 
         for item in cases {
@@ -197,19 +199,29 @@ struct NLESingleVideoTrackEngineTests {
             clip("b", 40, 100, order: 1, sourceStart: 30, sourceEnd: 90, mediaFrames: 180),
             clip("c", 100, 140, order: 2)
         ]
-        #expect(
-            NLESingleVideoTrackEngine.apply(
-                .trim(
-                    clipID: "b",
-                    edge: .trailing,
-                    direction: .lengthen,
-                    frameDelta: 1,
-                    minimumFrameCount: 1
-                ),
-                to: adjacent,
-                timelineFPS: 30
-            ) == .failure(.operationUnavailable)
+        let adjacentOutcome = NLESingleVideoTrackEngine.apply(
+            .trim(
+                clipID: "b",
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 15,
+                minimumFrameCount: 1
+            ),
+            to: adjacent,
+            timelineFPS: 30
         )
+        guard case let .success(.trimmed(adjacentResult)) = adjacentOutcome else {
+            Issue.record("Expected ripple lengthen across adjacent clip, got \(adjacentOutcome)")
+            return
+        }
+        #expect(adjacentResult.appliedFrameDelta == 15)
+        let adjacentB = try #require(adjacentResult.clips.first { $0.id == "b" })
+        #expect(adjacentB.timelineStartFrame == 40)
+        #expect(adjacentB.timelineEndFrame == 115)
+        #expect(adjacentB.sourceEndFrame == 105)
+        let adjacentC = try #require(adjacentResult.clips.first { $0.id == "c" })
+        #expect(adjacentC.timelineStartFrame == 115)
+        #expect(adjacentC.timelineEndFrame == 155)
     }
 
     @Test func validationFailsClosedWithoutMutatingInput() {
@@ -254,6 +266,96 @@ struct NLESingleVideoTrackEngineTests {
                 timelineFPS: 30
             ) == .failure(.operationUnavailable)
         )
+    }
+
+    @Test func rippleLengthenRestoresTrimmedLeadingAndTrailingAcrossAdjacentClips() throws {
+        let bmwClips = [
+            clip("clip_10", 2052, 2101, order: 10, sourceStart: 2052, sourceEnd: 2101, mediaFrames: 83039),
+            clip("clip_11", 2101, 2570, order: 11, sourceStart: 2627, sourceEnd: 3096, mediaFrames: 83039),
+            clip("clip_12", 2570, 3744, order: 12, sourceStart: 3096, sourceEnd: 4270, mediaFrames: 83039)
+        ]
+
+        let leadingOutcome = NLESingleVideoTrackEngine.apply(
+            .trim(
+                clipID: "clip_11",
+                edge: .leading,
+                direction: .lengthen,
+                frameDelta: 526,
+                minimumFrameCount: 1
+            ),
+            to: bmwClips,
+            timelineFPS: 30
+        )
+        guard case let .success(.trimmed(leadingResult)) = leadingOutcome else {
+            Issue.record("Expected leading ripple lengthen, got \(leadingOutcome)")
+            return
+        }
+        #expect(leadingResult.appliedFrameDelta == 526)
+        #expect(leadingResult.timelineStartFrame == 2101)
+        #expect(leadingResult.timelineEndFrame == 3096)
+        #expect(leadingResult.timelineTotalFrames == 4270)
+        let restored11 = try #require(leadingResult.clips.first { $0.id == "clip_11" })
+        #expect(restored11.sourceStartFrame == 2101)
+        #expect(restored11.sourceEndFrame == 3096)
+        let rippled12 = try #require(leadingResult.clips.first { $0.id == "clip_12" })
+        #expect(rippled12.timelineStartFrame == 3096)
+        #expect(rippled12.timelineEndFrame == 4270)
+
+        let trailingOutcome = NLESingleVideoTrackEngine.apply(
+            .trim(
+                clipID: "clip_10",
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 100,
+                minimumFrameCount: 1
+            ),
+            to: bmwClips,
+            timelineFPS: 30
+        )
+        guard case let .success(.trimmed(trailingResult)) = trailingOutcome else {
+            Issue.record("Expected trailing ripple lengthen, got \(trailingOutcome)")
+            return
+        }
+        #expect(trailingResult.appliedFrameDelta == 100)
+        let expanded10 = try #require(trailingResult.clips.first { $0.id == "clip_10" })
+        #expect(expanded10.timelineStartFrame == 2052)
+        #expect(expanded10.timelineEndFrame == 2201)
+        #expect(expanded10.sourceStartFrame == 2052)
+        #expect(expanded10.sourceEndFrame == 2201)
+        let shifted11 = try #require(trailingResult.clips.first { $0.id == "clip_11" })
+        #expect(shifted11.timelineStartFrame == 2201)
+        #expect(shifted11.timelineEndFrame == 2670)
+        let shifted12 = try #require(trailingResult.clips.first { $0.id == "clip_12" })
+        #expect(shifted12.timelineStartFrame == 2670)
+        #expect(shifted12.timelineEndFrame == 3844)
+
+        let firstAtZero = [
+            clip("a", 0, 60, order: 0, sourceStart: 30, sourceEnd: 90, mediaFrames: 180),
+            clip("b", 60, 100, order: 1, sourceStart: 0, sourceEnd: 40, mediaFrames: 120)
+        ]
+        let firstOutcome = NLESingleVideoTrackEngine.apply(
+            .trim(
+                clipID: "a",
+                edge: .leading,
+                direction: .lengthen,
+                frameDelta: 30,
+                minimumFrameCount: 1
+            ),
+            to: firstAtZero,
+            timelineFPS: 30
+        )
+        guard case let .success(.trimmed(firstResult)) = firstOutcome else {
+            Issue.record("Expected leading ripple lengthen at frame 0, got \(firstOutcome)")
+            return
+        }
+        let expandedA = try #require(firstResult.clips.first { $0.id == "a" })
+        #expect(expandedA.timelineStartFrame == 0)
+        #expect(expandedA.timelineEndFrame == 90)
+        #expect(expandedA.sourceStartFrame == 0)
+        #expect(expandedA.sourceEndFrame == 90)
+        let shiftedB = try #require(firstResult.clips.first { $0.id == "b" })
+        #expect(shiftedB.timelineStartFrame == 90)
+        #expect(shiftedB.timelineEndFrame == 130)
     }
 
     @Test func indexAndEditsStayInsideTheSynchronousWorkBudget() throws {

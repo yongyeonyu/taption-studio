@@ -517,6 +517,7 @@ nonisolated struct BottomMenuStatusLogState: Equatable {
         guard BottomMenuStatusPresentation.shouldEnqueue(message) else { return nil }
         if let newest = entries.first,
            newest.message == message,
+           newest.replacements == replacements,
            now - newest.insertedAt < BottomMenuStatusPresentation.rapidDuplicateInterval {
             return nil
         }

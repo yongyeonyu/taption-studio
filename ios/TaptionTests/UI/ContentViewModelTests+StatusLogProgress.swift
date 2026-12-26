@@ -133,6 +133,7 @@ struct ContentViewModelStatusLogProgressTests {
         model.reportCutAnalysisProgress(requestID: cutID, fraction: 0.14, detectedCutCount: 3, now: 106)
         // Distinct stage change immediately posts.
         let sttID = UUID()
+        model.reportAutoCaptionStarted(requestID: sttID)
         model.reportAutoCaptionModelLoading(requestID: sttID)
         model.reportAutoCaptionProgress(
             requestID: sttID,
@@ -163,6 +164,7 @@ struct ContentViewModelStatusLogProgressTests {
             AppUIStrings.cutAnalysisStartingStatusMessage,
             AppUIStrings.cutAnalysisProgressTemplate,
             AppUIStrings.cutAnalysisProgressWithCountTemplate,
+            AppUIStrings.autoCaptionStartingStatusMessage,
             AppUIStrings.autoCaptionModelLoadingStatusMessage,
             AppUIStrings.autoCaptionPreparingAudioProgressTemplate,
             AppUIStrings.autoCaptionUploadingProgressTemplate,
@@ -176,7 +178,7 @@ struct ContentViewModelStatusLogProgressTests {
         #expect(events[1].1["{percent}"] == "12")
         #expect(events[2].1["{percent}"] == "14")
         #expect(events[2].1["{count}"] == "3")
-        #expect(events[9].1["{count}"] == "7")
+        #expect(events[10].1["{count}"] == "7")
 
         let korean = AppUILocalization(language: .korean)
         let templates = [

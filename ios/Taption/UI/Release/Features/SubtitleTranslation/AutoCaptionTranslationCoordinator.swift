@@ -30,9 +30,12 @@ nonisolated struct SubtitleTranslationRunRequest: Equatable, Sendable {
               normalizedTargets.count <= outputStyle.maximumTargetCount,
               Set(normalizedTargets.map { $0.lowercased() }).count
                 == normalizedTargets.count else { return .invalidTargets }
+        let sourceMinimal = Locale.Language(identifier: sourceLanguage.languageTag).minimalIdentifier
         guard !normalizedTargets.contains(where: {
             $0.caseInsensitiveCompare(sourceLanguage.languageTag)
                 == .orderedSame
+                || Locale.Language(identifier: $0).minimalIdentifier
+                    .caseInsensitiveCompare(sourceMinimal) == .orderedSame
         }) else { return .sourceTargetMatch }
         guard providerID.isShippingEnabled else { return .providerUnavailable }
         return nil
@@ -125,6 +128,7 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
     private var interruptedGenerationID: UUID?
     private var interruptionReason: AutoCaptionTranslationError?
     private let continuedAnalysisCoordinator: ContinuedAnalysisTaskCoordinator
+    private let languageAvailabilityChecker: (Locale.Language, Locale.Language) async -> LanguageAvailability.Status
     private var continuedAnalysisRun: ContinuedAnalysisRun?
     private var activeRequest: SubtitleTranslationRunRequest?
     private var completedTracksSnapshot: [SubtitleTranslationTrack] = []
@@ -136,9 +140,13 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
     var onCheckpointUpdated: ((AnalysisResumeTranslationCheckpoint) -> Void)?
 
     init(
-        continuedAnalysisCoordinator: ContinuedAnalysisTaskCoordinator = .shared
+        continuedAnalysisCoordinator: ContinuedAnalysisTaskCoordinator = .shared,
+        languageAvailabilityChecker: @escaping (Locale.Language, Locale.Language) async -> LanguageAvailability.Status = { source, target in
+            await LanguageAvailability().status(from: source, to: target)
+        }
     ) {
         self.continuedAnalysisCoordinator = continuedAnalysisCoordinator
+        self.languageAvailabilityChecker = languageAvailabilityChecker
     }
 
     var filteredLanguageCandidates: [SubtitleTranslationLanguageCandidate] {
@@ -154,6 +162,27 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
 
     func updateLanguageSearchText(_ value: String) {
         languageSearchText = value
+    }
+
+    func reportValidationFailure(_ error: AutoCaptionTranslationError) {
+        let generationID = UUID()
+        let now = ProcessInfo.processInfo.systemUptime
+        presentation = AutoCaptionTranslationPresentation(
+            generationID: generationID,
+            phase: .failed(error),
+            targetProgress: [],
+            startedAt: now,
+            terminalAt: now
+        )
+        EditorStatusEventCenter.post(AppUIStrings.translationFailedStatusMessage)
+        AutomationLogger.shared.log(
+            "subtitle_translation_failed",
+            fields: [
+                "generation_id": .string(generationID.uuidString),
+                "failure_code": .string(Self.failureCode(error)),
+                "status": .string("failed_validation")
+            ]
+        )
     }
 
     func refreshLanguageCandidates(
@@ -388,6 +417,14 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
               presentation.generationID == pendingTarget.generationID else {
             return
         }
+        AutomationLogger.shared.log(
+            "subtitle_translation_session_acquired",
+            fields: [
+                "generation_id": .string(pendingTarget.generationID.uuidString),
+                "target_language": .string(pendingTarget.languageTag),
+                "status": .string("ok")
+            ]
+        )
         do {
             let resumeItems = activeTargetPartialItemsByLanguage[pendingTarget.languageTag] ?? []
             let items = try await AppleSubtitleTranslationProvider.translate(
@@ -496,6 +533,21 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
         targetLanguageTag: String,
         generationID: UUID
     ) async -> Result<[AppleSubtitleTranslationBatchItem], AutoCaptionTranslationError> {
+        let sourceLanguage = Locale.Language(identifier: request.sourceLanguage.languageTag)
+        let targetLanguage = Locale.Language(identifier: targetLanguageTag)
+        let availability = await languageAvailabilityChecker(sourceLanguage, targetLanguage)
+        if availability == .unsupported {
+            AutomationLogger.shared.log(
+                "subtitle_translation_target_unsupported",
+                fields: [
+                    "generation_id": .string(generationID.uuidString),
+                    "source_language": .string(request.sourceLanguage.languageTag),
+                    "target_language": .string(targetLanguageTag),
+                    "status": .string("unsupported")
+                ]
+            )
+            return .failure(.providerUnavailable)
+        }
         translationConfiguration?.invalidate()
         translationConfiguration = nil
         await Task.yield()
@@ -511,9 +563,19 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
             languageTag: targetLanguageTag
         )
         targetResultContinuation = continuation
+        AutomationLogger.shared.log(
+            "subtitle_translation_session_requested",
+            fields: [
+                "generation_id": .string(generationID.uuidString),
+                "source_language": .string(request.sourceLanguage.languageTag),
+                "target_language": .string(targetLanguageTag),
+                "availability": .string(String(describing: availability)),
+                "status": .string("requested")
+            ]
+        )
         translationConfiguration = TranslationSession.Configuration(
-            source: Locale.Language(identifier: request.sourceLanguage.languageTag),
-            target: Locale.Language(identifier: targetLanguageTag)
+            source: sourceLanguage,
+            target: targetLanguage
         )
         var iterator = stream.makeAsyncIterator()
         return await iterator.next() ?? .failure(.cancelled)

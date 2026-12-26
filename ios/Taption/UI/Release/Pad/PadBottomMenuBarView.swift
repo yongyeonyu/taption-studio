@@ -221,6 +221,8 @@ struct PadBottomMenuBarView: View {
     }
 
     let statusMessage: String
+    var statusMessageStore: EditorStatusMessageStore? = nil
+    var statusMessageOverride: String? = nil
     var isPortraitMode = false
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
@@ -394,6 +396,8 @@ struct PadBottomMenuBarView: View {
                 // and right menu groups.
                 BottomMenuStatusLogView(
                     statusMessage: statusMessage,
+                    statusMessageStore: statusMessageStore,
+                    statusMessageOverride: statusMessageOverride,
                     isPortraitMode: isPortraitMode,
                     layout: statusLogLayout
                 )

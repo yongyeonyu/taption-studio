@@ -317,25 +317,40 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
-    @Test func plainVerticalPressesMoveWithinCurrentSubtitleWithoutRowNavigation() {
+    @Test func plainVerticalPressesMoveToBoundaryThenTriggerAdjacentRowNavigation() {
         let textView = SubtitleMultilineUITextView()
         textView.text = "가👋나\n둘째 줄\n끝"
-        var rowMoves = 0
+        var upMoves = 0
+        var downMoves = 0
         var exits = 0
-        textView.onMoveUp = { rowMoves += 1 }
-        textView.onMoveDown = { rowMoves += 1 }
+        textView.onMoveUp = { upMoves += 1 }
+        textView.onMoveDown = { downMoves += 1 }
         textView.onReturnWithoutShift = { exits += 1 }
+
+        // First Up moves from mid-text to start without navigating rows; second Up navigates.
         textView.selectedRange = NSRange(location: 6, length: 2)
         textView.pressesBegan([VerticalPress(code: .keyboardUpArrow)], with: nil)
         #expect(textView.selectedRange == NSRange(location: 0, length: 0))
+        #expect(upMoves == 0 && downMoves == 0)
+        textView.pressesBegan([VerticalPress(code: .keyboardUpArrow)], with: nil)
+        #expect(upMoves == 1 && downMoves == 0)
+
+        // First Down moves from start to end without navigating rows; second Down navigates.
         textView.pressesBegan([VerticalPress(code: .keyboardDownArrow)], with: nil)
         #expect(textView.selectedRange == NSRange(location: 11, length: 0))
-        for _ in 0..<3 {
-            textView.pressesBegan([VerticalPress(code: .keyboardDownArrow)], with: nil)
-        }
-        #expect(textView.selectedRange == NSRange(location: 11, length: 0))
-        #expect(textView.text == "가👋나\n둘째 줄\n끝")
-        #expect(rowMoves == 0 && exits == 0)
+        #expect(upMoves == 1 && downMoves == 0)
+        textView.pressesBegan([VerticalPress(code: .keyboardDownArrow)], with: nil)
+        #expect(upMoves == 1 && downMoves == 1)
+
+        // Composition at start/end commits first instead of jumping away.
+        textView.setMarkedText("ㅎ", selectedRange: NSRange(location: 1, length: 0))
+        textView.pressesBegan([VerticalPress(code: .keyboardDownArrow)], with: nil)
+        #expect(textView.markedTextRange == nil)
+        #expect(downMoves == 1)
+        textView.pressesBegan([VerticalPress(code: .keyboardDownArrow)], with: nil)
+        #expect(downMoves == 2)
+
+        #expect(exits == 0)
     }
 
     @MainActor
@@ -407,12 +422,16 @@ struct SubtitleMultilineTextInputViewTests {
         textView.text = ""
         #expect(textView.handleHardwareVerticalArrow(keyCode: .keyboardDownArrow))
         #expect(textView.selectedRange == NSRange(location: 0, length: 0))
+        var lockedMoves = 0
+        textView.onMoveUp = { lockedMoves += 1 }
+        textView.onMoveDown = { lockedMoves += 1 }
         textView.text = "잠금"
         textView.selectedRange = NSRange(location: 1, length: 0)
         textView.isEditable = false
         #expect(textView.handleHardwareVerticalArrow(keyCode: .keyboardUpArrow))
         #expect(textView.selectedRange == NSRange(location: 1, length: 0))
         #expect(textView.text == "잠금")
+        #expect(lockedMoves == 0)
     }
 
     @MainActor

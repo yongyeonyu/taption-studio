@@ -147,9 +147,15 @@ nonisolated enum CohereTranscribeRecognitionRuntime {
         duration: TimeInterval,
         languageCode: String?,
         decoder: any CohereTranscribeWindowDecoding,
+        cutBoundaryTimes: [TimeInterval] = [],
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> CohereTranscribeRecognitionOutput {
-        let plan = CohereTranscribeDecodePlanner.plan(speechRanges: speechRanges, duration: duration)
+        let cutSplitRanges = Self.splittingSpeechRanges(
+            speechRanges,
+            atCutBoundaries: cutBoundaryTimes,
+            duration: duration
+        )
+        let plan = CohereTranscribeDecodePlanner.plan(speechRanges: cutSplitRanges, duration: duration)
         var diagnostics = CohereTranscribeRunDiagnostics()
         diagnostics.unitCount = plan.units.count
         diagnostics.droppedShortRangeCount = plan.droppedShortRangeCount
@@ -446,5 +452,35 @@ nonisolated struct FluidAudioCohereWindowDecoder: CohereTranscribeWindowDecoding
         } catch {
             throw CohereTranscribeRecognitionError.decodeFailed
         }
+    }
+}
+
+extension CohereTranscribeRecognitionRuntime {
+    static func splittingSpeechRanges(
+        _ ranges: [RecognitionTimeRange],
+        atCutBoundaries cutBoundaryTimes: [TimeInterval],
+        duration: TimeInterval,
+        minimumPieceDuration: TimeInterval = 0.25
+    ) -> [RecognitionTimeRange] {
+        let cuts = cutBoundaryTimes
+            .filter { $0.isFinite && $0 > 0 && $0 < duration }
+            .sorted()
+        guard !cuts.isEmpty, !ranges.isEmpty else { return ranges }
+        var result: [RecognitionTimeRange] = []
+        result.reserveCapacity(ranges.count)
+        for range in ranges {
+            var cursor = range.start
+            let interiorCuts = cuts.filter {
+                $0 >= cursor + minimumPieceDuration && $0 <= range.end - minimumPieceDuration
+            }
+            for cut in interiorCuts {
+                result.append(RecognitionTimeRange(start: cursor, end: cut))
+                cursor = cut
+            }
+            if range.end > cursor {
+                result.append(RecognitionTimeRange(start: cursor, end: range.end))
+            }
+        }
+        return result
     }
 }

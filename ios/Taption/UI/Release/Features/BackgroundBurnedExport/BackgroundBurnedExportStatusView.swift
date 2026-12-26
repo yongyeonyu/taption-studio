@@ -10,38 +10,56 @@ struct BackgroundBurnedExportStatusView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var isDeleteResultConfirmationPresented = false
 
+    private var showsCenteredCard: Bool {
+        isCurrentProjectLocked && !coordinator.isMinimizedToBackgroundChip
+    }
+
     var body: some View {
         Group {
             if coordinator.isPreparingSnapshot {
-                Button {
-                    coordinator.isDetailPresented = true
-                } label: {
-                    statusChip(
+                if showsCenteredCard {
+                    centeredStatusCard(
                         title: text(coordinator.isStopping
                             ? AppUIStrings.backgroundBurnedExportStoppingMessage
                             : AppUIStrings.backgroundBurnedExportStatePreparing),
                         progress: nil
                     )
-                }
-                .buttonStyle(.plain)
-            } else if let job = coordinator.job, coordinator.showsStatusChip {
-                Button {
-                    coordinator.isDetailPresented = true
-                } label: {
-                    statusChip(
-                        title: phaseTitle(job.phase),
-                        progress: Double(job.displayPercent) / 100
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    text(AppUIStrings.backgroundBurnedExportProgressAccessibilityLabelTemplate)
-                        .replacingOccurrences(of: "{value1}", with: job.snapshot.projectDisplayName)
-                        .replacingOccurrences(
-                            of: "{value2}",
-                            with: String(job.displayPercent)
+                } else {
+                    Button {
+                        coordinator.isDetailPresented = true
+                    } label: {
+                        compactChip(
+                            title: text(coordinator.isStopping
+                                ? AppUIStrings.backgroundBurnedExportStoppingMessage
+                                : AppUIStrings.backgroundBurnedExportStatePreparing),
+                            progress: nil
                         )
-                )
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else if let job = coordinator.job, coordinator.showsStatusChip {
+                let chipProgress = Double(job.displayPercent) / 100
+                let accessibilitySummary = text(AppUIStrings.backgroundBurnedExportProgressAccessibilityLabelTemplate)
+                    .replacingOccurrences(of: "{value1}", with: job.snapshot.projectDisplayName)
+                    .replacingOccurrences(of: "{value2}", with: String(job.displayPercent))
+                if showsCenteredCard {
+                    centeredStatusCard(
+                        title: phaseTitle(job.phase),
+                        progress: chipProgress
+                    )
+                    .accessibilityLabel(accessibilitySummary)
+                } else {
+                    Button {
+                        coordinator.isDetailPresented = true
+                    } label: {
+                        compactChip(
+                            title: phaseTitle(job.phase),
+                            progress: chipProgress
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(accessibilitySummary)
+                }
             }
         }
         .onChange(of: logMessage, initial: true) { _, message in
@@ -271,6 +289,12 @@ struct BackgroundBurnedExportStatusView: View {
             }
         case .preparing, .renderingVideo, .processingAudio, .assembling:
             actionRow {
+                if !coordinator.isMinimizedToBackgroundChip {
+                    footerButton(
+                        AppUIStrings.backgroundBurnedExportContinueInBackgroundTitle,
+                        id: "minimize_background_detail", isProminent: false
+                    ) { coordinator.minimizeToBackgroundChip() }
+                }
                 footerButton(
                     AppUIStrings.backgroundBurnedExportPauseTitle,
                     id: "pause", isProminent: false
@@ -278,6 +302,13 @@ struct BackgroundBurnedExportStatusView: View {
                 footerButton(
                     AppUIStrings.backgroundBurnedExportCancelTitle,
                     id: "cancel", isProminent: false
+                ) { Task { await coordinator.cancel(jobID: job.snapshot.jobID) } }
+            }
+        case .delivering:
+            actionRow {
+                footerButton(
+                    AppUIStrings.backgroundBurnedExportCancelTitle,
+                    id: "cancel_delivering", isProminent: false
                 ) { Task { await coordinator.cancel(jobID: job.snapshot.jobID) } }
             }
         case .completed:
@@ -298,7 +329,7 @@ struct BackgroundBurnedExportStatusView: View {
                 .accessibilityIdentifier("button.background_export.delete_result.confirm")
                 Button(text(AppUIStrings.commonCancelTitle), role: .cancel) {}
             }
-        case .delivering, .cancelled:
+        case .cancelled:
             EmptyView()
         }
     }
@@ -336,10 +367,12 @@ struct BackgroundBurnedExportStatusView: View {
         size: TaptionTypographyMetrics.buttonFontSize, weight: .semibold
     )
 
-    private func statusChip(title: String, progress: Double?) -> some View {
+    private func centeredStatusCard(title: String, progress: Double?) -> some View {
         let palette = editorInterfaceSettings.palette
-        return Group {
-            if isCurrentProjectLocked {
+        return VStack(spacing: TaptionDesignMetrics.standardSpacing) {
+            Button {
+                coordinator.isDetailPresented = true
+            } label: {
                 VStack(spacing: TaptionDesignMetrics.standardSpacing) {
                     Text(title).font(Self.titleFont).multilineTextAlignment(.center)
                     if let progress {
@@ -350,16 +383,35 @@ struct BackgroundBurnedExportStatusView: View {
                         ProgressView().controlSize(.large)
                     }
                 }
-                .foregroundStyle(palette.primaryText)
-                .tint(palette.accentPrimaryStroke)
-                .padding(TaptionDesignMetrics.standardPadding)
-                .frame(maxWidth: 340)
-                .background(VideoSurfaceControlExclusion())
-                .background(palette.popupBackground, in: RoundedRectangle(cornerRadius: 16))
-            } else {
-                compactChip(title: title, progress: progress)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            actionRow {
+                footerButton(
+                    AppUIStrings.backgroundBurnedExportContinueInBackgroundTitle,
+                    id: "minimize_background",
+                    isProminent: false
+                ) {
+                    coordinator.minimizeToBackgroundChip()
+                }
+                footerButton(
+                    AppUIStrings.backgroundBurnedExportCancelTitle,
+                    id: "inline_cancel",
+                    isProminent: false
+                ) {
+                    Task { await coordinator.cancelActiveExport() }
+                }
             }
         }
+        .foregroundStyle(palette.primaryText)
+        .tint(palette.accentPrimaryStroke)
+        .padding(TaptionDesignMetrics.standardPadding)
+        .frame(maxWidth: 360)
+        .background(VideoSurfaceControlExclusion())
+        .background(palette.popupBackground, in: RoundedRectangle(cornerRadius: 16))
+        .shadow(color: palette.overlayScrim.opacity(0.22), radius: 14, y: 6)
     }
 
     private func compactChip(title: String, progress: Double?) -> some View {
