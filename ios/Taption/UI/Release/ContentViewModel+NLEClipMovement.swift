@@ -1,3 +1,4 @@
+import FinalierDecorKit
 import Foundation
 
 extension ContentViewModel {
