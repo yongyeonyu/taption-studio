@@ -71,6 +71,7 @@ final class DecorHandwritingPreferencesStore: ObservableObject {
     static let backdropThicknessRange = 8.0...96.0
 
     private enum Keys {
+        static let gapPercent = "taption.decor.handwriting.gap_percent"
         static let maxColumns = "taption.decor.handwriting.max_columns"
         static let maxRows = "taption.decor.handwriting.max_rows"
         static let backdropStyle = "taption.decor.handwriting.backdrop_style"
@@ -82,6 +83,14 @@ final class DecorHandwritingPreferencesStore: ObservableObject {
 
     private let userDefaults: UserDefaults
     private var isBootstrapping = true
+
+    @Published var gapPercent: Int {
+        didSet {
+            let value = DecorHandwritingPadLayout.clampedGap(gapPercent)
+            if value != gapPercent { gapPercent = value }
+            userDefaults.set(value, forKey: Keys.gapPercent)
+        }
+    }
 
     @Published var maxColumns: Int {
         didSet {
@@ -159,6 +168,8 @@ final class DecorHandwritingPreferencesStore: ObservableObject {
         let storedThickness = userDefaults.object(forKey: Keys.backdropThickness) as? Double ?? 28
         let storedSFX = userDefaults.string(forKey: Keys.soundEffectID)
 
+        self.gapPercent = DecorHandwritingPadLayout.clampedGap(
+            userDefaults.object(forKey: Keys.gapPercent) as? Int ?? DecorHandwritingPadLayout.defaultGapPercent)
         self.maxColumns = min(max(storedCols, Self.maxColumnsRange.lowerBound), Self.maxColumnsRange.upperBound)
         self.maxRows = min(max(storedRows, Self.maxRowsRange.lowerBound), Self.maxRowsRange.upperBound)
         self.backdropStyle = storedStyle

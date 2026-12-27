@@ -5132,9 +5132,10 @@
 "Geometric Shapes" = "모양";
 "decorStickerLinesTitle" = "선";
 "Decorative Lines" = "선";
-"decorStickerLettersTitle" = "ABC";
-"decorStickerDigitsTitle" = "123";
-"123" = "123";
+"decorStickerLettersTitle" = "글자";
+"Letters" = "글자";
+"decorStickerDigitsTitle" = "숫자";
+"Numbers" = "숫자";
 "decorStickerRatingTitle" = "평가";
 "Ratings" = "평가";
 "decorStickerVlogTitle" = "브이로그";
@@ -5243,6 +5244,8 @@
 "Write in the grid pad below and tap ✓ to place it on your video." = "아래 격자 패드에 손글씨를 쓰고 ✓ 버튼을 누르면 영상에 추가됩니다.";
 "decorHandwritingSettingsTitle" = "손글씨 설정";
 "Handwriting Settings" = "손글씨 설정";
+"decorHandwritingGapTitle" = "글자 간격";
+"Handwriting Cell Spacing" = "글자 간격";
 "decorHandwritingMaxColumnsTitle" = "가로 최대 글자 수";
 "Max Characters per Line" = "가로 최대 글자 수";
 "decorHandwritingMaxRowsTitle" = "세로 최대 줄";

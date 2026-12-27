@@ -30,7 +30,7 @@ nonisolated enum DecorCanvasGridPolicy {
         func showsGrid(adjustingVideo: Bool) -> Bool { isVisible && !adjustingVideo }
     }
 
-    static let overlayOpacity = 0.50
+    static let overlayOpacity = 0.30
 
     /// Anchor the hierarchy to the center, including on partial edge cells.
     static func isMajor(index: Int, count: Int, spacing: Spacing) -> Bool {

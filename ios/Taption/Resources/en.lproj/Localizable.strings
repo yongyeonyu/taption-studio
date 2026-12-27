@@ -5132,9 +5132,10 @@
 "Geometric Shapes" = "Geometric Shapes";
 "decorStickerLinesTitle" = "Decorative Lines";
 "Decorative Lines" = "Decorative Lines";
-"decorStickerLettersTitle" = "ABC";
-"decorStickerDigitsTitle" = "123";
-"123" = "123";
+"decorStickerLettersTitle" = "Letters";
+"Letters" = "Letters";
+"decorStickerDigitsTitle" = "Numbers";
+"Numbers" = "Numbers";
 "decorStickerRatingTitle" = "Ratings";
 "Ratings" = "Ratings";
 "decorStickerVlogTitle" = "Vlog";
@@ -5243,6 +5244,8 @@
 "Write in the grid pad below and tap ✓ to place it on your video." = "Write in the grid pad below and tap ✓ to place it on your video.";
 "decorHandwritingSettingsTitle" = "Handwriting Settings";
 "Handwriting Settings" = "Handwriting Settings";
+"decorHandwritingGapTitle" = "Handwriting Cell Spacing";
+"Handwriting Cell Spacing" = "Handwriting Cell Spacing";
 "decorHandwritingMaxColumnsTitle" = "Max Characters per Line";
 "Max Characters per Line" = "Max Characters per Line";
 "decorHandwritingMaxRowsTitle" = "Max Lines";

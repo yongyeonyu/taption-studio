@@ -20,7 +20,7 @@ struct DecorCanvasGridPolicyTests {
     }
 
     @Test func guideWeightsStayCenteredOnPartialCells() {
-        #expect(DecorCanvasGridPolicy.overlayOpacity == 0.5)
+        #expect(DecorCanvasGridPolicy.overlayOpacity == 0.3)
         for spacing in DecorCanvasGridPolicy.Spacing.allCases {
             let size = CGSize(width: 375, height: 211)
             let lines = DecorCanvasGridPolicy.lines(length: size.width, size: size, spacing: spacing)

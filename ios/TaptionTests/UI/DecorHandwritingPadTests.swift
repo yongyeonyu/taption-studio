@@ -147,13 +147,39 @@ struct DecorHandwritingPadTests {
 
     // MARK: Pad layout
 
+    @Test func handwritingStartsWithCloserCells() {
+        let size = CGSize(width: 900, height: 200)
+        let row = DecorHandwritingPadLayout.metrics(viewport: size)
+        let grid = DecorHandwritingPadLayout.gridMetrics(viewport: size, columns: 6, rows: 2)
+        #expect(abs(row.gap / row.cell - 0.04) < 0.00001)
+        #expect(abs(grid.gap / grid.cell - 0.04) < 0.00001)
+    }
+
+
+    @Test func handwritingSpacingChangesHorizontalPitchOnlyAndClamps() {
+        let size = CGSize(width: 1200, height: 180)
+        for percent in [-1, 0, 4, 12, 30, 31] {
+            let ratio = CGFloat(min(30, max(0, percent))) / 100
+            let row = DecorHandwritingPadLayout.metrics(viewport: size, gapPercent: percent)
+            let grid = DecorHandwritingPadLayout.gridMetrics(
+                viewport: size, columns: 4, rows: 2, gapPercent: percent)
+            let first = DecorHandwritingPadLayout.gridCellRect(row: 0, column: 0, grid)
+            let next = DecorHandwritingPadLayout.gridCellRect(row: 0, column: 1, grid)
+            let below = DecorHandwritingPadLayout.gridCellRect(row: 1, column: 0, grid)
+            #expect(abs(row.gap - row.cell * ratio) < 0.00001)
+            #expect(abs(next.minX - first.maxX - grid.cell * ratio) < 0.00001)
+            #expect(abs(below.minY - first.maxY - grid.cell * 0.12) < 0.00001)
+            #expect(abs(DecorHandwritingPadLayout.gridFrameWidth(grid) - grid.cell * (4 + 3 * ratio)) < 0.00001)
+        }
+    }
+
     @Test func cellsAreSquaresInARowAndSixFillTheVideoWidth() {
         let metrics = DecorHandwritingPadLayout.metrics(viewport: CGSize(width: 1_000, height: 400))
         let first = DecorHandwritingPadLayout.cellRect(0, metrics)
         let second = DecorHandwritingPadLayout.cellRect(1, metrics)
         #expect(first.width == first.height)
         #expect(first.midY == 200)
-        #expect(second.minX - first.maxX == metrics.gap)
+        #expect(abs(second.minX - first.maxX - metrics.gap) < 0.00001)
         #expect(DecorHandwritingPadLayout.frameWidth(metrics) == 6 * metrics.pitch)
     }
 
@@ -355,6 +381,8 @@ struct DecorHandwritingPadTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let store = DecorHandwritingPreferencesStore(userDefaults: defaults)
+        #expect(store.gapPercent == 4)
+        store.gapPercent = 0
         #expect(store.maxColumns == 6)
         #expect(store.maxRows == 1)
         #expect(store.backdrop == nil)
@@ -369,6 +397,7 @@ struct DecorHandwritingPadTests {
         store.soundEffectID = "ballpoint_pen"
 
         let reloaded = DecorHandwritingPreferencesStore(userDefaults: defaults)
+        #expect(reloaded.gapPercent == 0)
         #expect(reloaded.maxColumns == 12)
         #expect(reloaded.maxRows == 3)
         #expect(reloaded.backdrop?.style == .outline)

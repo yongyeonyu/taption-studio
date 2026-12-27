@@ -93,8 +93,9 @@ nonisolated enum DecorHandwritingPadLayout {
     static let maximumCellCount = 40
     /// A cell's side as a fraction of the pad's height.
     static let cellHeightFraction: CGFloat = 0.72
-    /// Space between cells as a fraction of a cell.
-    static let gapFraction: CGFloat = 0.12
+    static let defaultGapPercent = 4
+    static func clampedGap(_ percent: Int) -> Int { min(30, max(0, percent)) }
+    static let rowGapFraction: CGFloat = 0.12
     /// Dots of the grid along one cell pitch.
     static let dotsPerPitch = 4
 
@@ -132,28 +133,32 @@ nonisolated enum DecorHandwritingPadLayout {
         var rows: Int
         var cell: CGFloat
         var gap: CGFloat
+        var rowPitch: CGFloat
         var originX: CGFloat
         var originY: CGFloat
         var pitch: CGFloat { cell + gap }
     }
 
-    static func gridMetrics(viewport: CGSize, columns: Int, rows: Int) -> GridMetrics {
+    static func gridMetrics(viewport: CGSize, columns: Int, rows: Int,
+                            gapPercent: Int = defaultGapPercent) -> GridMetrics {
+        let gapFraction = CGFloat(clampedGap(gapPercent)) / 100
         let cols = min(max(1, columns), 20)
         let rws = min(max(1, rows), 5)
         let inset: CGFloat = 10
         let availW = max(16, viewport.width - inset * 2)
         let availH = max(16, viewport.height - inset * 2)
         let denomW = CGFloat(cols) + CGFloat(max(0, cols - 1)) * gapFraction
-        let denomH = CGFloat(rws) + CGFloat(max(0, rws - 1)) * gapFraction
+        let denomH = CGFloat(rws) + CGFloat(max(0, rws - 1)) * rowGapFraction
         let cell = max(16, min(availW / max(1, denomW), availH / max(1, denomH)))
         let gap = cell * gapFraction
         let totalW = CGFloat(cols) * cell + CGFloat(max(0, cols - 1)) * gap
-        let totalH = CGFloat(rws) * cell + CGFloat(max(0, rws - 1)) * gap
+        let totalH = CGFloat(rws) * cell + CGFloat(max(0, rws - 1)) * cell * rowGapFraction
         return GridMetrics(
             columns: cols,
             rows: rws,
             cell: cell,
             gap: gap,
+            rowPitch: cell * (1 + rowGapFraction),
             originX: max(inset, (viewport.width - totalW) / 2),
             originY: max(inset, (viewport.height - totalH) / 2)
         )
@@ -162,7 +167,7 @@ nonisolated enum DecorHandwritingPadLayout {
     static func gridCellRect(row: Int, column: Int, _ metrics: GridMetrics) -> CGRect {
         CGRect(
             x: metrics.originX + CGFloat(column) * metrics.pitch,
-            y: metrics.originY + CGFloat(row) * metrics.pitch,
+            y: metrics.originY + CGFloat(row) * metrics.rowPitch,
             width: metrics.cell,
             height: metrics.cell
         )
@@ -187,7 +192,8 @@ nonisolated enum DecorHandwritingPadLayout {
         return CGRect(x: inset, y: minY, width: width, height: trackpadDockHeight)
     }
 
-    static func metrics(viewport: CGSize) -> Metrics {
+    static func metrics(viewport: CGSize, gapPercent: Int = defaultGapPercent) -> Metrics {
+        let gapFraction = CGFloat(clampedGap(gapPercent)) / 100
         let cell = max(40, min(viewport.height * cellHeightFraction, viewport.width * 0.8))
         let margin = max(8, (viewport.height - cell) / 2)
         return Metrics(cell: cell, gap: cell * gapFraction, top: (viewport.height - cell) / 2, leading: margin)
@@ -248,6 +254,9 @@ final class DecorHandwritingCanvasUIView: UIView {
         didSet { if showsGuide != oldValue { setNeedsDisplay() } }
     }
     var quickShapeEnabled = true
+    var gapPercent = DecorHandwritingPadLayout.defaultGapPercent {
+        didSet { if gapPercent != oldValue { invalidateInk() } }
+    }
     var gridColumns = 6 {
         didSet { if gridColumns != oldValue { setNeedsDisplay() } }
     }
@@ -285,7 +294,7 @@ final class DecorHandwritingCanvasUIView: UIView {
     var activeFrameWidth: CGFloat {
         if usesFixedGrid {
             return DecorHandwritingPadLayout.gridFrameWidth(
-                DecorHandwritingPadLayout.gridMetrics(viewport: bounds.size, columns: gridColumns, rows: gridRows)
+                DecorHandwritingPadLayout.gridMetrics(viewport: bounds.size, columns: gridColumns, rows: gridRows, gapPercent: gapPercent)
             )
         }
         return DecorHandwritingPadLayout.frameWidth(metrics)
@@ -354,7 +363,7 @@ final class DecorHandwritingCanvasUIView: UIView {
     }
 
     var metrics: DecorHandwritingPadLayout.Metrics {
-        DecorHandwritingPadLayout.metrics(viewport: bounds.size)
+        DecorHandwritingPadLayout.metrics(viewport: bounds.size, gapPercent: gapPercent)
     }
 
     func setStrokes(_ next: [DecorHandwritingCapture.RawStroke]) {
@@ -649,8 +658,9 @@ final class DecorHandwritingCanvasUIView: UIView {
     private func drawGuide(in context: CGContext) {
         if usesFixedGrid {
             let gm = DecorHandwritingPadLayout.gridMetrics(
-                viewport: bounds.size, columns: gridColumns, rows: gridRows
+                viewport: bounds.size, columns: gridColumns, rows: gridRows, gapPercent: gapPercent
             )
+            let verticalSpacing = gm.rowPitch / CGFloat(DecorHandwritingPadLayout.dotsPerPitch)
             let spacing = gm.pitch / CGFloat(DecorHandwritingPadLayout.dotsPerPitch)
             context.saveGState()
             if spacing > 2 {
@@ -659,11 +669,11 @@ final class DecorHandwritingCanvasUIView: UIView {
                 var x = gm.originX.truncatingRemainder(dividingBy: spacing)
                 if x < 0 { x += spacing }
                 while x <= bounds.width {
-                    var y = gm.originY.truncatingRemainder(dividingBy: spacing)
-                    if y < 0 { y += spacing }
+                    var y = gm.originY.truncatingRemainder(dividingBy: verticalSpacing)
+                    if y < 0 { y += verticalSpacing }
                     while y <= bounds.height {
                         context.fillEllipse(in: CGRect(x: x - dot / 2, y: y - dot / 2, width: dot, height: dot))
-                        y += spacing
+                        y += verticalSpacing
                     }
                     x += spacing
                 }
@@ -750,6 +760,7 @@ private struct DecorHandwritingCanvas: UIViewRepresentable {
     let isEraserActive: Bool
     let showsGuide: Bool
     let quickShapeEnabled: Bool
+    let gapPercent: Int
     let gridColumns: Int
     let gridRows: Int
     let usesFixedGrid: Bool
@@ -771,6 +782,7 @@ private struct DecorHandwritingCanvas: UIViewRepresentable {
         view.isEraserActive = isEraserActive
         view.showsGuide = showsGuide
         view.quickShapeEnabled = quickShapeEnabled
+        view.gapPercent = gapPercent
         view.gridColumns = gridColumns
         view.gridRows = gridRows
         view.usesFixedGrid = usesFixedGrid
@@ -847,7 +859,7 @@ struct DecorHandwritingSheet: View {
     ]
 
     private var metrics: DecorHandwritingPadLayout.Metrics {
-        DecorHandwritingPadLayout.metrics(viewport: padSize)
+        DecorHandwritingPadLayout.metrics(viewport: padSize, gapPercent: preferences.gapPercent)
     }
 
     private var usesFixedGrid: Bool {
@@ -856,7 +868,8 @@ struct DecorHandwritingSheet: View {
 
     private var gridMetrics: DecorHandwritingPadLayout.GridMetrics {
         DecorHandwritingPadLayout.gridMetrics(
-            viewport: padSize, columns: preferences.maxColumns, rows: preferences.maxRows
+            viewport: padSize, columns: preferences.maxColumns, rows: preferences.maxRows,
+            gapPercent: preferences.gapPercent
         )
     }
 
@@ -949,9 +962,14 @@ struct DecorHandwritingSheet: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
                 }
-                bottomDock
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 8)
+                ViewThatFits(in: .horizontal) {
+                    bottomDock
+                    ScrollView(.horizontal, showsIndicators: false) { bottomDock }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
+                .frame(height: DecorHandwritingPadLayout.trackpadDockRowHeight)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 8)
             }
         }
         .background(palette.panelBackground.ignoresSafeArea())
@@ -1134,6 +1152,7 @@ struct DecorHandwritingSheet: View {
                     colorHex: colorHex, lineWidth: lineWidth, guideColor: .white,
                     isEraserActive: isEraserActive, showsGuide: showsGuide,
                     quickShapeEnabled: quickShapeEnabled,
+                    gapPercent: preferences.gapPercent,
                     gridColumns: preferences.maxColumns,
                     gridRows: preferences.maxRows,
                     usesFixedGrid: usesFixedGrid,
@@ -1219,6 +1238,23 @@ struct DecorHandwritingSheet: View {
                     .accessibilityIdentifier("slider.decor.handwriting.width")
             }
             .padding(.leading, 6)
+
+            Menu {
+                Picker(text(AppUIStrings.decorHandwritingGapTitle), selection: $preferences.gapPercent) {
+                    ForEach(0...15, id: \.self) { step in
+                        Text(verbatim: "\(step * 2)%").tag(step * 2)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Image(systemName: "arrow.left.and.right")
+                    .foregroundStyle(palette.chromeInk(0.95))
+                    .frame(width: 44, height: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(text(AppUIStrings.decorHandwritingGapTitle))
+            .accessibilityValue("\(preferences.gapPercent)%")
+            .accessibilityIdentifier("menu.decor.handwriting.gap")
 
             Rectangle()
                 .fill(palette.chromeInk(0.16))

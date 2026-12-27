@@ -240,47 +240,49 @@ struct DecorTabView: View {
     private var emojiCategoryBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                Button {
-                    emojiCategory = nil
-                } label: {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 21, weight: .medium))
-                        .foregroundStyle(emojiCategory == nil ? palette.menuSelectionAccent : palette.primaryText)
-                        .frame(
-                            width: TaptionControlMetrics.minimumTouchTargetHeight,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(text(AppUIStrings.decorStickerAllTitle))
-                .accessibilityAddTraits(emojiCategory == nil ? [.isSelected, .isButton] : .isButton)
-                .accessibilityIdentifier("button.decor.emoji_category.all")
+                categoryBlock(nil)
                 ForEach(DecorEmojiPack.Category.allCases, id: \.self) { category in
-                    let isSelected = emojiCategory == category
-                    Button {
-                        emojiCategory = category
-                    } label: {
-                        Group {
-                            if let image = DecorEmojiGlyphCache.image(asset: category.glyphAsset) {
-                                Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
-                            }
-                        }
-                        .frame(width: 32, height: 32)
-                        .opacity(isSelected ? 1 : 0.75)
-                        .frame(
-                            width: TaptionControlMetrics.minimumTouchTargetHeight,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight)
-                        .background(
-                            Circle().fill(isSelected ? palette.menuSelectionAccent.opacity(0.18) : .clear))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(text(category.title))
-                    .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
-                    .accessibilityIdentifier("button.decor.emoji_category.\(category.rawValue)")
+                    categoryBlock(category)
                 }
             }
         }
+    }
+
+    private func categoryBlock(_ category: DecorEmojiPack.Category?) -> some View {
+        let selected = emojiCategory == category
+        let title = text(category?.title ?? AppUIStrings.decorStickerAllTitle)
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return Button {
+            emojiCategory = category
+        } label: {
+            HStack(spacing: 6) {
+                if let category {
+                    if let image = DecorEmojiGlyphCache.image(asset: category.glyphAsset) {
+                        Image(uiImage: image).resizable().scaledToFit()
+                            .frame(width: 22, height: 22)
+                    }
+                } else {
+                    Image(systemName: "square.grid.2x2.fill")
+                        .font(.system(size: 16, weight: .medium))
+                }
+                Text(verbatim: title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .foregroundStyle(palette.primaryText)
+            .padding(.horizontal, 11)
+            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            .background(shape.fill(selected ? palette.menuSelectionAccent.opacity(0.18) : palette.surfaceRecessed))
+            .overlay(shape.strokeBorder(
+                selected ? palette.menuSelectionAccent : palette.subtleControlStroke,
+                lineWidth: selected ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityIdentifier("button.decor.emoji_category.\(category?.rawValue ?? "all")")
     }
 
     private func sectionTitle(_ source: String) -> some View {
@@ -453,6 +455,21 @@ struct DecorTabView: View {
     private var handwritingSettingsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle(AppUIStrings.decorHandwritingSettingsTitle)
+
+            HStack(spacing: 10) {
+                Text(text(AppUIStrings.decorHandwritingGapTitle))
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.chromeInk(0.86))
+                Spacer(minLength: 0)
+                Text(verbatim: "\(handwritingPreferences.gapPercent)%")
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(palette.primaryText)
+                Stepper("", value: $handwritingPreferences.gapPercent, in: 0...30, step: 2)
+                    .labelsHidden()
+                    .accessibilityLabel(text(AppUIStrings.decorHandwritingGapTitle))
+                    .accessibilityValue("\(handwritingPreferences.gapPercent)%")
+                    .accessibilityIdentifier("stepper.decor.handwriting.gap")
+            }
 
             HStack(spacing: 10) {
                 Text(text(AppUIStrings.decorHandwritingMaxColumnsTitle))

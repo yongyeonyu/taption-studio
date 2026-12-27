@@ -1687,7 +1687,7 @@ struct VideoPlayerPanelView: View {
                         }
 
                         if player != nil, decorGridSettings.showsGrid(adjustingVideo: isCanvasAdjustModeActive) {
-                            DecorCanvasGridOverlay(spacing: decorGridSettings.spacing, color: chromeStyle.accentPrimary)
+                            DecorCanvasGridOverlay(spacing: decorGridSettings.spacing)
                                 .frame(
                                     width: max(1, committedCanvasGuideRect.width),
                                     height: max(1, committedCanvasGuideRect.height)
@@ -2942,7 +2942,6 @@ private struct DecorCanvasGridMenu: View {
 
 private struct DecorCanvasGridOverlay: View {
     let spacing: DecorCanvasGridPolicy.Spacing
-    let color: Color
 
     var body: some View {
         Canvas { context, size in
@@ -2963,13 +2962,11 @@ private struct DecorCanvasGridOverlay: View {
                     }
                 }
             }
-            // Composite once so crossings and the contrast keyline stay at 50%.
+            // Apply opacity once so intersections remain as faint as the lines.
             context.opacity = DecorCanvasGridPolicy.overlayOpacity
             context.drawLayer { layer in
-                layer.stroke(minor, with: .color(.black), lineWidth: 2)
-                layer.stroke(major, with: .color(.black), lineWidth: 3)
-                layer.stroke(minor, with: .color(.white), lineWidth: 1)
-                layer.stroke(major, with: .color(color), lineWidth: 2)
+                layer.stroke(minor, with: .color(.gray), lineWidth: 1)
+                layer.stroke(major, with: .color(.gray), lineWidth: 2)
             }
         }
     }
