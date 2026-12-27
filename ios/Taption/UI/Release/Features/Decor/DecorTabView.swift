@@ -441,6 +441,7 @@ struct DecorTabView: View {
                 apply(next, live: live)
             }
             entrancePicker(item)
+            exitPicker(item)
         }
         .padding(10)
         .background(
@@ -974,6 +975,48 @@ struct DecorTabView: View {
         (.typewriter, AppUIStrings.decorEntranceTypewriterTitle),
         (.writeOn, AppUIStrings.decorEntranceWriteOnTitle),
     ]
+
+    // Exit uses the renderer’s reversed entrance path. Writing modes are
+    // intentionally excluded because they change the shared text unit.
+    private static let exitChoices: [(DecorAnimation.Entrance, String)] = [
+        (.none, AppUIStrings.decorExitNoneTitle),
+        (.fade, AppUIStrings.decorExitFadeTitle),
+        (.pop, AppUIStrings.decorExitPopTitle),
+        (.zoom, AppUIStrings.decorExitZoomTitle),
+        (.spin, AppUIStrings.decorExitSpinTitle),
+        (.bounce, AppUIStrings.decorExitBounceTitle),
+        (.slideFromLeft, AppUIStrings.decorExitLeftTitle),
+        (.slideFromRight, AppUIStrings.decorExitRightTitle),
+        (.slideFromTop, AppUIStrings.decorExitTopTitle),
+        (.slideFromBottom, AppUIStrings.decorExitBottomTitle),
+    ]
+
+    private func exitPicker(_ item: DecorItem) -> some View {
+        HStack(spacing: 10) {
+            Text(text(AppUIStrings.decorExitTitle))
+                .font(.system(size: 13))
+                .foregroundStyle(palette.chromeInk(0.86))
+            Spacer(minLength: 0)
+            Picker(
+                text(AppUIStrings.decorExitTitle),
+                selection: Binding(
+                    get: { item.animation.exit },
+                    set: { effect in
+                        guard effect != item.animation.exit else { return }
+                        binding.update(item.id) { current in
+                            DecorStudioPolicy.setExit(effect, on: &current)
+                        }
+                    })
+            ) {
+                ForEach(Self.exitChoices, id: \.0) { choice in
+                    Text(text(choice.1)).tag(choice.0)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(palette.menuSelectionAccent)
+            .accessibilityIdentifier("picker.decor.exit")
+        }
+    }
 
     private func entrancePicker(_ item: DecorItem) -> some View {
         HStack(spacing: 10) {

@@ -288,6 +288,24 @@ struct DecorEmoticonCanvasLayoutTests {
         #expect(arrow.height >= 12 && arrow.height <= 22)
     }
 
+    @Test func backFromSelectedSegmentReturnsToAddBeforeSubtitles() {
+        let decor = DecorCoordinator()
+        let original = DecorDocument(items: [item("a", 0..<10)])
+        decor.load(original)
+        for viaAdd in [false, true] {
+            decor.isAddMenuPresented = viaAdd
+            decor.selectedItemID = "a"
+            #expect(decor.editorPanel == .edit)
+            decor.closeEditorPanel()
+            #expect(decor.editorPanel == .add)
+            #expect(decor.selectedItemID == nil)
+            decor.closeEditorPanel()
+            #expect(decor.editorPanel == nil)
+            #expect(decor.document == original)
+            #expect(!decor.hasUnsavedChanges)
+        }
+    }
+
     @Test func theEditorPanelFollowsSelectionAndTheAddMenu() {
         let decor = DecorCoordinator()
         decor.load(DecorDocument(items: [item("a", 0..<10)]))

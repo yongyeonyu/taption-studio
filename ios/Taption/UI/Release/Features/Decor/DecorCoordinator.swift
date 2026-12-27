@@ -106,9 +106,9 @@ final class DecorCoordinator: ObservableObject {
         return selectedItem != nil ? .edit : nil
     }
 
-    /// Back to the subtitle list.
+    /// Back goes one level at a time, including when a timeline tap opened the editor directly.
     func closeEditorPanel() {
-        isAddMenuPresented = false
+        isAddMenuPresented = editorPanel == .edit
         selectedItemID = nil
     }
 

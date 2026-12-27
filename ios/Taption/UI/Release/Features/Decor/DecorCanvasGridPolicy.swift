@@ -21,8 +21,21 @@ nonisolated enum DecorCanvasGridPolicy {
         var isVisible = false
         var spacing: Spacing = .medium
 
+        mutating func select(_ choice: Spacing?) {
+            if let choice { spacing = choice }
+            isVisible = choice != nil
+        }
+
         /// Video adjustment has its own 10-point guide and movement interval.
         func showsGrid(adjustingVideo: Bool) -> Bool { isVisible && !adjustingVideo }
+    }
+
+    static let overlayOpacity = 0.50
+
+    /// Anchor the hierarchy to the center, including on partial edge cells.
+    static func isMajor(index: Int, count: Int, spacing: Spacing) -> Bool {
+        let interval = spacing == .coarse ? 2 : 4
+        return (index - count / 2).isMultiple(of: interval)
     }
 
     private static func step(in size: CGSize, spacing: Spacing) -> CGFloat? {

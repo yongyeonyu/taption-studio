@@ -3,6 +3,13 @@ import Foundation
 
 /// Canvas time is always in displayed project frames, with an exclusive end.
 nonisolated enum DecorStudioPolicy {
+    static func setExit(_ effect: DecorAnimation.Entrance, on item: inout DecorItem) {
+        item.animation.exit = effect
+        if effect != .none, item.animation.exitFrames < 1 {
+            item.animation.exitFrames = 12
+        }
+    }
+
     struct ClipMove {
         let original: Range<Int>
         let newStart: Int

@@ -3,7 +3,7 @@ import XCTest
 /// `EMOCNV1209`: with a real project open, the Emoticon Canvas row is under
 /// the global canvas, its add button opens the add menu where the subtitle
 /// list is, a new sticker shows as a bar with its menu open, and the back
-/// button returns to the subtitle list.
+/// button returns through the add menu to the subtitle list.
 final class DecorEmoticonCanvasUITests: XCTestCase {
     @MainActor
     func testGridMenuTogglesWithoutStartingPlayback() throws {
@@ -23,14 +23,12 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
         XCTAssertTrue(grid.waitForExistence(timeout: 10))
         XCTAssertTrue(play.waitForExistence(timeout: 5))
         let initialPlayback = play.label
-        let initialGrid = grid.isSelected
-        for expected in [!initialGrid, initialGrid] {
+        for (row, expected) in [(2, true), (0, false), (1, true), (3, true), (0, false)] {
             grid.tap()
             let menu = app.collectionViews.allElementsBoundByIndex.first { $0.cells.count == 4 }
-            let toggle = try XCTUnwrap(menu).cells.element(boundBy: 0)
-            // Exercise the lower part of the row over the video. A positional
-            // cell query can resolve to a subtitle after the menu disappears.
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.8)).tap()
+            let option = try XCTUnwrap(menu).cells.element(boundBy: row)
+            // Exercise the lower part of the menu over the video.
+            option.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.8)).tap()
             XCTAssertEqual(grid.isSelected, expected)
             XCTAssertEqual(play.label, initialPlayback)
         }
@@ -93,6 +91,9 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
 
         let back = app.descendants(matching: .any)["button.emoticon_canvas.back"].firstMatch
         XCTAssertTrue(back.exists, "Back button missing")
+        back.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
+        XCTAssertTrue(firstSticker.waitForExistence(timeout: 5))
+        XCTAssertTrue(editor.exists && bar.exists && !delete.exists)
         back.tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: editor)
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed, "Back must return to the subtitle list")
@@ -104,6 +105,11 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
         // starts at the playhead, so tap its bar where it is drawn.
         bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(delete.waitForExistence(timeout: 10), "A tap on the bar must open the sticker's menu; \(frames)")
+        back.tap()
+        XCTAssertTrue(firstSticker.waitForExistence(timeout: 5))
+        XCTAssertTrue(bar.exists && !delete.exists)
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
         delete.tap()
         let barGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: bar)
         XCTAssertEqual(XCTWaiter.wait(for: [barGone], timeout: 10), .completed, "Delete must remove the bar")

@@ -1669,17 +1669,6 @@ struct VideoPlayerPanelView: View {
                                 .accessibilityHidden(true)
                         }
 
-                        if player != nil, decorGridSettings.showsGrid(adjustingVideo: isCanvasAdjustModeActive) {
-                            DecorCanvasGridOverlay(spacing: decorGridSettings.spacing, color: chromeStyle.accentPrimary)
-                                .frame(
-                                    width: max(1, committedCanvasGuideRect.width),
-                                    height: max(1, committedCanvasGuideRect.height)
-                                )
-                                .position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
-
                         if player != nil, let decorCanvas {
                             // TXTDCR1205: decoration sits under the subtitles.
                             DecorCanvasOverlay(
@@ -1695,6 +1684,17 @@ struct VideoPlayerPanelView: View {
                                 height: max(1, committedCanvasGuideRect.height)
                             )
                             .position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)
+                        }
+
+                        if player != nil, decorGridSettings.showsGrid(adjustingVideo: isCanvasAdjustModeActive) {
+                            DecorCanvasGridOverlay(spacing: decorGridSettings.spacing, color: chromeStyle.accentPrimary)
+                                .frame(
+                                    width: max(1, committedCanvasGuideRect.width),
+                                    height: max(1, committedCanvasGuideRect.height)
+                                )
+                                .position(x: committedCanvasGuideRect.midX, y: committedCanvasGuideRect.midY)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
                         }
 
                         if player != nil,
@@ -2875,18 +2875,29 @@ private struct DecorCanvasGridMenu: View {
 
     var body: some View {
         Menu {
-            Toggle(appUILocalization.text(AppUIStrings.decorGridShowTitle), isOn: $settings.isVisible)
+            Button {
+                settings.select(nil)
+            } label: {
+                let title = appUILocalization.text(AppUIStrings.decorGridOffTitle)
+                if settings.isVisible {
+                    Text(title)
+                } else {
+                    Label(title, systemImage: "checkmark")
+                }
+            }
+            .accessibilityIdentifier("button.video.decor_grid.off")
             Section(appUILocalization.text(AppUIStrings.decorGridSpacingTitle)) {
                 ForEach(DecorCanvasGridPolicy.Spacing.allCases) { spacing in
                     Button {
-                        settings.spacing = spacing
+                        settings.select(spacing)
                     } label: {
-                        if settings.spacing == spacing {
+                        if settings.isVisible && settings.spacing == spacing {
                             Label(title(for: spacing), systemImage: "checkmark")
                         } else {
                             Text(title(for: spacing))
                         }
                     }
+                    .accessibilityIdentifier("button.video.decor_grid.\(spacing.rawValue)")
                 }
             }
         } label: {
@@ -2935,16 +2946,31 @@ private struct DecorCanvasGridOverlay: View {
 
     var body: some View {
         Canvas { context, size in
-            var path = Path()
-            for x in DecorCanvasGridPolicy.lines(length: size.width, size: size, spacing: spacing) {
-                path.move(to: CGPoint(x: x, y: 0))
-                path.addLine(to: CGPoint(x: x, y: size.height))
+            var major = Path()
+            var minor = Path()
+            for vertical in [true, false] {
+                let length = vertical ? size.width : size.height
+                let lines = DecorCanvasGridPolicy.lines(length: length, size: size, spacing: spacing)
+                for (index, value) in lines.enumerated() {
+                    let start = vertical ? CGPoint(x: value, y: 0) : CGPoint(x: 0, y: value)
+                    let end = vertical ? CGPoint(x: value, y: size.height) : CGPoint(x: size.width, y: value)
+                    if DecorCanvasGridPolicy.isMajor(index: index, count: lines.count, spacing: spacing) {
+                        major.move(to: start)
+                        major.addLine(to: end)
+                    } else {
+                        minor.move(to: start)
+                        minor.addLine(to: end)
+                    }
+                }
             }
-            for y in DecorCanvasGridPolicy.lines(length: size.height, size: size, spacing: spacing) {
-                path.move(to: CGPoint(x: 0, y: y))
-                path.addLine(to: CGPoint(x: size.width, y: y))
+            // Composite once so crossings and the contrast keyline stay at 50%.
+            context.opacity = DecorCanvasGridPolicy.overlayOpacity
+            context.drawLayer { layer in
+                layer.stroke(minor, with: .color(.black), lineWidth: 2)
+                layer.stroke(major, with: .color(.black), lineWidth: 3)
+                layer.stroke(minor, with: .color(.white), lineWidth: 1)
+                layer.stroke(major, with: .color(color), lineWidth: 2)
             }
-            context.stroke(path, with: .color(color.opacity(0.30)), lineWidth: 1)
         }
     }
 }

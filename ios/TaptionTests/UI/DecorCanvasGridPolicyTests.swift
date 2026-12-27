@@ -7,6 +7,29 @@ import UIKit
 
 @MainActor
 struct DecorCanvasGridPolicyTests {
+    @Test func selectingSpacingShowsTheGridAndOffPreservesItsLastSpacing() {
+        var settings = DecorCanvasGridPolicy.Settings()
+        for spacing in DecorCanvasGridPolicy.Spacing.allCases {
+            settings.select(spacing)
+            #expect(settings.showsGrid(adjustingVideo: false))
+            #expect(settings.spacing == spacing)
+            settings.select(nil)
+            #expect(!settings.showsGrid(adjustingVideo: false))
+            #expect(settings.spacing == spacing)
+        }
+    }
+
+    @Test func guideWeightsStayCenteredOnPartialCells() {
+        #expect(DecorCanvasGridPolicy.overlayOpacity == 0.5)
+        for spacing in DecorCanvasGridPolicy.Spacing.allCases {
+            let size = CGSize(width: 375, height: 211)
+            let lines = DecorCanvasGridPolicy.lines(length: size.width, size: size, spacing: spacing)
+            let center = lines.count / 2
+            #expect(DecorCanvasGridPolicy.isMajor(index: center, count: lines.count, spacing: spacing))
+            #expect(!DecorCanvasGridPolicy.isMajor(index: center + 1, count: lines.count, spacing: spacing))
+        }
+    }
+
     @Test func adjustmentUsesItsOwnGuideAndRestoresTheStickerGrid() {
         var settings = DecorCanvasGridPolicy.Settings()
         #expect(!settings.showsGrid(adjustingVideo: false))

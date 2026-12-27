@@ -8,6 +8,58 @@ struct DecorStudioPolicyTests {
         DecorItem(id: id, startFrame: a, endFrameExclusive: b, content: .text(.init(text: id)))
     }
 
+    @Test func stickerExitSurvivesReopeningWithoutChangingEntrance() throws {
+        var sticker = DecorItem(id: "photo", startFrame: 10, endFrameExclusive: 70,
+            animation: DecorAnimation(entrance: .pop, entranceFrames: 8, exitFrames: 9),
+            content: .image(.init(source: .bundled(pack: "studio", asset: "foil_heart"), widthFraction: 0.18)))
+        let original = sticker
+        DecorStudioPolicy.setExit(.slideFromBottom, on: &sticker)
+        let data = try JSONEncoder().encode(sticker)
+        let saved = try JSONDecoder().decode(DecorItem.self, from: data)
+        #expect(saved.animation.exit == .slideFromBottom)
+        #expect(saved.animation.exitFrames == 9)
+        let end = DecorAnimationEvaluator.state(animation: saved.animation, itemID: saved.id,
+            startFrame: 10, endFrameExclusive: 70, frame: 69)
+        #expect(abs(end.opacity - 1.0 / 3.0) < 0.000001)
+        #expect(!saved.isActive(atFrame: 70))
+        #expect(end.offsetY > 0)
+        DecorStudioPolicy.setExit(.none, on: &sticker)
+        #expect(sticker == original)
+    }
+
+    @Test func stickerExitChoicesFadeOutOnlyAtTheEnd() {
+        for effect in [DecorAnimation.Entrance.fade, .pop, .zoom, .spin, .bounce,
+                       .slideFromLeft, .slideFromRight, .slideFromTop, .slideFromBottom] {
+            var sticker = item("exit", 0, 60)
+            DecorStudioPolicy.setExit(effect, on: &sticker)
+            func state(_ frame: Int) -> DecorUnitState {
+                DecorAnimationEvaluator.state(animation: sticker.animation, itemID: sticker.id,
+                    startFrame: 0, endFrameExclusive: 60, frame: frame)
+            }
+            #expect(state(30).opacity == 1)
+            #expect(state(58).opacity > 0 && state(58).opacity < 1)
+            #expect(state(59).opacity < state(58).opacity)
+            #expect(sticker.isActive(atFrame: 59))
+            #expect(!sticker.isActive(atFrame: 60))
+        }
+    }
+
+    @Test func stickerExitUsesLastFrameEvenOnShortSegments() {
+        var sticker = item("short", 5, 9)
+        sticker.animation.exitFrames = 0
+        DecorStudioPolicy.setExit(.fade, on: &sticker)
+        #expect(sticker.animation.exitFrames == 12)
+        let opacity = (5..<9).map { frame in
+            DecorAnimationEvaluator.state(animation: sticker.animation, itemID: sticker.id,
+                startFrame: 5, endFrameExclusive: 9, frame: frame).opacity
+        }
+        #expect(opacity[0] == 1 && opacity[1] == 1)
+        // Exit mirrors the entrance. The end frame is exclusive.
+        #expect(opacity[2] == 1)
+        #expect(opacity[3] == 0.875)
+        #expect(!sticker.isActive(atFrame: 9))
+    }
+
     @Test func disjointCutsKeepFrameBoundariesAndReopenLosslessly() throws {
         let document = DecorDocument(items: [
             item("before", 0, 10), item("inside", 10, 13), item("span", 8, 25), item("after", 24, 25)

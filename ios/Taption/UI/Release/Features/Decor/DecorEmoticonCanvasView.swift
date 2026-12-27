@@ -516,7 +516,7 @@ struct DecorEmoticonOverviewLaneView: View {
 }
 
 /// Shown where the subtitle editor is while a sticker is selected or the add
-/// menu is open. The back button returns to the subtitle list.
+/// menu is open. Back returns through the add menu to the subtitle list.
 struct DecorEditorPanelOverlay: View {
     let binding: DecorTabBinding
     @ObservedObject private var decor: DecorCoordinator
@@ -537,22 +537,24 @@ struct DecorEditorPanelOverlay: View {
                     Button {
                         decor.closeEditorPanel()
                     } label: {
-                        Image(systemName: "chevron.backward")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(palette.chromeInk(0.9))
-                            .frame(
-                                width: TaptionControlMetrics.minimumTouchTargetHeight,
-                                height: TaptionControlMetrics.minimumTouchTargetHeight)
-                            .contentShape(Rectangle())
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.backward")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(palette.chromeInk(0.9))
+                                .frame(width: TaptionControlMetrics.minimumTouchTargetHeight)
+                            Text(appUILocalization.text(AppUIStrings.decorEmoticonCanvasTitle))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(palette.chromeInk(0.92))
+                        }
+                        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        appUILocalization.text(AppUIStrings.decorEmoticonCanvasBackAccessibilityTitle))
+                    .accessibilityLabel(appUILocalization.text(
+                        panel == .edit
+                            ? AppUIStrings.decorEmoticonCanvasBackToAddTitle
+                            : AppUIStrings.decorEmoticonCanvasBackAccessibilityTitle))
                     .accessibilityIdentifier("button.emoticon_canvas.back")
-                    Text(appUILocalization.text(AppUIStrings.decorEmoticonCanvasTitle))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(palette.chromeInk(0.92))
-                        .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 6)
@@ -561,6 +563,7 @@ struct DecorEditorPanelOverlay: View {
                         .padding(.horizontal, 12)
                         .padding(.bottom, 16)
                 }
+                .id(panel)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(palette.panelBackground)
