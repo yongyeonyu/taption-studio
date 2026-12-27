@@ -1094,8 +1094,8 @@ extension ContentViewModel {
         }.count
         let editorRowDeletePassed = editorRowDeleteGap != nil
             && editorRowDeleteTargetRemainingGapCount == 0
-            && editorRowDeleteLeftRange?.upperBound == FrameClockSync.frame(for: 2.0, fps: fps)
-            && editorRowDeleteRightRange?.lowerBound == FrameClockSync.frame(for: 2.0, fps: fps)
+            && editorRowDeleteLeftRange?.upperBound == FrameClockSync.frame(for: 3.0, fps: fps)
+            && editorRowDeleteRightRange?.lowerBound == FrameClockSync.frame(for: 3.0, fps: fps)
             && selectedSubtitleID == nil
         record(editorRowDeletePassed)
         logRealDeviceValidationAssertion(
@@ -1109,7 +1109,7 @@ extension ContentViewModel {
                 "total_remaining_gap_count": .int(timelineSubtitles.filter(\.isGap).count),
                 "left_end_frame": .int(editorRowDeleteLeftRange?.upperBound ?? -1),
                 "right_start_frame": .int(editorRowDeleteRightRange?.lowerBound ?? -1),
-                "expected_midpoint_frame": .int(FrameClockSync.frame(for: 2.0, fps: fps)),
+                "expected_join_frame": .int(FrameClockSync.frame(for: 3.0, fps: fps)),
                 "selected_subtitle_cleared": .bool(selectedSubtitleID == nil)
             ],
             proofLogger: proofLogger

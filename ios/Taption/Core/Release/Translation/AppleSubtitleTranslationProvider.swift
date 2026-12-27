@@ -125,7 +125,9 @@ enum AppleSubtitleTranslationProvider {
         while offset < source.count {
             try Task.checkCancellation()
             let end = min(source.count, offset + maximumBatchSize)
-            let batch = source[offset..<end].map {
+            let page = source[offset..<end]
+            let pageIDs = Set(page.map { $0.id.uuidString })
+            let batch = page.map {
                 TranslationSession.Request(
                     sourceText: $0.text,
                     clientIdentifier: $0.id.uuidString
@@ -134,12 +136,19 @@ enum AppleSubtitleTranslationProvider {
             let responses = try await session.translations(from: batch)
             for response in responses {
                 guard let identifier = response.clientIdentifier,
-                      sourceIdentifiers.contains(identifier),
+                      pageIDs.contains(identifier),
                       !response.targetText.trimmingCharacters(
                           in: .whitespacesAndNewlines
                       ).isEmpty else { continue }
                 translatedByID[identifier] = response.targetText
             }
+            // Apple can omit individual replies even when the batch succeeds.
+            for segment in page where translatedByID[segment.id.uuidString] == nil {
+                try Task.checkCancellation()
+                let response = try await session.translate(segment.text)
+                translatedByID[segment.id.uuidString] = try validatedRetry(response.targetText)
+            }
+            try Task.checkCancellation()
             offset = end
             let partialItems = source.compactMap { segment in
                 translatedByID[segment.id.uuidString].map {
@@ -163,6 +172,13 @@ enum AppleSubtitleTranslationProvider {
                 )
             }
         }
+    }
+
+    static func validatedRetry(_ text: String) throws -> String {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AutoCaptionTranslationError.incompleteResponses
+        }
+        return text
     }
 
     static func disambiguated(

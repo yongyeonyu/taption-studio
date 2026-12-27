@@ -78,8 +78,7 @@ extension SubtitleLintEngine {
         return result
     }
 
-    /// Compare each pair once. A short caption can match half its own text
-    /// without matching half of its longer neighbour. Never sum both sides.
+    /// Score one contiguous run against each caption separately. Never add both neighbours.
     nonisolated static func adjacentDuplicates(
         in inputs: [SubtitleLintInput]
     ) -> [UUID: SubtitleLintFinding] {
@@ -89,13 +88,13 @@ extension SubtitleLintEngine {
             let key = Array(SubtitleDocumentDeduplicationPolicy.normalizedComparisonKey(input.text))
             guard !key.isEmpty else { continue }
             if let previous {
-                let matched = orderedMatchCount(previous.key, key)
+                let matched = longestSharedRun(previous.key, key)
                 for (id, count) in [(previous.id, previous.key.count), (input.id, key.count)]
-                    where matched * 2 >= count {
+                    where matched * 5 >= count * 4 {
                     let ratio = Double(matched) / Double(count)
                     if ratio > (result[id]?.observed ?? 0) {
                         result[id] = SubtitleLintFinding(
-                            kind: .adjacentDuplicate, observed: ratio, limit: 0.5
+                            kind: .adjacentDuplicate, observed: ratio, limit: 0.8
                         )
                     }
                 }
@@ -105,18 +104,16 @@ extension SubtitleLintEngine {
         return result
     }
 
-    /// Longest common subsequence. Each occurrence may be matched only once.
-    private nonisolated static func orderedMatchCount(_ a: [Character], _ b: [Character]) -> Int {
+    private nonisolated static func longestSharedRun(_ a: [Character], _ b: [Character]) -> Int {
         if a == b { return a.count }
         var lengths = Array(repeating: 0, count: b.count + 1)
+        var best = 0
         for character in a {
-            var diagonal = 0
-            for j in b.indices {
-                let above = lengths[j + 1]
-                lengths[j + 1] = character == b[j] ? diagonal + 1 : max(above, lengths[j])
-                diagonal = above
+            for j in b.indices.reversed() {
+                lengths[j + 1] = character == b[j] ? lengths[j] + 1 : 0
+                best = max(best, lengths[j + 1])
             }
         }
-        return lengths[b.count]
+        return best
     }
 }

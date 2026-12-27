@@ -42,7 +42,7 @@ nonisolated struct SubtitleDocumentDeduplicationResult: Equatable, Sendable {
 /// cut boundaries.
 nonisolated enum SubtitleDocumentDeduplicationPolicy {
     static let defaultMaximumDuplicateGapSeconds: TimeInterval = 1.5
-    static let defaultMinimumSegmentDuration: TimeInterval = 0.15
+    static let defaultMinimumSegmentDuration: TimeInterval = 0.5
     static let minimumContainmentKeyLength = 4
     static let minimumContainmentOverlapRatio = 0.35
     static let maximumContainmentGapSeconds: TimeInterval = 0.6
@@ -52,6 +52,39 @@ nonisolated enum SubtitleDocumentDeduplicationPolicy {
         text.precomposedStringWithCanonicalMapping
             .lowercased()
             .filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// Final publication guard after VAD/cut alignment. A preview must not publish
+    /// a one-frame cue even when the recognizer has not finalized its window yet.
+    static func publishableCaptions(
+        _ segments: [SubtitleSegment], fps: Double, editedIDs: Set<UUID>
+    ) -> [SubtitleSegment] {
+        var result: [SubtitleSegment] = []
+        result.reserveCapacity(segments.count)
+        var previousKey = ""
+        var repeatEnd = -Double.infinity
+        for segment in segments {
+            if segment.isGap || editedIDs.contains(segment.id) {
+                result.append(segment)
+                previousKey = ""
+                continue
+            }
+            let frames = (segment.end * fps).rounded() - (segment.start * fps).rounded()
+            guard segment.end - segment.start + 1e-9 >= defaultMinimumSegmentDuration,
+                  frames >= ceil(defaultMinimumSegmentDuration * fps) else { continue }
+            let key = normalizedComparisonKey(segment.text)
+            if !key.isEmpty, key == previousKey, let previous = result.last,
+               previous.speaker == segment.speaker,
+               segment.start - repeatEnd <= defaultMaximumDuplicateGapSeconds {
+                // Advance across a chain of echoes without extending the surviving cue.
+                repeatEnd = max(repeatEnd, segment.end)
+                continue
+            }
+            result.append(segment)
+            previousKey = key
+            repeatEnd = segment.end
+        }
+        return result
     }
 
     /// Returns true when `candidate` duplicates any nearby row in `existing`
@@ -272,7 +305,11 @@ nonisolated enum SubtitleDocumentDeduplicationPolicy {
         var kept: [WhisperRecognitionDraftRow] = []
         kept.reserveCapacity(sorted.count)
 
+        // Compare a new echo to the last removed window too, not only the retained first cue.
+        var echoEnd = -Double.infinity
         for candidate in sorted {
+            let lastEchoEnd = echoEnd
+            echoEnd = -Double.infinity
             var current = candidate
             let currKey = normalizedComparisonKey(current.text)
             guard !currKey.isEmpty else {
@@ -296,7 +333,9 @@ nonisolated enum SubtitleDocumentDeduplicationPolicy {
             let gap = current.start - previous.end
 
             // 1. Exact / normalized duplicate
-            if prevKey == currKey, gap <= defaultMaximumDuplicateGapSeconds {
+            if prevKey == currKey,
+               current.start - max(previous.end, lastEchoEnd) <= defaultMaximumDuplicateGapSeconds {
+                echoEnd = max(previous.end, current.end, lastEchoEnd)
                 let keepCurrent = shouldPreferCandidateOverPrevious(previous: previous, candidate: current)
                 if keepCurrent {
                     kept[kept.count - 1] = current
@@ -432,6 +471,9 @@ nonisolated enum SubtitleDocumentDeduplicationPolicy {
     ) -> Bool {
         if previous.state == .userEdited { return false }
         if candidate.state == .userEdited { return true }
+        let previousTooShort = previous.end - previous.start + 1e-9 < defaultMinimumSegmentDuration
+        let candidateTooShort = candidate.end - candidate.start + 1e-9 < defaultMinimumSegmentDuration
+        if previousTooShort != candidateTooShort { return previousTooShort }
         guard let prevConf = previous.confidence, let currConf = candidate.confidence else {
             return false
         }

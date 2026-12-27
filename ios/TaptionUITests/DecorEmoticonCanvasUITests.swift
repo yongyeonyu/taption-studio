@@ -110,6 +110,43 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
         XCTAssertTrue(bar.exists && !delete.exists)
         bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        // A locked duplicate is in front. Edit and remove the original behind it.
+        let lock = app.buttons["button.decor.lock"]
+        let unlockedLabel = lock.label
+        app.buttons["button.decor.duplicate"].tap()
+        let duplicate = app.descendants(matching: .any)["bar.emoticon_canvas.1"].firstMatch
+        XCTAssertTrue(duplicate.waitForExistence(timeout: 5))
+        lock.tap()
+        let lockedLabel = lock.label
+        XCTAssertNotEqual(lockedLabel, unlockedLabel)
+        back.tap()
+        XCTAssertTrue(firstSticker.waitForExistence(timeout: 5))
+        let middle = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.tap()
+        let editBehind = app.buttons["decor.overlap.edit.1"]
+        let deleteFront = app.buttons["decor.overlap.delete.0"]
+        let deleteBehind = app.buttons["decor.overlap.delete.1"]
+        XCTAssertTrue(editBehind.waitForExistence(timeout: 5))
+        XCTAssertFalse(deleteFront.isEnabled)
+        XCTAssertTrue(deleteBehind.isEnabled)
+        save(screenshot: "emoticon-overlap-actions")
+        editBehind.tap()
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        XCTAssertFalse(editBehind.exists)
+        XCTAssertEqual(lock.label, unlockedLabel)
+        back.tap()
+        XCTAssertTrue(firstSticker.waitForExistence(timeout: 5))
+        middle.tap()
+        XCTAssertTrue(deleteBehind.waitForExistence(timeout: 5))
+        XCTAssertFalse(deleteFront.isEnabled)
+        deleteBehind.tap()
+        XCTAssertTrue(duplicate.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(bar.exists)
+        XCTAssertFalse(deleteBehind.exists)
+        middle.tap()
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        XCTAssertEqual(lock.label, lockedLabel)
+        lock.tap()
         delete.tap()
         let barGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: bar)
         XCTAssertEqual(XCTWaiter.wait(for: [barGone], timeout: 10), .completed, "Delete must remove the bar")

@@ -2950,7 +2950,9 @@ struct ContentView: View {
                 Task { @MainActor in
                     let result = request.providerID == .localLLM
                         ? await aiTranslationProviderCoordinator.runLocal(request)
-                        : await subtitleTranslationCoordinator.run(request)
+                        : await subtitleTranslationCoordinator.run(
+                            request, recoverInterruptedProject: model.loadedAISSProjectURL != nil
+                        )
                     _ = model.installSubtitleTranslationRunResult(result)
                 }
                 return true

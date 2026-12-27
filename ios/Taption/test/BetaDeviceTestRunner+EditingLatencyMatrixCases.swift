@@ -495,7 +495,7 @@ extension ContentViewModel {
         }
         outcomes.append(await executeEditingLatencyCase(
             caseID: "S1",
-            name: "Delete a silence segment (neighbors absorb 50/50)",
+            name: "Delete a silence segment (extend previous caption)",
             startState: "silence_row_between_cues",
             inputCount: structuralEditRepetitionCount,
             checksD1: true,

@@ -19,6 +19,48 @@ nonisolated struct SubtitleTranslationRunRequest: Equatable, Sendable {
         }
     }
 
+    /// A revision counter restarts when a project is reopened. The actual source
+    /// identities and text must still match before a track can be reused.
+    func verifiedResume(
+        _ checkpoint: AnalysisResumeTranslationCheckpoint
+    ) -> AnalysisResumeTranslationCheckpoint? {
+        guard providerID == .apple,
+              checkpoint.sourceLanguageTag == sourceLanguage.languageTag,
+              checkpoint.targetLanguageTags == targetLanguageTags else { return nil }
+        let source = normalizedSourceSegments
+        var completed: [SubtitleTranslationTrack] = []
+        var seen = Set<String>()
+        for track in checkpoint.completedTargetTracks {
+            guard track.providerID == providerID, track.outputStyle == outputStyle,
+                  track.sourceLanguage.languageTag == sourceLanguage.languageTag,
+                  targetLanguageTags.contains(track.targetLanguageTag),
+                  seen.insert(track.targetLanguageTag).inserted,
+                  !track.isStale,
+                  let current = track.rebasedAfterConcurrentSourceEdits(
+                    to: source, sourceRevision: sourceRevision
+                  ) else { return nil }
+            completed.append(current)
+        }
+        guard !completed.isEmpty || checkpoint.sourceRevision == sourceRevision else { return nil }
+        var restored = checkpoint
+        restored.sourceRevision = sourceRevision
+        restored.completedTargetTracks = completed
+        if let tag = restored.activeTargetLanguageTag,
+           targetLanguageTags.contains(tag), !seen.contains(tag) {
+            // A partial response may arrive out of order. Only reuse a verified prefix.
+            restored.activeTargetItems = Array(checkpoint.activeTargetItems.prefix(source.count))
+            if !zip(restored.activeTargetItems, source).allSatisfy({
+                $0.0.clientIdentifier == $0.1.id.uuidString
+            }) {
+                restored.activeTargetItems = []
+            }
+        } else {
+            restored.activeTargetLanguageTag = nil
+            restored.activeTargetItems = []
+        }
+        return restored
+    }
+
     func validationError() -> AutoCaptionTranslationError? {
         let source = normalizedSourceSegments
         guard !source.isEmpty else { return .noSourceSubtitles }
@@ -203,28 +245,16 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
 
     func run(
         _ request: SubtitleTranslationRunRequest,
-        resumeCheckpoint: AnalysisResumeTranslationCheckpoint? = nil
+        resumeCheckpoint: AnalysisResumeTranslationCheckpoint? = nil,
+        recoverInterruptedProject: Bool = false
     ) async -> SubtitleTranslationRunResult {
         cancel(reason: .cancelled)
         interruptedGenerationID = nil
         interruptionReason = nil
         activeRequest = request
-        pendingResumeCheckpoint = resumeCheckpoint
-        completedTracksSnapshot = resumeCheckpoint.flatMap { cp in
-            cp.sourceRevision == request.sourceRevision ? cp.completedTargetTracks : nil
-        } ?? []
+        pendingResumeCheckpoint = nil
+        completedTracksSnapshot = []
         activeTargetPartialItemsByLanguage = [:]
-        if let cp = resumeCheckpoint,
-           cp.sourceRevision == request.sourceRevision,
-           let activeTag = cp.activeTargetLanguageTag,
-           !cp.activeTargetItems.isEmpty {
-            activeTargetPartialItemsByLanguage[activeTag] = cp.activeTargetItems.map {
-                AppleSubtitleTranslationBatchItem(
-                    clientIdentifier: $0.clientIdentifier,
-                    translatedText: $0.translatedText
-                )
-            }
-        }
         let generationID = UUID()
         if let error = request.validationError() {
             presentation = AutoCaptionTranslationPresentation(
@@ -287,6 +317,36 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
             ]
         )
 
+        var recovery = resumeCheckpoint.flatMap { request.verifiedResume($0) }
+        if resumeCheckpoint == nil, recoverInterruptedProject, request.providerID == .apple {
+            recovery = await Task.detached(priority: .userInitiated) {
+                AnalysisResumeCheckpointStore.shared.interruptedTranslation(for: request)
+            }.value
+            guard presentation.generationID == generationID, !Task.isCancelled else {
+                if presentation.generationID == generationID { cancel() }
+                finishContinuedAnalysis(generationID: generationID, success: false)
+                return SubtitleTranslationRunResult(
+                    generationID: generationID, sourceRevision: request.sourceRevision,
+                    tracks: [], failures: ["request": interruptionError(for: generationID)]
+                )
+            }
+        }
+        if let recovery {
+            pendingResumeCheckpoint = recovery
+            completedTracksSnapshot = recovery.completedTargetTracks
+            if let tag = recovery.activeTargetLanguageTag {
+                activeTargetPartialItemsByLanguage[tag] = recovery.activeTargetItems.map {
+                    AppleSubtitleTranslationBatchItem(
+                        clientIdentifier: $0.clientIdentifier, translatedText: $0.translatedText
+                    )
+                }
+            }
+            AutomationLogger.shared.log("subtitle_translation_resumed", fields: [
+                "generation_id": .string(generationID.uuidString),
+                "completed_target_count": .int(completedTracksSnapshot.count),
+                "partial_caption_count": .int(recovery.activeTargetItems.count)
+            ])
+        }
         var tracks: [SubtitleTranslationTrack] = completedTracksSnapshot
         var failures: [String: AutoCaptionTranslationError] = [:]
         let alreadyCompletedTags = Set(tracks.map { $0.targetLanguageTag.lowercased() })
@@ -462,6 +522,7 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
 
     func buildResumeCheckpoint() -> AnalysisResumeTranslationCheckpoint? {
         guard let request = activeRequest else { return pendingResumeCheckpoint }
+        guard pendingTarget != nil || !completedTracksSnapshot.isEmpty else { return pendingResumeCheckpoint }
         let activeTag = pendingTarget?.languageTag
         let partialItems = activeTag.flatMap { activeTargetPartialItemsByLanguage[$0] } ?? []
         return AnalysisResumeTranslationCheckpoint(
@@ -640,6 +701,14 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
                   $0.languageTag == targetLanguageTag
               }) else { return }
         presentation.targetProgress[index].failure = failure
+        if let failure {
+            AutomationLogger.shared.log("subtitle_translation_target_failed", fields: [
+                "generation_id": .string(generationID.uuidString),
+                "target_language": .string(targetLanguageTag),
+                "failure_code": .string(Self.failureCode(failure)),
+                "completed_caption_count": .int(presentation.targetProgress[index].completedCaptionCount)
+            ])
+        }
         presentation.targetProgress[index].isComplete = failure == nil
         if failure == nil {
             presentation.targetProgress[index].completedCaptionCount =

@@ -302,6 +302,83 @@ struct DecorEmoticonCanvasView: View {
         return previousStart != start || translation == .zero
     }
 
+    private func overlapIcon(_ symbol: String, color: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(color)
+            .frame(
+                width: TaptionControlMetrics.minimumTouchTargetHeight,
+                height: TaptionControlMetrics.minimumTouchTargetHeight)
+            .contentShape(Rectangle())
+    }
+
+    private func overlapRow(
+        _ item: DecorItem, bar: DecorEmoticonCanvasLayout.Bar, index: Int, selection: Overlap
+    ) -> some View {
+        let title = "\(index + 1). " + text(kindTitle(bar.kind))
+        let range = timeRangeText(bar)
+        let edit = {
+            overlap = nil
+            decor.selectedItemID = item.id
+        }
+        return HStack(spacing: 2) {
+            Button(action: edit) {
+                HStack(spacing: 6) {
+                    if let image = DecorThumbnailCache.image(for: DecorTemplate(
+                        id: selection.id.uuidString + item.id,
+                        category: DecorLibraryStore.category, content: item.content
+                    )) {
+                        Image(uiImage: image)
+                            .resizable().scaledToFit()
+                            .frame(width: 52, height: 40)
+                    } else {
+                        Image(systemName: DecorEmoticonCanvasLayout.symbolName(for: bar.kind))
+                            .frame(width: 52, height: 40)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 3) {
+                            Text(verbatim: title).font(.subheadline.bold())
+                            if item.isLocked { Image(systemName: "lock.fill") }
+                            if decor.selectedItemID == item.id { Image(systemName: "checkmark") }
+                        }
+                        .font(.caption)
+                        Text(range).font(.caption.monospacedDigit())
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("decor.overlap.\(index)")
+
+            Button(action: edit) {
+                overlapIcon("pencil", color: palette.menuSelectionAccent)
+            }
+            .accessibilityLabel(text(AppUIStrings.videoCanvasEditTitle) + ", " + title)
+            .accessibilityValue(range)
+            .accessibilityIdentifier("decor.overlap.edit.\(index)")
+            .disabled(!isEditable)
+
+            Button(role: .destructive) {
+                guard isEditable,
+                      let current = decor.document.items.first(where: { $0.id == item.id }),
+                      !current.isLocked else { return }
+                overlap = nil
+                binding.remove(current.id)
+            } label: {
+                overlapIcon("trash", color: palette.destructiveAccent)
+            }
+            .accessibilityLabel(text(AppUIStrings.segmentSelectionActionDeleteTitle) + ", " + title)
+            .accessibilityValue(range)
+            .accessibilityIdentifier("decor.overlap.delete.\(index)")
+            .disabled(!isEditable || item.isLocked)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+    }
+
     private func overlapMenu(_ selection: Overlap) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(text(AppUIStrings.decorOverlapPickerTitle))
@@ -311,38 +388,7 @@ struct DecorEmoticonCanvasView: View {
                 LazyVStack(spacing: 2) {
                     ForEach(Array(selection.bars.enumerated()), id: \.element.id) { index, bar in
                         if let item = decor.document.items.first(where: { $0.id == bar.id }) {
-                            Button {
-                                overlap = nil
-                                decor.selectedItemID = item.id
-                            } label: {
-                                HStack(spacing: 8) {
-                                    if let image = DecorThumbnailCache.image(for: DecorTemplate(
-                                        id: selection.id.uuidString + item.id,
-                                        category: DecorLibraryStore.category, content: item.content
-                                    )) {
-                                        Image(uiImage: image)
-                                            .resizable().scaledToFit()
-                                            .frame(width: 64, height: 40)
-                                    } else {
-                                        Image(systemName: DecorEmoticonCanvasLayout.symbolName(for: bar.kind))
-                                            .frame(width: 64, height: 40)
-                                    }
-                                    VStack(alignment: .leading) {
-                                        Text(verbatim: "\(index + 1). " + text(kindTitle(bar.kind)))
-                                            .font(.subheadline.bold())
-                                        Text(timeRangeText(bar)).font(.caption.monospacedDigit())
-                                            .foregroundStyle(palette.secondaryText)
-                                    }
-                                    Spacer()
-                                    if bar.isLocked { Image(systemName: "lock.fill") }
-                                    if decor.selectedItemID == item.id { Image(systemName: "checkmark") }
-                                }
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 52)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("decor.overlap.\(index)")
+                            overlapRow(item, bar: bar, index: index, selection: selection)
                         }
                     }
                 }

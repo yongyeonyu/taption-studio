@@ -445,6 +445,38 @@ nonisolated final class AnalysisResumeCheckpointStore: @unchecked Sendable {
         return decoded
     }
 
+    /// Only a manual Apple translation retry may recover across a sandbox URL change.
+    /// Never restore project state, media authorizations or other analysis stages here.
+    func interruptedTranslation(for request: SubtitleTranslationRunRequest) -> AnalysisResumeTranslationCheckpoint? {
+        guard request.providerID == .apple,
+              let files = try? fileManager.contentsOfDirectory(
+                at: rootURL, includingPropertiesForKeys: [.contentModificationDateKey],
+                options: [.skipsHiddenFiles]
+              ) else { return nil }
+        let source = request.normalizedSourceSegments
+        guard !source.isEmpty else { return nil }
+        let candidates = files.filter { $0.pathExtension == "json" }.map { url in
+            (url, (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
+        }.sorted { $0.1 > $1.1 }
+        for (url, _) in candidates {
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+                  let saved = try? JSONDecoder().decode(AnalysisResumeCheckpoint.self, from: data),
+                  saved.schemaVersion == AnalysisResumeCheckpoint.currentSchemaVersion,
+                  saved.isSavedProject, saved.runMode == .translationOnly, saved.hasIncompleteWork,
+                  var checkpoint = saved.translationCheckpoint else { continue }
+            let original = saved.preservedSubtitles.filter {
+                !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            guard original.count == source.count,
+                  zip(original, source).allSatisfy({ $0.0.id == $0.1.id && $0.0.text == $0.1.text })
+            else { continue }
+            guard checkpoint.completedTargetTracks.count < request.targetLanguageTags.count else { return nil }
+            checkpoint.sourceRevision = request.sourceRevision
+            return request.verifiedResume(checkpoint)
+        }
+        return nil
+    }
+
     func clear(for fingerprint: String) {
         let target = fileURL(for: fingerprint)
         guard fileManager.fileExists(atPath: target.path) else { return }

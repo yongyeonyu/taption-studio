@@ -62,7 +62,9 @@ public struct PackagedSubtitleBoundaryArrowLongPressState: Equatable, Sendable {
               translation.height.isFinite else {
             return
         }
-        if hypot(translation.width, translation.height)
+        // A deliberate horizontal trim owns the arrow, even if the finger then pauses.
+        let horizontalTrim = abs(translation.width) >= 8 && abs(translation.width) > abs(translation.height)
+        if horizontalTrim || hypot(translation.width, translation.height)
             > PackagedSubtitleSegmentLongPressPolicy.maximumTouchTravel {
             isPromotionArmed = false
         }

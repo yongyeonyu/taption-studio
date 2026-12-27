@@ -10,6 +10,18 @@ struct SubtitleSegmentInteractionPolicyTests {
         let isSilence: Bool
     }
 
+    @Test func horizontalTrimCannotBecomeReorderDuringSlowDrag() {
+        var state = PackagedSubtitleBoundaryArrowLongPressState()
+        state.begin(allowsReorder: true)
+        for dx in [-5.0, -7.5, -10, -13.5] {
+            state.observePreactivationTravel(CGSize(width: dx, height: 2.5))
+        }
+        let promoted = state.promoteIfArmed()
+        #expect(!promoted)
+        let completed = state.end()
+        #expect(completed == .boundaryTrim)
+    }
+
     @Test func bodyAndBoundaryLongPressShareOneGestureContract() {
         #expect(PackagedSubtitleSegmentLongPressPolicy.isEnabled)
         #expect(PackagedSubtitleSegmentLongPressPolicy.activationDuration == 0.4)
@@ -22,7 +34,7 @@ struct SubtitleSegmentInteractionPolicyTests {
 
         var state = PackagedSubtitleBoundaryArrowLongPressState()
         state.begin(allowsReorder: true)
-        state.observePreactivationTravel(CGSize(width: 18, height: 0))
+        state.observePreactivationTravel(CGSize(width: 0, height: 18))
         let promoted = state.promoteIfArmed()
         #expect(promoted)
         #expect(state.route == .reorder)

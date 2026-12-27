@@ -218,7 +218,13 @@ extension ContentViewModel {
             for: language,
             directory: Self.wordCorrectionNoteDirectory()
         ) else {
-            subtitleLintFindings = duplicates.mapValues { [$0] }
+            var findings = duplicates.mapValues { [$0] }
+            for segment in after where !segment.isGap && segment.end - segment.start <= 0.5 + 1e-9 {
+                findings[segment.id, default: []].append(
+                    SubtitleLintFinding(kind: .tooShortDuration, observed: max(0, segment.end - segment.start), limit: 0.5)
+                )
+            }
+            subtitleLintFindings = findings
             return
         }
 

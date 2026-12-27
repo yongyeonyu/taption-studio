@@ -37,7 +37,7 @@ enum DecorThumbnailCache {
 
     static func image(for template: DecorTemplate) -> UIImage? {
         if let cached = cache.object(forKey: template.id as NSString) { return cached }
-        let keepsOwnText = template.category == DecorLibraryStore.category
+        let keepsOwnText = template.category == DecorLibraryStore.category || template.category == DecorEmojiPack.bubbleCategory
         var content = template.content
         // The illustrated pack has square cells. A 16:9 thumbnail would
         // shrink its artwork a second time to fit the square button.
@@ -185,7 +185,10 @@ struct DecorTabView: View {
                     _ = binding.addFromSubtitle()
                 }
             }
-            grid(AppUIStrings.decorTextStickersTitle, templates: DecorBuiltInPresets.textTemplates)
+            sectionTitle(AppUIStrings.decorStickerBubblesTitle)
+            grid(AppUIStrings.decorStickerBubblesTitle, templates: DecorEmojiPack.speechEffects)
+            sectionTitle(AppUIStrings.decorTextStickersTitle)
+            grid(AppUIStrings.decorTextStickersTitle, templates: DecorEmojiPack.textEffects)
         case .emoji:
             emojiCategoryBar
             grid(
@@ -241,7 +244,7 @@ struct DecorTabView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 categoryBlock(nil)
-                ForEach(DecorEmojiPack.Category.allCases, id: \.self) { category in
+                ForEach(DecorEmojiPack.stickerCategories, id: \.self) { category in
                     categoryBlock(category)
                 }
             }

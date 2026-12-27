@@ -68,9 +68,9 @@ struct SubtitleLintEngineTests {
 
     @Test func adjacentOverlapUsesEachCaptionAsDenominatorAndSkipsSilence() {
         let rows = [
-            SubtitleSegment(index: 1, start: 0, end: 2, text: "오늘은 B-M"),
+            SubtitleSegment(index: 1, start: 0, end: 2, text: "오늘은 B-M 시승"),
             SubtitleSegment(index: 2, start: 2, end: 3, text: "", isGap: true),
-            SubtitleSegment(index: 3, start: 3, end: 5, text: "bm 시승"),
+            SubtitleSegment(index: 3, start: 3, end: 5, text: "bm 시승기"),
             SubtitleSegment(index: 4, start: 5, end: 7, text: "시승 후기입니다")
         ]
         let findings = SubtitleLintEngine.lintDocument(rows, policy: policy)
@@ -88,7 +88,7 @@ struct SubtitleLintEngineTests {
         let findings = SubtitleLintEngine.lintDocument(rows, policy: policy)
         #expect(rows.map { row in
             findings[row.id]?.contains { $0.kind == .adjacentDuplicate } == true
-        } == [true, true, false, false])
+        } == [false, false, false, false])
     }
 
     @Test func editingAwayOverlapClearsWarningsAndSeparateSidesDoNotAddUp() {
@@ -102,10 +102,23 @@ struct SubtitleLintEngineTests {
             }.map(\.index)
         }
         #expect(warnings().isEmpty)
-        rows[1] = SubtitleSegment(index: 1, start: 0, end: 3, text: "다라바차")
+        rows[1] = SubtitleSegment(index: 1, start: 0, end: 3, text: "라바차카")
         #expect(warnings() == [1, 2])
         rows[1] = SubtitleSegment(index: 1, start: 0, end: 3, text: "마파타하")
         #expect(warnings().isEmpty)
+    }
+
+    @Test func onlyContiguousEightyPercentCountsAndHalfSecondWarns() {
+        let captions = ["abcde", "abcdX", "aXbYcZd", "abcd", "xy"]
+        func flagged(_ a: Int, _ b: Int) -> Bool {
+            let rows = [a, b].map { SubtitleSegment(index: $0, start: 0, end: 2, text: captions[$0]) }
+            return SubtitleLintEngine.adjacentDuplicates(in: SubtitleLintEngine.inputs(for: rows))[rows[0].id] != nil
+        }
+        #expect(flagged(0, 1))
+        #expect(!flagged(3, 2))
+        #expect(!flagged(4, 0))
+        let exact = SubtitleLintEngine.lint(text: "한글", duration: 0.5, policy: policy)
+        #expect(exact.contains { $0.kind == .tooShortDuration })
     }
 
     @Test func adjacentDuplicateCaptionsAreBothFlagged() {

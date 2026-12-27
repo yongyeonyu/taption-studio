@@ -1607,11 +1607,15 @@ extension ContentViewModel {
                 boundaryDecisions: [],
                 boundaryProvenances: []
             )
-        let visibleGeneratedSegments = finalTiming.segments
+        let unprotectedSegments = finalTiming.segments
             .filter { segment in
                 guard protectedRangesByID[segment.id] == nil else { return false }
                 return !protectedRangesOverlap(segment, protectedRanges)
             }
+        let editedIDs = Set(packet.snapshot.rows.lazy.filter { $0.state == .userEdited }.map(\.id))
+        let visibleGeneratedSegments = SubtitleDocumentDeduplicationPolicy.publishableCaptions(
+            unprotectedSegments, fps: FrameClockSync.normalizeFPS(fps), editedIDs: editedIDs
+        )
         let cutBoundarySnappedEdgeCount = visibleGeneratedSegments.reduce(0) { partialResult, segment in
             partialResult + (finalTiming.cutSnappedEdgeCountsByID[segment.id] ?? 0)
         }

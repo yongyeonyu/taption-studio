@@ -6,9 +6,9 @@ import cairosvg
 from PIL import Image, ImageColor, ImageFilter
 
 
-def mask(d, stroke=0):
+def mask(d, stroke=0, inset=0):
     attrs = f'fill="none" stroke="white" stroke-width="{stroke}"' if stroke else 'fill="white"'
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><path d="{d}" {attrs} stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="{-inset} {-inset} {100+2*inset} {100+2*inset}"><path d="{d}" {attrs} stroke-linecap="round" stroke-linejoin="round"/></svg>'
     return Image.open(BytesIO(cairosvg.svg2png(bytestring=svg.encode()))).getchannel('A').resize((512,512),Image.Resampling.LANCZOS)
 
 
@@ -41,11 +41,11 @@ def balloon(color,d):
     return out
 
 
-def neon(color,d):
-    tube = mask(d,4)
+def neon(color,d,inset=0):
+    tube = mask(d,4,inset)
     glow = tint(color,tube.filter(ImageFilter.GaussianBlur(15)).point(lambda v:min(235,3*v)))
     for c,w in [('#231337',6.2),(color,4.6),('#fffaff',1.7)]:
-        glow.alpha_composite(tint(c,mask(d,w)))
+        glow.alpha_composite(tint(c,mask(d,w,inset)))
     return glow
 
 

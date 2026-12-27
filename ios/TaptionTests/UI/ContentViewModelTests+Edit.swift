@@ -1777,9 +1777,8 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
     }
 
-    @Test func deleteSubtitleRowOnGeneratedSilenceSegmentFillsGapByExtendingNeighborsHalfAndHalf() {
-        // Owner-directed: deleting a single silence segment extends the left and
-        // right neighboring subtitles into the gap 50/50.
+    @Test func deleteSubtitleRowOnGeneratedSilenceSegmentExtendsPreviousOnly() {
+        // Fill the silence without moving the next speech onset.
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
@@ -1806,8 +1805,8 @@ extension ContentViewModelTests {
 
         let updatedFirst = model.subtitles.first(where: { $0.id == first.id })
         let updatedSecond = model.subtitles.first(where: { $0.id == second.id })
-        #expect(updatedFirst.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 60)
-        #expect(updatedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).lowerBound } == 60)
+        #expect(updatedFirst.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 90)
+        #expect(updatedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).lowerBound } == 90)
         #expect(updatedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 120)
         #expect(model.timelineSubtitles.filter(\.isGap).isEmpty)
         #expect(model.selectedSubtitleID == nil)
@@ -1815,8 +1814,8 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
     }
 
-    @Test func deleteGeneratedSilenceSegmentHalfAbsorbPreservesLaterSegments() {
-        // Half-absorb closes only the deleted silence; later segments keep their
+    @Test func deleteGeneratedSilenceSegmentPreservesLaterSegments() {
+        // Extending the previous cue closes only the deleted silence; later segments keep their
         // original timing.
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
@@ -1844,7 +1843,7 @@ extension ContentViewModelTests {
 
         let updatedSecond = model.subtitles.first(where: { $0.id == second.id })
         let updatedThird = model.subtitles.first(where: { $0.id == third.id })
-        #expect(updatedSecond?.start == 2.0)
+        #expect(updatedSecond?.start == 3.0)
         #expect(updatedSecond?.end == 4.0)
         #expect(updatedThird?.start == 5.0)
         #expect(updatedThird?.end == 6.0)
@@ -1900,7 +1899,7 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
     }
 
-    @Test func deletePersistedSingleSilenceSegmentFillsGapByExtendingNeighborsHalfAndHalf() {
+    @Test func deletePersistedSingleSilenceSegmentExtendsPreviousOnly() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 90, fps: 30, index: 2)
@@ -1920,8 +1919,8 @@ extension ContentViewModelTests {
 
         let updatedFirst = model.subtitles.first(where: { $0.id == first.id })
         let updatedSecond = model.subtitles.first(where: { $0.id == second.id })
-        #expect(updatedFirst?.end == 2.0)
-        #expect(updatedSecond?.start == 2.0)
+        #expect(updatedFirst?.end == 3.0)
+        #expect(updatedSecond?.start == 3.0)
         #expect(updatedSecond?.end == 4.0)
         #expect(model.timelineSubtitles.filter(\.isGap).isEmpty)
     }
@@ -1972,8 +1971,8 @@ extension ContentViewModelTests {
 
         let updatedFirst = model.subtitles.first { $0.id == first.id }
         let updatedSecond = model.subtitles.first { $0.id == second.id }
-        #expect(updatedFirst?.end == 2.0)
-        #expect(updatedSecond?.start == 2.0)
+        #expect(updatedFirst?.end == 3.0)
+        #expect(updatedSecond?.start == 3.0)
         #expect(updatedSecond?.end == 4.0)
         #expect(model.timelineSubtitles.filter(\.isGap).isEmpty)
         #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)

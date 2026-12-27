@@ -3,14 +3,8 @@ import Foundation
 // MARK: - Silence Segment Edit Extension
 extension ContentViewModel {
     private enum SilenceSegmentDeleteResolution {
-        case absorbBetweenSubtitles(
-            leftIndex: Int,
-            rightIndex: Int,
-            midpointTime: TimeInterval,
-            midpointFrame: Int
-        )
         case absorbIntoNextSubtitle(rightIndex: Int)
-        case absorbIntoPreviousSubtitle(leftIndex: Int)
+        case absorbIntoPreviousSubtitle(leftIndex: Int, end: TimeInterval)
     }
 
     /// Resolves the two REAL subtitles that must meet once `silence` is gone.
@@ -76,22 +70,11 @@ extension ContentViewModel {
         // next to the deleted one.
         switch (neighbors.previous, neighbors.next) {
         case let (left?, right?):
+            // Keep the next cue anchored to its speech, including on a compressed strip.
             guard let leftIndex = subtitleIndex(for: left.id),
-                  let rightIndex = subtitleIndex(for: right.id) else {
-                return nil
-            }
-            let fps = canvasVideoState.normalizedFPS
-            let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
-            let endFrame = max(startFrame + 1, FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest))
-            guard endFrame > startFrame else { return nil }
-            let midpointFrame = startFrame + max(0, (endFrame - startFrame) / 2)
-            let midpointTime = FrameClockSync.time(for: midpointFrame, fps: fps)
-            return .absorbBetweenSubtitles(
-                leftIndex: leftIndex,
-                rightIndex: rightIndex,
-                midpointTime: midpointTime,
-                midpointFrame: midpointFrame
-            )
+                  let rightIndex = subtitleIndex(for: right.id),
+                  subtitles[leftIndex].end <= subtitles[rightIndex].start else { return nil }
+            return .absorbIntoPreviousSubtitle(leftIndex: leftIndex, end: subtitles[rightIndex].start)
 
         case let (nil, right?) where !right.isGap:
             guard let rightIndex = subtitleIndex(for: right.id) else { return nil }
@@ -99,7 +82,7 @@ extension ContentViewModel {
 
         case let (left?, nil) where !left.isGap:
             guard let leftIndex = subtitleIndex(for: left.id) else { return nil }
-            return .absorbIntoPreviousSubtitle(leftIndex: leftIndex)
+            return .absorbIntoPreviousSubtitle(leftIndex: leftIndex, end: silence.end)
 
         default:
             return nil
@@ -115,29 +98,10 @@ extension ContentViewModel {
         let before = subtitles
         var updated = subtitles
 
-        var mode = "absorb_neighbors"
-        var midpointFrameForLog: Int?
+        let mode: String
         var changedLower = Int.max
         var changedUpper = -1
         switch resolution {
-        case let .absorbBetweenSubtitles(leftIndex, rightIndex, midpointTime, midpointFrame):
-            // Owner-directed: a single silence deletion fills the gap by
-            // extending the neighboring subtitles 50/50, preserving later timing.
-            let leftNeighbor = updated[leftIndex]
-            let rightNeighbor = updated[rightIndex]
-            updated[leftIndex] = leftNeighbor.updatingTiming(
-                start: leftNeighbor.start,
-                end: midpointTime
-            )
-            updated[rightIndex] = rightNeighbor.updatingTiming(
-                start: midpointTime,
-                end: rightNeighbor.end
-            )
-            midpointFrameForLog = midpointFrame
-            mode = "absorb_neighbors_50_50"
-            changedLower = min(leftIndex, rightIndex)
-            changedUpper = max(leftIndex, rightIndex)
-
         case let .absorbIntoNextSubtitle(rightIndex):
             let rightNeighbor = updated[rightIndex]
             updated[rightIndex] = rightNeighbor.updatingTiming(
@@ -148,11 +112,11 @@ extension ContentViewModel {
             changedLower = rightIndex
             changedUpper = rightIndex
 
-        case let .absorbIntoPreviousSubtitle(leftIndex):
+        case let .absorbIntoPreviousSubtitle(leftIndex, end):
             let leftNeighbor = updated[leftIndex]
             updated[leftIndex] = leftNeighbor.updatingTiming(
                 start: leftNeighbor.start,
-                end: silence.end
+                end: end
             )
             mode = "absorb_previous_subtitle"
             changedLower = leftIndex
@@ -192,7 +156,6 @@ extension ContentViewModel {
                 "count_after": .int(subtitles.count),
                 "start_frame": .int(startFrame),
                 "end_frame": .int(endFrame),
-                "midpoint_frame": .int(midpointFrameForLog ?? -1),
                 "ripple_delta_frames": .int(-1),
                 "remaining_count": .int(subtitles.count),
                 "mode": .string(mode),

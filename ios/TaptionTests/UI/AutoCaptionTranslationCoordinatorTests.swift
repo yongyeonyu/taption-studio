@@ -6,6 +6,38 @@ import Translation
 @MainActor
 @Suite("Auto Caption translation coordinator")
 struct AutoCaptionTranslationCoordinatorTests {
+    @Test func interruptedAppleTranslationRequiresUnchangedSource() throws {
+        let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "안녕")
+        let language = SubtitleSourceLanguageProvenance(languageTag: "ko", origin: .appleDetection)
+        func request(_ segment: SubtitleSegment) -> SubtitleTranslationRunRequest {
+            .init(sourceSegments: [segment], sourceRevision: 1, sourceLanguage: language,
+                  targetLanguageTags: ["en", "vi"], outputStyle: .translatedOnly, providerID: .apple)
+        }
+        let track = SubtitleTranslationTrack(
+            sourceRevision: 28, sourceLanguage: language, targetLanguageTag: "en",
+            providerID: .apple, outputStyle: .translatedOnly,
+            cues: [.init(sourceSegment: source, translatedText: "Hello", requestSucceeded: true, failureDetail: nil)]
+        )
+        var checkpoint = AnalysisResumeTranslationCheckpoint(
+            sourceRevision: 28, sourceLanguageTag: "ko", targetLanguageTags: ["en", "vi"],
+            completedTargetTracks: [track], activeTargetLanguageTag: "vi",
+            activeTargetItems: [.init(clientIdentifier: source.id.uuidString, translatedText: "Xin chào")]
+        )
+        let restored = try #require(request(source).verifiedResume(checkpoint))
+        #expect(restored.completedTargetTracks.first?.sourceRevision == 1)
+        #expect(restored.activeTargetItems == checkpoint.activeTargetItems)
+        #expect(request(source.updatingText("수정")).verifiedResume(checkpoint) == nil)
+        checkpoint.targetLanguageTags = ["en", "fr"]
+        #expect(request(source).verifiedResume(checkpoint) == nil)
+    }
+
+    @Test func blankRetryCannotBeMarkedTranslated() throws {
+        #expect(throws: AutoCaptionTranslationError.incompleteResponses) {
+            try AppleSubtitleTranslationProvider.validatedRetry("  ")
+        }
+        #expect(try AppleSubtitleTranslationProvider.validatedRetry("Hello") == "Hello")
+    }
+
     @Test func invalidRequestFailsWithoutCreatingATranslationSession() async {
         let coordinator = AutoCaptionTranslationCoordinator()
         let request = SubtitleTranslationRunRequest(

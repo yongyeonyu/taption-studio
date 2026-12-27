@@ -32,9 +32,9 @@ enum AppUIStrings {
     static let subtitleWarningTooFastTitle = "Reads too fast"
     static let subtitleWarningDetailTooFastTemplate =
         "{observed} characters per second, {limit} allowed. Hold the caption on screen longer, or shorten the text so a viewer can finish it."
-    static let subtitleWarningTooShortDurationTitle = "On screen too briefly"
+    static let subtitleWarningTooShortDurationTitle = "Unusually short caption"
     static let subtitleWarningDetailTooShortDurationTemplate =
-        "{observed} seconds, {limit} is the minimum. Extend the end time by about {excess} seconds, or merge this caption with the one next to it."
+        "This caption lasts {observed} seconds. Check the audio and timing against the {limit}-second threshold. Consider extending it by {excess} seconds or merging it with a nearby caption."
     static let subtitleWarningTooManyLinesTitle = "Too many lines"
     static let subtitleWarningDetailTooManyLinesTemplate =
         "The text has {observed} lines, {limit} allowed. Remove {excess} line break(s)."
@@ -46,7 +46,7 @@ enum AppUIStrings {
         "The same run of words (3 or more) or characters (8 or more) appears twice in a row inside this caption. That is normally a recognition stutter; delete the repeat."
     static let subtitleWarningAdjacentDuplicateTitle = "Possible duplicate in adjacent captions"
     static let subtitleWarningDetailAdjacentDuplicateTemplate =
-        "At least half of this caption matches the previous or next caption in order, ignoring case, punctuation and spacing. Check the audio before editing."
+        "At least 80% of this caption appears in one continuous sequence in the previous or next caption. Case, punctuation and spaces are ignored. Check the audio before editing."
     static let subtitleWarningBracketUsageTitle = "Contains a bracket"
     static let subtitleWarningDetailBracketUsageTemplate =
         "This caption includes a round, square or curly bracket. Recognition often writes sound tags such as (laughs) that are not meant to be burned in; remove it unless the bracket is intentional."

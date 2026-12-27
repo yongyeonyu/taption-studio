@@ -25,6 +25,42 @@ struct SubtitleDocumentDeduplicationPolicyTests {
         )
     }
 
+    @Test func publicationRejectsFragmentsAndEchoesWithoutDeletingEditsOrAnotherSpeaker() {
+        let captions = [
+            SubtitleSegment(index: 1, start: 0, end: 0.5, text: "출발합니다"),
+            SubtitleSegment(index: 2, start: 0.5, end: 0.5 + 1.0 / 30, text: "출발"),
+            SubtitleSegment(index: 3, start: 0.6, end: 2.3, text: "출발 합니다!"),
+            SubtitleSegment(index: 4, start: 2.3, end: 3, text: "출발합니다"),
+            SubtitleSegment(index: 5, start: 3, end: 4, text: "출발합니다", speaker: "B"),
+            SubtitleSegment(index: 6, start: 4, end: 4.1, text: "직접 입력"),
+            SubtitleSegment(index: 7, start: 5, end: 5.49, text: "미달")
+        ]
+        let rows = SubtitleDocumentDeduplicationPolicy.publishableCaptions(
+            captions, fps: 30, editedIDs: [captions[5].id])
+        #expect(rows.map(\.index) == [1, 5, 6])
+        #expect(rows.first?.end == 0.5)
+        let oneFrame = row(start: 0, end: 1.0 / 30, text: "출발합니다", confidence: 1)
+        let usable = row(start: 0.1, end: 1.1, text: "출발합니다")
+        let clean = SubtitleDocumentDeduplicationPolicy.deduplicated([oneFrame, usable])
+        #expect(clean.rows.map(\.id) == [usable.id])
+    }
+
+    @Test func repeatedWindowsFormOneRunButAnActualPauseStartsAnother() {
+        let rows = [0.0, 2, 4, 8].map { row(start: $0, end: $0 + 2, text: "반복 문장입니다") }
+        let result = SubtitleDocumentDeduplicationPolicy.deduplicated(rows)
+        #expect(result.rows.map(\.start) == [0, 8])
+    }
+
+    @Test func halfSecondMinimumUsesWholeFramesAtSourceFPS() {
+        let fps = 24_000.0 / 1_001.0
+        let rows = [
+            SubtitleSegment(index: 1, start: 0, end: 11 / fps, text: "짧음"),
+            SubtitleSegment(index: 2, start: 11 / fps, end: 23 / fps, text: "정상")
+        ]
+        let output = SubtitleDocumentDeduplicationPolicy.publishableCaptions(rows, fps: fps, editedIDs: [])
+        #expect(output.map(\.index) == [2])
+    }
+
     @Test func trimsShortWholeWordEchoAcrossWindowsButKeepsDifferentSpeakers() {
         let a = row(start: 0, end: 2, text: "바로 지금", speaker: "A")
         let b = row(start: 2, end: 4, text: "지금 출발", speaker: "A")

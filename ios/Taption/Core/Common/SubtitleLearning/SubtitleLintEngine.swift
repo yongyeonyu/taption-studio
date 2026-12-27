@@ -88,8 +88,8 @@ public nonisolated enum SubtitleLintEngine {
         if chars > policy.hardMaxCompactChars, !isArt {
             findings.append(.init(kind: .tooLong, observed: Double(chars), limit: Double(policy.hardMaxCompactChars)))
         }
-        if duration + 1e-9 < policy.minDurationSec {
-            findings.append(.init(kind: .tooShortDuration, observed: duration, limit: policy.minDurationSec))
+        if duration <= 0.5 + 1e-9 || duration + 1e-9 < policy.minDurationSec {
+            findings.append(.init(kind: .tooShortDuration, observed: duration, limit: max(0.5, policy.minDurationSec)))
         }
         // Text art is a picture: the rules for prose (length, reading speed,
         // line count, brackets, repeats, dashes) do not describe it. Only the
