@@ -109,12 +109,6 @@ nonisolated enum PlayheadVisualState: Sendable {
 nonisolated enum TimelineSliceEditTarget: String, Equatable, Sendable, Codable {
     case clip
     case subtitle
-
-    /// Long-pressing the transport scissors flips the cut target
-    /// (yellow clip cut ↔ blue subtitle cut).
-    nonisolated var toggled: TimelineSliceEditTarget {
-        self == .clip ? .subtitle : .clip
-    }
 }
 
 nonisolated enum TimelineWaveformPlayheadMetrics {

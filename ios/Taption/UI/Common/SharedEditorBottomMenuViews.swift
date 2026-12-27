@@ -233,7 +233,7 @@ struct BottomMenuBarView: View {
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
     let isPlaying: Bool
-    var isClipEditTargetActive = false
+    var transportEditTarget: TimelineSliceEditTarget = .subtitle
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
@@ -243,7 +243,6 @@ struct BottomMenuBarView: View {
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var isSliceMergeAction = false
-    var onToggleSliceTarget: (() -> Void)? = nil
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
@@ -251,7 +250,6 @@ struct BottomMenuBarView: View {
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
-    var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     let onSaveSRT: () -> Void
     let onSubtitleStyleExport: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
@@ -314,7 +312,7 @@ struct BottomMenuBarView: View {
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
                     isPlaying: isPlaying,
-                    isClipEditTargetActive: isClipEditTargetActive,
+                    transportEditTarget: transportEditTarget,
                     onJumpBackward: onJumpBackward,
                     onStepBackwardFrame: onStepBackwardFrame,
                     onTogglePlayback: onTogglePlayback,
@@ -324,7 +322,6 @@ struct BottomMenuBarView: View {
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
                     isSliceMergeAction: isSliceMergeAction,
-                    onToggleSliceTarget: onToggleSliceTarget,
                     isEditActionEnabled: isEditActionEnabled,
                     isEditModeActive: isEditModeActive,
                     onToggleEditMode: onToggleEditMode,
@@ -332,7 +329,6 @@ struct BottomMenuBarView: View {
                     isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
-                    onEraserTargetChanged: onEraserTargetChanged,
                     onSaveSRT: onSaveSRT,
                     onSubtitleStyleExport: onSubtitleStyleExport,
                     onShowChapterList: onShowChapterList,
@@ -370,7 +366,7 @@ struct BottomMenuBarView: View {
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
                     isPlaying: isPlaying,
-                    isClipEditTargetActive: isClipEditTargetActive,
+                    transportEditTarget: transportEditTarget,
                     onJumpBackward: onJumpBackward,
                     onStepBackwardFrame: onStepBackwardFrame,
                     onTogglePlayback: onTogglePlayback,
@@ -380,7 +376,6 @@ struct BottomMenuBarView: View {
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
                     isSliceMergeAction: isSliceMergeAction,
-                    onToggleSliceTarget: onToggleSliceTarget,
                     isEditActionEnabled: isEditActionEnabled,
                     isEditModeActive: isEditModeActive,
                     onToggleEditMode: onToggleEditMode,
@@ -388,7 +383,6 @@ struct BottomMenuBarView: View {
                     isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
-                    onEraserTargetChanged: onEraserTargetChanged,
                     transportLiftAdjustment: transportLiftAdjustment,
                     prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
                     phoneAnchoredPillLift: phoneAnchoredPillLift,

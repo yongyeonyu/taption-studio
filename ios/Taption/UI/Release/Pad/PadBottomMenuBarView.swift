@@ -246,7 +246,7 @@ struct PadBottomMenuBarView: View {
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
     let isPlaying: Bool
-    var isClipEditTargetActive = false
+    var transportEditTarget: TimelineSliceEditTarget = .subtitle
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
@@ -256,7 +256,6 @@ struct PadBottomMenuBarView: View {
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var isSliceMergeAction = false
-    var onToggleSliceTarget: (() -> Void)? = nil
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
@@ -264,7 +263,6 @@ struct PadBottomMenuBarView: View {
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
-    var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     let onSaveSRT: () -> Void
     let onSubtitleStyleExport: () -> Void
     var onShowChapterList: () -> Void = {}
@@ -445,7 +443,7 @@ struct PadBottomMenuBarView: View {
                     FooterVideoTransportControlsView(
                         isVideoLoaded: isVideoLoaded,
                         isPlaying: isPlaying,
-                        isClipEditTargetActive: isClipEditTargetActive,
+                        transportEditTarget: transportEditTarget,
                         compact: false,
                         size: transportButtonSize,
                         iconFontSize: transportIconSize,
@@ -459,7 +457,6 @@ struct PadBottomMenuBarView: View {
                         onSlice: onSlice,
                         isSliceEnabled: isSliceEnabled,
                         isSliceMergeAction: isSliceMergeAction,
-                        onToggleSliceTarget: onToggleSliceTarget,
                         isEditActionEnabled: isEditActionEnabled,
                         isEditModeActive: isEditModeActive,
                         onToggleEditMode: onToggleEditMode,
@@ -467,7 +464,6 @@ struct PadBottomMenuBarView: View {
                         isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                         onEraseClipSegment: onEraseClipSegment,
                         onEraseSubtitleSegment: onEraseSubtitleSegment,
-                        onEraserTargetChanged: onEraserTargetChanged,
                         shuttleGuidePlacement: isAtTop ? .below : .above,
                         repositionPlan: repositionPlan
                     )

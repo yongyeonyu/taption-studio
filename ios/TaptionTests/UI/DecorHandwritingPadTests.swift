@@ -256,15 +256,35 @@ struct DecorHandwritingPadTests {
 
     @Test func everyBundledEmojiIsInExactlyOneCategory() {
         #expect(DecorEmojiPack.pack == "studio")
-        #expect(DecorEmojiPack.Category.allCases.count == 12)
+        #expect(DecorEmojiPack.Category.allCases.count == 43)
+        for style in [DecorEmojiPack.Category.foil, .neon, .pixel] {
+            let stickers = DecorEmojiPack.assets(in: style)
+            #expect(stickers.count == 12)
+            #expect(stickers.allSatisfy { $0.hasPrefix(style.rawValue + "_") })
+        }
+        #expect(DecorEmojiPack.assets(in: .music).contains("playtime_vinyl"))
+        #expect(DecorEmojiPack.assets(in: .meals).contains("cafe_ramen"))
+        #expect(DecorEmojiPack.assets(in: .love).count == 12)
+        #expect(DecorEmojiPack.assets(in: .love).contains("love_pulse"))
+        #expect(DecorEmojiPack.assets(in: .journey).contains("journey_car"))
+        #expect(DecorEmojiPack.assets(in: .meals).contains("meals_rice"))
+        for group in [DecorEmojiPack.Category.bubbles, .diary, .seasons, .cute, .fun, .sketch, .frames, .social, .weather, .party] {
+            let drawings = DecorEmojiPack.assets(in: group)
+            #expect(drawings.count == 6)
+            #expect(drawings.allSatisfy { $0.hasPrefix(group.rawValue + "_") })
+        }
+        #expect(DecorEmojiPack.assets(in: .letters) == "abcdefghijklmnopqrstuvwxyz".map { "letters_\($0)" })
+        #expect(DecorEmojiPack.assets(in: .digits) == "1234567890".map { "digits_\($0)" })
+        #expect(DecorEmojiPack.assets(in: .rating).prefix(5).elementsEqual((1...5).map { "rating_stars_\($0)" }))
+        #expect(DecorEmojiPack.templates.map(\.id) == DecorEmojiPack.assets.map { "builtin.studio.\($0)" })
         let categorized = DecorEmojiPack.Category.allCases.flatMap { DecorEmojiPack.assets(in: $0) }
         #expect(categorized.count == Set(categorized).count)
         #expect(Set(categorized) == Set(DecorEmojiPack.assets))
         for category in DecorEmojiPack.Category.allCases {
             let assets = DecorEmojiPack.assets(in: category)
             let templates = DecorEmojiPack.templates(in: category)
-            #expect(assets.count == 15)
-            #expect(templates.count == 15)
+            #expect(!assets.isEmpty)
+            #expect(templates.count == assets.count)
             #expect(assets.first == category.glyphAsset)
             for (asset, template) in zip(assets, templates) {
                 guard case .image(let sticker) = template.content else {
@@ -285,7 +305,7 @@ struct DecorHandwritingPadTests {
     }
 
     @Test func everyListedEmojiLoadsFromTheBundle() {
-        #expect(DecorEmojiPack.assets.count == 180)
+        #expect(DecorEmojiPack.assets.count == 392)
         let missing = DecorEmojiPack.assets.filter { asset in
             DecorImageProvider.shared.image(
                 for: .bundled(pack: DecorEmojiPack.pack, asset: asset), elapsedFrames: 0, framesPerSecond: 30) == nil

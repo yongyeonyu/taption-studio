@@ -1324,9 +1324,9 @@
     },
     {
       "variable": "help.guidebook.gesture.help-touch-widget-slide-18.phase.1",
-      "source": "Press and hold the scissors or the eraser for {hold} s.",
-      "eng": "Press and hold the scissors or the eraser for {hold} s.",
-      "kor": "가위 또는 지우개를 {hold}초 동안 길게 누릅니다.",
+      "source": "Tap a subtitle or clip in the timeline.",
+      "eng": "Tap a subtitle or clip in the timeline.",
+      "kor": "타임라인에서 자막이나 클립을 탭하세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -1339,9 +1339,9 @@
     },
     {
       "variable": "help.guidebook.gesture.help-touch-widget-slide-18.phase.2",
-      "source": "The target switches between subtitle and clip.",
-      "eng": "The target switches between subtitle and clip.",
-      "kor": "대상이 자막과 클립 사이에서 바뀝니다.",
+      "source": "Both icons change to match the selected segment type.",
+      "eng": "Both icons change to match the selected segment type.",
+      "kor": "선택한 세그먼트 종류에 맞춰 두 아이콘이 바뀝니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -1351,21 +1351,6 @@
       "zho": "N/A",
       "emitSource": false,
       "key": "help.guidebook.gesture.help-touch-widget-slide-18.phase.2"
-    },
-    {
-      "variable": "help.guidebook.gesture.help-touch-widget-slide-18.phase.3",
-      "source": "Lift your finger.",
-      "eng": "Lift your finger.",
-      "kor": "손가락을 뗍니다.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "emitSource": false,
-      "key": "help.guidebook.gesture.help-touch-widget-slide-18.phase.3"
     },
     {
       "variable": "help.guidebook.gesture.help-touch-widget-slide-19.title",

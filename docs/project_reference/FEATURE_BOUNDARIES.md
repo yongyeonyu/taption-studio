@@ -61,7 +61,7 @@ package, never app code.
   snapping, stroke eraser and writing-effect replay speeds, `HWDONE1213`,
   `HWUX1215`),
   `DecorAddMenuTab.swift`, `DecorEmojiPack.swift` and `DecorStudioAssets.swift`
-  (180 original illustrations in 12 categories) stay in
+  (392 original illustrations in 43 categories plus an all-stickers view, with stable asset keys independent of menu grouping) stay in
   `UI/Release/Features/Decor/`. `SubtitleSegmentsPanelView`
   only places the row and the emoticon lane inside the global canvas box, and
   `SubtitleSegmentsPanelLayoutMetrics` only gives it height; which menu is

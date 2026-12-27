@@ -189,7 +189,7 @@ extension EditorCanvasView {
                 || voiceInputSpeechSessionState?.phase == .finalizing,
             isVideoLoaded: isVideoLoaded,
             isPlaying: isPlaying,
-            isClipEditTargetActive: isClipTransportJumpActive,
+            transportEditTarget: timelineSliceEditTarget,
             onJumpBackward: {
                 handleEditingPlaybackBoundaryJump(
                     direction: .backward,
@@ -217,23 +217,6 @@ extension EditorCanvasView {
             onSlice: performPlayheadSlice,
             isSliceEnabled: playheadSliceEnabled,
             isSliceMergeAction: playheadExactClipMergeFrame != nil,
-            onToggleSliceTarget: {
-                let nextAction = editorInterfaceSettings.playheadSliceAction.toggled
-                if let onTogglePlayheadSliceAction {
-                    onTogglePlayheadSliceAction()
-                } else {
-                    onApplyEditorInterfaceSettings(
-                        editorInterfaceSettings.updatingPlayheadSliceAction(
-                            nextAction
-                        )
-                    )
-                }
-                let toggleMessage = nextAction == .subtitle
-                    ? AppUIStrings.subtitleScissorsSelectedMessage
-                    : AppUIStrings.clipScissorsSelectedMessage
-                EditorStatusEventCenter.post(toggleMessage)
-                presentCenterToast(toggleMessage)
-            },
             // Owner 2026-07-25: the pencil stays enabled at every zoom; a
             // below-window zoom auto-prepares the editable window on entry.
             isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty,
@@ -245,22 +228,10 @@ extension EditorCanvasView {
                         : .subtitleEditor
                 )
             },
-            // Owner 2026-07-31: the long-press eraser mode button wires the
-            // existing playhead-target delete commands only.
             isEraseClipActionEnabled: playheadEraseResolution.isClipDeleteEnabled,
             isEraseSubtitleActionEnabled: playheadEraseResolution.isSubtitleDeleteEnabled,
             onEraseClipSegment: performPlayheadEraseClip,
             onEraseSubtitleSegment: performPlayheadEraseSubtitle,
-            onEraserTargetChanged: { target in
-                onApplyEditorInterfaceSettings(
-                    editorInterfaceSettings.updatingPlayheadEraserTarget(target)
-                )
-                let message = target == .clip
-                    ? AppUIStrings.eraserDeleteClipSegmentTitle
-                    : AppUIStrings.eraserDeleteSubtitleSegmentTitle
-                EditorStatusEventCenter.post(message)
-                presentCenterToast(message)
-            },
             onSaveSRT: {
                 NotificationCenter.default.post(
                     name: .taptionCommitPendingSubtitleTextEdits,

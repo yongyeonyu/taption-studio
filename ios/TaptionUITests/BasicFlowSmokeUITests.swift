@@ -182,14 +182,8 @@ final class BasicFlowSmokeUITests: XCTestCase {
         let tilesBeforeSplit = subtitleTiles(app).count
         let splitPopup = app.descendants(matching: .any)["popup.subtitle_split"].firstMatch
         let sliceCoordinate = slice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        app.selectTransportLane(clip: false)
         sliceCoordinate.tap()
-        if !splitPopup.waitForExistence(timeout: 3) {
-            // Persisted clip-target: toggle once (long-press) and retry the
-            // subtitle-target route, mirroring the proven recovery pattern.
-            slice.press(forDuration: 0.8)
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-            sliceCoordinate.tap()
-        }
         let splitDialogVisible = app.staticTexts["Split Subtitle"].firstMatch
         _ = splitDialogVisible.waitForExistence(timeout: 4)
         screenshotStage(app, "06-split-dialog")

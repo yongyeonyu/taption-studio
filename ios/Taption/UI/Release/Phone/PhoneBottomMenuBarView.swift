@@ -44,7 +44,7 @@ struct PhoneBottomMenuBarView: View {
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
     let isPlaying: Bool
-    var isClipEditTargetActive = false
+    var transportEditTarget: TimelineSliceEditTarget = .subtitle
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
@@ -54,7 +54,6 @@ struct PhoneBottomMenuBarView: View {
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var isSliceMergeAction = false
-    var onToggleSliceTarget: (() -> Void)? = nil
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
@@ -62,7 +61,6 @@ struct PhoneBottomMenuBarView: View {
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
-    var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     let transportLiftAdjustment: CGFloat
     var prospectiveTopTransportLiftAdjustment: CGFloat = 0
     /// Phase 2 (batch 2026-08-04 #10): the ONE floating pill's anchored lift,
@@ -247,7 +245,7 @@ struct PhoneBottomMenuBarView: View {
                     FooterVideoTransportControlsView(
                         isVideoLoaded: isVideoLoaded,
                         isPlaying: isPlaying,
-                        isClipEditTargetActive: isClipEditTargetActive,
+                        transportEditTarget: transportEditTarget,
                         compact: compact,
                         size: transportButtonSize,
                         iconFontSize: transportIconSize,
@@ -264,7 +262,6 @@ struct PhoneBottomMenuBarView: View {
                         onSlice: onSlice,
                         isSliceEnabled: isSliceEnabled,
                         isSliceMergeAction: isSliceMergeAction,
-                        onToggleSliceTarget: onToggleSliceTarget,
                         isEditActionEnabled: isEditActionEnabled,
                         isEditModeActive: isEditModeActive,
                         onToggleEditMode: onToggleEditMode,
@@ -272,7 +269,6 @@ struct PhoneBottomMenuBarView: View {
                         isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                         onEraseClipSegment: onEraseClipSegment,
                         onEraseSubtitleSegment: onEraseSubtitleSegment,
-                        onEraserTargetChanged: onEraserTargetChanged,
                         shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
                         repositionPlan: repositionPlan,
                         phoneCompactActions: compact,

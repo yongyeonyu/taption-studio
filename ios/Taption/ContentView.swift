@@ -3707,7 +3707,6 @@ struct ContentView: View {
                 model.resetAllSettingsToFactoryDefaults()
             },
             latestEditorInterfaceSettings: { model.editorInterfaceSettings },
-            onTogglePlayheadSliceAction: { model.togglePlayheadSliceAction() },
             onLoadEditorInterfaceUserSettings: {
                 guard !batchCaptionQueue.isForegroundDocumentLocked else { return }
                 model.loadEditorInterfaceUserSettingsFromSavedDefault()

@@ -81,7 +81,7 @@ struct DecorTabView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var isHandwritingPresented = false
     @State private var addTab = DecorAddMenuTab.emoji
-    @State private var emojiCategory = DecorEmojiPack.Category.pals
+    @State private var emojiCategory: DecorEmojiPack.Category?
     @State private var draftSpeedIndex: Double?
 
     init(binding: DecorTabBinding, panel: DecorCoordinator.EditorPanel) {
@@ -188,7 +188,11 @@ struct DecorTabView: View {
             grid(AppUIStrings.decorTextStickersTitle, templates: DecorBuiltInPresets.textTemplates)
         case .emoji:
             emojiCategoryBar
-            grid(emojiCategory.title, templates: DecorEmojiPack.templates(in: emojiCategory), square: true)
+            grid(
+                emojiCategory?.title ?? AppUIStrings.decorStickerAllTitle,
+                templates: emojiCategory.map { DecorEmojiPack.templates(in: $0) } ?? DecorEmojiPack.templates,
+                square: true)
+                .id(emojiCategory?.rawValue ?? "all")
         case .handwriting:
             Button {
                 if let open = binding.openTrackpad {
@@ -236,6 +240,21 @@ struct DecorTabView: View {
     private var emojiCategoryBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
+                Button {
+                    emojiCategory = nil
+                } label: {
+                    Image(systemName: "square.grid.2x2.fill")
+                        .font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(emojiCategory == nil ? palette.menuSelectionAccent : palette.primaryText)
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(text(AppUIStrings.decorStickerAllTitle))
+                .accessibilityAddTraits(emojiCategory == nil ? [.isSelected, .isButton] : .isButton)
+                .accessibilityIdentifier("button.decor.emoji_category.all")
                 ForEach(DecorEmojiPack.Category.allCases, id: \.self) { category in
                     let isSelected = emojiCategory == category
                     Button {

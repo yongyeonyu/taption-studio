@@ -47,7 +47,7 @@ nonisolated enum NLEClipKeyboardEditPolicy {
 
 extension EditorCanvasView {
     var playheadExactClipMergeFrame: Int? {
-        guard editorInterfaceSettings.playheadSliceAction == .clip else {
+        guard timelineSliceEditTarget == .clip else {
             return nil
         }
         return NLEClipCutBoundaryMergeDisplayPolicy.exactMergeEligibleSeamFrame(
@@ -58,9 +58,9 @@ extension EditorCanvasView {
     }
 
     // Owner feature: transport "scissors" button. Cuts at the playhead — an NLE
-    // clip (default) or a subtitle segment — per editorInterfaceSettings.
+    // clip or a subtitle segment — from the selected lane.
     var playheadSliceEnabled: Bool {
-        if editorInterfaceSettings.playheadSliceAction == .clip,
+        if timelineSliceEditTarget == .clip,
            playheadTransitionPair != nil {
             return false
         }
@@ -68,7 +68,7 @@ extension EditorCanvasView {
             return true
         }
         return EditorPlayheadSliceActionPolicy.resolve(
-            configuredTarget: editorInterfaceSettings.playheadSliceAction,
+            configuredTarget: timelineSliceEditTarget,
             isVideoLoaded: isVideoLoaded,
             hasClipAtPlayhead: nleClipID(spanningPlayhead: videoState.currentFrame) != nil,
             hasSubtitleAtPlayhead: subtitleID(spanningPlayhead: videoState.currentFrame) != nil
@@ -82,7 +82,7 @@ extension EditorCanvasView {
         guard pendingSubtitleSplitDraft == nil else { return }
         let frame = videoState.currentFrame
         HelpPracticeSignalLedger.shared.recordEdit(source: "transport_scissors")
-        switch editorInterfaceSettings.playheadSliceAction {
+        switch timelineSliceEditTarget {
         case .clip:
             guard playheadTransitionPair == nil else { return }
             if let mergeFrame = playheadExactClipMergeFrame {

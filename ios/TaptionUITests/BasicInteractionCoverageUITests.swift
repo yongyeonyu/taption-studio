@@ -659,6 +659,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
     /// popup instead.
     private func performClipCut(_ app: XCUIApplication) -> (deleteControl: XCUIElement, cutFrame: Int) {
         ensureForwardHeadroom(app)
+        app.selectTransportLane(clip: true)
         // Move off frame zero / off existing boundaries so the scissors are enabled.
         if let frame = currentPlayheadFrame(app), frame < 30 {
             seekGlobalCanvas(app, toNormalizedX: 0.35)
@@ -686,21 +687,6 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             if splitPopup.exists { return true }
             control = self.deleteCutBoundaryButton(in: app, near: cutFrame)
             return control != nil || self.nleClipQuery(app).count > clipCountBefore
-        }
-        if splitPopup.exists {
-            // Persisted subtitle target: cancel the popup, toggle the target
-            // once on the scissors, cut again (mirrors the proven How-to-Filter
-            // copy-cut recovery).
-            let cancel = app.buttons["button.subtitle_split.cancel"].firstMatch
-            if cancel.exists { cancel.tap() } else { splitPopup.tap() }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-            slice.press(forDuration: 0.8)
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-            slice.tap()
-            _ = waitForHarnessCondition(timeout: 5) {
-                control = self.deleteCutBoundaryButton(in: app, near: cutFrame)
-                return control != nil || self.nleClipQuery(app).count > clipCountBefore
-            }
         }
         if control == nil {
             control = deleteCutBoundaryButton(in: app, near: cutFrame, tolerance: 6)
@@ -911,22 +897,9 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             step: "subtitle-split",
             startFrame: currentPlayheadFrame(app)
         )
+        app.selectTransportLane(clip: false)
         slice.tap()
-        if !splitPopup.waitForExistence(timeout: 3) {
-            // Persisted clip target: toggle once and retry (real long-press route).
-            slice.press(forDuration: 0.8)
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-            // The first tap cut the clip and moved the cue start onto the
-            // playhead. Splitting there leaves only a one-frame silence, which
-            // is not a tile (basic12), so move inside the cue first.
-            let nextFrame = transportControl(app, "button.video.nextFrame")
-            for _ in 0..<45 { nextFrame.tap() }
-            slice.tap()
-            XCTAssertTrue(
-                splitPopup.waitForExistence(timeout: 4),
-                "Scissors (subtitle target) did not open the subtitle split popup"
-            )
-        }
+        XCTAssertTrue(splitPopup.waitForExistence(timeout: 4))
         let confirm = app.buttons["button.subtitle_split.confirm"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 4), "Split popup lacks its confirm button")
         confirm.tap()
@@ -1970,7 +1943,7 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         let slice = transportControl(app, "button.video.slice")
         let splitPopup = app.descendants(matching: .any)["popup.subtitle_split"].firstMatch
         _ = waitForHarnessCondition(timeout: 4) { slice.isEnabled }
-        slice.press(forDuration: 0.8) // toggle from the clip target used above
+        app.selectTransportLane(clip: false)
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         slice.tap()
         let splitPathLive = splitPopup.waitForExistence(timeout: 4)
@@ -2020,28 +1993,11 @@ final class BasicInteractionCoverageUITests: XCTestCase {
         XCTAssertTrue(markerCommitted.satisfied, "Marker memo save did not dismiss the popup")
         assertLaneSyncCheckpoint(app, step: "rail-red-marker")
 
-        // --- Eraser (rail completeness): a hold switches clip/subtitle and
-        //     deletes nothing; the icon is the only visible sign of the target ---
         let erase = transportControl(app, "button.video.erase")
         let eraseIconBefore = erase.screenshot().pngRepresentation
         let cueCountBefore = subtitleRowCount(app)
         erase.press(forDuration: 0.8)
-        let eraseTargetSwitched = waitForHarnessCondition(timeout: 3) {
-            erase.screenshot().pngRepresentation != eraseIconBefore
-        }
-        XCTAssertTrue(eraseTargetSwitched.satisfied, "Holding the eraser did not switch its target icon")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        XCTAssertNotEqual(
-            erase.screenshot().pngRepresentation,
-            eraseIconBefore,
-            "The eraser icon only flashed; its target did not stay switched"
-        )
-        // Switch back so the fixture keeps its target.
-        erase.press(forDuration: 0.8)
-        let eraseTargetRestored = waitForHarnessCondition(timeout: 4) {
-            erase.screenshot().pngRepresentation == eraseIconBefore
-        }
-        XCTAssertTrue(eraseTargetRestored.satisfied, "A second hold did not restore the eraser target")
+        XCTAssertEqual(erase.screenshot().pngRepresentation, eraseIconBefore)
         XCTAssertEqual(subtitleRowCount(app), cueCountBefore, "Holding the eraser deleted a subtitle")
         assertLaneSyncCheckpoint(app, step: "rail-erase-target")
 
@@ -2653,5 +2609,19 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             subtitleScrollOutcome.satisfied,
             "Video drag ownership left the subtitle editor unable to scroll"
         )
+    }
+}
+
+extension XCUIApplication {
+    /// Select the lane at the playhead without relying on persisted tool settings.
+    func selectTransportLane(clip: Bool) {
+        let id = clip ? "strip.nle_clips" : "timeline.surface.subtitle_frame_track"
+        let lane = descendants(matching: .any)[id].firstMatch
+        guard lane.waitForExistence(timeout: 5) else {
+            XCTFail("Missing timeline lane: " + id)
+            return
+        }
+        coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX + 2, dy: lane.frame.midY)).tap()
     }
 }

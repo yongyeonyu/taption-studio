@@ -473,8 +473,6 @@ struct EditorCanvasView: View {
     /// Call-time read of the model's settings — stale-snapshot immunity for
     /// write paths that must rebase on the latest value (popup save/dismiss).
     var latestEditorInterfaceSettings: (() -> EditorInterfaceSettings)? = nil
-    /// Model-level scissors toggle (call-time read; see ContentViewModel).
-    var onTogglePlayheadSliceAction: (() -> Void)? = nil
     let onLoadEditorInterfaceUserSettings: () -> Void
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
     let onApplyWordCorrections: (String?, WordCorrectionNote?) -> Void

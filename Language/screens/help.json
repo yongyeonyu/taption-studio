@@ -2594,9 +2594,9 @@
     },
     {
       "variable": "helpTouchWidgetSlide18",
-      "source": "Change the scissors or eraser target — Touch and hold that control. The target mode changes without editing until the next tap; when the relevant target is unavailable, the control is disabled and the document is unchanged.",
-      "eng": "Change the scissors or eraser target — Touch and hold that control. The target mode changes without editing until the next tap; when the relevant target is unavailable, the control is disabled and the document is unchanged.",
-      "kor": "가위 또는 지우개 대상 변경 — 해당 제어 버튼을 길게 누릅니다. 다음 탭까지 대상 모드만 바뀌고 편집하지 않으며, 사용할 대상이 없으면 버튼이 비활성화되어 문서를 바꾸지 않습니다.",
+      "source": "Tap a subtitle or clip in the timeline. Both icons follow your selection. Tap the scissors to cut or the eraser to delete at the playhead. Unavailable actions are dimmed.",
+      "eng": "Tap a subtitle or clip in the timeline. Both icons follow your selection. Tap the scissors to cut or the eraser to delete at the playhead. Unavailable actions are dimmed.",
+      "kor": "타임라인에서 자막이나 클립을 탭하면 두 아이콘이 함께 바뀝니다. 플레이헤드 위치에서 자르려면 가위를, 삭제하려면 지우개를 탭하세요. 사용할 수 없는 버튼은 흐리게 표시됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

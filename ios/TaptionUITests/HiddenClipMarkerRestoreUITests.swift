@@ -496,12 +496,6 @@ final class HiddenClipMarkerRestoreUITests: XCTestCase {
         // that two boxes do not meet, which is not the same as knowing whose
         // frames are wrong.
         app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
-        // The scissors and the eraser both persist their target, and a previous
-        // run on this device may have left either on `subtitle`. Pinning both to
-        // `clip` makes the taps below mean what this test says they mean; the
-        // hide helper still retries through the target toggle as a backstop.
-        app.launchEnvironment["AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON"] =
-            #"{"playheadSliceAction":"clip","playheadEraserTarget":"clip"}"#
         // On a device with a persisted Caption Queue the restored queue previews
         // its first job into the editor right after the sample has split, so
         // the strip the test reads is the owner's clip, not the fixture
@@ -565,8 +559,6 @@ final class HiddenClipMarkerRestoreUITests: XCTestCase {
         add(attachment)
     }
 
-    /// Cuts at the playhead, with one retry through the scissors' target toggle
-    /// because a persisted project setting can override the launch pin.
     private func splitMiddleClip(_ app: XCUIApplication) {
         let slice = transportControl(app, "button.video.slice")
         guard slice.waitForExistence(timeout: 15) else {
@@ -574,22 +566,10 @@ final class HiddenClipMarkerRestoreUITests: XCTestCase {
             XCTFail("Missing the transport scissors")
             return
         }
-        slice.tap()
-        if waitFor(timeout: 6, { clipButtons(app).count == 3 }) { return }
-        guard clipButtons(app).count == 2 else { return }
-        // Wrong target: flip it once and cut again.
-        slice.press(forDuration: 0.8)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        app.selectTransportLane(clip: true)
         slice.tap()
     }
 
-    /// Taps the transport eraser once and requires the drawn clip count to drop.
-    ///
-    /// The retry is guarded on "nothing happened at all": if the first tap hid a
-    /// clip, the count has already moved and a second tap would hide another one.
-    /// Availability is judged by the outcome rather than by `isEnabled`, because
-    /// the transport controls are custom-gesture containers whose element type
-    /// does not always carry a meaningful enabled flag.
     private func hideClipAtPlayhead(_ app: XCUIApplication, expectingDrawnClips expected: Int) -> Bool {
         let erase = transportControl(app, "button.video.erase")
         guard erase.waitForExistence(timeout: 15) else {
@@ -597,13 +577,7 @@ final class HiddenClipMarkerRestoreUITests: XCTestCase {
             XCTFail("Missing the transport eraser")
             return false
         }
-        erase.tap()
-        if waitFor(timeout: 10, { clipButtons(app).count == expected - 1 }) { return true }
-        guard clipButtons(app).count == expected else { return false }
-        // The target is persisted; a previous run may have left it on `subtitle`,
-        // in which case that tap deleted a subtitle row instead of a clip.
-        erase.press(forDuration: 0.9)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        app.selectTransportLane(clip: true)
         erase.tap()
         let hid = waitFor(timeout: 10, { clipButtons(app).count == expected - 1 })
         if !hid { attachHarnessDiagnostics(app, step: "eraser-no-hide") }

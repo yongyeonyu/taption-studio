@@ -818,11 +818,12 @@ nonisolated enum HelpGestureSpecCatalog {
     }
 
     private static func targetMode() -> HelpGestureSpec {
-        holdButtonSpec(
+        singleTapSpec(
             id: "help-touch-widget-slide-18",
-            items: [.symbol("scissors"), .symbol("eraser")],
-            highlighted: 0,
-            result: .targetToggle
+            items: [.symbol("captions.bubble"), .symbol("film")],
+            highlighted: 1,
+            result: .targetToggle,
+            series: [HelpGestureSeries(.result, [(0, 0), (0.62, 0), (0.63, 1)], interpolation: .step)]
         )
     }
 

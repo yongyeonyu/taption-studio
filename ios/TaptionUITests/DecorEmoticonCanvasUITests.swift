@@ -6,6 +6,37 @@ import XCTest
 /// button returns to the subtitle list.
 final class DecorEmoticonCanvasUITests: XCTestCase {
     @MainActor
+    func testGridMenuTogglesWithoutStartingPlayback() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.applyTaptionTestDefaults()
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["TAPTION_HELP_SHOT"] = "guide-capture"
+        app.launchEnvironment["AISS_HELP_START_STATE"] = "start-ch2"
+        app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = "0"
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(HelpCaptureSession(app: app, test: self).waitReady(timeout: 90), "start-ch2 never became ready")
+
+        let grid = app.buttons["button.video.decor_grid"].firstMatch
+        let play = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 10))
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        let initialPlayback = play.label
+        let initialGrid = grid.isSelected
+        for expected in [!initialGrid, initialGrid] {
+            grid.tap()
+            let menu = app.collectionViews.allElementsBoundByIndex.first { $0.cells.count == 4 }
+            let toggle = try XCTUnwrap(menu).cells.element(boundBy: 0)
+            // Exercise the lower part of the row over the video. A positional
+            // cell query can resolve to a subtitle after the menu disappears.
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.8)).tap()
+            XCTAssertEqual(grid.isSelected, expected)
+            XCTAssertEqual(play.label, initialPlayback)
+        }
+    }
+
+    @MainActor
     func testAddAStickerFromTheEmoticonCanvasAndReturnToSubtitles() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

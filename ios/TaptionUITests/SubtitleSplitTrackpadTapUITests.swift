@@ -35,23 +35,41 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
     // MARK: - 1. 한 번 탭 = 취소 (dismiss, commit nothing)
 
     @MainActor
-    func testValidScissorsHoldStillTogglesBothModes() throws {
-        let app = launchFixture(forceEnglish: true)
-        waitForEditorReady(app)
-        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+    func testTransportFollowsTappedLaneAndIgnoresHolds() throws {
+        let app = XCUIApplication()
+        app.applyTaptionTestDefaults()
+        app.launchEnvironment["TAPTION_HELP_SHOT"] = "guide-capture"
+        app.launchEnvironment["AISS_HELP_START_STATE"] = "start-ch2"
+        app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = "0"
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(HelpCaptureSession(app: app, test: self).waitReady(timeout: 90))
         let scissors = app.descendants(matching: .any)["button.video.slice"].firstMatch
-        XCTAssertTrue(scissors.waitForExistence(timeout: 10))
-        let initialMode = settledScreenshot(scissors)
-        attachModePNG(initialMode, name: "scissors-initial")
+        let erase = app.descendants(matching: .any)["button.video.erase"].firstMatch
+        let clip = app.buttons["button.nle_clip.help-example-clip"]
+        let subtitles = app.descendants(matching: .any)["timeline.surface.subtitle_frame_track"].firstMatch
+        XCTAssertTrue(clip.waitForExistence(timeout: 10))
+        XCTAssertTrue(subtitles.exists)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let x = app.frame.midX + min(170, app.frame.width * 0.14)
+        origin.withOffset(CGVector(dx: x, dy: clip.frame.midY)).tap()
+        let clipCut = settledScreenshot(scissors)
+        let clipErase = settledScreenshot(erase)
+        origin.withOffset(CGVector(dx: x, dy: subtitles.frame.midY)).tap()
+        let subtitleCut = settledScreenshot(scissors)
+        let subtitleErase = settledScreenshot(erase)
+        attachModePNG(clipCut, name: "clip-cut")
+        attachModePNG(subtitleCut, name: "subtitle-cut")
+        XCTAssertNotEqual(clipCut, subtitleCut)
+        XCTAssertNotEqual(clipErase, subtitleErase)
         scissors.press(forDuration: 0.8)
-        let firstMode = settledScreenshot(scissors)
-        attachModePNG(firstMode, name: "scissors-after-hold-1")
-        XCTAssertNotEqual(firstMode, initialMode, "A valid hold must change the scissors target glyph")
-        scissors.press(forDuration: 0.8)
-        let secondMode = settledScreenshot(scissors)
-        attachModePNG(secondMode, name: "scissors-after-hold-2")
-        XCTAssertNotEqual(secondMode, firstMode, "The next hold must change the target back")
-        XCTAssertEqual(secondMode, initialMode, "Two holds must restore the original target glyph")
+        erase.press(forDuration: 0.8)
+        XCTAssertFalse(app.descendants(matching: .any)["popup.subtitle_split"].firstMatch.exists)
+        XCTAssertEqual(settledScreenshot(scissors), subtitleCut)
+        XCTAssertEqual(settledScreenshot(erase), subtitleErase)
+        origin.withOffset(CGVector(dx: x, dy: clip.frame.midY)).tap()
+        XCTAssertEqual(settledScreenshot(erase), clipErase)
+        XCTAssertEqual(settledScreenshot(scissors), clipCut)
     }
 
     /// A short ruler tap adds a marker; a ruler drag only scrubs.
@@ -242,19 +260,9 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
             throw XCTSkip("Harness precondition unmet — missing scissors transport control")
         }
         _ = waitForCondition(timeout: 5) { slice.isEnabled }
+        app.selectTransportLane(clip: false)
         slice.tap()
-        if !popup.waitForExistence(timeout: 4) {
-            // Persisted clip target: toggle once (real long-press route) and retry.
-            slice.press(forDuration: 0.8)
-            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-            slice.tap()
-            guard popup.waitForExistence(timeout: 5) else {
-                throw XCTSkip(
-                    "Harness precondition unmet — scissors did not open popup.subtitle_split "
-                        + "(no splittable subtitle under the playhead)"
-                )
-            }
-        }
+        XCTAssertTrue(popup.waitForExistence(timeout: 5))
         return popup
     }
 

@@ -39,7 +39,7 @@ extension EditorCanvasView {
                 case .slice:
                     return playheadSliceEnabled
                 case .erase:
-                    return editorInterfaceSettings.playheadEraserTarget == .clip
+                    return timelineSliceEditTarget == .clip
                         ? playheadEraseResolution.isClipDeleteEnabled
                         : playheadEraseResolution.isSubtitleDeleteEnabled
                 case .pencil:
@@ -121,7 +121,7 @@ extension EditorCanvasView {
         case .slice:
             performPlayheadSlice()
         case .erase:
-            if editorInterfaceSettings.playheadEraserTarget == .clip {
+            if timelineSliceEditTarget == .clip {
                 performPlayheadEraseClip()
             } else {
                 performPlayheadEraseSubtitle()

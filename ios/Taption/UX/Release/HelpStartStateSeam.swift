@@ -240,9 +240,7 @@ extension ContentViewModel {
             metrics["selectedSubtitleIndex"] = .int(0)
             metrics["subtitleText"] = .string("")
         }
-        // What the scissors cut (`performPlayheadSlice`) and the long press
-        // toggles, not the canvas selection's `persistedTimelineSliceEditTarget`.
-        metrics["toolTarget"] = .string(editorInterfaceSettings.playheadSliceAction.rawValue)
+        metrics["toolTarget"] = .string(persistedTimelineSliceEditTarget.rawValue)
         metrics["searchMode"] = .string(TimelinePlayheadKnobModeStore.shared.playbackSearchMode.rawValue)
         metrics["selectedSubtitleCount"] = .int(selectedSubtitleID == nil ? 0 : 1)
         metrics["translationTrackCount"] = .int(subtitleTranslationState.tracks.count)

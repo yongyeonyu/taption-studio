@@ -1133,6 +1133,19 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         }
         let windowPoint = touch.location(in: window)
         let stage = claimingStage(forWindowPoint: windowPoint)
+        // A SwiftUI Menu presents its rows in a collection above the player.
+        // The window recognizers still see those touches at video coordinates.
+        // Leave the entire row (including its label and padding) to the menu.
+        if let stage {
+            var ancestor = touch.view
+            while let view = ancestor, view !== window {
+                if view is UICollectionViewCell {
+                    if !stage.isDescendant(of: view) { return false }
+                    break
+                }
+                ancestor = view.superview
+            }
+        }
         if !isTapCandidate, touch.phase == .began {
             logClaimDecision(
                 windowPoint: windowPoint,

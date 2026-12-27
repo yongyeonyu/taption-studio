@@ -8,20 +8,56 @@ nonisolated enum DecorEmojiPack {
     static let category = "builtin.studio"
 
     nonisolated enum Category: String, CaseIterable, Sendable {
-        case pals, moods, arrows, focus, memo, studio, journey, cafe, botanic, playtime, workshop, cosmos
+        case foil, neon, pixel
+        case party, winter, moods, memo, bubbles, social, tech, effects
+        case shapes, lines, letters, digits, pointers, arrows, rating, vlog
+        case fashion, diary, journey, love, meals, seasons, cute, fun
+        case sketch, pals, focus, frames, labels, studio, weather, outdoor
+        case cafe, dessert, botanic, playtime, sports, music, workshop, cosmos
 
         @MainActor var title: String {
             switch self {
-            case .pals: AppUIStrings.decorStickerPalsTitle
+            case .foil: AppUIStrings.decorStickerFoilTitle
+            case .neon: AppUIStrings.decorStickerNeonTitle
+            case .pixel: AppUIStrings.decorStickerPixelTitle
+            case .party: AppUIStrings.decorStickerPartyTitle
+            case .winter: AppUIStrings.decorStickerWinterTitle
             case .moods: AppUIStrings.decorStickerMoodsTitle
-            case .arrows: AppUIStrings.decorStickerArrowsTitle
-            case .focus: AppUIStrings.decorStickerFocusTitle
             case .memo: AppUIStrings.decorStickerMemoTitle
-            case .studio: AppUIStrings.decorStickerStudioTitle
+            case .bubbles: AppUIStrings.decorStickerBubblesTitle
+            case .social: AppUIStrings.decorStickerSocialTitle
+            case .tech: AppUIStrings.decorStickerTechTitle
+            case .effects: AppUIStrings.decorStickerEffectsTitle
+            case .shapes: AppUIStrings.decorStickerShapesTitle
+            case .lines: AppUIStrings.decorStickerLinesTitle
+            case .letters: AppUIStrings.decorStickerLettersTitle
+            case .digits: AppUIStrings.decorStickerDigitsTitle
+            case .pointers: AppUIStrings.decorStickerPointersTitle
+            case .arrows: AppUIStrings.decorStickerArrowsTitle
+            case .rating: AppUIStrings.decorStickerRatingTitle
+            case .vlog: AppUIStrings.decorStickerVlogTitle
+            case .fashion: AppUIStrings.decorStickerFashionTitle
+            case .diary: AppUIStrings.decorStickerDiaryTitle
             case .journey: AppUIStrings.decorStickerJourneyTitle
+            case .love: AppUIStrings.decorStickerLoveTitle
+            case .meals: AppUIStrings.decorStickerMealsTitle
+            case .seasons: AppUIStrings.decorStickerSeasonsTitle
+            case .cute: AppUIStrings.decorStickerCuteTitle
+            case .fun: AppUIStrings.decorStickerFunTitle
+            case .sketch: AppUIStrings.decorStickerSketchTitle
+            case .pals: AppUIStrings.decorStickerPalsTitle
+            case .focus: AppUIStrings.decorStickerFocusTitle
+            case .frames: AppUIStrings.decorStickerFramesTitle
+            case .labels: AppUIStrings.decorStickerLabelsTitle
+            case .studio: AppUIStrings.decorStickerStudioTitle
+            case .weather: AppUIStrings.decorStickerWeatherTitle
+            case .outdoor: AppUIStrings.decorStickerOutdoorTitle
             case .cafe: AppUIStrings.decorStickerCafeTitle
+            case .dessert: AppUIStrings.decorStickerDessertTitle
             case .botanic: AppUIStrings.decorStickerBotanicTitle
             case .playtime: AppUIStrings.decorStickerPlaytimeTitle
+            case .sports: AppUIStrings.decorStickerSportsTitle
+            case .music: AppUIStrings.decorStickerMusicTitle
             case .workshop: AppUIStrings.decorStickerWorkshopTitle
             case .cosmos: AppUIStrings.decorStickerCosmosTitle
             }
@@ -38,7 +74,7 @@ nonisolated enum DecorEmojiPack {
     }
 
     static func templates(in group: Category) -> [DecorTemplate] {
-        let width = group == .memo || group == .arrows || group == .focus ? 0.26 : 0.18
+        let width = [.memo, .arrows, .focus, .labels, .bubbles, .frames, .lines, .rating, .vlog].contains(group) ? 0.26 : 0.18
         return assets(in: group).map { asset in
             DecorTemplate(
                 id: "\(category).\(asset)", category: category,

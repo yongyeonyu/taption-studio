@@ -213,19 +213,6 @@ extension ContentViewModel {
             }
         }
     
-        /// Long-press scissors mode switch. Reads the CURRENT model settings
-        /// at call time: routing the toggle through view-captured snapshots
-        /// let a stale copy flip the mode straight back (device jsonl:
-        /// playhead_slice_action=subtitle, then =clip 3s later with no user
-        /// input on that row).
-        func togglePlayheadSliceAction() {
-            applyEditorInterfaceSettings(
-                editorInterfaceSettings.updatingPlayheadSliceAction(
-                    editorInterfaceSettings.playheadSliceAction.toggled
-                )
-            )
-        }
-
         @discardableResult
         func setKeyboardShortcutOverride(
             actionID: String,

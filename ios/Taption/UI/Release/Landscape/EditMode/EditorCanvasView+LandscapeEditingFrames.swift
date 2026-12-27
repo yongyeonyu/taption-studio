@@ -650,7 +650,7 @@ extension EditorCanvasView {
             FooterVideoTransportControlsView(
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,
-                isClipEditTargetActive: isClipTransportJumpActive,
+                transportEditTarget: timelineSliceEditTarget,
                 compact: false,
                 size: transportButtonSize,
                 iconFontSize: transportIconSize,
@@ -678,25 +678,6 @@ extension EditorCanvasView {
                 onSlice: performPlayheadSlice,
                 isSliceEnabled: playheadSliceEnabled,
                 isSliceMergeAction: playheadExactClipMergeFrame != nil,
-                onToggleSliceTarget: {
-                    let nextAction = editorInterfaceSettings.playheadSliceAction.toggled
-                    if let onTogglePlayheadSliceAction {
-                        onTogglePlayheadSliceAction()
-                    } else {
-                        onApplyEditorInterfaceSettings(
-                            editorInterfaceSettings.updatingPlayheadSliceAction(
-                                nextAction
-                            )
-                        )
-                    }
-                    // ui13 parity (review A9): same toggle feedback as the
-                    // portrait transport.
-                    let toggleMessage = nextAction == .subtitle
-                        ? AppUIStrings.subtitleScissorsSelectedMessage
-                        : AppUIStrings.clipScissorsSelectedMessage
-                    EditorStatusEventCenter.post(toggleMessage)
-                    presentCenterToast(toggleMessage)
-                },
                 // Owner 2026-07-25: the pencil stays enabled at every zoom; a
                 // below-window zoom auto-prepares the editable window on entry.
                 isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty,
@@ -707,17 +688,7 @@ extension EditorCanvasView {
                 isEraseClipActionEnabled: playheadEraseResolution.isClipDeleteEnabled,
                 isEraseSubtitleActionEnabled: playheadEraseResolution.isSubtitleDeleteEnabled,
                 onEraseClipSegment: performPlayheadEraseClip,
-                onEraseSubtitleSegment: performPlayheadEraseSubtitle,
-                onEraserTargetChanged: { target in
-                    onApplyEditorInterfaceSettings(
-                        editorInterfaceSettings.updatingPlayheadEraserTarget(target)
-                    )
-                    let message = target == .clip
-                        ? AppUIStrings.eraserDeleteClipSegmentTitle
-                        : AppUIStrings.eraserDeleteSubtitleSegmentTitle
-                    EditorStatusEventCenter.post(message)
-                    presentCenterToast(message)
-                }
+                onEraseSubtitleSegment: performPlayheadEraseSubtitle
             )
             .frame(width: min(transportReservedWidth, max(1, proxy.size.width)), alignment: .center)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
@@ -945,13 +916,6 @@ extension EditorCanvasView {
             )
             scheduleDeferredSubtitleEditTextFocus(to: targetID)
         }
-    }
-
-    /// Kept for the shared footer signature. Main `<<` / `>>` navigation is
-    /// always selection-independent, so its yellow tint no longer depends on
-    /// this value.
-    var isClipTransportJumpActive: Bool {
-        false
     }
 
     private func landscapeEditingPlaybackBoundaryTargetFrame(

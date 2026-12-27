@@ -5,7 +5,7 @@ import Testing
 /// 1. The pencil (edit-mode toggle) sits immediately RIGHT of the play button
 ///    in the shared transport row — which serves both the normal-mode bottom
 ///    bar and the landscape edit-mode playback frame.
-/// 2. A long-press mode eraser sits immediately right of the scissors and only
+/// 2. A selection-following eraser sits immediately right of the scissors and only
 ///    WIRES the existing delete commands (clip: ContentViewModel+NLEClipDeletion
 ///    via onDeleteNLEClipFromVideoPlayer; subtitle: the existing row delete
 ///    via requestSubtitleDelete).
@@ -134,7 +134,7 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(button.contains("TransportTabTimingIcon(size:"))
     }
 
-    @Test func eraserUsesLongPressModeToggleAndCompositeTargetGlyphs() throws {
+    @Test func eraserUsesCompositeTargetGlyphs() throws {
         let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuTransportViews.swift")
         let rowBody = try sourceSlice(
             source,
@@ -142,11 +142,6 @@ struct TransportEraserAndPencilPlacementSourceTests {
             to: "struct VideoTransportButton"
         )
         #expect(rowBody.contains(#"accessibilityID: "button.video.erase""#))
-        #expect(rowBody.contains("eraserTarget: eraseTarget"))
-        #expect(rowBody.contains("longPressToggle:"))
-        #expect(rowBody.contains("let nextTarget = eraseTarget.toggled"))
-        #expect(rowBody.contains("eraseTarget = nextTarget"))
-        #expect(rowBody.contains("onEraserTargetChanged?(nextTarget)"))
         #expect(rowBody.contains("onEraseClipSegment?()"))
         #expect(rowBody.contains("onEraseSubtitleSegment?()"))
 
@@ -158,17 +153,6 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(iconBody.contains(#"Image(systemName: "eraser")"#))
         let bottomMenuSources = try EditorSourceContractReader.sharedEditorBottomMenuSources()
         #expect(!bottomMenuSources.contains("struct VideoTransportEraseMenuButton"))
-
-        let mainMenuSource = try sourceFile(
-            "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift"
-        )
-        #expect(mainMenuSource.contains(
-            "AppUIStrings.eraserDeleteClipSegmentTitle"
-        ))
-        #expect(mainMenuSource.contains(
-            "AppUIStrings.eraserDeleteSubtitleSegmentTitle"
-        ))
-        #expect(mainMenuSource.contains("presentCenterToast(message)"))
     }
 
     @Test func eraserActionsOnlyWireExistingDeleteCommands() throws {

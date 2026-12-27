@@ -345,9 +345,7 @@ enum PencilEditEntryDiagnostics {
 struct FooterVideoTransportControlsView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
-    /// Retained for call-site compatibility. Boundary jumps are now always
-    /// selection-independent and permanently use the clip-boundary yellow.
-    var isClipEditTargetActive = false
+    var transportEditTarget: TimelineSliceEditTarget = .subtitle
     var compact = false
     var size: CGFloat? = nil
     let iconFontSize: CGFloat
@@ -364,7 +362,6 @@ struct FooterVideoTransportControlsView: View {
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var isSliceMergeAction = false
-    var onToggleSliceTarget: (() -> Void)? = nil
     /// Owner (08-02, KEYBOARD_INPUT_SCENES.md): the pencil is the only
     /// bidirectional edit control — tap to edit the playhead segment, tap again
     /// to commit and exit. Hardware F2 is entry-only.
@@ -375,14 +372,10 @@ struct FooterVideoTransportControlsView: View {
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
-    /// Owner 2026-07-31: eraser button right of the scissors — tap deletes the
-    /// visible clip/subtitle target and a deliberate hold switches that target.
-    /// Both routes only wire existing playhead-target delete commands.
     var isEraseClipActionEnabled: Bool = false
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
-    var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     /// Main footer only. Top placement puts the guide below the transport;
     /// bottom/keyboard placement puts it above. Edit-mode transports omit it.
     var shuttleGuidePlacement: PlaybackShuttleGuidePlacement? = nil
@@ -404,14 +397,9 @@ struct FooterVideoTransportControlsView: View {
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @ObservedObject private var rateStore = PlaybackRateStore.shared
     @State private var repositionTranslation: CGFloat = 0
-    /// The eraser target is persisted in `EditorInterfaceSettings`; the local
-    /// override only bridges the frame between a long-press toggle and the
-    /// settings round trip.
-    @State private var eraseTargetOverride: TimelineSliceEditTarget?
-
-    private var eraseTarget: TimelineSliceEditTarget {
-        get { eraseTargetOverride ?? editorInterfaceSettings.playheadEraserTarget }
-        nonmutating set { eraseTargetOverride = newValue }
+    private var cutTitle: String {
+        let item: SpecialButtonCatalog = transportEditTarget == .clip ? .cutClip : .cutSubtitle
+        return appUILocalization.text(key: item.localizationKey, source: item.fallbackLabel)
     }
 
     private var showsFullTransport: Bool {
@@ -528,7 +516,7 @@ struct FooterVideoTransportControlsView: View {
             VideoTransportButton(
                 title: isSliceMergeAction
                     ? appUILocalization.text(AppUIStrings.mergeClipsAtPlayheadTitle)
-                    : "✂",
+                    : cutTitle,
                 symbolName: "scissors",
                 accessibilityID: "button.video.slice",
                 isEnabled: isSliceEnabled,
@@ -538,34 +526,30 @@ struct FooterVideoTransportControlsView: View {
                 // not tracking a settings change, and a leaf environment read
                 // re-renders regardless of which ancestor re-evaluated.
                 showsAccent: true,
-                tintFollowsPlayheadSliceAction: true,
+                scissorsTarget: transportEditTarget,
                 showsClipMergeIcon: isSliceMergeAction,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.64,
-                longPressToggle: onToggleSliceTarget,
                 action: onSlice
             )
             if showsFullTransport {
                 VideoTransportButton(
-                    title: appUILocalization.text(AppUIStrings.videoTransportEraserMenuTitle),
+                    title: appUILocalization.text(transportEditTarget == .clip
+                        ? AppUIStrings.eraserDeleteClipSegmentTitle
+                        : AppUIStrings.eraserDeleteSubtitleSegmentTitle),
                     symbolName: nil,
                     accessibilityID: "button.video.erase",
-                    isEnabled: eraseTarget == .clip
+                    isEnabled: transportEditTarget == .clip
                         ? isEraseClipActionEnabled
                         : isEraseSubtitleActionEnabled,
                     showsAccent: true,
-                    eraserTarget: eraseTarget,
+                    eraserTarget: transportEditTarget,
                     size: resolvedButtonSize,
                     iconFontSize: iconFontSize,
                     iconScale: 0.64,
-                    longPressToggle: {
-                        let nextTarget = eraseTarget.toggled
-                        eraseTarget = nextTarget
-                        onEraserTargetChanged?(nextTarget)
-                    },
                     action: {
-                        switch eraseTarget {
+                        switch transportEditTarget {
                         case .clip:
                             onEraseClipSegment?()
                         case .subtitle:
@@ -729,9 +713,6 @@ struct FooterVideoTransportControlsView: View {
             .vertical,
             WidgetRepositionGesturePolicy.transportInnerVerticalPadding
         )
-        .onChange(of: editorInterfaceSettings.playheadEraserTarget) { _, _ in
-            eraseTargetOverride = nil
-        }
         // Owner batch 2026-08-04 #9d: one floating transport pill — the shared
         // card corner radius and a neutral hairline replace the resting accent
         // outline, so the theme accent stays reserved for the play control
@@ -1235,7 +1216,7 @@ struct VideoTransportButton: View {
     /// Resolve the accent from this button's own environment settings so a
     /// two-action control follows its theme-authored contrasting pair even
     /// when an ancestor's body did not re-evaluate.
-    var tintFollowsPlayheadSliceAction = false
+    var scissorsTarget: TimelineSliceEditTarget? = nil
     var showsClipMergeIcon = false
     var eraserTarget: TimelineSliceEditTarget? = nil
     let size: CGFloat
@@ -1286,9 +1267,9 @@ struct VideoTransportButton: View {
                 if showsClipMergeIcon {
                     Image(systemName: "rectangle.stack.badge.plus")
                         .font(.system(size: iconFontSize * iconScale, weight: .semibold))
-                } else if tintFollowsPlayheadSliceAction {
+                } else if let scissorsTarget {
                     TransportScissorsModeIcon(
-                        target: editorInterfaceSettings.playheadSliceAction,
+                        target: scissorsTarget,
                         size: iconFontSize * iconScale
                     )
                 } else if let eraserTarget {
@@ -1358,7 +1339,7 @@ struct VideoTransportButton: View {
                     {
                         // Invariant: the release that ends this hold must NOT
                         // toggle playback. The existing latch is the same one
-                        // the scissors mode toggle uses, and the Button action
+                        // the play-speed hold uses, and the Button action
                         // clears it, so the very next tap works normally.
                         suppressReleaseTap = true
                         activate()
@@ -1366,18 +1347,9 @@ struct VideoTransportButton: View {
                 }
             )
         )
-        // A Button's internal tap recognizer can win over
-        // `.onLongPressGesture` on a physical device. Keep Button semantics,
-        // but recognize the hold alongside it so the scissors mode toggle
-        // and frame-step fast scan both fire reliably.
         .simultaneousGesture(
-            // Owner spec: the scissors MODE TOGGLE is a deliberate 0.5s hold;
-            // only the frame-step fast scan uses the quicker 0.32s (review A4
-            // caught ui17 flattening both to 0.32 — a hesitant 0.35s press
-            // toggled the cut target instead of cutting).
             LongPressGesture(
-                minimumDuration:
-                    longPressToggle != nil ? longPressToggleDuration : 0.32,
+                minimumDuration: holdDuration,
                 maximumDistance: 24
             )
                 .onEnded { _ in
@@ -1486,11 +1458,6 @@ struct VideoTransportButton: View {
             nativeTouchIDs.removeAll()
             cancelRepeatForNativeTouch()
         }
-        // A button with a mode toggle must never disable itself: the owner
-        // hit a deadlock where switching the scissors to a mode with no
-        // target at the playhead turned isEnabled false, which killed the
-        // very long-press needed to switch back. Toggle-capable buttons keep
-        // their gestures alive and gate only the tap action (above).
         .disabled(!isEnabled && longPressToggle == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -1541,7 +1508,19 @@ struct VideoTransportButton: View {
         )
     }
 
+    private var isSegmentAction: Bool { scissorsTarget != nil || eraserTarget != nil }
+
+    private var holdDuration: Double {
+        if isSegmentAction { return 0.5 }
+        return longPressToggle != nil ? longPressToggleDuration : 0.32
+    }
+
     private func handleLongPress() {
+        // A hold on either edit button must not cut or delete on release.
+        if isSegmentAction {
+            suppressReleaseTap = true
+            return
+        }
         if let longPressToggle {
             guard VideoTransportHoldLifecyclePolicy.canStartModeToggle(
                 isPressActive: pressLifecycleIsActive,
@@ -1552,11 +1531,6 @@ struct VideoTransportButton: View {
             pressLifecycleIsActive = false
             repeatTask?.cancel()
             repeatTask = nil
-            // Mode switching is always allowed — it is how the user escapes
-            // a mode whose tap action currently has no target. The release
-            // tap after this hold must not fire a cut; the latch is armed
-            // here and cleared either by the swallowed release (Button
-            // action) or on the next long-press cycle.
             suppressReleaseTap = true
             longPressToggle()
             return
@@ -1657,9 +1631,9 @@ struct VideoTransportButton: View {
     }
 
     private var resolvedAccentColor: Color? {
-        if tintFollowsPlayheadSliceAction {
+        if let scissorsTarget {
             return editorInterfaceSettings.palette.playbackSliceInk(
-                for: editorInterfaceSettings.playheadSliceAction
+                for: scissorsTarget
             )
         }
         if let eraserTarget {
@@ -1679,12 +1653,7 @@ struct VideoTransportButton: View {
             if isEnabled {
                 return accentColor
             }
-            // The accent IS the mode indicator on toggle-capable buttons
-            // (clip/subtitle use the theme's contrasting pair) and must survive
-            // the disabled state — the long-press mode switch stays available
-            // there. Plain accented buttons (clip skip) fall through to the
-            // standard disabled color instead of a misleading dimmed accent.
-            if longPressToggle != nil {
+            if isSegmentAction || longPressToggle != nil {
                 return accentColor.opacity(0.45)
             }
         }
