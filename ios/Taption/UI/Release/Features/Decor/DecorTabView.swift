@@ -81,6 +81,8 @@ struct DecorTabView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var isHandwritingPresented = false
     @State private var addTab = DecorAddMenuTab.emoji
+    @State private var showingPlaces = false
+    @State private var mixCharacter: Int?
     @State private var emojiCategory: DecorEmojiPack.Category?
     @State private var draftSpeedIndex: Double?
 
@@ -191,11 +193,19 @@ struct DecorTabView: View {
             grid(AppUIStrings.decorTextStickersTitle, templates: DecorEmojiPack.textEffects)
         case .emoji:
             emojiCategoryBar
-            grid(
-                emojiCategory?.title ?? AppUIStrings.decorStickerAllTitle,
-                templates: emojiCategory.map { DecorEmojiPack.templates(in: $0) } ?? DecorEmojiPack.templates,
-                square: true)
-                .id(emojiCategory?.rawValue ?? "all")
+            if showingPlaces {
+                DecorPlacePicker(add: binding.add, palette: palette)
+            } else if let mixCharacter {
+                characterStrip
+                grid(AppUIStrings.decorMixTitle, templates: DecorEmojiPack.combinations[mixCharacter], square: true)
+                    .id("mix-\(mixCharacter)")
+            } else {
+                grid(
+                    emojiCategory?.title ?? AppUIStrings.decorStickerAllTitle,
+                    templates: emojiCategory.map { DecorEmojiPack.templates(in: $0) } ?? DecorEmojiPack.templates,
+                    square: true)
+                    .id(emojiCategory?.rawValue ?? "all")
+            }
         case .handwriting:
             Button {
                 if let open = binding.openTrackpad {
@@ -240,22 +250,54 @@ struct DecorTabView: View {
         }
     }
 
+    private var characterStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(DecorEmojiPack.characters.indices, id: \.self) { index in
+                    Button {
+                        mixCharacter = index
+                    } label: {
+                        if let image = DecorEmojiGlyphCache.image(asset: DecorEmojiPack.characters[index]) {
+                            Image(uiImage: image).resizable().scaledToFit().padding(4)
+                                .frame(width: 48, height: 48)
+                                .background(palette.surfaceRecessed, in: RoundedRectangle(cornerRadius: 9))
+                                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(
+                                    mixCharacter == index ? palette.menuSelectionAccent : palette.subtleControlStroke,
+                                    lineWidth: mixCharacter == index ? 2 : 1))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(text(AppUIStrings.decorStickerPalsTitle) + " " + String(index + 1))
+                    .accessibilityAddTraits(mixCharacter == index ? .isSelected : [])
+                    .accessibilityIdentifier("button.decor.mix.\(index)")
+                }
+            }
+        }
+    }
+
     private var emojiCategoryBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 categoryBlock(nil)
-                ForEach(DecorEmojiPack.stickerCategories, id: \.self) { category in
+                categoryBlock(.pals)
+                categoryBlock(nil, mix: true)
+                categoryBlock(nil, places: true)
+                ForEach(DecorEmojiPack.stickerCategories.filter { $0 != .pals }, id: \.self) { category in
                     categoryBlock(category)
                 }
             }
         }
     }
 
-    private func categoryBlock(_ category: DecorEmojiPack.Category?) -> some View {
-        let selected = emojiCategory == category
-        let title = text(category?.title ?? AppUIStrings.decorStickerAllTitle)
+    private func categoryBlock(_ category: DecorEmojiPack.Category?, mix: Bool = false, places: Bool = false) -> some View {
+        let selected = showingPlaces ? places : !places && (mix ? mixCharacter != nil : mixCharacter == nil && emojiCategory == category)
+        let identifier = places ? "places" : (mix ? "mix" : (category?.rawValue ?? "all"))
+        let title = text(places ? AppUIStrings.decorPlacesTitle :
+            (mix ? AppUIStrings.decorMixTitle : (category?.title ?? AppUIStrings.decorStickerAllTitle)))
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return Button {
+            showingPlaces = places
+            mixCharacter = mix ? (mixCharacter ?? 0) : nil
             emojiCategory = category
         } label: {
             HStack(spacing: 6) {
@@ -265,7 +307,7 @@ struct DecorTabView: View {
                             .frame(width: 22, height: 22)
                     }
                 } else {
-                    Image(systemName: "square.grid.2x2.fill")
+                    Image(systemName: places ? "mappin.and.ellipse" : (mix ? "square.on.square" : "square.grid.2x2.fill"))
                         .font(.system(size: 16, weight: .medium))
                 }
                 Text(verbatim: title)
@@ -285,7 +327,7 @@ struct DecorTabView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
-        .accessibilityIdentifier("button.decor.emoji_category.\(category?.rawValue ?? "all")")
+        .accessibilityIdentifier("button.decor.emoji_category.\(identifier)")
     }
 
     private func sectionTitle(_ source: String) -> some View {
@@ -302,7 +344,7 @@ struct DecorTabView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             LazyVGrid(columns: square ? Self.squareColumns : Self.columns, alignment: .leading, spacing: 8) {
-                ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
+                ForEach(templates.indices.lazy.map { (index: $0, template: templates[$0]) }, id: \.template.id) { index, template in
                     Button {
                         binding.add(template)
                     } label: {
@@ -1172,5 +1214,64 @@ private extension UIColor {
         self.init(
             red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
             blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+}
+
+/// Keep search updates local to the place picker, outside the editor's state.
+private struct DecorPlacePicker: View {
+    let add: (DecorTemplate) -> Void
+    let palette: EditorChromePalette
+    @Environment(\.appUILocalization) private var localization
+    @State private var region = ""
+    @State private var query = ""
+    private static let columns = [GridItem(.adaptive(minimum: 72, maximum: 96), spacing: 8)]
+
+    var body: some View {
+        let korean = localization.language == .korean
+        let places = DecorPlaces.matches(region: region, query: query)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Picker(localization.text(AppUIStrings.decorPlacesAll), selection: $region) {
+                    Text(verbatim: localization.text(AppUIStrings.decorPlacesAll)).tag("")
+                    ForEach(DecorPlaces.regions, id: \.id) { area in
+                        Text(verbatim: korean ? area.korean : area.english).tag(area.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(palette.menuSelectionAccent)
+                .accessibilityIdentifier("picker.decor.places.region")
+                TextField(localization.text(AppUIStrings.decorPlacesSearch), text: $query)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .foregroundStyle(palette.primaryText)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .background(palette.surfaceRecessed, in: RoundedRectangle(cornerRadius: 9))
+                    .accessibilityIdentifier("field.decor.places.search")
+            }
+            if places.isEmpty {
+                Text(verbatim: localization.text(AppUIStrings.decorPlacesEmpty))
+                    .foregroundStyle(palette.primaryText)
+            }
+            LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 8) {
+                ForEach(places, id: \.key) { place in
+                    Button {
+                        add(place.template)
+                    } label: {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8).fill(palette.surfaceRecessed)
+                            if let image = DecorThumbnailCache.image(for: place.template) {
+                                Image(uiImage: image).resizable().scaledToFit()
+                            }
+                        }
+                        .aspectRatio(1, contentMode: .fit)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: [korean ? place.korean : place.english, place.country]
+                        .filter { !$0.isEmpty }.joined(separator: ", ")))
+                    .accessibilityIdentifier("button.decor.add." + place.template.id)
+                }
+            }
+        }
     }
 }

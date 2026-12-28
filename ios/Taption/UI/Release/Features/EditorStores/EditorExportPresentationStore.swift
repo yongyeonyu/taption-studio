@@ -5,6 +5,12 @@ import Foundation
 /// Keeps export picker/option toggles off `ContentViewModel.objectWillChange`.
 @MainActor
 final class EditorExportPresentationStore: ObservableObject {
+    // Freeze both files together while the user chooses a destination.
+    struct SRTOutput {
+        let content: String
+        let metadata: SubtitleMetadataSidecar?
+    }
+    var pendingSRTOutput: SRTOutput?
     @Published var isSRTExportPresented = false
     @Published var isWebVTTExportPresented = false
     @Published var isTextReportExportPresented = false

@@ -2,10 +2,21 @@ import CoreGraphics
 import FinalierDecorKit
 import Foundation
 import ImageIO
+import UIKit
 import Testing
 @testable import Taption
 
 struct DecorImageProviderTests {
+    @MainActor @Test func menuGlyphsAreBoundedWithoutReducingPlaybackResolution() throws {
+        for key in Set(DecorEmojiPack.stickerCategories.map(\.glyphAsset) + DecorEmojiPack.characters) {
+            let thumbnail = try #require(DecorEmojiGlyphCache.image(asset: key)?.cgImage)
+            #expect(max(thumbnail.width, thumbnail.height) <= 144)
+        }
+        let original = try #require(DecorImageProvider.shared.image(
+            for: .bundled(pack: "studio", asset: "lines_clean_00"), elapsedFrames: 0, framesPerSecond: 30))
+        #expect(original.width == 512)
+    }
+
     private func makeDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(

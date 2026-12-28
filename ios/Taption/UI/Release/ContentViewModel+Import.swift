@@ -498,8 +498,11 @@ extension ContentViewModel {
             return application
         }
     
-        func syncSubtitleMetadataSidecarIfPossible(to srtURL: URL, mode: String) {
-            let snapshot = subtitleMetadataSidecarSnapshot
+        func syncSubtitleMetadataSidecarIfPossible(
+            to srtURL: URL, mode: String, output: EditorExportPresentationStore.SRTOutput? = nil
+        ) {
+            // A captured nil metadata entry explicitly removes any stale sidecar.
+            let snapshot = (output ?? makeSRTOutput(for: effectiveSRTSaveFormat)).metadata
             let didAccess = srtURL.startAccessingSecurityScopedResource()
             defer {
                 if didAccess {

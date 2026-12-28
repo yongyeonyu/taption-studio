@@ -253,6 +253,7 @@ extension ContentViewModel {
         let backupIdentity = loadedAISSProjectURL.flatMap(
             FinalierProjectStore.autosaveBackupIdentity(of:)
         )
+        let output = makeSRTOutput(for: effectiveSRTSaveFormat, usesStoredTimeline: true)
         let metadata = SubtitleAutosaveBackupMetadata(
             savedAt: Date(),
             trigger: reason,
@@ -263,7 +264,7 @@ extension ContentViewModel {
             subtitlePath: activeSRTSaveURL?.standardizedFileURL.path,
             videoPath: selectedVideoURL?.standardizedFileURL.path,
             photoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier,
-            subtitleMetadata: subtitleMetadataSidecarSnapshot,
+            subtitleMetadata: output.metadata,
             projectID: backupIdentity?.projectID,
             parentGenerationID: backupIdentity?.headGenerationID
         )
@@ -286,7 +287,7 @@ extension ContentViewModel {
             subtitleEmphasis: subtitleEmphasis
         )
 
-        let srtContent = srtExportContent(for: effectiveSRTSaveFormat, usesStoredTimeline: true)
+        let srtContent = output.content
         let store = subtitleAutosaveBackupStore
         let previousWriteTask = subtitleAutosaveBackupWriteTask
         subtitleAutosaveBackupWriteTask = Task { @MainActor [weak self] in

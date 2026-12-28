@@ -192,6 +192,7 @@ struct SubtitleEditorRowView: View, Equatable {
     // Owner (07-26): which line's speaker badge currently presents the
     // speaker-selection popover; nil when no picker is open.
     @State var speakerPickerLineIndex: Int?
+    @State private var hasDeferredEmptyDraft = false
     @State var pendingTextCommitTask: Task<Void, Never>?
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
@@ -622,6 +623,7 @@ struct SubtitleEditorRowView: View, Equatable {
             }
             pendingTextCommitTask?.cancel()
             pendingTextCommitTask = nil
+            hasDeferredEmptyDraft = false
         }
     }
 
@@ -690,6 +692,13 @@ struct SubtitleEditorRowView: View, Equatable {
 
     func scheduleTextCommit(for newValue: String) {
         pendingTextCommitTask?.cancel()
+        // Select-all + replacement may leave the draft empty for longer
+        // than the debounce. Only a flush should close an empty draft.
+        hasDeferredEmptyDraft = SubtitleSegment.isVacant(newValue)
+        guard !hasDeferredEmptyDraft else {
+            pendingTextCommitTask = nil
+            return
+        }
         pendingTextCommitTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: textCommitDebounceNanoseconds)
             guard !Task.isCancelled, draftText == newValue else { return }
@@ -699,8 +708,10 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     func flushPendingTextCommit() {
+        guard isEditingText || pendingTextCommitTask != nil || hasDeferredEmptyDraft else { return }
         pendingTextCommitTask?.cancel()
         pendingTextCommitTask = nil
+        hasDeferredEmptyDraft = false
         defer {
             NotificationCenter.default.post(name: .taptionWordCorrectionEditCommitted, object: segment.id)
         }

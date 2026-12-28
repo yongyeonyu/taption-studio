@@ -434,10 +434,9 @@ struct FinalierProjectStoreTests {
         #expect(state.clipTransitionDetails == [details])
         #expect(state.timelineFillerState == filler)
         #expect(plan.clips.map(\.id) == ["stable-left", "stable-right"])
-        // Video-only project: exactly one full-length blank placeholder row.
-        #expect(plan.importedSubtitles.count == 1)
-        #expect(plan.importedSubtitles[0].text.isEmpty)
-        #expect(plan.importedSubtitles[0].source == "video_only_project_placeholder")
+        // The clip records already carry the duration. No placeholder
+        // caption may appear just because the video was saved.
+        #expect(plan.importedSubtitles.isEmpty)
     }
 
     // MARK: Atomicity and recovery
@@ -969,5 +968,33 @@ private final class AdoptionThreadLog: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return recorded
+    }
+}
+
+extension FinalierProjectStoreTests {
+    @Test func legacyBlankAndSplitGapsSurviveTwoGenerations() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        func t(_ f: Int) -> Double { FrameClockSync.time(for: f, fps: Self.rate) }
+        let legacy = SubtitleSegment(index: 3, start: t(40), end: t(43), text: " ", speaker: "02", source: "manual_add_row")
+        let split = SubtitleSegment(index: 4, start: t(43), end: t(45), text: "", isGap: true, source: "silence")
+        let rows = [subtitles()[0], legacy, split, subtitles()[1]]
+        _ = try FinalierProjectStore.publish(snapshot: snapshot(fixture, subtitles: rows))
+        guard case .opened(let opened, _) = ContentViewModel.resolveFinalierOpenPlan(url: fixture.packageURL) else {
+            Issue.record("Failed to open original project")
+            return
+        }
+        #expect(opened.importedSubtitles.map(\.id) == rows.map(\.id))
+        #expect(opened.importedSubtitles[1].isGap)
+        #expect(opened.importedSubtitles[1].speaker == legacy.speaker)
+        #expect(opened.importedSubtitles[2] == split)
+        _ = try FinalierProjectStore.publish(snapshot: snapshot(
+            fixture, subtitles: opened.importedSubtitles, packageExistedAtCapture: true
+        ))
+        guard case .opened(let reopened, _) = ContentViewModel.resolveFinalierOpenPlan(url: fixture.packageURL) else {
+            Issue.record("Failed to reopen second generation")
+            return
+        }
+        #expect(reopened.importedSubtitles == opened.importedSubtitles)
     }
 }

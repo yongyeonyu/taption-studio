@@ -2,174 +2,123 @@ import Foundation
 
 // MARK: - Silence Segment Edit Extension
 extension ContentViewModel {
-    private enum SilenceSegmentDeleteResolution {
-        case absorbIntoNextSubtitle(rightIndex: Int)
-        case absorbIntoPreviousSubtitle(leftIndex: Int, end: TimeInterval)
+    /// Resolve in projected order, write only the touched span in stored order.
+    /// A transient recognition placeholder is owned by its running job.
+    private func isPendingRecognitionGap(_ row: SubtitleSegment) -> Bool {
+        row.source == Self.whisperProgressivePlaceholderSourceLabel
+            && whisperProgressivePlaceholderSegmentIDs.contains(row.id)
     }
 
-    /// Resolves the two REAL subtitles that must meet once `silence` is gone.
-    ///
-    /// The row identity is not the only lookup key: a panel row can be rebuilt
-    /// (for example by the prepared bilingual track) with a new UUID while it
-    /// still describes the same timeline interval. Falling back to the frame
-    /// interval keeps the delete working instead of silently doing nothing.
-    ///
-    /// Adjacent silence rows are skipped, so a silence that sits next to
-    /// another silence still resolves the real neighbours it has to join.
-    private func resolvedSilenceNeighbors(
-        for silence: SubtitleSegment
-    ) -> (previous: SubtitleSegment?, next: SubtitleSegment?)? {
-        guard silence.isGap else { return nil }
+    private func currentVacancy(_ request: SubtitleSegment, allowRebuiltID: Bool = false) -> SubtitleSegment? {
+        guard request.isGap, let stored = storedStripRow(request), stored.isGap else { return nil }
         let rows = timelineSubtitles
-        let resolvedIndex: Int?
-        if let exactIndex = rows.firstIndex(where: { $0.id == silence.id }) {
-            resolvedIndex = exactIndex
-        } else {
-            let fps = canvasVideoState.normalizedFPS
-            let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
-            let endFrame = max(
-                startFrame + 1,
-                FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
-            )
-            resolvedIndex = rows.firstIndex { row in
-                guard row.isGap else { return false }
-                let rowStart = FrameClockSync.frame(for: row.start, fps: fps, mode: .nearest)
-                let rowEnd = max(
-                    rowStart + 1,
-                    FrameClockSync.frame(for: row.end, fps: fps, mode: .nearest)
-                )
-                return rowStart == startFrame && rowEnd == endFrame
-            }
+        let fps = canvasVideoState.normalizedFPS
+        let range = FrameClockSync.segmentFrameRange(for: stored, fps: fps)
+        func matches(_ row: SubtitleSegment) -> Bool {
+            row.isGap && FrameClockSync.segmentFrameRange(for: row, fps: fps) == range
         }
-        guard let index = resolvedIndex else { return nil }
-
-        var previousIndex = index - 1
-        while previousIndex >= 0, rows[previousIndex].isGap {
-            previousIndex -= 1
+        if let exact = rows.first(where: { $0.id == stored.id }) {
+            return matches(exact) && !isPendingRecognitionGap(exact) ? exact : nil
         }
-        var nextIndex = index + 1
-        while nextIndex < rows.count, rows[nextIndex].isGap {
-            nextIndex += 1
-        }
-        return (
-            previous: previousIndex >= 0 ? rows[previousIndex] : nil,
-            next: nextIndex < rows.count ? rows[nextIndex] : nil
-        )
+        guard allowRebuiltID else { return nil }
+        let matching = rows.filter(matches)
+        guard matching.count == 1, let row = matching.first, !isPendingRecognitionGap(row) else { return nil }
+        return row
     }
 
-    private func resolveSilenceSegmentDeleteResolution(
-        for silence: SubtitleSegment
-    ) -> SilenceSegmentDeleteResolution? {
-        guard silence.isGap,
-              let neighbors = resolvedSilenceNeighbors(for: silence) else {
-            return nil
-        }
+    func deleteSilenceSegment(_ request: SubtitleSegment) {
+        guard let target = currentVacancy(request, allowRebuiltID: true) else { return }
+        let rows = timelineSubtitles
+        guard let position = rows.firstIndex(where: { $0.id == target.id }) else { return }
+        let fps = canvasVideoState.normalizedFPS
+        func frame(_ time: TimeInterval) -> Int { SubtitleTimeEditing.signedFrame(for: time, fps: fps) }
+        func touches(_ a: SubtitleSegment, _ b: SubtitleSegment) -> Bool { frame(a.end) == frame(b.start) }
 
-        // Both neighbours are already known to be real subtitles here, so no
-        // branch can fall through to a silent no-op because a silence row sat
-        // next to the deleted one.
-        switch (neighbors.previous, neighbors.next) {
-        case let (left?, right?):
-            // Keep the next cue anchored to its speech, including on a compressed strip.
-            guard let leftIndex = subtitleIndex(for: left.id),
-                  let rightIndex = subtitleIndex(for: right.id),
-                  subtitles[leftIndex].end <= subtitles[rightIndex].start else { return nil }
-            return .absorbIntoPreviousSubtitle(leftIndex: leftIndex, end: subtitles[rightIndex].start)
-
-        case let (nil, right?) where !right.isGap:
-            guard let rightIndex = subtitleIndex(for: right.id) else { return nil }
-            return .absorbIntoNextSubtitle(rightIndex: rightIndex)
-
-        case let (left?, nil) where !left.isGap:
-            guard let leftIndex = subtitleIndex(for: left.id) else { return nil }
-            return .absorbIntoPreviousSubtitle(leftIndex: leftIndex, end: silence.end)
-
-        default:
-            return nil
-        }
-    }
-
-    @discardableResult
-    private func deleteSilenceSegmentByResolvingNeighborGap(_ silence: SubtitleSegment) -> Bool {
-        guard let resolution = resolveSilenceSegmentDeleteResolution(for: silence) else {
-            return false
-        }
-
+        // An old empty cue embedded in a synthesized hole must not become
+        // a stop point. Preserve explicit seams created by splitting/trimming.
         let before = subtitles
-        var updated = subtitles
+        func authoredBoundary(_ row: SubtitleSegment) -> Bool {
+            row.storedAsGap && subtitleIndex(for: row.id) != nil
+        }
+        var lo = position
+        var hi = position
+        while lo > 0, rows[lo - 1].isGap, touches(rows[lo - 1], rows[lo]),
+              !authoredBoundary(rows[lo]), !authoredBoundary(rows[lo - 1]) {
+            lo -= 1
+        }
+        while hi + 1 < rows.count, rows[hi + 1].isGap, touches(rows[hi], rows[hi + 1]),
+              !authoredBoundary(rows[hi]), !authoredBoundary(rows[hi + 1]) {
+            hi += 1
+        }
+        let left = lo > 0 ? rows[lo - 1] : nil
+        let right = hi + 1 < rows.count ? rows[hi + 1] : nil
+        guard left.map({ touches($0, rows[lo]) }) ?? true,
+              right.map({ touches(rows[hi], $0) }) ?? true,
+              !rows[lo...hi].contains(where: isPendingRecognitionGap) else { return }
 
+        let start = frame(rows[lo].start)
+        let end = frame(rows[hi].end)
+        let survivor: SubtitleSegment
+        let newStart: Int
+        let newEnd: Int
         let mode: String
-        var changedLower = Int.max
-        var changedUpper = -1
-        switch resolution {
-        case let .absorbIntoNextSubtitle(rightIndex):
-            let rightNeighbor = updated[rightIndex]
-            updated[rightIndex] = rightNeighbor.updatingTiming(
-                start: silence.start,
-                end: rightNeighbor.end
-            )
-            mode = "absorb_next_subtitle"
-            changedLower = rightIndex
-            changedUpper = rightIndex
-
-        case let .absorbIntoPreviousSubtitle(leftIndex, end):
-            let leftNeighbor = updated[leftIndex]
-            updated[leftIndex] = leftNeighbor.updatingTiming(
-                start: leftNeighbor.start,
-                end: end
-            )
+        if let left, left.isGap {
+            guard !isPendingRecognitionGap(left) else { return }
+            survivor = subtitleIndex(for: left.id) == nil ? target : left
+            newStart = frame(left.start)
+            newEnd = end
+            mode = "merge_previous_gap"
+        } else if let right, right.isGap {
+            guard !isPendingRecognitionGap(right) else { return }
+            survivor = subtitleIndex(for: right.id) == nil ? target : right
+            newStart = start
+            newEnd = frame(right.end)
+            mode = "merge_next_gap"
+        } else if let left {
+            survivor = left
+            newStart = frame(left.start)
+            newEnd = end
             mode = "absorb_previous_subtitle"
-            changedLower = leftIndex
-            changedUpper = leftIndex
+        } else if let right {
+            survivor = right
+            newStart = start
+            newEnd = frame(right.end)
+            mode = "absorb_next_subtitle"
+        } else {
+            return
         }
 
-        var removedRawGap = false
-        if let rawGapIndex = updated.firstIndex(where: { $0.id == silence.id }) {
-            updated.remove(at: rawGapIndex)
-            removedRawGap = true
-            changedLower = min(changedLower, rawGapIndex)
-            changedUpper = max(changedUpper, rawGapIndex)
+        guard newEnd > newStart, let keep = subtitleIndex(for: survivor.id) else { return }
+        let removed = rows[lo...hi].compactMap { row -> Int? in
+            row.id == survivor.id ? nil : subtitleIndex(for: row.id)
         }
-
-        let countBefore = before.count
-        let fps = videoState.normalizedFPS
-        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
-        let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
-        // SIL928V247: only the absorbing neighbours' timing (and an optional
-        // raw gap row) change; row order and persistent indices are untouched,
-        // so commit the known bounded range instead of the general
-        // sort/re-index + whole-document history diff.
-        let beforeRange = changedLower..<(changedUpper + 1)
-        let afterRange = changedLower..<(changedUpper + 1 - (removedRawGap ? 1 : 0))
-        commitSubtitles(updated, replacingBeforeRange: beforeRange)
-        clearSubtitleTransientState(for: silence.id)
-        registerSubtitleEdit(before: before, beforeRange: beforeRange, afterRange: afterRange)
+        let lower = min(keep, removed.min() ?? keep)
+        let upper = max(keep, removed.max() ?? keep) + 1
+        guard upper - lower == removed.count + 1 else { return }
+        var updated = before
+        let replacement = before[keep].updatingSignedTiming(startFrame: newStart, endFrame: newEnd, fps: fps)
+        updated.replaceSubrange(lower..<upper, with: [replacement])
+        commitSubtitles(updated, replacingBeforeRange: lower..<upper)
+        for row in rows[lo...hi] where row.id != replacement.id {
+            clearSubtitleTransientState(for: row.id)
+        }
+        registerSubtitleEdit(before: before, beforeRange: lower..<upper, afterRange: lower..<(lower + 1))
         statusMessage = AppUIStrings.silenceSegmentDeletedMessage
-        logAutomation(
-            "silence_segment_merged",
-            fields: [
-                "action": .string("delete"),
-                "surface": .string("silence_segment_row"),
-                "segment_id": .string(silence.id.uuidString),
-                "index": .int(silence.index),
-                "count_before": .int(countBefore),
-                "count_after": .int(subtitles.count),
-                "start_frame": .int(startFrame),
-                "end_frame": .int(endFrame),
-                "ripple_delta_frames": .int(-1),
-                "remaining_count": .int(subtitles.count),
-                "mode": .string(mode),
-                "status": .string("ok")
-            ]
-        )
-        return true
+        logAutomation("silence_segment_merged", fields: [
+            "action": .string("delete"), "surface": .string("silence_segment_row"),
+            "segment_id": .string(target.id.uuidString), "index": .int(target.index),
+            "count_before": .int(before.count), "count_after": .int(updated.count),
+            "start_frame": .int(start), "end_frame": .int(end),
+            "ripple_delta_frames": .int(0), "remaining_count": .int(updated.count),
+            "mode": .string(mode), "status": .string("ok")
+        ])
     }
 
     func splitSilenceSegment(_ silence: SubtitleSegment, splitFrame requestedSplitFrame: Int? = nil) {
         // The strip hands a drawn row and a drawn split frame; the document holds
         // stored ones, and the playhead is drawn too. Translate all three so the
         // guard and the two new rows describe one timeline.
-        guard let silence = storedStripRow(silence), silence.isGap else { return }
+        guard let silence = currentVacancy(silence) else { return }
         let fps = videoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
         let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
@@ -209,11 +158,9 @@ extension ContentViewModel {
             index: silence.index + 1
         )
 
-        if let existingIndex = subtitles.firstIndex(where: { $0.id == silence.id }) {
-            subtitles.remove(at: existingIndex)
-        }
-        subtitles.append(contentsOf: [left, right])
-        subtitles = preservingSubtitlePersistentIndices(subtitles, basedOn: before)
+        var updated = before.filter { $0.id != silence.id }
+        updated.append(contentsOf: [left, right])
+        subtitles = preservingSubtitlePersistentIndices(updated, basedOn: before)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.silenceSegmentSplitMessage
         logAutomation(
@@ -227,97 +174,6 @@ extension ContentViewModel {
                 "start_frame": .int(startFrame),
                 "split_frame": .int(splitFrame),
                 "end_frame": .int(endFrame),
-                "status": .string("ok")
-            ]
-        )
-    }
-
-    func deleteSilenceSegment(_ silence: SubtitleSegment) {
-        guard silence.isGap else { return }
-        // The strip hands a drawn row; the merge below writes stored ones.
-        guard let silence = storedStripRow(silence) else { return }
-        // Generated timeline-only gaps have no persisted row to remove, so deleting
-        // them must collapse the silence into neighboring real subtitles.
-        guard let index = subtitles.firstIndex(where: { $0.id == silence.id }) else {
-            _ = deleteSilenceSegmentByResolvingNeighborGap(silence)
-            return
-        }
-
-        let precedingGap = (index > 0 && subtitles[index - 1].isGap) ? subtitles[index - 1] : nil
-        let succeedingGap = (index + 1 < subtitles.count && subtitles[index + 1].isGap) ? subtitles[index + 1] : nil
-
-        guard precedingGap != nil || succeedingGap != nil else {
-            _ = deleteSilenceSegmentByResolvingNeighborGap(silence)
-            return
-        }
-
-        let before = subtitles
-        var updated = subtitles
-
-        if let prec = precedingGap, let succ = succeedingGap {
-            let mergedGap = SubtitleSegment(
-                id: prec.id,
-                index: prec.index,
-                start: prec.start,
-                end: succ.end,
-                text: "",
-                speaker: nil,
-                speakerLineAssignments: nil,
-                isGap: true,
-                source: prec.source
-            )
-            updated.remove(at: index + 1)
-            updated.remove(at: index)
-            updated[index - 1] = mergedGap
-        } else if let prec = precedingGap {
-            let mergedGap = SubtitleSegment(
-                id: prec.id,
-                index: prec.index,
-                start: prec.start,
-                end: silence.end,
-                text: "",
-                speaker: nil,
-                speakerLineAssignments: nil,
-                isGap: true,
-                source: prec.source
-            )
-            updated.remove(at: index)
-            updated[index - 1] = mergedGap
-        } else if let succ = succeedingGap {
-            let mergedGap = SubtitleSegment(
-                id: silence.id,
-                index: silence.index,
-                start: silence.start,
-                end: succ.end,
-                text: "",
-                speaker: nil,
-                speakerLineAssignments: nil,
-                isGap: true,
-                source: silence.source
-            )
-            updated.remove(at: index + 1)
-            updated[index] = mergedGap
-        }
-
-        let fps = videoState.normalizedFPS
-        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
-        let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
-        subtitles = preservingSubtitlePersistentIndices(updated, basedOn: before)
-        clearSubtitleTransientState(for: silence.id)
-        registerSubtitleEdit(before: before)
-        statusMessage = AppUIStrings.silenceSegmentDeletedMessage
-        logAutomation(
-            "silence_segment_merged",
-            fields: [
-                "action": .string("delete"),
-                "surface": .string("silence_segment_row"),
-                "segment_id": .string(silence.id.uuidString),
-                "index": .int(silence.index),
-                "count_before": .int(before.count),
-                "count_after": .int(subtitles.count),
-                "start_frame": .int(startFrame),
-                "end_frame": .int(endFrame),
-                "remaining_count": .int(subtitles.count),
                 "status": .string("ok")
             ]
         )
@@ -338,17 +194,8 @@ extension ContentViewModel {
         // The identity guard below reads `timelineSubtitles`, which is stored; the
         // strip's row is drawn. Resolving first is what keeps a projected row from
         // failing the guard it is supposed to satisfy.
-        guard let silence = storedStripRow(silence) else { return nil }
-        guard silence.isGap,
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let currentGap = timelineSubtitles.first(where: {
-                  $0.id == silence.id
-                      && $0.isGap
-                      && $0.start == silence.start
-                      && $0.end == silence.end
-              }) else {
-            return nil
-        }
+        guard !SubtitleSegment.isVacant(text),
+              let currentGap = currentVacancy(silence) else { return nil }
 
         let before = subtitles
         let newSegment = SubtitleSegment(
@@ -356,6 +203,9 @@ extension ContentViewModel {
             start: currentGap.start,
             end: currentGap.end,
             text: text,
+            speaker: currentGap.speaker,
+            speakerLineAssignments: currentGap.speakerLineAssignments,
+            speakerAvatarLinePerformances: currentGap.speakerAvatarLinePerformances,
             source: SubtitleSegment.manualAddRowSource
         )
 
@@ -395,19 +245,16 @@ extension ContentViewModel {
 
     @discardableResult
     func addSubtitleFromSilenceSegment(_ silence: SubtitleSegment) -> UUID? {
-        // Resolved once, here, so the log below reports stored times like the row
-        // that is actually created.
-        guard let silence = storedStripRow(silence) else { return nil }
-        let countBefore = subtitles.count
-        let requestedText = silence.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? AppUIStrings.newSubtitleText
-            : silence.text
-        guard let createdID = convertSilenceSegmentToSubtitle(
-            silence,
-            text: requestedText
-        ) else {
-            return nil
+        // Opening a draft is selection only. Materialize a caption on the
+        // first actual input, never by storing the localized prompt.
+        let requestedText = silence.text
+        guard let silence = currentVacancy(silence) else { return nil }
+        if SubtitleSegment.isVacant(requestedText) {
+            selectedSubtitleID = silence.id
+            return silence.id
         }
+        let countBefore = subtitles.count
+        guard let createdID = convertSilenceSegmentToSubtitle(silence, text: requestedText) else { return nil }
 
         let newSegment = subtitles.first(where: { $0.id == createdID })
         let fps = videoState.normalizedFPS

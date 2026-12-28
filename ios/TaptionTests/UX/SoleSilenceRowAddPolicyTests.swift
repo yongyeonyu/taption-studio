@@ -76,7 +76,10 @@ struct SoleSilenceRowAddPolicyTests {
         let gapRange = FrameClockSync.segmentFrameRange(for: gap, fps: model.canvasVideoState.normalizedFPS)
         #expect(gapRange.lowerBound == 0)
 
-        #expect(model.addSubtitleFromSilenceSegment(gap) != nil)
+        #expect(model.addSubtitleFromSilenceSegment(gap) == gap.id)
+        #expect(model.subtitles.isEmpty)
+        #expect(!model.canUndoSubtitleEdit)
+        model.updateSubtitleText(for: gap.id, to: "첫 자막")
 
         #expect(model.subtitles.count == 1)
         let caption = model.subtitles.first

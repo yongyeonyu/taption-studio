@@ -434,7 +434,11 @@ extension ContentViewModelTests {
 
         let restoredPanel = model.editorPanelSubtitles
         let restoredSpoken = restoredPanel.first { $0.text == "안녕하세요" }
-        #expect(restoredPanel.filter { !$0.isGap }.count == 3)
+        // The restored empty cues retain both source IDs and intervals.
+        // Only the row with actual text counts as a caption.
+        #expect(Array(restoredPanel.prefix(2)) == Array(model.subtitles.prefix(2)))
+        #expect(restoredPanel.prefix(2).map(\.isGap) == [true, true])
+        #expect(restoredPanel.filter { !$0.isGap }.map(\.text) == ["안녕하세요"])
         #expect(abs((restoredSpoken?.start ?? -1) - 6.0) < 0.0001)
         #expect(abs((restoredSpoken?.end ?? -1) - 7.0) < 0.0001)
     }

@@ -3032,7 +3032,8 @@ final class ContentViewModel: ObservableObject {
 
     var srtExportDocument: SRTExportDocument {
         SRTExportDocument(
-            content: srtExportContent(for: effectiveSRTSaveFormat, appliesTypingEffect: true, appliesEmphasis: true),
+            content: exportPresentationStore.pendingSRTOutput?.content
+                ?? srtExportContent(for: effectiveSRTSaveFormat, appliesTypingEffect: true, appliesEmphasis: true),
             preferredFilename: srtExportFilename
         )
     }
@@ -3064,16 +3065,13 @@ final class ContentViewModel: ObservableObject {
         return AppUIStrings.subtitleEditorUntitledFilename
     }
 
-    private var exportedSubtitlesForPersistence: [SubtitleSegment] {
+    var exportedSubtitlesForPersistence: [SubtitleSegment] {
         correctedStoredSubtitlesForCurrentFPS()
             .filter { !$0.isGap }
     }
 
     var subtitleMetadataSidecarSnapshot: SubtitleMetadataSidecar? {
-        SubtitleMetadataSidecar.snapshot(
-            for: exportedSubtitlesForPersistence,
-            styleSettings: subtitleStyleSettings
-        )
+        makeSRTOutput(for: effectiveSRTSaveFormat).metadata
     }
 
     var hasUnsavedPersistenceMetadataChanges: Bool {

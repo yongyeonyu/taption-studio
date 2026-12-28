@@ -1103,7 +1103,8 @@ extension ContentViewModelTests {
         #expect(gap != nil)
         var createdSubtitleID: UUID?
         if let gap {
-            createdSubtitleID = model.addSubtitleFromSilenceSegment(gap)
+            #expect(model.addSubtitleFromSilenceSegment(gap) == gap.id)
+            createdSubtitleID = model.addSubtitleFromSilenceSegment(gap.updatingText("입력"))
         }
 
         #expect(createdSubtitleID != nil)

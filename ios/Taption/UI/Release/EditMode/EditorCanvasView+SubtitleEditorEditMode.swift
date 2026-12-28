@@ -326,10 +326,34 @@ extension EditorCanvasView {
         transitionSubtitleEditingToNormal(trigger: trigger, source: source)
     }
 
+    /// A deliberate + enters the same keyboard session as the pencil.
+    /// Keyboard retention owns the first input while the gap has no cue ID.
+    func beginVacancyDraft(_ gap: SubtitleSegment) {
+        guard !isDocumentEditingBlocked, gap.isGap else { return }
+        if !SubtitleSegment.isVacant(gap.text) {
+            onAddSubtitleFromSilenceSegment(gap)
+            return
+        }
+        if editorMode.isEditing {
+            commitSubtitleEditingDraftPreservingSession(source: "gap_add")
+        }
+        guard let id = onAddSubtitleFromSilenceSegmentReturningID(gap) else { return }
+        if isPlaying { onTogglePlayback() }
+        textInputNavigationController.resumeTextEditingAfterExplicitKeyboardHide()
+        let surface = EditorEditingEntryPresentationPolicy.entrySurface(
+            requestedSurface: .subtitleEditor, inputScene: editorInputScene
+        )
+        _ = beginPencilEditingTarget(
+            id, source: "gap_add", entrySurface: surface,
+            admission: editorMode.isEditing ? .retarget(.sessionContinuation) : .entry(.pencil),
+            correlationID: UUID(), recentersSynchronizedSurfaces: false, targetSource: "gap_add"
+        )
+    }
+
     /// Single input path for pencil and F2. The trigger, rather than a caller-
     /// side guard, defines whether an existing session exits or is preserved.
     /// Entry pauses playback if needed and edits the playhead segment,
-    /// converting a gap into a fresh subtitle first.
+    /// retaining the keyboard for an empty target until typing starts.
     func handlePencilEditModeButtonPressed(
         entrySurface: EditorEditingSurface
     ) {

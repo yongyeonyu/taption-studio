@@ -1959,7 +1959,7 @@ extension EditorCanvasView {
 
         let navigationModeBeforeConversion = effectiveKeyboardNavigationMode
             ?? (editingSubtitleEditorID != nil ? .subtitleEditor : .timeline)
-        let gapWithSeedText = segment.updatingText(seedText)
+        let gapWithSeedText = segment.updatingText(seedText, retainingGap: true)
         guard let createdID = onAddSubtitleFromSilenceSegmentReturningID(
             gapWithSeedText
         ) else {

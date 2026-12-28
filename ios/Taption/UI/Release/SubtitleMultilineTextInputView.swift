@@ -1374,12 +1374,6 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                subtitleTextView.consumeTextSystemShiftReturn(replacing: range, with: replacement) {
                 return false
             }
-            if textView.text == AppUIStrings.newSubtitleText {
-                textView.text = replacement
-                textView.selectedRange = NSRange(location: (replacement as NSString).length, length: 0)
-                textViewDidChange(textView)
-                return false
-            }
             guard replacement.contains("\n") || replacement.contains("\r") || replacement.contains("\u{2028}") else {
                 return true
             }

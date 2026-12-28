@@ -996,7 +996,7 @@ extension ContentViewModel {
         if let normalSilenceCreated {
             updateSubtitleText(for: normalSilenceCreated.id, to: "test입니다")
         }
-        let normalSilenceEdited = normalSilenceCreatedID.flatMap { subtitle(for: $0) }
+        let normalSilenceEdited = selectedSubtitleID.flatMap { subtitle(for: $0) }
         let normalSilenceRange = normalSilenceEdited.map {
             FrameClockSync.segmentFrameRange(for: $0, fps: fps)
         }
@@ -1041,6 +1041,7 @@ extension ContentViewModel {
         let editorRowAddCountBefore = subtitles.count
         if let editorRowAddGap {
             addSubtitleFromSilenceSegment(editorRowAddGap)
+            updateSubtitleText(for: editorRowAddGap.id, to: "입력")
         }
         let editorRowAddCreatedID = selectedSubtitleID
         let editorRowAddCreated = editorRowAddCreatedID.flatMap { subtitle(for: $0) }
@@ -1049,7 +1050,7 @@ extension ContentViewModel {
         }
         let editorRowAddPassed = editorRowAddGap != nil
             && editorRowAddCreated?.isGap == false
-            && editorRowAddCreated?.text == AppUIStrings.newSubtitleText
+            && editorRowAddCreated?.text == "입력"
             && subtitles.count == editorRowAddCountBefore + 1
             && editorRowAddRange?.lowerBound == FrameClockSync.frame(for: 1.0, fps: fps)
             && editorRowAddRange?.upperBound == FrameClockSync.frame(for: 3.0, fps: fps)

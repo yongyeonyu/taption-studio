@@ -5593,7 +5593,7 @@ struct TimelineSegmentSurfaceHostTests {
             inputBody.range(of: "prepareSubtitleEditorTransfer(\n            to: createdID",
                             range: callback.upperBound..<inputBody.endIndex)
         )
-        #expect(inputBody.contains("let gapWithSeedText = segment.updatingText(seedText)"))
+        #expect(inputBody.contains("let gapWithSeedText = segment.updatingText(seedText, retainingGap: true)"))
         #expect(!inputBody.contains("onEditSubtitleText(segmentID"))
         #expect(inputBody.contains("beginTimelineSubtitleTextEditing(\n                createdID"))
         #expect(inputBody.contains("beginSubtitleEditorTextEditing(\n                createdID"))

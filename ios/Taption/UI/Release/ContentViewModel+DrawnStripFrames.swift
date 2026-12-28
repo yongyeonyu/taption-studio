@@ -326,7 +326,17 @@ extension ContentViewModel {
         case (nil, nil):
             candidates = storedRows
         }
-        return candidates.first(where: { $0.isGap })
+        // Several saved seams can share the same two neighbours. Only
+        // a unique projection onto the requested interval is safe to edit.
+        let fps = canvasVideoState.normalizedFPS
+        let wanted = FrameClockSync.segmentFrameRange(for: row, fps: fps)
+        let matching = candidates.filter { candidate in
+            guard candidate.isGap else { return false }
+            let span = FrameClockSync.segmentFrameRange(for: candidate, fps: fps)
+            return nleTimelineDisplay.displayFrame(forTimelineFrame: span.lowerBound) == wanted.lowerBound
+                && nleTimelineDisplay.displayFrame(forTimelineFrame: span.upperBound) == wanted.upperBound
+        }
+        return matching.count == 1 ? matching.first : nil
     }
 
     /// Translates drawn timing-edit popup frames back to stored document frames.

@@ -25,11 +25,25 @@ nonisolated enum EditorPlayheadEraseActionPolicy {
         }
     }
 
+    /// Resolve only after giving a caption at this frame priority. A lone
+    /// empty track can be split, but has nothing to absorb a deletion.
+    static func vacancy(
+        in rows: [SubtitleSegment], frame: Int, fps: Double, forSplit: Bool
+    ) -> SubtitleSegment? {
+        guard forSplit || rows.count > 1 else { return nil }
+        return rows.first { row in
+            guard row.isGap else { return false }
+            let range = FrameClockSync.segmentFrameRange(for: row, fps: fps)
+            let inside = forSplit ? frame > range.lowerBound : frame >= range.lowerBound
+            return inside && frame < range.upperBound
+        }
+    }
+
     /// - Parameters:
     ///   - isVideoLoaded: whether a video is loaded (transport-level gate).
     ///   - clipCount: number of NLE timeline clips (clip delete needs > 1).
     ///   - hasClipAtPlayhead: an NLE clip spans the current frame.
-    ///   - hasSubtitleAtPlayhead: a non-gap subtitle segment spans the current frame.
+    ///   - hasSubtitleAtPlayhead: a caption or closable gap spans the current frame.
     static func resolve(
         isVideoLoaded: Bool,
         clipCount: Int,

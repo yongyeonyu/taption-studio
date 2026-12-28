@@ -1232,7 +1232,7 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
-    @Test func typingOnNewSubtitlePlaceholderClearsItImmediately() {
+    @Test func literalNewSubtitleTextIsNeverTreatedAsAPlaceholder() {
         var textValue = AppUIStrings.newSubtitleText
         let bindingText = Binding<String>(
             get: { textValue },
@@ -1261,9 +1261,9 @@ struct SubtitleMultilineTextInputViewTests {
             replacementText: "A"
         )
 
-        #expect(shouldChange == false)
-        #expect(textView.text == "A")
-        #expect(textValue == "A")
+        #expect(shouldChange)
+        #expect(textView.text == AppUIStrings.newSubtitleText)
+        #expect(textValue == AppUIStrings.newSubtitleText)
     }
 
     @MainActor

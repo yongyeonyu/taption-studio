@@ -248,7 +248,7 @@ nonisolated enum FinalierTimelineRecordBuilder {
                 endFrame: endFrame,
                 text: segment.text,
                 speaker: segment.speaker,
-                isGap: segment.isGap,
+                isGap: segment.storedAsGap,
                 source: segment.source,
                 speakerLineAssignments: segment.speakerLineAssignments,
                 speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances

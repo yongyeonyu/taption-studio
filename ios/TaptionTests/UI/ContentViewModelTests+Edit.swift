@@ -1625,7 +1625,11 @@ extension ContentViewModelTests {
         var publishCount = 0
         let cancellable = model.$subtitles.dropFirst().sink { _ in publishCount += 1 }
 
-        model.addSubtitleFromSilenceSegment(gap)
+        #expect(model.addSubtitleFromSilenceSegment(gap) == gap.id)
+        #expect(publishCount == 0)
+        #expect(model.subtitleUndoCount == 0)
+        #expect(model.subtitles == [first, second])
+        model.updateSubtitleText(for: gap.id, to: "입력")
 
         withExtendedLifetime(cancellable) {
             // Single canonical publish: the previous in-place append + reassign
@@ -1639,7 +1643,7 @@ extension ContentViewModelTests {
             let inserted = model.subtitles.first(where: { $0.id == model.selectedSubtitleID })
             #expect(inserted != nil)
             #expect(inserted?.isGap == false)
-            #expect(inserted?.text == AppUIStrings.newSubtitleText)
+            #expect(inserted?.text == "입력")
             #expect(inserted?.id != gap.id)
             #expect(Set(model.subtitles.map(\.id)).count == model.subtitles.count)
             #expect(model.subtitles.map(\.start) == model.subtitles.map(\.start).sorted())
@@ -1720,7 +1724,8 @@ extension ContentViewModelTests {
         #expect(model.subtitles.last?.index == SubtitleSegment.examples.count + 1)
         #expect(newRange?.lowerBound == expectedPreviousEndFrame + expectedGapFrames)
         #expect(newRange?.upperBound == expectedPreviousEndFrame + expectedGapFrames + expectedLengthFrames)
-        #expect(model.subtitles.last?.text == AppUIStrings.newSubtitleText)
+        #expect(model.subtitles.last?.text == "")
+        #expect(model.subtitles.last?.isGap == true)
         #expect(model.subtitles.last?.source == SubtitleSegment.manualAddRowSource)
         #expect(model.selectedSubtitleID == model.subtitles.last?.id)
         #expect(model.statusMessage == AppUIStrings.subtitleRowAddedMessage)
@@ -2636,52 +2641,24 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func mergeSubtitleProposalForBlankManualAddRowStillMergesButOverwriteDoesNothing() {
+    @Test func blankManualRowMergesIntoTouchingCaptionWithoutOverwritingIt() throws {
         let model = ContentViewModel(previewMode: false)
-        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
-        let blankAddRow = SubtitleSegment(
-            index: 2,
-            start: 1.5,
-            end: 2.0,
-            text: "",
-            source: SubtitleSegment.manualAddRowSource
-        )
+        let previous = SubtitleSegment(index: 1, start: 0, end: 1, text: "Previous", speaker: "00")
+        let blank = SubtitleSegment(index: 2, start: 1, end: 2, text: "", source: SubtitleSegment.manualAddRowSource)
         model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 3,
-            currentFrame: 0,
-            totalFrames: 90,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "sample.mp4"
+            currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90,
+            fps: 30, resolution: .zero, sourceName: "sample.mp4"
         )
-        model.subtitles = [previous, blankAddRow]
-        let proposal = SubtitleSegmentMergeProposal(
-            leftSegmentID: previous.id,
-            rightSegmentID: blankAddRow.id,
-            keepSegmentID: blankAddRow.id,
-            coveredSegmentIDs: [previous.id],
-            draggedSegmentID: blankAddRow.id,
-            isMergeOnly: true,
-            target: .previous,
-            proposedStartFrame: 0,
-            proposedEndFrame: 60
-        )
-
+        model.subtitles = [previous, blank]
+        let proposal = try #require(SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: model.timelineSubtitles, segmentID: blank.id, target: .previous, fps: 30, totalFrames: 90
+        ))
         model.deleteCoveredSubtitleSegment(proposal)
-
-        #expect(model.subtitles.count == 2)
-        #expect(model.subtitles[0].id == previous.id)
-        #expect(model.subtitles[1].id == blankAddRow.id)
-
+        #expect(model.subtitles == [previous, blank])
         model.mergeSubtitleSegments(proposal)
-
-        #expect(model.subtitles.count == 1)
-        #expect(model.subtitles[0].id == blankAddRow.id)
-        #expect(model.subtitles[0].start == 0.0)
-        #expect(model.subtitles[0].end == 2.0)
-        #expect(model.subtitles[0].text == "Previous")
-        #expect(model.statusMessage == AppUIStrings.subtitleSegmentsMergedMessage)
+        #expect(model.subtitles == [previous.updatingTiming(start: 0, end: 2)])
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [previous, blank])
     }
 
     @Test func overwriteSubtitleProposalUsesPreviewRowsForCoveredGrowth() {
@@ -3999,5 +3976,180 @@ extension ContentViewModelTests {
 
         let orderedNonGapSubtitles = displayedSubtitles.filter { !$0.isGap }
         #expect(orderedNonGapSubtitles.map(\.id) == [errorA.id, errorB.id, nonError.id, clean.id])
+    }
+}
+
+@MainActor
+@Suite(.serialized)
+struct UnifiedSubtitleGapTests {
+    private func editor(_ rows: [SubtitleSegment], fps: Double = 30) -> ContentViewModel {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 4, currentFrame: 0, totalFrames: Int((4 * fps).rounded()),
+            fps: fps, resolution: .zero, sourceName: "gaps.mp4"
+        )
+        model.subtitles = rows
+        return model
+    }
+
+    private let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "앞", speaker: "00")
+    private let last = SubtitleSegment(index: 3, start: 3, end: 4, text: "뒤", speaker: "01")
+
+    @Test func legacyEmptyDraftCancelAndKeyboardSeedPreserveTheDocument() throws {
+        let old = SubtitleSegment(index: 2, start: 1, end: 3, text: " \u{200B}\u{FEFF}", speaker: "02")
+        let model = editor([first, old, last])
+        let original = model.subtitles
+        #expect(model.addSubtitleFromSilenceSegment(old) == old.id)
+        model.updateSubtitleText(for: old.id, to: "ㅎ", isComposing: true)
+        model.updateSubtitleText(for: old.id, to: "")
+        #expect(model.subtitles == original)
+        #expect(model.subtitleUndoCount == 0)
+        let literal = AppUIStrings.newSubtitleText
+        let id = try #require(model.addSubtitleFromSilenceSegment(old.updatingText(literal, retainingGap: true)))
+        let inserted = try #require(model.subtitles.first { $0.id == id })
+        #expect(!inserted.isGap && inserted.text == literal && inserted.speaker == old.speaker)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == original)
+        let data = try JSONEncoder().encode(old)
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["isGap"] as? Bool == false)
+        #expect(try JSONDecoder().decode(SubtitleSegment.self, from: data) == old)
+    }
+
+    @Test func recognitionPlaceholderCannotBeClosedOrTrimmed() {
+        let pending = SubtitleSegment(index: 2, start: 1, end: 3, text: "", isGap: true,
+                                      source: ContentViewModel.whisperProgressivePlaceholderSourceLabel)
+        let model = editor([first, pending, last])
+        model.whisperProgressivePlaceholderSegmentIDs = [pending.id]
+        model.deleteSubtitleRow(for: pending.id)
+        model.beginSubtitleBoundaryDrag(segmentID: pending.id, edge: .end, behavior: .singleEdge)
+        model.finishSubtitleBoundaryDrag(segmentID: pending.id, edge: .end, behavior: .singleEdge, targetFrame: 70)
+        #expect(model.addSubtitleFromSilenceSegment(pending) == nil)
+        #expect(model.subtitles == [first, pending, last])
+        #expect(model.subtitleUndoCount == 0)
+    }
+
+    @Test func implicitHoleAndLegacyEmptyRowsCloseTogetherUntilAnAuthoredSeam() throws {
+        let manual = SubtitleSegment(index: 2, start: 1.5, end: 2, text: "\t")
+        let model = editor([first, manual, last])
+        let generated = try #require(model.timelineSubtitles.first { $0.isGap && $0.start == 1 })
+        model.deleteSilenceSegment(generated)
+        #expect(model.subtitles == [first.updatingTiming(start: 0, end: 3), last])
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, manual, last])
+
+        let a = SubtitleSegment(index: 11, start: 1, end: 1.5, text: "", isGap: true)
+        let b = SubtitleSegment(index: 12, start: 1.5, end: 2.5, text: "", isGap: true)
+        let c = SubtitleSegment(index: 13, start: 2.5, end: 3, text: "", isGap: true)
+        let split = editor([first, a, b, c, last])
+        split.deleteSubtitleRow(for: b.id)
+        #expect(split.subtitles == [first, a.updatingTiming(start: 1, end: 2.5), c, last])
+        #expect(split.undoSubtitleEdit())
+        #expect(split.subtitles == [first, a, b, c, last])
+    }
+
+    @Test func legacyVideoOnlyRowOpensCleanAndCannotBeClosedByItself() {
+        let placeholder = SubtitleSegment(index: 1, start: 0, end: 4, text: "", source: "video_only_project_placeholder")
+        let model = editor([placeholder])
+        let baseline = SubtitleSavedChangeBaseline([placeholder])
+        #expect(model.timelineSubtitles.count == 1)
+        #expect(model.timelineSubtitles.first?.isGap == true)
+        #expect(baseline.changes(in: model.timelineSubtitles).changedSegmentCount == 0)
+        model.deleteSubtitleRow(for: placeholder.id)
+        #expect(model.subtitles == [placeholder])
+        #expect(model.subtitleUndoCount == 0)
+    }
+
+    @Test func trimmingOneVacancyDoesNotStoreDistantProjectedHoles() throws {
+        let a = SubtitleSegment(index: 1, start: 0, end: 0.5, text: "A")
+        let b = SubtitleSegment(index: 2, start: 0.7, end: 1, text: "B")
+        let gap = SubtitleSegment(index: 3, start: 1, end: 3, text: "", isGap: true)
+        let c = SubtitleSegment(index: 4, start: 3, end: 4, text: "C")
+        let model = editor([a, b, gap, c])
+        let original = model.subtitles
+        let virtual = try #require(model.timelineSubtitles.first { $0.isGap && $0.id != gap.id })
+        model.beginSubtitleBoundaryDrag(segmentID: gap.id, edge: .end, behavior: .singleEdge)
+        model.finishSubtitleBoundaryDrag(segmentID: gap.id, edge: .end, behavior: .singleEdge, targetFrame: 70)
+        #expect(model.subtitles == [a, b, gap.updatingTiming(startFrame: 30, endFrame: 70, fps: 30), c])
+        #expect(model.timelineSubtitles.contains { $0.id == virtual.id })
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == original)
+    }
+
+    @Test func blankAndStoredAndAutomaticCloseTheSameRange() throws {
+        for kind in 0...2 {
+            let middle = SubtitleSegment(index: 2, start: 1, end: 3, text: kind == 1 ? " \n" : "", isGap: kind == 2)
+            let model = editor(kind == 0 ? [first, last] : [first, middle, last])
+            let before = model.subtitles
+            let target = try #require(model.timelineSubtitles.first { $0.start == 1 })
+            #expect(target.isGap)
+            model.deleteSubtitleRow(for: target.id)
+            #expect(model.subtitles == [first.updatingTiming(start: 0, end: 3), last])
+            #expect(model.subtitleUndoCount == 1)
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == before)
+            #expect(model.redoSubtitleEdit())
+            #expect(model.subtitles.first?.end == 3)
+        }
+    }
+
+    @Test func clearThenResizeAndUndoPreservesTimingAndSpeaker() throws {
+        let middle = SubtitleSegment(index: 2, start: 1, end: 3, text: "가운데", speaker: "02")
+        let model = editor([first, middle, last])
+        _ = model.timelineSubtitles
+        model.updateSubtitleText(for: middle.id, to: "")
+        let cleared = try #require(model.timelineSubtitles.first { $0.id == middle.id })
+        #expect(cleared.isGap)
+        #expect(cleared.speaker == middle.speaker)
+        model.beginSubtitleBoundaryDrag(segmentID: middle.id, edge: .end, behavior: .singleEdge)
+        model.finishSubtitleBoundaryDrag(segmentID: middle.id, edge: .end, behavior: .singleEdge, targetFrame: 70)
+        let trimmed = try #require(model.subtitles.first { $0.id == middle.id })
+        #expect(FrameClockSync.segmentFrameRange(for: trimmed, fps: 30) == 30...70)
+        #expect(model.subtitles.last == last)
+        #expect(model.timelineSubtitles.contains { $0.isGap && FrameClockSync.segmentFrameRange(for: $0, fps: 30) == 70...90 })
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[1].isGap)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, middle, last])
+    }
+
+    @Test func oneFrameCloseNeverPadsAcrossNextCaption() throws {
+        for fps in [24_000.0/1_001, 30_000.0/1_001, 30, 60_000.0/1_001] {
+            let left = first.updatingTiming(startFrame: 0, endFrame: 1, fps: fps)
+            let right = last.updatingTiming(startFrame: 2, endFrame: 60, fps: fps)
+            let model = editor([left, right], fps: fps)
+            let gap = try #require(model.timelineSubtitles.first { $0.isGap })
+            model.deleteSubtitleRow(for: gap.id)
+            #expect(model.subtitles.first?.end == right.start)
+            #expect(model.subtitles.last == right)
+        }
+    }
+
+    @Test func changingOnlyTheRoleIsDirtyInEveryComparison() {
+        let gap = SubtitleSegment(id: first.id, index: 1, start: 0, end: 1, text: "", isGap: true)
+        let saved = SubtitleSavedChangeBaseline([first])
+        let comparisons = [
+            saved.changes(in: [gap]),
+            saved.changes(in: [gap], updating: .empty, changedSegmentIDs: [first.id]),
+            saved.changes(from: [first], to: [gap], updating: .empty, beforeRange: 0..<1, afterRange: 0..<1),
+            saved.changes(from: [first], updating: .empty, beforeRange: 0..<1, inserted: [gap])
+        ]
+        for change in comparisons { #expect(change.changedSegmentCount == 1) }
+    }
+
+    @Test func exportedTimesAndOmittedRowsMatchMetadata() throws {
+        let rows = [first.updatingTiming(startFrame: 0, endFrame: 1, fps: 30),
+                    SubtitleSegment(index: 2, start: 1, end: 2, text: "\u{200B}"), last]
+        let model = editor(rows)
+        let parsed = SRTParser.parse(model.srtExportContent(for: .plain))
+        let metadata = try #require(model.subtitleMetadataSidecarSnapshot)
+        #expect(parsed.count == 2)
+        #expect(metadata.segments.count == 2)
+        let restored = metadata.applying(to: parsed)
+        #expect(restored.didApplySegmentMetadata)
+        #expect(restored.subtitles.map(\.speaker) == [first.speaker, last.speaker])
+        let bundle = try model.makeManualAIReviewBundle()
+        let checked = model.validateManualAIReviewSRTImport(bundle.subtitlesSRT, projectChecksum: bundle.manifest.projectChecksum, manifest: bundle.manifest)
+        #expect(checked.accepted)
     }
 }

@@ -769,6 +769,8 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 
 #### 2A. iPad
 
+- [ ] GAPUNI1228 · On a duplicate legacy project, check empty cue and gap handles, split and close, Undo/Redo, Korean replacement typing and cancelling `+` with both keyboards. Reopen after saving and compare caption boundaries and media playback.
+
 - [ ] **THEMEQ1227** Check dark, light, both split directions and a saved
   custom theme on the next approved build. Compare black/white subtitle colour
   values, chapter copy states, marker counts, grid/adjust/rotate, handwriting,

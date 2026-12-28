@@ -88,7 +88,7 @@ extension ContentViewModel {
 
         if current.isGap {
             diagnosticOutcome = "empty_gap"
-            guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            guard !isComposing, !SubtitleSegment.isVacant(newText) else {
                 return
             }
             diagnosticOutcome = "gap_conversion_rejected"
@@ -123,6 +123,23 @@ extension ContentViewModel {
             if !isComposing, subtitleEditHistory.compositionEntrySegmentID == segmentID {
                 subtitleEditHistory.setCompositionEntrySegmentID(nil)
             }
+            return
+        }
+
+        if SubtitleSegment.isVacant(newText) {
+            // The text views retain an empty/marked draft until the user
+            // commits. A role change needs a structural cache + undo update.
+            guard !isComposing else { return }
+            let before = subtitles
+            var updated = before
+            updated[index] = current.updatingText("")
+            let range = index..<(index + 1)
+            subtitleEditHistory.setCompositionEntrySegmentID(nil)
+            whisperLowConfidenceSegmentIDs.remove(segmentID)
+            commitSubtitles(updated, replacingBeforeRange: range)
+            registerSubtitleEdit(before: before, beforeRange: range, afterRange: range)
+            markWhisperProgressiveInteractiveEditActive()
+            diagnosticOutcome = "cleared_to_gap"
             return
         }
 
@@ -757,7 +774,8 @@ extension ContentViewModel {
             index: nextIndex,
             start: start,
             end: end,
-            text: AppUIStrings.newSubtitleText,
+            text: "",
+            isGap: true,
             source: SubtitleSegment.manualAddRowSource
         )
         subtitles.append(newSegment)

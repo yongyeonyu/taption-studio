@@ -232,8 +232,7 @@ import Testing
             }
         }
         print("SWEEP boundary_silence \(tally.summary)")
-        // SEGEDT1130 R2: a silence row the ripple shrinks below 0.1 s is
-        // removed, not padded back over the subtitle.
+        // Positive intervals survive at frame precision without padding over a neighbour.
         #expect(tally.kinds.isEmpty, "\(tally.summary)")
     }
 
@@ -318,7 +317,7 @@ import Testing
                     _ = model.convertSilenceSegmentToSubtitle(silence, text: "New")
                 }
                 Self.run(fixture, label: "silence_add@\(at)", tally: &tally, keepsRealRows: false) { model in
-                    _ = model.addSubtitleFromSilenceSegment(silence)
+                    _ = model.addSubtitleFromSilenceSegment(silence.updatingText("New"))
                 }
             }
         }

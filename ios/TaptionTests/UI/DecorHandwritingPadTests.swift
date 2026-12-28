@@ -331,8 +331,8 @@ struct DecorHandwritingPadTests {
         #expect(Set(categorized) == Set(DecorEmojiPack.assets))
         for category in DecorEmojiPack.stickerCategories {
             let assets = DecorEmojiPack.assets(in: category)
-            #expect((78...98).contains(assets.count), "\(category) has \(assets.count) stickers")
-            #expect(assets.suffix(48).allSatisfy { $0.hasPrefix(category.rawValue + "_edition_") })
+            #expect(assets.count >= 62, "\(category) has \(assets.count) stickers")
+            #expect(assets.suffix(32).allSatisfy { $0.hasPrefix(category.rawValue + "_edition_") })
             let templates = DecorEmojiPack.templates(in: category)
             #expect(!assets.isEmpty)
             #expect(templates.count == assets.count)
@@ -347,6 +347,45 @@ struct DecorHandwritingPadTests {
         }
     }
 
+    @Test func characterCombinationsStayOutOfOrdinaryThemes() {
+        let all = Set(DecorEmojiPack.assets)
+        let mixes = DecorEmojiPack.combinations
+        #expect(mixes.count == 16)
+        #expect(DecorEmojiPack.assets(in: .pals).starts(with: DecorEmojiPack.characters))
+        #expect(!DecorEmojiPack.assets(in: .journey).contains("journey_edition_00"))
+        #expect(DecorEmojiPack.assets(in: .lines).first == "lines_clean_00")
+        for (index, row) in mixes.enumerated() {
+            #expect(row.count == 30)
+            for item in row {
+                guard case .image(let image) = item.content,
+                      case .bundled(let pack, let asset) = image.source else {
+                    Issue.record("Mix must be an existing bundled image")
+                    continue
+                }
+                #expect(pack == "studio")
+                #expect(asset.hasSuffix(String(format: "_edition_%02d", index)))
+                #expect(!all.contains(asset))
+                #expect(item.id == "builtin.studio." + asset)
+            }
+        }
+        #expect(Set(mixes.flatMap { $0 }.map(\.id)).count == 480)
+    }
+
+    @Test func regionalStickersAreSearchableAndPersistByPlaceID() throws {
+        let all = DecorPlaces.matches(region: "", query: " ")
+        #expect(DecorPlaces.regions.count == 18)
+        #expect(all.count == 777)
+        #expect(Set(all.map(\.template.id)).count == all.count)
+        #expect(DecorPlaces.matches(region: "abroad", query: "").count == 155)
+        #expect(DecorPlaces.matches(region: "jeju", query: "한라산").contains { $0.key == "kr_hallasan" })
+        #expect(DecorPlaces.matches(region: "seoul", query: "한라산").isEmpty)
+        let paris = try #require(DecorPlaces.matches(region: "", query: " paris ").first { $0.key == "intl_fr_paris" })
+        #expect(DecorPlaces.matches(region: "abroad", query: "france").contains { $0.key == paris.key })
+        #expect(paris.template.id == "builtin.studio.place_intl_fr_paris")
+        let data = try JSONEncoder().encode(paris.template)
+        #expect(try JSONDecoder().decode(DecorTemplate.self, from: data) == paris.template)
+    }
+
     /// Previously saved stickers still use the original bundle identifiers.
     @Test func existingFluentStickerStillLoadsOutsideTheNewMenu() {
         let old = DecorImageProvider.shared.image(
@@ -356,8 +395,11 @@ struct DecorHandwritingPadTests {
     }
 
     @Test func everyListedEmojiLoadsFromTheBundle() {
-        #expect(DecorEmojiPack.assets.count == 3641)
-        let missing = DecorEmojiPack.assets.filter { asset in
+        let keys = DecorEmojiPack.assets + DecorEmojiPack.combinations.flatMap { row in
+            row.map { String($0.id.dropFirst("builtin.studio.".count)) }
+        }
+        #expect(keys.count == 3789)
+        let missing = keys.filter { asset in
             DecorImageProvider.shared.image(
                 for: .bundled(pack: DecorEmojiPack.pack, asset: asset), elapsedFrames: 0, framesPerSecond: 30) == nil
         }

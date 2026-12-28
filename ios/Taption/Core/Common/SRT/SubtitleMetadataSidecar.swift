@@ -87,9 +87,15 @@ nonisolated struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
         for subtitles: [SubtitleSegment],
         styleSettings: SubtitleStyleSettings
     ) -> SubtitleMetadataSidecar? {
+        snapshot(outputCues: SRTFormatter.outputCues(subtitles), styleSettings: styleSettings)
+    }
+
+    static func snapshot(
+        outputCues: [SubtitleSegment],
+        styleSettings: SubtitleStyleSettings
+    ) -> SubtitleMetadataSidecar? {
         let normalizedStyle = styleSettings.normalized
-        let storedSegments = subtitles
-            .filter { !$0.isGap }
+        let storedSegments = outputCues
             .enumerated()
             .map { offset, segment in
                 StoredSegmentMetadata(cueIndex: offset + 1, segment: segment)

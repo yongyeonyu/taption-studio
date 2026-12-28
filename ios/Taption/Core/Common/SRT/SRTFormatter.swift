@@ -8,35 +8,39 @@ enum SRTFormatter {
         styleSettings: SubtitleStyleSettings? = nil,
         emphasis: SubtitleEmphasis = .empty
     ) -> String {
-        guard !segments.isEmpty else { return "" }
+        formatOutput(outputCues(segments), speakerColorMode: speakerColorMode,
+                     styleSettings: styleSettings, emphasis: emphasis)
+    }
 
-        var blocks: [String] = []
-        blocks.reserveCapacity(segments.count)
-        let exportCueIndexByID = SubtitleSegmentIndexing.exportCueIndexByID(
-            for: segments,
-            shouldInclude: shouldFormat
-        )
-
-        // REVIEW1128 #8: a cue shorter than the 0.1 s minimum is padded, but
-        // never past the start of the next exported cue (typing-effect rows
-        // are 1 to 3 frames long and overlapped their successors).
-        let exported = segments.filter { exportCueIndexByID[$0.id] != nil }
-        for (position, segment) in exported.enumerated() {
-            guard let cueIndex = exportCueIndexByID[segment.id] else { continue }
-            let nextStart = position + 1 < exported.count ? exported[position + 1].start : nil
-            blocks.append(
-                formatCue(
-                    index: cueIndex,
-                    segment: segment,
-                    nextCueStart: nextStart,
-                    speakerColorMode: speakerColorMode,
-                    styleSettings: styleSettings,
-                    emphasis: emphasis.spans(for: segment.id)
-                )
-            )
+    /// One ordered list for the text file, per-cue metadata and review import.
+    /// Padding is capped by the next *emitted* cue. Never retime the document.
+    nonisolated static func outputCues(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
+        let visible = segments.filter(shouldFormat)
+        return visible.enumerated().map { offset, row in
+            let next = offset + 1 < visible.count ? visible[offset + 1].start : nil
+            let start = max(0, row.start.isFinite ? row.start : 0)
+            let end = normalizedEndTime(row.end, start: start, nextCueStart: next)
+            if row.index == offset + 1, row.start == start, row.end == end { return row }
+            return row.relocatingForClipReorder(id: row.id, index: offset + 1, start: start, end: end)
         }
+    }
 
-        return blocks.joined(separator: "\n\n")
+    nonisolated static func formatOutput(
+        _ cues: [SubtitleSegment],
+        speakerColorMode: SRTSpeakerColorMode,
+        styleSettings: SubtitleStyleSettings?,
+        emphasis: SubtitleEmphasis
+    ) -> String {
+        cues.enumerated().map { offset, segment in
+            formatCue(
+                index: offset + 1,
+                segment: segment,
+                nextCueStart: offset + 1 < cues.count ? cues[offset + 1].start : nil,
+                speakerColorMode: speakerColorMode,
+                styleSettings: styleSettings,
+                emphasis: emphasis.spans(for: segment.id)
+            )
+        }.joined(separator: "\n\n")
     }
 
     nonisolated static func formatCue(

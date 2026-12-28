@@ -88,8 +88,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 timingHighlightedIDs.insert(segment.id)
             }
 
-            guard !segment.isGap else { continue }
-            if segment.text != baseline.text {
+            if segment.isGap != baseline.isGap || (!segment.isGap && segment.text != baseline.text) {
                 textChangedIDs.insert(segment.id)
             }
 
@@ -165,8 +164,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
             }
-            guard !segment.isGap else { continue }
-            if segment.text != baseline.text {
+            if segment.isGap != baseline.isGap || (!segment.isGap && segment.text != baseline.text) {
                 textChangedIDs.insert(segment.id)
             }
             if segment.speaker != baseline.speaker
@@ -239,8 +237,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
             }
-            guard !segment.isGap else { continue }
-            if segment.text != baseline.text {
+            if segment.isGap != baseline.isGap || (!segment.isGap && segment.text != baseline.text) {
                 textChangedIDs.insert(segment.id)
             }
             if segment.speaker != baseline.speaker
@@ -306,8 +303,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)
             }
-            guard !segment.isGap else { continue }
-            if segment.text != baseline.text {
+            if segment.isGap != baseline.isGap || (!segment.isGap && segment.text != baseline.text) {
                 textChangedIDs.insert(segment.id)
             }
             if segment.speaker != baseline.speaker

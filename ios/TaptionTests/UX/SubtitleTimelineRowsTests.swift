@@ -536,16 +536,12 @@ struct SubtitleTimelineRowsTests {
             source: SubtitleSegment.manualAddRowSource
         )
 
-        let proposal = SubtitleSegmentMergeProposal.resolve(
-            from: [previous, blankAddRow],
-            segmentID: blankAddRow.id,
-            edge: .start,
-            behavior: .singleEdge,
-            targetFrame: 0,
-            fps: 30,
-            totalFrames: 90
+        #expect(blankAddRow.isGap)
+        let proposal = SubtitleSegmentMergeProposal.resolveForKeyboardMerge(
+            from: [previous, blankAddRow], segmentID: blankAddRow.id, target: .previous,
+            fps: 30, totalFrames: 90
         )
-
+        #expect(proposal?.keepSegmentID == previous.id)
         #expect(proposal?.mergeSegmentIDs.left == previous.id)
         #expect(proposal?.mergeSegmentIDs.right == blankAddRow.id)
         #expect(proposal?.isMergeOnly == true)

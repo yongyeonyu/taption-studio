@@ -13,7 +13,25 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
     /// Presentation-only avatar metadata aligned with the visible speaker
     /// lines. It never participates in subtitle text, timing or diarization.
     let speakerAvatarLinePerformances: [SpeakerAvatarCuePerformance?]?
-    let isGap: Bool
+    // Native projects can contain an old empty cue with isGap=false.
+    // Keep its wire value on a no-op save, but give every editing consumer
+    // the same effective role. Nonempty gap text can be an uncommitted key seed.
+    let storedAsGap: Bool
+    var isGap: Bool { storedAsGap || Self.isVacant(text) }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, index, start, end, text, speaker, speakerLineAssignments
+        case speakerAvatarLinePerformances, source
+        case storedAsGap = "isGap"
+    }
+
+    static func isVacant(_ text: String) -> Bool {
+        // Stop at the first visible scalar. Keep spacing, emoji sequences and
+        // multi-line text art byte-for-byte in the document.
+        text.unicodeScalars.allSatisfy {
+            $0.properties.isWhitespace || $0.value == 0x200B || $0.value == 0xFEFF
+        }
+    }
     let source: String?
 
     var detail: String? {
@@ -21,7 +39,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
     }
 
     var isBlankSubtitle: Bool {
-        !isGap && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !storedAsGap && Self.isVacant(text)
     }
 
     var isBlankManualAddRow: Bool {
@@ -56,7 +74,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         self.speakerAvatarLinePerformances = normalizedPerformances?.contains(where: { $0 != nil }) == true
             ? normalizedPerformances
             : nil
-        self.isGap = isGap
+        self.storedAsGap = isGap
         self.source = source
     }
 
@@ -86,7 +104,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         )
     }
 
-    func updatingText(_ newText: String, source newSource: String? = nil) -> SubtitleSegment {
+    func updatingText(_ newText: String, source newSource: String? = nil, retainingGap: Bool = false) -> SubtitleSegment {
         SubtitleSegment(
             id: id,
             index: index,
@@ -96,7 +114,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
             speakerAvatarLinePerformances: speakerAvatarLinePerformances,
-            isGap: isGap,
+            isGap: storedAsGap || (retainingGap && isGap),
             source: newSource ?? source
         )
     }
@@ -118,7 +136,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             speaker: normalizedSpeaker,
             speakerLineAssignments: resolvedAssignments,
             speakerAvatarLinePerformances: speakerAvatarLinePerformances,
-            isGap: isGap,
+            isGap: storedAsGap,
             source: source
         )
     }
@@ -141,7 +159,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             speaker: assignments.first(where: { SpeakerPresentation.normalizedStoredSpeaker($0) != nil }) ?? nil,
             speakerLineAssignments: assignments,
             speakerAvatarLinePerformances: speakerAvatarLinePerformances,
-            isGap: isGap,
+            isGap: storedAsGap,
             source: source
         )
     }
@@ -191,7 +209,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
             speakerAvatarLinePerformances: performances,
-            isGap: isGap,
+            isGap: storedAsGap,
             source: source
         )
     }
@@ -206,7 +224,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
             speakerAvatarLinePerformances: speakerAvatarLinePerformances,
-            isGap: isGap,
+            isGap: storedAsGap,
             source: source
         )
     }
@@ -245,7 +263,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
         speaker = sourceSegment.speaker
         speakerLineAssignments = sourceSegment.speakerLineAssignments
         speakerAvatarLinePerformances = sourceSegment.speakerAvatarLinePerformances
-        isGap = sourceSegment.isGap
+        storedAsGap = sourceSegment.storedAsGap
         source = sourceSegment.source
     }
 
@@ -261,7 +279,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
             speakerAvatarLinePerformances: speakerAvatarLinePerformances,
-            isGap: isGap,
+            isGap: storedAsGap,
             source: source
         )
     }
@@ -284,7 +302,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
             speakerAvatarLinePerformances: speakerAvatarLinePerformances,
-            isGap: isGap,
+            isGap: storedAsGap,
             source: source
         )
     }
@@ -308,7 +326,7 @@ nonisolated struct SubtitleSegment: Identifiable, Equatable, Codable, Sendable {
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
             speakerAvatarLinePerformances: speakerAvatarLinePerformances,
-            isGap: isGap,
+            isGap: storedAsGap,
             source: source
         )
     }

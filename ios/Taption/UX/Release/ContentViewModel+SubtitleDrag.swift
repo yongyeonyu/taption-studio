@@ -24,6 +24,7 @@ extension ContentViewModel {
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary
     ) {
+        guard !whisperProgressivePlaceholderSegmentIDs.contains(segmentID) else { return }
         PerformanceInteractionIntervalRecorder.shared.begin(.drag)
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "boundary_drag_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "boundary_drag_started")
@@ -86,6 +87,7 @@ extension ContentViewModel {
     }
 
     func beginSubtitleSegmentMove(segmentID: UUID) {
+        guard !whisperProgressivePlaceholderSegmentIDs.contains(segmentID) else { return }
         let moveRows = subtitleSegmentMoveTimelineRows(segmentID: segmentID)
         guard moveRows.contains(where: { $0.id == segmentID }) else { return }
         PerformanceInteractionIntervalRecorder.shared.begin(.drag)
@@ -480,12 +482,30 @@ extension ContentViewModel {
         )
     }
 
+    /// Gap gestures project all holes for snapping. Unchanged holes outside
+    /// the edit must remain derived, without a new persistent ID or index.
+    private func boundaryRowsForStorage(
+        _ adjusted: [SubtitleSegment], source: [SubtitleSegment], before: [SubtitleSegment]
+    ) -> [SubtitleSegment] {
+        guard source.count > before.count else { return adjusted }
+        let stored = Set(before.map(\.id))
+        var derived: [UUID: SubtitleSegment] = [:]
+        for row in source where row.isGap && !stored.contains(row.id) {
+            derived[row.id] = row
+        }
+        return adjusted.filter { row in
+            guard row.isGap, let prior = derived[row.id] else { return true }
+            return row.start != prior.start || row.end != prior.end
+        }
+    }
+
     func finishSubtitleBoundaryDrag(
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
         targetFrame: Int
     ) {
+        guard !whisperProgressivePlaceholderSegmentIDs.contains(segmentID) else { return }
         defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
         // The strip is the only caller and it speaks drawn frames, while the
         // source rows and every write below are stored ones. Translate once, here,
@@ -586,9 +606,9 @@ extension ContentViewModel {
             return
         }
         guard commitSubtitleDragRows(
-            rows,
+            boundaryRowsForStorage(rows, source: source, before: canonicalBefore),
             before: canonicalBefore,
-            rowsAlreadyPreservePersistentIndices: directAdjustment != nil
+            rowsAlreadyPreservePersistentIndices: directAdjustment != nil && source.count == canonicalBefore.count
         ) else {
             emitContentBoundaryAdjustmentSummary(
                 status: "source_projection_failed_closed"
@@ -842,7 +862,8 @@ extension ContentViewModel {
         let overwrittenSegmentIDs = before
             .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
             .map(\.id)
-        guard commitSubtitleDragRows(rows, before: before) else { return nil }
+        let staged = boundaryRowsForStorage(rows, source: source, before: before)
+        guard commitSubtitleDragRows(staged, before: before) else { return nil }
         selectedSubtitleID = segmentID
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
         logAutomation(

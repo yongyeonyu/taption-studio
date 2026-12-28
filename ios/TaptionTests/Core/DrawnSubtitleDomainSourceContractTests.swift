@@ -74,7 +74,7 @@ struct DrawnSubtitleDomainSourceContractTests {
         #expect(!backup.contains("srtExportDocument.content"))
 
         let model = try EditorSourceContractReader.read("Taption/UI/Release/ContentViewModel.swift")
-        let persisted = try Self.body(of: "private var exportedSubtitlesForPersistence", in: model)
+        let persisted = try Self.body(of: "var exportedSubtitlesForPersistence", in: model)
         #expect(persisted.contains("correctedStoredSubtitlesForCurrentFPS()"))
     }
 

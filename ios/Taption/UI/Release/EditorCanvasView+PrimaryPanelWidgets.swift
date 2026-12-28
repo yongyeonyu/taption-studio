@@ -89,7 +89,7 @@ extension EditorCanvasView {
             onDeleteRow: onDeleteSubtitleRow,
             onDeleteSilenceSegment: onDeleteSilenceSegment,
             onSplitSilenceSegment: onSplitSilenceSegment,
-            onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
+            onAddSubtitleFromSilenceSegment: beginVacancyDraft,
             onCloseSubtitles: {
                 guard editorMode.activeEditingSession == nil else {
                     commitSubtitleEditingDraftPreservingSession(

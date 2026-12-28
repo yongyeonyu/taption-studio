@@ -120,7 +120,6 @@ extension ContentViewModel {
         // hidden ones included, so projecting onto the drawn timeline would drop
         // a hidden clip's rows and slide the rest under the wrong footage.
         let correctedSubtitles = correctedStoredSubtitlesForCurrentFPS()
-        let createdVideoOnlyBlankSubtitle = correctedSubtitles.isEmpty
         let subtitles = Self.projectSubtitlesForFCPXMLSave(
             correctedSubtitles,
             videoDuration: video.duration
@@ -245,7 +244,7 @@ extension ContentViewModel {
             // autosave never commits over a newer save). The baseline is captured
             // HERE (the state the snapshot holds); edits made while publishing
             // stay dirty.
-            var baseline = captureSaveBaseline()
+            let baseline = captureSaveBaseline()
             let outcome = try await FinalierProjectStore.publishInCaptureOrder(snapshot: saveSnapshot)
             // The generation is durable either way; only this session's state
             // is left alone when the project was deleted or swapped meanwhile.
@@ -269,13 +268,6 @@ extension ContentViewModel {
                         "status": .string("working_set_adopted")
                     ]
                 )
-            }
-            if createdVideoOnlyBlankSubtitle, self.subtitles.isEmpty, let blankSubtitle = subtitles.first {
-                self.subtitles = subtitles
-                selectedSubtitleID = blankSubtitle.id
-                // The placeholder IS the saved subtitle state.
-                baseline.subtitles = self.subtitles
-                baseline.subtitleBaseline = SubtitleSavedChangeBaseline(timelineSubtitles)
             }
             // Owner B3 (07-18): the recent card shows the PROJECT display name
             // (basename, extension stripped), NOT the linked video filename, so it
@@ -325,7 +317,6 @@ extension ContentViewModel {
                     "clip_count": .int(outcome.clipCount),
                     "subtitle_count": .int(outcome.subtitleCount),
                     "conflict_head_count": .int(outcome.conflictHeadCount),
-                    "created_video_only_blank_subtitle": .bool(createdVideoOnlyBlankSubtitle),
                     "status": .string("ok")
                 ]
             )
@@ -449,16 +440,9 @@ extension ContentViewModel {
         _ subtitles: [SubtitleSegment],
         videoDuration: TimeInterval
     ) -> [SubtitleSegment] {
-        guard subtitles.isEmpty else { return subtitles }
-        return [
-            SubtitleSegment(
-                index: 1,
-                start: 0,
-                end: max(0.1, videoDuration),
-                text: "",
-                source: "video_only_project_placeholder"
-            )
-        ]
+        // Video duration lives in the clip records. Its empty lane is
+        // projected on open, just as it was before the first save.
+        subtitles
     }
 
     /// The name shown for the saved project in the Project menu / Recent list.

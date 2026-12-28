@@ -21,6 +21,7 @@ import everyday
 import finishes
 import collection
 import editions
+import precision
 
 ORDER = "foil neon pixel party winter moods memo bubbles social tech effects shapes lines letters digits pointers arrows rating vlog fashion diary journey love meals seasons cute fun sketch pals focus frames labels studio weather outdoor cafe dessert botanic playtime sports music workshop cosmos".split()
 ROOT = Path("ios/Taption")
@@ -106,6 +107,7 @@ def build():
         assert len(keys) == (0 if category == "bubbles" else 48)
         for asset in sorted(keys):
             items[asset]().save(OUTPUT / f"decor_studio_{asset}.png", compress_level=3)
+    precision.write(OUTPUT)
     CATALOG.write_text("\n".join(lines + ["    ]", "}", ""]))
 
 

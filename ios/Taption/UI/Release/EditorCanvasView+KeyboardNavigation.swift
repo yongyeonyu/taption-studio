@@ -161,6 +161,9 @@ extension EditorCanvasView {
         // created subtitle-editor row never observes a focus transition until
         // the user drags.
         beginNormalSubtitleEditTextFocus(to: effectiveSegmentID, isGap: effectiveIsGap)
+        if effectiveIsGap {
+            textInputNavigationController.armKeyboardRetentionInput(for: effectiveSegmentID)
+        }
 
         if !effectiveIsGap, effectiveMode.editingTimelineSubtitleID == effectiveSegmentID {
             scheduleDeferredSubtitleEditTextFocus(

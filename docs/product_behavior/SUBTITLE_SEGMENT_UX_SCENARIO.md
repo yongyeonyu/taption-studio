@@ -143,8 +143,22 @@ tested once, so adjacent blocks never create a doubled boundary. Moving its
 diamond changes only the shared boundary; the two outer boundaries stay fixed.
 A detached diamond changes only the selected subtitle's corresponding edge.
 
-Silence segments are first-class ordered items. A tap on `+` adds a subtitle;
-a `0.4 s` body or boundary-arrow hold begins the same fixed-duration Reorder as
+An interval without a caption can still contain audio. The editor treats
+computed gaps, stored silence segments and committed empty cues alike.
+Opening a legacy project preserves the original row IDs, bounds and wire flags.
+Video-only projects derive the empty lane from the media duration.
+
+Tapping `+` starts a draft. The first committed visible text creates a cue.
+Leaving the draft empty adds no undo step. Clearing a cue takes effect when
+the input session commits, preserving its bounds. Recognition placeholders
+belong to the running job until it finishes.
+
+Deleting an isolated gap extends the preceding caption to the next start or
+the end of the lane. At the beginning it extends the first caption back to
+zero. An empty track has no caption to extend. Deleting a split gap joins
+only the adjacent seam. These operations preserve clip and audio timing.
+
+A `0.4 s` body or boundary-arrow hold begins the same fixed-duration Reorder as
 a real subtitle.
 When the playhead is inside a silence segment, that segment keeps its silence
 fill and `+` while its outline uses the exact active real-subtitle outline

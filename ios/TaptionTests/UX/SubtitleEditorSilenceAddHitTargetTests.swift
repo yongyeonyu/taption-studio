@@ -242,7 +242,7 @@ struct SubtitleEditorSilenceAddHitTargetTests {
     /// subtitle. The surface routes to `addSubtitleFromSilenceSegment`, which
     /// is the same document commit, undo entry and frame range the shipping
     /// row's button uses — published once, on the tap's own turn.
-    @Test func OneTapCommitsThePlaceholderThroughTheCanonicalPath() {
+    @Test func OneTapSelectsTheDraftAndTypingCommitsOnce() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -290,13 +290,12 @@ struct SubtitleEditorSilenceAddHitTargetTests {
         fixture.host.performGapAdd(target)
 
         withExtendedLifetime(cancellable) {
+            #expect(publishCount == 0)
+            #expect(model.selectedSubtitleID == gap.id)
+            #expect(!model.canUndoSubtitleEdit)
+            model.updateSubtitleText(for: gap.id, to: "새 본문")
             #expect(publishCount == 1)
-            #expect(model.subtitles.contains { !$0.isGap && $0.text == AppUIStrings.newSubtitleText })
-            #expect(
-                model.subtitles.filter {
-                    $0.text == AppUIStrings.newSubtitleText
-                }.count == 1
-            )
+            #expect(model.subtitles.filter { $0.text == "새 본문" }.count == 1)
         }
     }
 

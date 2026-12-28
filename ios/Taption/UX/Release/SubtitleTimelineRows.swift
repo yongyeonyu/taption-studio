@@ -298,10 +298,7 @@ enum SubtitleTimelineRows {
     /// SEGEDT1130 switch for the negative check of the stored-silence rules.
     static let fitsStoredSilenceRows = true
 
-    /// SEGEDT1130: `updatingTiming(start:end:)` pads every row to 0.1 s. A
-    /// stored silence row an edit shrank below that would be padded back over
-    /// the subtitle beside it, so it is removed instead; the derived timeline
-    /// shows the remaining hole as silence.
+    /// A split or trimmed vacancy can be exactly one project frame.
     static func storedSilenceRowSurvives(
         _ row: SubtitleSegment,
         startFrame: Int,
@@ -309,13 +306,12 @@ enum SubtitleTimelineRows {
         fps: Double
     ) -> Bool {
         guard fitsStoredSilenceRows, row.isGap else { return true }
-        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
-        return endFrame - startFrame >= minimumFrames
+        return endFrame > startFrame
     }
 
     /// SEGEDT1130: keeps stored silence rows out of the subtitles around
     /// them after an edit. Each silence row is clipped to the room between
-    /// the subtitles before and after it; one left under 0.1 s is removed.
+    /// the subtitles before and after it; only a fully consumed interval is removed.
     /// Subtitles are never changed. `rows` must be ordered by start time.
     /// Returns nil when no silence row had to give way.
     static func fittingStoredSilenceRows(
@@ -353,9 +349,8 @@ enum SubtitleTimelineRows {
             guard storedSilenceRowSurvives(row, startFrame: start, endFrame: end, fps: normalizedFPS) else {
                 continue
             }
-            result.append(row.updatingTiming(
-                start: FrameClockSync.time(for: start, fps: normalizedFPS),
-                end: FrameClockSync.time(for: end, fps: normalizedFPS)
+            result.append(row.updatingSignedTiming(
+                startFrame: start, endFrame: end, fps: normalizedFPS
             ))
         }
         return didChange ? result : nil
@@ -684,7 +679,7 @@ private extension SubtitleSegment {
         speaker = nil
         speakerLineAssignments = nil
         speakerAvatarLinePerformances = nil
-        isGap = true
+        storedAsGap = true
         self.source = source
     }
 }

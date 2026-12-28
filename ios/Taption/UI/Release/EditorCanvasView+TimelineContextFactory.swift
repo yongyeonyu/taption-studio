@@ -213,7 +213,7 @@ extension EditorCanvasView {
                     )
                 }
             },
-            onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
+            onAddSubtitleFromSilenceSegment: beginVacancyDraft,
             onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
             onEditSubtitleText: onEditSubtitleText,
             onTimelineTextFocusChanged: handleTimelineTextFocusChanged,

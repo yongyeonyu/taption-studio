@@ -97,6 +97,7 @@ struct SegmentTimelineBlockView: View, Equatable {
     @State var longPressMoveAnchorStartFrame: Int?
     @State var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @State var isTextFocused: Bool
+    @State private var hasDeferredEmptyDraft = false
     @State var pendingTextCommitTask: Task<Void, Never>?
     @State var isLongPressMergeActive = false
     @State var lastLongPressUpdateFrame: Int?
@@ -823,6 +824,13 @@ struct SegmentTimelineBlockView: View, Equatable {
 
     private func scheduleTextCommit(for newValue: String) {
         pendingTextCommitTask?.cancel()
+        // Select-all + replacement may leave the draft empty for longer
+        // than the debounce. Only a flush should close an empty draft.
+        hasDeferredEmptyDraft = SubtitleSegment.isVacant(newValue)
+        guard !hasDeferredEmptyDraft else {
+            pendingTextCommitTask = nil
+            return
+        }
         pendingTextCommitTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: textCommitDebounceNanoseconds)
             guard !Task.isCancelled, draftText == newValue else { return }
@@ -840,8 +848,10 @@ struct SegmentTimelineBlockView: View, Equatable {
         let ownsWritableDraft = isTextEditing
             || isTextFocused
             || pendingTextCommitTask != nil
+            || hasDeferredEmptyDraft
         pendingTextCommitTask?.cancel()
         pendingTextCommitTask = nil
+        hasDeferredEmptyDraft = false
         defer {
             if ownsWritableDraft {
                 NotificationCenter.default.post(name: .taptionWordCorrectionEditCommitted, object: block.segment.id)

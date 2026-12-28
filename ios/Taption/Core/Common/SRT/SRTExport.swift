@@ -238,7 +238,8 @@ enum AIReviewBundleBuilder {
         protectedTerms: [String] = []
     ) throws -> AIReviewBundle {
         let normalizedSegments = normalizedReviewSegments(segments)
-        let records = normalizedSegments.map { segment in
+        let output = SRTFormatter.outputCues(normalizedSegments)
+        let records = output.map { segment in
             AIReviewSegmentRecord(
                 segmentID: segment.id.uuidString,
                 index: segment.index,
@@ -252,7 +253,7 @@ enum AIReviewBundleBuilder {
         let encoder = TaptionJSONFileStore.makeEncoder(.prettySorted)
         let segmentsData = try encoder.encode(records)
         let segmentsJSON = String(data: segmentsData, encoding: .utf8) ?? "[]"
-        let subtitlesSRT = SRTExport.contents(for: normalizedSegments)
+        let subtitlesSRT = SRTFormatter.formatOutput(output, speakerColorMode: .plain, styleSettings: nil, emphasis: .empty)
         let projectChecksum = checksum(
             segments: normalizedSegments,
             mediaDuration: mediaDuration,
@@ -282,7 +283,7 @@ enum AIReviewBundleBuilder {
 
     nonisolated static func normalizedReviewSegments(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
         segments
-            .filter { !$0.isGap && $0.end.isFinite && $0.end >= 0 }
+            .filter(SRTFormatter.shouldFormat)
             .sorted { lhs, rhs in
                 if lhs.start != rhs.start { return lhs.start < rhs.start }
                 if lhs.end != rhs.end { return lhs.end < rhs.end }
@@ -370,12 +371,13 @@ enum AIReviewImportValidator {
             return .rejected(.emptyReviewedText)
         }
 
+        let output = SRTFormatter.outputCues(original)
         for index in reviewed.indices {
             if index > 0, reviewed[index].start < reviewed[index - 1].end {
                 return .rejected(.invalidTimecodeOrder)
             }
-            guard abs(reviewed[index].start - original[index].start) <= timeTolerance,
-                  abs(reviewed[index].end - original[index].end) <= timeTolerance else {
+            guard abs(reviewed[index].start - output[index].start) <= timeTolerance,
+                  abs(reviewed[index].end - output[index].end) <= timeTolerance else {
                 return .rejected(.unauthorizedTimecodeChange)
             }
         }

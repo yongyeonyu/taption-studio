@@ -434,13 +434,8 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         #expect(!scrubSource.contains("availableFrame.maxX - diameter"))
     }
 
-    /// #5 acceptance: one tap must produce the placeholder subtitle through the
-    /// canonical document path — same commit, same undo entry, same frame range
-    /// as the silence it replaces. The row's action closure is
-    /// `onAddSubtitleFromSilenceSegment`, which `ContentView` binds to exactly
-    /// this method.
     @MainActor
-    @Test func SilenceAddActionCommitsThePlaceholderSubtitleOnce() {
+    @Test func SilenceAddActionCommitsOnlyTheTypedSubtitleOnce() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -467,16 +462,18 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         var publishCount = 0
         let cancellable = model.$subtitles.dropFirst().sink { _ in publishCount += 1 }
 
-        let createdID = model.addSubtitleFromSilenceSegment(gap)
+        #expect(model.addSubtitleFromSilenceSegment(gap) == gap.id)
+        #expect(publishCount == 0)
+        let createdID = model.addSubtitleFromSilenceSegment(gap.updatingText("내용"))
 
         withExtendedLifetime(cancellable) {
-            // One document commit for one tap.
+            // One document commit for the typed caption.
             #expect(publishCount == 1)
             let created = model.subtitles.first { $0.id == createdID }
             #expect(created != nil)
-            // Placeholder text, real subtitle, and the silence's own frames.
+            // Entered text, real subtitle, and the silence's own frames.
             #expect(created?.isGap == false)
-            #expect(created?.text == AppUIStrings.newSubtitleText)
+            #expect(created?.text == "내용")
             #expect(
                 created.map {
                     FrameClockSync.frame(for: $0.start, fps: fps, mode: .nearest)

@@ -279,11 +279,15 @@ extension ContentViewModel {
         pendingSRTSaveAction = action
         srtExportFilename = defaultFilename
         statusMessage = AppUIStrings.srtExportRequestedMessage
+        exportPresentationStore.pendingSRTOutput = makeSRTOutput(
+            for: effectiveSRTSaveFormat, appliesTypingEffect: true, appliesEmphasis: true
+        )
         isSRTExportPresented = true
     }
 
 
     func handleSRTExportCompletion(_ result: Result<URL, Error>) {
+        defer { exportPresentationStore.pendingSRTOutput = nil }
         if case .success = result,
            blocksPersistenceForNLEClipReorder(silent: false) {
             isSRTExportPresented = false
@@ -301,7 +305,8 @@ extension ContentViewModel {
         case .success(let url):
             syncSubtitleMetadataSidecarIfPossible(
                 to: url,
-                mode: "file_exporter"
+                mode: "file_exporter",
+                output: exportPresentationStore.pendingSRTOutput
             )
             completeSRTSaveSuccess(to: url, mode: "file_exporter")
         case .failure(let error):
@@ -396,18 +401,33 @@ extension ContentViewModel {
             appliesTypingEffect: Bool = false,
             appliesEmphasis: Bool = false
         ) -> String {
+            makeSRTOutput(
+                for: saveFormat, usesStoredTimeline: usesStoredTimeline,
+                appliesTypingEffect: appliesTypingEffect, appliesEmphasis: appliesEmphasis
+            ).content
+        }
+
+        func makeSRTOutput(
+            for saveFormat: SRTSpeakerColorMode,
+            usesStoredTimeline: Bool = false,
+            appliesTypingEffect: Bool = false,
+            appliesEmphasis: Bool = false
+        ) -> EditorExportPresentationStore.SRTOutput {
             let corrected = usesStoredTimeline
-                ? correctedStoredSubtitlesForCurrentFPS()
+                ? exportedSubtitlesForPersistence
                 : correctedSubtitlesForCurrentFPS()
-            if saveFormat == .plain, let bilingual = preparedBilingualSRT(for: corrected) {
-                return bilingual
-            }
+            // Translate by ID on the chosen time axis. A track may still
+            // carry the times of hidden clips from the uncompressed project.
             let presented = subtitlesApplyingPreparedBilingualTrack(corrected)
-            return SRTExport.contents(
-                for: appliesTypingEffect ? subtitlesApplyingTypingEffectForExport(presented) : presented,
-                speakerColorMode: saveFormat,
-                styleSettings: subtitleStyleSettings.normalized,
-                emphasis: appliesEmphasis ? subtitleEmphasis.pruned(to: presented) : .empty
+            let rows = appliesTypingEffect ? subtitlesApplyingTypingEffectForExport(presented) : presented
+            let cues = SRTFormatter.outputCues(rows)
+            let style = subtitleStyleSettings.normalized
+            return .init(
+                content: SRTFormatter.formatOutput(
+                    cues, speakerColorMode: saveFormat, styleSettings: style,
+                    emphasis: appliesEmphasis ? subtitleEmphasis.pruned(to: presented) : .empty
+                ),
+                metadata: SubtitleMetadataSidecar.snapshot(outputCues: cues, styleSettings: style)
             )
         }
 
@@ -531,10 +551,12 @@ extension ContentViewModel {
             }
 
             do {
-                try srtExportContent(for: effectiveSRTSaveFormat).write(to: selectedSrtURL, atomically: true, encoding: .utf8)
+                let output = makeSRTOutput(for: effectiveSRTSaveFormat)
+                try output.content.write(to: selectedSrtURL, atomically: true, encoding: .utf8)
                 syncSubtitleMetadataSidecarIfPossible(
                     to: selectedSrtURL,
-                    mode: "direct"
+                    mode: "direct",
+                    output: output
                 )
                 isSRTExportPresented = false
                 completeSRTSaveSuccess(to: selectedSrtURL, mode: "direct")

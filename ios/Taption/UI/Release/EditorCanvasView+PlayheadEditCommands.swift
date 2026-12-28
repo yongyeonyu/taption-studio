@@ -72,6 +72,7 @@ extension EditorCanvasView {
             isVideoLoaded: isVideoLoaded,
             hasClipAtPlayhead: nleClipID(spanningPlayhead: videoState.currentFrame) != nil,
             hasSubtitleAtPlayhead: subtitleID(spanningPlayhead: videoState.currentFrame) != nil
+                || playheadVacancy(forSplit: true) != nil
         ).isEnabled
     }
 
@@ -96,8 +97,11 @@ extension EditorCanvasView {
                 source: "transport_scissors"
             )
         case .subtitle:
-            guard let segmentID = subtitleID(spanningPlayhead: frame) else { return }
-            requestSubtitleSplit(segmentID: segmentID, splitFrame: frame)
+            if let segmentID = subtitleID(spanningPlayhead: frame) {
+                requestSubtitleSplit(segmentID: segmentID, splitFrame: frame)
+            } else if let gap = playheadVacancy(forSplit: true) {
+                requestSilencePlayheadAdd(silence: gap, playheadFrame: frame)
+            }
         }
     }
 
@@ -112,6 +116,7 @@ extension EditorCanvasView {
             clipCount: nleTimelineClips.count,
             hasClipAtPlayhead: nleClipID(spanningPlayhead: videoState.currentFrame) != nil,
             hasSubtitleAtPlayhead: subtitleID(spanningPlayhead: videoState.currentFrame) != nil
+                || playheadVacancy(forSplit: false) != nil
         )
     }
 
@@ -150,7 +155,14 @@ extension EditorCanvasView {
         guard pendingSubtitleSplitDraft == nil else { return }
         HelpPracticeSignalLedger.shared.recordEdit(source: "transport_eraser_subtitle")
         let frame = videoState.currentFrame
-        guard let segmentID = subtitleID(spanningPlayhead: frame) else { return }
+        guard playheadEraseResolution.isSubtitleDeleteEnabled else { return }
+        guard let segmentID = subtitleID(spanningPlayhead: frame) else {
+            if let gap = playheadVacancy(forSplit: false) {
+                focusSubtitleSliceEditTarget(source: "transport_eraser_subtitle")
+                onDeleteSilenceSegment(gap)
+            }
+            return
+        }
         // Mirror the existing trackpad subtitle-delete flow exactly.
         focusSubtitleSliceEditTarget(source: "transport_eraser_subtitle")
         requestSubtitleDelete(
@@ -248,6 +260,13 @@ extension EditorCanvasView {
         return nleClipTransitionProjection?.clips.first {
             $0.timelineStartFrame <= frame && frame < $0.timelineEndFrame
         }?.clip.id
+    }
+
+    private func playheadVacancy(forSplit: Bool) -> SubtitleSegment? {
+        EditorPlayheadEraseActionPolicy.vacancy(
+            in: timelineSubtitles, frame: videoState.currentFrame,
+            fps: videoState.normalizedFPS, forSplit: forSplit
+        )
     }
 
     private func subtitleID(spanningPlayhead frame: Int) -> UUID? {

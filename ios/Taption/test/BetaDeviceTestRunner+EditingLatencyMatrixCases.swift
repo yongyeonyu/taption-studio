@@ -480,7 +480,7 @@ extension ContentViewModel {
             proofLogger: proofLogger
         ) { _ in
             if let addGap {
-                self.addSubtitleFromSilenceSegment(addGap)
+                self.addSubtitleFromSilenceSegment(addGap.updatingText("Input"))
             }
         })
 
@@ -1482,7 +1482,7 @@ extension ContentViewModel {
         let deleteUndoCalled = undoSubtitleEdit()
         let deleteUndoRestored = subtitles == original
 
-        let createdID = addSubtitleFromSilenceSegment(gap)
+        let createdID = addSubtitleFromSilenceSegment(gap.updatingText("Input"))
         let created = createdID.flatMap { id in subtitles.first { $0.id == id } }
         let addGeometryPassed = created.map {
             FrameClockSync.segmentFrameRange(for: $0, fps: fps) == gapRange && !$0.isGap
