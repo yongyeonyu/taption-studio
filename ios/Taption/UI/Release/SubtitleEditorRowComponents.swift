@@ -1380,6 +1380,10 @@ extension SubtitleEditorRowView {
         if SubtitleEditorEditModeRowEmphasisPolicy.usesMutedInk(editModeRowEmphasis, role: role) {
             return editorInterfaceSettings.palette.mutedText
         }
+        if role == .base {
+            let palette = editorInterfaceSettings.palette
+            return selectionChromeRole == .selected ? palette.selectedTimeText : palette.secondaryText
+        }
         return color(for: role)
     }
 
@@ -1437,9 +1441,7 @@ extension SubtitleEditorRowView {
         case .base:
             return segment.isGap ? editorInterfaceSettings.palette.mutedText : editorInterfaceSettings.palette.rowBaseText
         case .silenceTimeTag:
-            return editorInterfaceSettings.whiteModeEnabled
-                ? Color(red: 0.300, green: 0.330, blue: 0.390)
-                : Color.white.opacity(0.42)
+            return editorInterfaceSettings.palette.secondaryText
         case .overlap:
             return overlapAccent.opacity(0.96)
         case .unsavedTiming:
@@ -1984,7 +1986,7 @@ struct SubtitleRowSpeakerBadgeButton: View {
                         .font(.system(size: max(8, min(11, iconWidth * 0.36)), weight: .black, design: .monospaced))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
-                        .foregroundStyle(slot == nil ? palette.speakerSlotUnassignedGlyph : accentColor)
+                        .foregroundStyle(slot == nil ? (isActive ? palette.selectedTimeText : palette.secondaryText) : accentColor)
                 }
             }
             .frame(width: iconWidth, height: max(16, lineHeight - 3), alignment: .center)

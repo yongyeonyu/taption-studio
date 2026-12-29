@@ -1,5 +1,69 @@
 [
   {
+    "check": "분석 재개 안내에서 이어서 실행과 닫기를 각각 선택해 중복 실행과 작업 유실 여부 확인",
+    "controls": {
+      "button.analysis_resume.confirm": "manual",
+      "button.analysis_resume.dismiss": "manual"
+    }
+  },
+  {
+    "check": "손글씨 효과음 변경 후 미리 듣기와 무음 구간 확인",
+    "controls": {
+      "picker.decor.handwriting.sound": "manual",
+      "button.decor.handwriting.sound_preview": "manual"
+    }
+  },
+  {
+    "check": "손글씨 배경과 획 타이밍, 글자 간격을 바꾼 뒤 재생 순서와 저장 후 복원 확인",
+    "controls": {
+      "picker.decor.handwriting.backdrop": "manual",
+      "menu.decor.handwriting.gap": "manual",
+      "menu.decor.ink_timing": "manual"
+    }
+  },
+  {
+    "check": "말풍선 모양과 글꼴을 변경해 미리보기와 출력 비교",
+    "controls": {
+      "picker.decor.bubble_shape": "manual",
+      "picker.decor.font": "manual"
+    }
+  },
+  {
+    "check": "그리드 표시와 4·8·16칸 전환 후 중심 스냅 및 끄기 확인",
+    "controls": {
+      "button.video.decor_grid": "manual",
+      "button.video.decor_grid.\\(spacing.rawValue)": "manual",
+      "button.video.decor_grid.off": "manual"
+    }
+  },
+  {
+    "check": "스티커 분류를 전환하고 캐릭터를 조합한 뒤 사라지기 효과와 종료 시점 확인",
+    "controls": {
+      "button.decor.emoji_category.\\(identifier)": "manual",
+      "button.decor.mix.\\(index)": "manual",
+      "picker.decor.exit": "manual"
+    }
+  },
+  {
+    "check": "명소 스티커에서 지역을 고르고 검색어를 입력한 뒤 검색 결과와 필터 해제 확인",
+    "controls": {
+      "picker.decor.places.region": "manual",
+      "field.decor.places.search": "manual"
+    }
+  },
+  {
+    "check": "번역 SRT를 외부 플레이어에서 열어 언어와 타임코드 대조",
+    "controls": {
+      "button.subtitle_style.footer_export.translatedSRT": "external"
+    }
+  },
+  {
+    "check": "파일 선택기의 선택과 취소에서 자막 스타일 유지 여부 확인",
+    "controls": {
+      "picker.subtitle_style.files": "external"
+    }
+  },
+  {
     "check": "자동 자막 메뉴에서 AI 검토 선택을 바꾸고 닫은 뒤 선택 상태 확인",
     "controls": {
       "button.auto_caption_menu.close": "manual",
@@ -48,7 +112,6 @@
     "controls": {
       "button.decor.color.\\(hex.dropFirst())": "manual",
       "button.decor.drawing_effect": "manual",
-      "button.decor.emoji_category.\\(category.rawValue)": "manual",
       "button.decor.handwriting": "manual",
       "button.decor.handwriting.\\(id)": "manual",
       "button.decor.handwriting.color.\\(hex.dropFirst())": "manual",

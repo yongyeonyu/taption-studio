@@ -110,7 +110,7 @@ struct EditorThemePaletteCatalogTests {
         }
     }
 
-    @Test func recentGroupIconUsesUpperThemeBlueWithoutChangingIndividualAccent() {
+    @Test func recentGroupIconHonorsTheWarmThemeWithoutChangingIndividualAccent() {
         for theme in EditorAccentTheme.allCases {
             let palette = Self.palette(theme)
             let definition = Self.catalog.theme(id: theme.rawValue)
@@ -118,7 +118,8 @@ struct EditorThemePaletteCatalogTests {
                 EditorThemeColorID.stateProjectGroupIcon,
                 onLightSurface: theme.prefersLightAppearance
             )
-            #expect(palette.recentProjectGroupIcon == expected)
+            let groupInk = LowBlueChromeContract.themes.contains(theme) ? palette.accentPrimary : expected
+            #expect(palette.recentProjectGroupIcon == groupInk)
             #expect(ContrastMath.ratio(
                 of: palette.recentProjectGroupIcon,
                 on: palette.cardBackground
@@ -187,7 +188,7 @@ struct EditorThemePaletteCatalogTests {
             for (role, color) in [
                 ("A", theme.accentA),
                 ("B", theme.accentB),
-                ("subtitle red", palette.selectedSubtitleSegmentStroke),
+                ("subtitle selection", palette.selectedSubtitleSegmentStroke),
                 ("silence add", palette.timelineSilenceAddAccent),
                 ("waveform", palette.waveformAccent)
             ] {
@@ -232,10 +233,17 @@ struct EditorThemePaletteCatalogTests {
                 palette.timelineSilenceAddInactiveAccent
                     != palette.timelineSilenceAddAccent
             )
-            #expect(palette.playbackPlayAccent == definition.pairedColor(
-                EditorThemeColorID.timelinePlayFill,
-                onLightSurface: lowerIsLight
-            ))
+            let playFill: Color
+            switch theme {
+            case .electricLimeDark:
+                playFill = Color(red: 51.0 / 255, green: 214.0 / 255, blue: 115.0 / 255)
+            case .neonPulseDark:
+                playFill = Color(red: 4.0 / 255, green: 191.0 / 255, blue: 217.0 / 255)
+            default:
+                playFill = definition.pairedColor(EditorThemeColorID.accentA, onLightSurface: lowerIsLight)
+            }
+            #expect(palette.playbackPlayAccent == playFill)
+            #expect(palette.playbackStopAccent == playFill)
             #expect(palette.playbackJumpInk == definition.pairedColor(
                 EditorThemeColorID.timelineJumpInk,
                 onLightSurface: lowerIsLight

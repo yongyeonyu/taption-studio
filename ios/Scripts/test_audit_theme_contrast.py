@@ -64,6 +64,25 @@ class ThresholdTests(unittest.TestCase):
 
 
 class ShippedCatalogTests(unittest.TestCase):
+    def test_selected_row_wash_and_normal_transport_use_local_accents(self):
+        by_id = {t.theme_id: audit.Palette(t) for t in audit.load_themes(shipped_catalog())}
+        for name, palette in by_id.items():
+            with self.subTest(name=name):
+                self.assertEqual(palette.subtitle_editor_selection_fill,
+                                 audit.with_alpha(palette.accent(), 0.10))
+                expected = {"neon-pulse-dark": "#04BFD9", "electric-lime-dark": "#33D673"}.get(name)
+                self.assertEqual(palette.transport_mode("normal"),
+                                 audit.hex_rgba(expected) if expected else palette.accent(palette.C))
+
+
+    def test_row_text_uses_the_same_selected_surface_as_the_subtitle_editor(self):
+        results = audit.evaluate(audit.load_themes(shipped_catalog()), shipped_roles())
+        backgrounds = {(r.theme, r.check.check_id): r.bg_hex for r in results}
+        for theme in {r.theme for r in results}:
+            with self.subTest(theme=theme):
+                self.assertEqual(backgrounds[theme, "selected.rowText@rowSelectionFill/panel"],
+                                 backgrounds[theme, "selected.subtitleEditorRowText@subtitleEditorSelectionFill/panel"])
+
     def test_every_shipped_theme_and_role_clears_its_bar(self):
         themes = audit.load_themes(shipped_catalog())
         self.assertEqual(len(themes), 37)  # 36 bundled + shipped custom default

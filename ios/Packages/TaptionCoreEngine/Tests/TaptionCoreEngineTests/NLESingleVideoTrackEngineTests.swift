@@ -80,6 +80,29 @@ struct NLESingleVideoTrackEngineTests {
         #expect(result.clips.map(\.sourceEndFrame) == [90, 150])
     }
 
+    @Test func movePreservesUnequalSlotGapsAndClipsOutsideTheWindow() throws {
+        let clips = [
+            clip("pre", 0, 5, order: 0), clip("a", 8, 18, order: 1),
+            clip("b", 22, 25, order: 2), clip("c", 27, 35, order: 3),
+            clip("post", 40, 48, order: 4)
+        ]
+        let moved = try NLESingleVideoTrackEngine.apply(
+            .moveToIndex(clipID: "a", sameTrackIndex: 3),
+            to: Array(clips.reversed()), timelineFPS: 30
+        ).get().clips
+        #expect(moved.map(\.id) == ["pre", "b", "c", "a", "post"])
+        #expect(moved.map(\.order) == [0, 1, 2, 3, 4])
+        #expect(moved.map(\.timelineStartFrame) == [0, 8, 15, 25, 40])
+        #expect(moved.map(\.timelineEndFrame) == [5, 11, 23, 35, 48])
+        #expect(moved.first == clips.first)
+        #expect(moved.last == clips.last)
+        let restored = try NLESingleVideoTrackEngine.apply(
+            .moveToIndex(clipID: "a", sameTrackIndex: 1),
+            to: moved, timelineFPS: 30
+        ).get().clips
+        #expect(restored == clips)
+    }
+
     @Test func trimMoveAndDeleteAreImmutableAndPreserveNonVideoItems() throws {
         let audio = clip("audio", 0, 120, trackType: "audio", isVideo: false)
         let original = [

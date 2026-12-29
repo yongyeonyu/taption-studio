@@ -1283,7 +1283,6 @@ struct SubtitleEditorPanelView: View, Equatable {
                     ),
                     strokeColor: UIColor(
                         editorInterfaceSettings.palette.subtitleEditorSelectionStroke
-                            .opacity(0.95)
                     ),
                     usesLeadingAccent: true
                 )
@@ -1342,10 +1341,9 @@ struct SubtitleEditorPanelView: View, Equatable {
             endTimeText: timeDisplay.endText,
             showsTimeDivider: timeDisplay.showsDivider,
             timeColumnWidth: timeColumnWidth,
-            timeTextColor: scrubTranscriptUIColor(
-                for: timeRole,
-                segment: segment
-            ),
+            timeTextColor: timeRole == .base
+                ? UIColor(editorInterfaceSettings.palette.secondaryText)
+                : scrubTranscriptUIColor(for: timeRole, segment: segment),
             timeBorderColor: UIColor(
                 editorInterfaceSettings.palette.border.opacity(0.5)
             ),
@@ -1415,6 +1413,11 @@ struct SubtitleEditorPanelView: View, Equatable {
                 editorInterfaceSettings.palette.subtitleEditorSilenceAddInactive
             )
         )
+        let palette = editorInterfaceSettings.palette
+        if timeRole == .base {
+            presentation.selectedTimeTextColor = UIColor(palette.selectedTimeText)
+        }
+        presentation.unassignedSpeakerInk = UIColor(palette.secondaryText)
         presentation.isGap = segment.isGap
         presentation.isSoleSilenceRow = SoleSilenceRowAddPolicy.isSoleSilenceRow(
             isGap: segment.isGap,
@@ -1447,9 +1450,7 @@ struct SubtitleEditorPanelView: View, Equatable {
                     : editorInterfaceSettings.palette.rowBaseText
             )
         case .silenceTimeTag:
-            return editorInterfaceSettings.whiteModeEnabled
-                ? UIColor(red: 0.300, green: 0.330, blue: 0.390, alpha: 1)
-                : UIColor.white.withAlphaComponent(0.42)
+            return UIColor(editorInterfaceSettings.palette.secondaryText)
         case .overlap:
             return UIColor(
                 editorInterfaceSettings.palette.destructiveAccent

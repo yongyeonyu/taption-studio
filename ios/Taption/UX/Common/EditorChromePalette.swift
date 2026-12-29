@@ -364,8 +364,6 @@ enum EditorAccentTheme: String, Codable, Sendable {
         stateColor(EditorThemeColorID.stateWarning)
     }
 
-    var subtitlePreviewAccent: Color { warningAccent }
-
     var clipPlayheadAccent: Color { clipEmphasis }
 
     var timingEditAccent: Color {
@@ -649,10 +647,14 @@ struct EditorChromePalette: Equatable {
     var accentTheme: EditorAccentTheme = .blue
     private let themeCatalog: EditorThemePaletteCatalog
     private let themeDefinition: EditorThemePaletteDefinition
+    /// Only the untouched seed follows the new defaults. A personal palette
+    /// keeps its independently authored transport, selection and action roles.
+    let hasPersonalColors: Bool
 
     static func == (lhs: EditorChromePalette, rhs: EditorChromePalette) -> Bool {
         lhs.isWhiteModeEnabled == rhs.isWhiteModeEnabled
             && lhs.accentTheme == rhs.accentTheme
+            && lhs.hasPersonalColors == rhs.hasPersonalColors
             && lhs.themeDefinition == rhs.themeDefinition
             && lhs.themeCatalog.roleBindings == rhs.themeCatalog.roleBindings
     }
@@ -666,6 +668,8 @@ struct EditorChromePalette: Equatable {
     ) {
         self.isWhiteModeEnabled = isWhiteModeEnabled
         self.accentTheme = accentTheme
+        self.hasPersonalColors = accentTheme == .custom && customTheme != nil
+            && customTheme != themeCatalog.customThemeDefault
         if accentTheme == .custom,
            let customTheme,
            let customDefinition = try? customThemeDefinitionCache.resolve(
@@ -957,7 +961,8 @@ struct EditorChromePalette: Equatable {
     /// so their icon roles must resolve against that surface too. Solid-theme
     /// values intentionally retain their existing upper/lower-identical path.
     var bottomMenuIconDefault: Color {
-        hasSplitControlAppearance
+        if usesWarmChrome { return secondaryText }
+        return hasSplitControlAppearance
             ? controlIslandPrimaryText.opacity(0.72)
             : chromeInk(0.72)
     }
@@ -1028,16 +1033,32 @@ struct EditorChromePalette: Equatable {
         )
     }
 
-    /// Play and pause are separate authored items so their two actions can use
-    /// an explicit contrasting pair in every theme.
+    private var usesWarmChrome: Bool {
+        LowBlueChromeContract.themes.contains(accentTheme)
+    }
+
+    private var softensLargeActions: Bool {
+        accentTheme == .neonPulseDark || accentTheme == .electricLimeDark
+    }
+
+    private func largeActionFill(_ accent: Color) -> Color {
+        guard softensLargeActions else { return accent }
+        return EditorThemeSemanticColors.largeActionFill(
+            accent: .init(swiftUIColor: accent), panel: .init(swiftUIColor: panelBackground)
+        ).swiftUIColor
+    }
+
+    var primaryActionFill: Color { largeActionFill(accentPrimary) }
+    var primaryActionInk: Color { usesWarmChrome ? panelBackground : accentOnPrimary }
+
     var playbackPlayAccent: Color {
-        itemColor(
-            EditorThemeColorID.timelinePlayFill,
-            onLightSurface: usesLightControlAppearance
-        )
+        guard hasPersonalColors else { return largeActionFill(controlAccentA) }
+        return itemColor(EditorThemeColorID.timelinePlayFill, onLightSurface: usesLightControlAppearance)
     }
 
     func playbackSearchModeAccent(_ mode: PlaybackSearchMode) -> Color {
+        if mode == .normal && !hasPersonalColors { return playbackPlayAccent }
+        if mode == .fast && usesWarmChrome { return destructiveAccent }
         let themeMode: EditorThemeTransportMode
         let roleID: String
         switch mode {
@@ -1119,21 +1140,24 @@ struct EditorChromePalette: Equatable {
     }
 
     var playbackStopAccent: Color {
-        itemColor(
+        guard hasPersonalColors else { return playbackPlayAccent }
+        return itemColor(
             EditorThemeColorID.timelinePauseFill,
             onLightSurface: usesLightControlAppearance
         )
     }
 
     var playbackPlayInk: Color {
-        itemColor(
+        guard hasPersonalColors else { return usesWarmChrome ? panelBackground : Self.opaqueFillInk(on: playbackPlayAccent) }
+        return itemColor(
             EditorThemeColorID.timelinePlayInk,
             onLightSurface: usesLightControlAppearance
         )
     }
 
     var playbackStopInk: Color {
-        itemColor(
+        guard hasPersonalColors else { return playbackPlayInk }
+        return itemColor(
             EditorThemeColorID.timelinePauseInk,
             onLightSurface: usesLightControlAppearance
         )
@@ -1179,9 +1203,11 @@ struct EditorChromePalette: Equatable {
     }
 
     var selectedSubtitleSegmentFill: Color {
-        EditorThemeSemanticColors.selectedSubtitleSegmentFill(
-            usesLightAppearance: isWhiteModeEnabled
-        ).swiftUIColor
+        if hasPersonalColors {
+            return itemColor(EditorThemeColorID.timelineSubtitleSelectionFill, onLightSurface: isWhiteModeEnabled)
+                .opacity(EditorThemeSemanticColors.editorSelectionOpacity)
+        }
+        return accentPrimary.opacity(EditorThemeSemanticColors.editorSelectionOpacity)
     }
 
     /// The outline that identifies a SELECTED subtitle block. Its fill sits
@@ -1191,9 +1217,8 @@ struct EditorChromePalette: Equatable {
     /// interactive block, the resolver-driven chrome overlay and the retained
     /// vector layer) must read this one token.
     var selectedSubtitleSegmentStroke: Color {
-        EditorThemeSemanticColors.selectedSubtitleSegmentStroke(
-            usesLightAppearance: isWhiteModeEnabled
-        ).swiftUIColor
+        guard hasPersonalColors else { return accentPrimary }
+        return itemColor(EditorThemeColorID.timelineSubtitleSelectionStroke, onLightSurface: isWhiteModeEnabled)
     }
 
     var subtitleMoveModeControlFill: Color {
@@ -1248,6 +1273,9 @@ struct EditorChromePalette: Equatable {
     }
 
     var subtitleEditorSelectionFill: Color {
+        guard hasPersonalColors else {
+            return accentPrimary.opacity(EditorThemeSemanticColors.editorSelectionOpacity)
+        }
         let base = itemColor(
             EditorThemeColorID.subtitleEditorSelectionFill,
             onLightSurface: isWhiteModeEnabled
@@ -1256,14 +1284,44 @@ struct EditorChromePalette: Equatable {
     }
 
     var subtitleEditorSelectionStroke: Color {
-        itemColor(
+        guard hasPersonalColors else { return accentPrimary }
+        let stroke = itemColor(
             EditorThemeColorID.subtitleEditorSelectionStroke,
             onLightSurface: isWhiteModeEnabled
         )
+        // A custom stroke can clear the panel but disappear on the tinted side.
+        let panel = EditorThemeColorMath.QuantizedColor(swiftUIColor: panelBackground)
+        let selected = EditorThemeColorMath.composite(.init(swiftUIColor: subtitleEditorSelectionFill), over: panel)
+        let surfaces = [panel, selected, .init(swiftUIColor: toolbarBackground)]
+        for candidate in [stroke, accentPrimary] {
+            let ink = EditorThemeColorMath.QuantizedColor(swiftUIColor: candidate)
+            if surfaces.allSatisfy({
+                EditorThemeColorMath.contrastRatio(of: ink, on: $0) >= EditorThemeContrastPolicy.nonTextMinimum
+            }) { return candidate }
+        }
+        return primaryText
+    }
+
+    var selectedTimeText: Color {
+        let ink = accentPrimary
+        let selected = EditorThemeColorMath.composite(
+            .init(swiftUIColor: subtitleEditorSelectionFill), over: .init(swiftUIColor: panelBackground)
+        )
+        return EditorThemeSemanticColors.isReadableText(.init(swiftUIColor: ink), on: selected)
+            ? ink : primaryText
+    }
+
+    var controlValueText: Color {
+        let ink = controlAccentA
+        let value = EditorThemeColorMath.QuantizedColor(swiftUIColor: ink)
+        return EditorThemeSemanticColors.isReadableText(value, on: .init(swiftUIColor: controlIslandBackground))
+            && EditorThemeSemanticColors.isReadableText(value, on: .init(swiftUIColor: touchWidgetBase))
+            ? ink : controlIslandPrimaryText
     }
 
     var subtitleEditorSilenceAddActive: Color {
-        itemColor(
+        guard hasPersonalColors else { return secondaryText }
+        return itemColor(
             EditorThemeColorID.subtitleEditorSilenceAddActive,
             onLightSurface: isWhiteModeEnabled
         )
@@ -1561,10 +1619,10 @@ struct EditorChromePalette: Equatable {
         popupBackground
     }
 
-    /// Blue group identity on the upper recent-project surfaces. Individual
-    /// project tint remains owned by each existing call site.
+    /// Warm themes keep folder labels in the same family as the panel.
     var recentProjectGroupIcon: Color {
-        stateColor(
+        if usesWarmChrome { return accentPrimary }
+        return stateColor(
             EditorThemeColorID.stateProjectGroupIcon,
             onLightSurface: isWhiteModeEnabled
         )
@@ -1771,7 +1829,8 @@ struct EditorChromePalette: Equatable {
     }
 
     var subtitleEditorCloseAccent: Color {
-        itemColor(
+        guard hasPersonalColors else { return secondaryText }
+        return itemColor(
             EditorThemeColorID.subtitleEditorClose,
             onLightSurface: isWhiteModeEnabled
         )

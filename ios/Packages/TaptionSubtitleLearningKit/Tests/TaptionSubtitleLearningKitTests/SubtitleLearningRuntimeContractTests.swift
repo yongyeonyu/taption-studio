@@ -4,6 +4,52 @@ import Testing
 @testable import TaptionSubtitleLearningKit
 
 struct SubtitleLearningRuntimeContractTests {
+    @Test func omittedFieldsMustNotTurnAnUnchangedCueIntoAnEdit() throws {
+        let cue = SubtitleLearningCueSnapshot(cueID: "a", text: "원문", startFrame: 0, endFrame: 10)
+        let snapshot = SubtitleLearningCanonicalCueSnapshot(generation: 1, sourceRevision: 2, cues: [cue])
+        func validate(_ change: SubtitleLearningCueChange, kind: SubtitleLearningProposalKind) throws {
+            let proposal = SubtitleLearningProposal(
+                generation: 1, sourceRevision: 2, language: "kor",
+                kind: kind, sourceCues: [cue], cues: [change]
+            )
+            try SubtitleLearningProposalValidator.validate(proposal: proposal, against: snapshot)
+        }
+
+        #expect(throws: SubtitleLearningProposalValidationError.noOpProposal) {
+            try validate(.init(cueID: "a", endFrame: 10), kind: .boundaryTiming)
+        }
+        #expect(throws: SubtitleLearningProposalValidationError.noOpProposal) {
+            try validate(.init(cueID: "a", text: "원문"), kind: .llmAdapter)
+        }
+        try validate(.init(cueID: "a", endFrame: 11), kind: .boundaryTiming)
+        try validate(.init(cueID: "a", text: "수정"), kind: .llmAdapter)
+    }
+
+    @Test func sparseChangesRespectSourceOrderAndUnchangedNeighbours() throws {
+        let source = (0..<5).map {
+            SubtitleLearningCueSnapshot(cueID: String($0), text: "a", startFrame: $0 * 10, endFrame: $0 * 10 + 8)
+        }
+        let snapshot = SubtitleLearningCanonicalCueSnapshot(generation: 2, sourceRevision: 1, cues: source)
+        func validate(_ changes: [SubtitleLearningCueChange]) throws {
+            let proposal = SubtitleLearningProposal(
+                generation: 2, sourceRevision: 1, language: "kor",
+                kind: .boundaryTiming, sourceCues: source, cues: changes
+            )
+            try SubtitleLearningProposalValidator.validate(proposal: proposal, against: snapshot)
+        }
+        let left = SubtitleLearningCueChange(cueID: "1", endFrame: 20)
+        let right = SubtitleLearningCueChange(cueID: "3", startFrame: 28)
+        try validate([left, right])
+        #expect(throws: SubtitleLearningProposalValidationError.invalidFrameRange) {
+            try validate([left, .init(cueID: "3", startFrame: 27)])
+        }
+        #expect(throws: SubtitleLearningProposalValidationError.cueOrderMismatch) { try validate([right, left]) }
+        #expect(throws: SubtitleLearningProposalValidationError.duplicateCueID) { try validate([left, left]) }
+        #expect(throws: SubtitleLearningProposalValidationError.unknownCueID) {
+            try validate([right, left, .init(cueID: "missing", endFrame: 50)])
+        }
+    }
+
     private func sha256(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

@@ -228,7 +228,7 @@ def parse_accessibility_identifiers(repo_root: Path) -> tuple[dict[str, list[Sou
         text = read_text(path)
         relative = path.relative_to(repo_root).as_posix()
         for match in re.finditer(
-            r"\.accessibilityIdentifier\(\s*\"((?:\\.|[^\"\\])*)\"",
+            r"\.accessibilityIdentifier(?:\(|[ \t]*=)\s*\"((?:\\.|[^\"\\])*)\"",
             text,
         ):
             identifiers[match.group(1)].append(

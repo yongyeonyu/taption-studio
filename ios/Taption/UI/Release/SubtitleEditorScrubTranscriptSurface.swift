@@ -167,6 +167,12 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     let showsTimeDivider: Bool
     let timeColumnWidth: CGFloat
     let timeTextColor: UIColor
+    var selectedTimeTextColor: UIColor?
+    var unassignedSpeakerInk: UIColor?
+
+    func timeInk(focused: Bool) -> UIColor {
+        focused ? (selectedTimeTextColor ?? timeTextColor) : timeTextColor
+    }
     let timeBorderColor: UIColor
     let timeDividerColor: UIColor
     let textLines: [String]
@@ -512,6 +518,19 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         )
 
         if scope == .focusControls {
+            // Only the two rows changing focus refresh their time ink. Leave
+            // the text layout and the cached presentation packets intact.
+            if presentation.timeColumnWidth > 0 {
+                drawTimePair(
+                    presentation,
+                    in: CGRect(
+                        x: contentX,
+                        y: 0,
+                        width: presentation.timeColumnWidth,
+                        height: rect.height
+                    )
+                )
+            }
             if presentation.speakerLaneWidth > 0 {
                 drawSpeakerBadges(
                     presentation,
@@ -550,15 +569,6 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         }
 
         if presentation.timeColumnWidth > 0 {
-            drawTimePair(
-                presentation,
-                in: CGRect(
-                    x: contentX,
-                    y: 0,
-                    width: presentation.timeColumnWidth,
-                    height: rect.height
-                )
-            )
             contentX += presentation.timeColumnWidth + 16
         }
 
@@ -666,7 +676,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         var x = pairFrame.minX + inset
         drawCenteredText(
             labels[0],
-            color: presentation.timeTextColor,
+            color: presentation.timeInk(focused: showsFocusChrome),
             font: .monospacedSystemFont(
                 ofSize: Self.timeTagGlyphSize(presentation.fontSize),
                 weight: .semibold
@@ -700,7 +710,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         }
         drawCenteredText(
             labels[1],
-            color: presentation.timeTextColor,
+            color: presentation.timeInk(focused: showsFocusChrome),
             font: .monospacedSystemFont(
                 ofSize: Self.timeTagGlyphSize(presentation.fontSize),
                 weight: .semibold
@@ -787,7 +797,8 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                     badge.label,
                     color: badge.isAssigned
                         ? badge.color
-                        : UIColor(SpeakerPalette.unassignedGlyphColor),
+                        : (showsFocusChrome ? presentation.selectedTimeTextColor : nil)
+                            ?? presentation.unassignedSpeakerInk ?? UIColor(SpeakerPalette.unassignedGlyphColor),
                     font: .monospacedSystemFont(
                         ofSize: max(8, min(11, iconWidth * 0.36)),
                         weight: .black

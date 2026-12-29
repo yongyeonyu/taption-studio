@@ -651,6 +651,7 @@ struct SubtitleStylePopupView: View {
             accessibilityIdentifier: {
                 "button.subtitle_style.tab.\($0.rawValue)"
             },
+            usesAccentUnderline: true,
             onSelect: { tab in
                 if let gatedFeature = premiumFeature(for: tab), !isPremiumActive {
                     onRequestPremiumFeature(gatedFeature)
@@ -1276,13 +1277,13 @@ struct SubtitleStylePopupView: View {
             }
             .buttonStyle(.plain)
             .font(TaptionButtonFamily.listRowAction.metrics.font())
-            .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
+            .foregroundStyle(editorInterfaceSettings.palette.primaryActionInk)
             .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
             .padding(
                 .horizontal,
                 TaptionButtonFamily.listRowAction.metrics.horizontalPadding
             )
-            .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+            .background(editorInterfaceSettings.palette.primaryActionFill)
             .taptionSoftControlChrome(
                 border: editorInterfaceSettings.palette.chromeOutline(0.16)
             )

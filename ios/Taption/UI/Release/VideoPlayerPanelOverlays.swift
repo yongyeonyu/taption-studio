@@ -258,9 +258,9 @@ struct VideoPlayerFullscreenPlaybackView: View {
                             "button.video_panel.fullscreen_play_pause",
                         isEnabled: videoState.totalFrames > 0,
                         accentColor:
-                            editorInterfaceSettings.palette.accentPrimary,
+                            editorInterfaceSettings.palette.primaryActionFill,
                         filledAccentInkColor:
-                            editorInterfaceSettings.palette.playbackPlayInk,
+                            editorInterfaceSettings.palette.primaryActionInk,
                         showsAccent: true,
                         fillsAccentBackground: true,
                         size: TaptionControlMetrics.minimumTouchTargetHeight,

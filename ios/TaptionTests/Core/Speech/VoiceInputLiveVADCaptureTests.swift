@@ -3,6 +3,27 @@ import Testing
 @testable import Taption
 
 struct VoiceInputLiveVADCaptureTests {
+    #if targetEnvironment(simulator)
+    @Test @MainActor func unsupportedCaptureDoesNotTakeOverPlaybackOnFailureOrRelease() async {
+        var restorations = 0
+        var failure: VoiceInputLiveVADFailure?
+        weak var released: LiveVoiceInputLiveVADCapturer?
+        do {
+            let capturer = LiveVoiceInputLiveVADCapturer(restorePlaybackSession: { restorations += 1 })
+            released = capturer
+            capturer.start(localeIdentifier: nil, microphoneGainDecibels: 0) { event in
+                if case let .failed(reason) = event { failure = reason }
+            }
+            capturer.cancel()
+            #expect(failure == .notSupportedInSimulator)
+            #expect(restorations == 0)
+        }
+        #expect(released == nil)
+        await Task { @MainActor in }.value
+        #expect(restorations == 0)
+    }
+    #endif
+
     @Test func speechDecisionSegmenterCreatesSegmentAfterSpeechThenSilence() {
         var segmenter = VoiceInputSpeechDecisionSegmenter(
             minimumSpeechDuration: 0.18,

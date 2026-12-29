@@ -5,6 +5,30 @@ import Testing
 struct SubtitleCutGapAlignmentPolicyTests {
     private let fps = 30.0
 
+    @Test func nestedSilencesKeepTheLongestFreePieceAndRespectProtectedRows() throws {
+        let real = SubtitleSegment(index: 1, start: 2, end: 4, text: "대사")
+        let wide = SubtitleSegment(index: 2, start: 0, end: 9, text: "", isGap: true)
+        let early = SubtitleSegment(index: 3, start: 1, end: 5, text: "")
+        let protected = SubtitleSegment(index: 4, start: 9, end: 10, text: "", isGap: true)
+        let late = SubtitleSegment(index: 5, start: 9.5, end: 12, text: "", isGap: true)
+        let result = SubtitleCutGapAlignmentPolicy.align(
+            [late, early, real, protected, wide], fps: fps, totalFrames: 360,
+            exactCutFrames: [], speechRanges: [], nearbyCutSnapThresholdFrames: 0,
+            protectedSegmentIDs: [protected.id]
+        )
+        #expect(result.subtitles.map(\.id) == [late.id, early.id, real.id, protected.id, wide.id])
+        #expect(result.reconciledSilenceCount == 3)
+        let ranges = result.subtitles.map(frameRange)
+        #expect(ranges == [300...360, 30...60, 60...120, 270...300, 120...270])
+        #expect(result.subtitles.first(where: { $0.id == protected.id }) == protected)
+    }
+
+    @Test func nearestCutKeepsEarlierTieAndRespectsThreeSecondWindow() {
+        let result = align(leftEnd: 30, rightStart: 90, exactCutFrames: [0, 29, 54, 66, 91, 150])
+        #expect(result.subtitles.map(frameRange) == [0...54, 54...150])
+        #expect(result.cutAlignedGapCount == 1)
+    }
+
     @Test func shortGapUsesMidpointWhenNoCutOrVADExists() {
         let result = align(
             leftEnd: 30,

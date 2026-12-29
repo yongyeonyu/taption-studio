@@ -134,6 +134,29 @@ struct NLEClipEditProjectionCacheTests {
         ) == nil)
     }
 
+    @Test func mixedTrackPermutationKeepsAudioAndMapsSplitCaptionsToTheirOwners() throws {
+        let audio = NLETimelineClip(
+            id: "audio", trackID: "audio", trackType: "audio", trackOrder: 1, order: 0,
+            timelineStartFrame: 1, timelineEndFrame: 25, sourceStartFrame: 3, sourceEndFrame: 27,
+            sourceMediaFrameCount: 30, sourceFPS: 30, sourceInstanceID: "audio", isVideo: false
+        )
+        let id = UUID()
+        let cache = try #require(NLEClipEditProjectionCache(
+            clips: [audio, clip("b", 12, length: 15), clip("a", 0)],
+            subtitles: [.init(id: id, startFrame: 8, endFrame: 14)],
+            transitions: [], timelineFPS: 30
+        ))
+        for badOrder in [["a", "a"], ["b", "audio"], ["a", "missing"], ["b"]] {
+            #expect(cache.materialize(orderedClipIDs: badOrder) == .failure(.invalidPermutation))
+        }
+        let moved = try cache.materialize(orderedClipIDs: ["b", "a"]).get()
+        #expect(moved.clips.map(\.id) == ["b", "a", "audio"])
+        #expect(moved.clips.last == audio)
+        #expect(moved.subtitles.map { $0.startFrame..<$0.endFrame } == [0..<2, 10..<12, 25..<27])
+        #expect(moved.subtitles.allSatisfy { $0.sourceSubtitleID == id })
+        #expect(Set(moved.subtitles.map(\.id)).count == 3)
+    }
+
     @Test func staleTransitionDetailsFailBeforeRetainedFiltering() {
         let transition = transition("a", "b")
         let staleDetails = NLEClipTransitionDetails(

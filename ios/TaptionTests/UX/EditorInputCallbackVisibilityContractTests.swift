@@ -360,7 +360,7 @@ struct EditorInputCallbackVisibilityContractTests {
         let focusBody = try sourceSlice(
             source,
             from: "private func scheduleBoundaryJumpFocusAcquisition(",
-            to: "/// Kept for the shared footer signature"
+            to: "private func landscapeEditingPlaybackBoundaryTargetFrame("
         )
 
         #expect(publishBody.contains("editorModeTransitionStore.updateEditingSession("))

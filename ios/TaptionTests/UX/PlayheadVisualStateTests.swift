@@ -1,5 +1,7 @@
 import CoreGraphics
+import Foundation
 import SwiftUI
+import TaptionThemeKit
 import Testing
 @testable import Taption
 
@@ -31,10 +33,28 @@ struct PlayheadVisualStateTests {
         #expect(!PlayheadSubtitleTextLayoutPolicy.usesFixedHorizontalSize(for: "Dense validation\nsubtitle 36"))
     }
 
-    @Test func subtitlePreviewUsesFluorescentYellowOnlyForActiveText() {
-        #expect(PlayheadSubtitlePreviewColorPolicy.activeSubtitleForegroundHex == "#FFF200")
-        #expect(PlayheadSubtitlePreviewColorPolicy.usesActiveSubtitleForeground(for: "Active subtitle"))
-        #expect(!PlayheadSubtitlePreviewColorPolicy.usesActiveSubtitleForeground(for: ""))
+    @MainActor
+    @Test func subtitlePreviewUsesTheLocalPaletteAndRespectsIndependentVisibility() throws {
+        for theme in EditorAccentTheme.allCases + [.custom] {
+            let settings = theme == .custom
+                ? EditorInterfaceSettings().updatingCustomTheme(try .factorySeed())
+                : EditorInterfaceSettings().updatingAccentTheme(theme)
+            let p = settings.palette
+            #expect(PlayheadSubtitlePreviewColorPolicy.foreground(for: "Text", palette: p) == p.primaryText)
+            #expect(PlayheadSubtitlePreviewColorPolicy.foreground(for: "", palette: p) == p.secondaryText)
+            for showSubtitle in [false, true] {
+                for location in EditorInterfaceSettings.TimeFrameWidgetLocation.allCases {
+                    let display = settings.updatingShowsSubtitlePreviewWidget(showSubtitle)
+                        .updatingTimeFrameWidgetLocation(location)
+                    let data = try JSONEncoder().encode(display)
+                    let saved = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
+                    #expect(saved.showsSubtitlePreviewWidget == showSubtitle)
+                    #expect(saved.showsTimeFrameWidget)
+                    #expect(saved.timeFrameWidgetLocation == location)
+                    #expect(saved.accentTheme == theme)
+                }
+            }
+        }
     }
 
     @Test func playheadPlacementTransactionKeepsHandleLineAndGripUnifiedWhenIdle() {

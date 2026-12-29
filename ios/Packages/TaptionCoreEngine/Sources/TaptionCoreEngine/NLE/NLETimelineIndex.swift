@@ -19,7 +19,8 @@ import Foundation
 /// - `videoClipCount` still counts every video clip; `visibleVideoClipCount`
 ///   counts the ones that are not tombstones.
 public struct NLETimelineIndex: Sendable {
-    private let clipsByID: [String: NLETimelineClip]
+    private let sourceClips: [NLETimelineClip]
+    private let offsetByID: [String: Int]
     /// Visible video clips only, in timeline order. Tombstones are excluded here
     /// rather than filtered per query, so the binary search below needs no
     /// skip-the-tombstone special case.
@@ -35,34 +36,36 @@ public struct NLETimelineIndex: Sendable {
     private let deletedFrameRanges: [Range<Int>]
 
     public init(clips: [NLETimelineClip]) {
-        var idMap: [String: NLETimelineClip] = [:]
+        var idMap: [String: Int] = [:]
         idMap.reserveCapacity(clips.count)
-        var videoClips: [NLETimelineClip] = []
-        videoClips.reserveCapacity(clips.count)
         var hasDuplicateIdentifier = false
         var allVideoCount = 0
         var deletedRanges: [Range<Int>] = []
         var maximumEnd = 0
-        for clip in clips {
-            if idMap.updateValue(clip, forKey: clip.id) != nil {
+        var allVisibleVideo = true
+        for (offset, clip) in clips.enumerated() {
+            if idMap.updateValue(offset, forKey: clip.id) != nil {
                 hasDuplicateIdentifier = true
             }
-            guard clip.isVideo else { continue }
+            guard clip.isVideo else {
+                allVisibleVideo = false
+                continue
+            }
             allVideoCount += 1
             // The extent is measured before the visibility filter: a hole keeps
             // its frames, so the timeline does not shrink when the last clip is
             // deleted.
             maximumEnd = max(maximumEnd, clip.timelineEndFrame)
             if clip.isDeleted {
+                allVisibleVideo = false
                 if clip.timelineEndFrame > clip.timelineStartFrame {
                     deletedRanges.append(clip.timelineStartFrame..<clip.timelineEndFrame)
                 }
-            } else {
-                videoClips.append(clip)
             }
         }
         guard !hasDuplicateIdentifier else {
-            clipsByID = [:]
+            sourceClips = []
+            offsetByID = [:]
             orderedVideoClips = []
             maxEndFramePrefix = []
             lastClipIDByEndFrame = [:]
@@ -71,10 +74,14 @@ public struct NLETimelineIndex: Sendable {
             deletedFrameRanges = []
             return
         }
-        clipsByID = idMap
+        sourceClips = clips
+        offsetByID = idMap
         allVideoClipCount = allVideoCount
         deletedFrameRanges = Self.merge(deletedRanges)
 
+        // Ordered all-video inputs share the source storage. Mixed projects
+        // still keep audio and deleted records available through clip(id:).
+        let videoClips = allVisibleVideo ? clips : clips.filter { $0.isVideo && !$0.isDeleted }
         if Self.isIndexOrdered(videoClips) {
             orderedVideoClips = videoClips
         } else {
@@ -102,7 +109,7 @@ public struct NLETimelineIndex: Sendable {
         timelineTotalFrames = max(0, maximumEnd)
     }
 
-    public var clipCount: Int { clipsByID.count }
+    public var clipCount: Int { offsetByID.count }
     /// Every video clip, tombstones included.
     public var videoClipCount: Int { allVideoClipCount }
     /// Video clips that are not tombstones.
@@ -112,7 +119,7 @@ public struct NLETimelineIndex: Sendable {
 
     @inline(__always)
     public func clip(id: String) -> NLETimelineClip? {
-        clipsByID[id]
+        offsetByID[id].map { sourceClips[$0] }
     }
 
     public func videoClipID(at frame: Int) -> String? {
@@ -128,7 +135,7 @@ public struct NLETimelineIndex: Sendable {
     }
 
     public func videoClip(at frame: Int) -> NLETimelineClip? {
-        videoClipID(at: frame).flatMap { clipsByID[$0] }
+        videoClipID(at: frame).flatMap { clip(id: $0) }
     }
 
     private func isInsideDeletedRange(_ frame: Int) -> Bool {

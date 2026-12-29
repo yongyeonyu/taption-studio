@@ -295,6 +295,34 @@ struct SubtitleSegmentInteractionPolicyTests {
         )
     }
 
+    @Test func reorderReadsEachCrossedIdentityOnceEvenWithMissingTiming() {
+        let first = Row(id: UUID(), isSilence: false)
+        let missing = Row(id: UUID(), isSilence: true)
+        let last = Row(id: UUID(), isSilence: false)
+        let rows = [first, missing, last]
+        let ranges = [
+            first.id: PackagedSubtitleSegmentFrameRange(startFrame: 2, endFrame: 7),
+            last.id: PackagedSubtitleSegmentFrameRange(startFrame: 9, endFrame: 12)
+        ]
+        var reads = 0
+        let result = PackagedSubtitleSegmentReorderPolicy.reorder(
+            rows: rows, ranges: ranges, movingIndex: 0, destinationIndex: 2,
+            materializeRows: false,
+            id: { row in
+                reads += 1
+                return row.id
+            },
+            frameRange: { $0 },
+            makeFrameRange: { PackagedSubtitleSegmentFrameRange(startFrame: $0, endFrame: $1) }
+        )
+        #expect(reads == rows.count)
+        #expect(result.rows.map(\.id) == rows.map(\.id))
+        #expect(result.affectedSegmentIDs == Set(rows.map(\.id)))
+        #expect(result.changedRanges[missing.id] == nil)
+        #expect(result.changedRanges[last.id]?.startFrame == 2)
+        #expect(result.changedRanges[first.id]?.startFrame == 5)
+    }
+
     @Test func longProjectReorderReportsThe240HzWorkBudget() {
         let rowCount = 1_288
         let rows = (0..<rowCount).map { offset in

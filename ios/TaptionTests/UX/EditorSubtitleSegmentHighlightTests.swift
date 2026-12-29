@@ -4,8 +4,7 @@ import TaptionThemeKit
 import Testing
 @testable import Taption
 
-/// Selected subtitle segments use one polarity-safe blue while silence uses a
-/// separate red, so no theme can collapse both meanings into a similar hue.
+/// A selected subtitle follows the upper accent, while gaps keep their own stroke.
 @MainActor
 struct EditorSubtitleSegmentHighlightTests {
     private static let graphicMinimum = 3.0
@@ -36,7 +35,7 @@ struct EditorSubtitleSegmentHighlightTests {
         )
     }
 
-    @Test func everyThemeUsesTheFixedContrastSubtitleColor() {
+    @Test func everyThemeUsesItsUpperSelectionAccent() {
         for theme in EditorAccentTheme.allCases {
             let palette = Self.palette(theme)
             #expect(theme.subtitleSegmentHighlightOverride == nil)
@@ -44,7 +43,8 @@ struct EditorSubtitleSegmentHighlightTests {
 
             let fill = ContrastMath.components(palette.selectedSubtitleSegmentFill)
             let stroke = ContrastMath.components(palette.selectedSubtitleSegmentStroke)
-            let expectedAlpha = theme.prefersLightAppearance ? 0.24 : 0.22
+            let expectedAlpha = 0.10
+            #expect(palette.selectedSubtitleSegmentStroke == palette.accentPrimary)
             #expect(abs(fill.alpha - expectedAlpha) < 0.005)
             #expect(abs(fill.red - stroke.red) < 0.005)
             #expect(abs(fill.green - stroke.green) < 0.005)

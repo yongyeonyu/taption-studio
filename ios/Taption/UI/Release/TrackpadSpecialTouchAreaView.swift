@@ -132,6 +132,7 @@ struct SegmentToolButton: View {
 
                 if let statusText {
                     Text(statusText)
+                        .foregroundStyle(editorInterfaceSettings.palette.controlValueText)
                         .font(.system(size: max(6, size * 0.24), weight: .bold, design: .monospaced))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -188,6 +189,8 @@ struct SegmentTextToolButton: View {
         Button(action: action) {
             ZStack {
                 Text(title)
+                    .foregroundStyle(editorInterfaceSettings.palette.hasPersonalColors
+                        ? accentColor : editorInterfaceSettings.palette.controlValueText)
                     .font(.system(size: fontSize, weight: .bold, design: .monospaced))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -196,7 +199,8 @@ struct SegmentTextToolButton: View {
         .buttonStyle(SegmentToolButtonStyle(
             editorInterfaceSettings: editorInterfaceSettings,
             accentColor: accentColor,
-            borderColor: borderColor,
+            borderColor: editorInterfaceSettings.palette.hasPersonalColors
+                ? borderColor : editorInterfaceSettings.palette.controlAccentA,
             size: size
         ))
         .accessibilityElement(children: .ignore)

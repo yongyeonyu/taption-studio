@@ -32,10 +32,8 @@ enum PlayheadSubtitleTextLayoutPolicy {
 }
 
 enum PlayheadSubtitlePreviewColorPolicy {
-    static let activeSubtitleForegroundHex = "#FFF200"
-
-    static var activeSubtitleForeground: Color {
-        EditorAccentThemeRuntime.currentTheme.subtitlePreviewAccent
+    static func foreground(for text: String, palette: EditorChromePalette) -> Color {
+        usesActiveSubtitleForeground(for: text) ? palette.primaryText : palette.secondaryText
     }
 
     static func usesActiveSubtitleForeground(for text: String) -> Bool {
@@ -393,15 +391,11 @@ struct PlayheadSubtitleWidget: View {
         let displayText = activeSubtitleText.isEmpty
             ? appUILocalization.text(AppUIStrings.playheadNoSubtitleMessage)
             : activeSubtitleText
-        let usesActiveForeground = PlayheadSubtitlePreviewColorPolicy
-            .usesActiveSubtitleForeground(for: activeSubtitleText)
         Text(displayText)
             .accessibilityIdentifier("widget.playhead.subtitle_preview")
             .font(.system(size: size, weight: .medium))
             .foregroundStyle(
-                usesActiveForeground
-                    ? PlayheadSubtitlePreviewColorPolicy.activeSubtitleForeground
-                    : settings.palette.mutedText
+                PlayheadSubtitlePreviewColorPolicy.foreground(for: activeSubtitleText, palette: settings.palette)
             )
             .lineLimit(PlayheadSubtitleTextLayoutPolicy.lineLimit(for: displayText))
             .fixedSize(
@@ -410,7 +404,7 @@ struct PlayheadSubtitleWidget: View {
             )
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(settings.palette.surfaceRecessed.opacity(0.92))
+            .background(settings.palette.surfaceRecessed)
             .cornerRadius(PlayheadReadoutVisualContract.cornerRadius)
             .overlay(
                 RoundedRectangle(cornerRadius: PlayheadReadoutVisualContract.cornerRadius)

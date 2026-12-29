@@ -12,6 +12,7 @@ extension SubtitleStylePopupView {
                 accessibilityIdentifier: {
                     "button.subtitle_style.effect_tab.\($0.rawValue)"
                 },
+                usesAccentUnderline: true,
                 onSelect: { selectedEffectTab = $0 }
             )
 

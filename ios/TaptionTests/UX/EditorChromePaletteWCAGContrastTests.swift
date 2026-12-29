@@ -96,7 +96,17 @@ struct EditorChromePaletteWCAGContrastTests {
             [p.accentPrimaryStrongFill])
         add("toggle off thumb", graphic, p.primaryText, [p.subtleControlFill, p.popupBackground])
         add("accentPrimaryStroke(focus)", graphic, p.accentPrimaryStroke, [p.panelBackground, p.popupBackground, p.appBackground])
-        add("subtitleEditorSelectionStroke", graphic, p.subtitleEditorSelectionStroke, [p.panelBackground])
+        let selectedRow = over(p.subtitleEditorSelectionFill, p.panelBackground)
+        add("subtitleEditorSelectionStroke", graphic, p.subtitleEditorSelectionStroke,
+            [p.panelBackground, selectedRow, p.toolbarBackground])
+        add("selected time", text, p.selectedTimeText, [selectedRow, p.panelBackground])
+        add("transport value", text, p.controlValueText, [p.controlIslandBackground, p.touchWidgetBase])
+        add("preview caption", text, p.primaryText, [p.surfaceRecessed])
+        add("preview gap", text, p.secondaryText, [p.surfaceRecessed])
+        add("save title", text, p.primaryActionInk, [p.primaryActionFill])
+        add("save fill", graphic, p.primaryActionFill, [p.popupBackground])
+        add("segment inner edge", graphic, p.selectedSubtitleSegmentStroke,
+            [over(p.selectedSubtitleSegmentFill, p.appBackground)])
         add("selectedSubtitleSegmentStroke", graphic, p.selectedSubtitleSegmentStroke, [p.appBackground, p.surfaceRecessed])
         add("selectedGapStroke", graphic, p.selectedGapStroke, [p.appBackground, p.surfaceRecessed])
         add("accentTrackpadTouchStroke", graphic, p.accentTrackpadTouchStroke, [p.touchWidgetBase])
@@ -162,6 +172,43 @@ struct EditorChromePaletteWCAGContrastTests {
         add("disabled text", inactiveFloor, p.primaryText.opacity(0.38), [p.panelBackground, p.popupBackground])
         add("bottomMenuIconDisabled", inactiveFloor, p.bottomMenuIconDisabled, [p.bottomMenuBackground])
         return pairs
+    }
+
+    @Test func editorSelectionAndNormalPlaybackFollowTheLocalAccent() throws {
+        for (id, p) in try Self.palettes() {
+            let selected = ContrastMath.composite(p.subtitleEditorSelectionFill, over: p.panelBackground)
+            #expect(p.subtitleEditorSelectionStroke == p.accentPrimary, "\(id)")
+            #expect(ContrastMath.ratio(of: p.subtitleEditorSelectionStroke, on: selected) >= 3, "\(id)")
+            #expect(abs(ContrastMath.components(p.subtitleEditorSelectionFill).alpha - 0.10) < 0.001)
+            let playback = p.playbackSearchModeAccent(.normal)
+            if id == "neon-pulse-dark" || id == "electric-lime-dark" {
+                #expect(playback != p.controlAccentA)
+            } else {
+                #expect(playback == p.controlAccentA, "\(id)")
+            }
+            #expect(ContrastMath.ratio(of: p.playbackPlayInk, on: playback) >= 3, "\(id)")
+            #expect(ContrastMath.ratio(of: p.playbackStopInk, on: playback) >= 3, "\(id)")
+        }
+    }
+
+    @Test func smallTextFallsBackOnlyWhenNecessaryAndCustomRolesSurvive() throws {
+        var fallbackTimes = Set<String>()
+        var fallbackValues = Set<String>()
+        for (id, p) in try Self.palettes() {
+            if p.selectedTimeText == p.primaryText { fallbackTimes.insert(id) }
+            if p.controlValueText == p.controlIslandPrimaryText { fallbackValues.insert(id) }
+        }
+        #expect(fallbackValues == ["porcelain-arcade-light", "mint-ledger-light", "apricot-gallery-light"])
+        #expect(fallbackTimes == fallbackValues.union(["forest-canopy-light", "moonlit-sea-split"]))
+        let personal = try EditorThemeCustomPalette(baseThemeID: "blue", in: .bundled)
+        let palette = EditorChromePalette(isWhiteModeEnabled: false, accentTheme: .custom, customTheme: personal)
+        let blue = EditorThemePaletteCatalog.bundled.theme(id: "blue")
+        #expect(palette.subtitleEditorSelectionStroke == blue.pairedColor(
+            EditorThemeColorID.subtitleEditorSelectionStroke, onLightSurface: false
+        ))
+        #expect(palette.playbackPlayAccent == blue.pairedColor(
+            EditorThemeColorID.timelinePlayFill, onLightSurface: false
+        ))
     }
 
     @Test func everyShippedThemeRoleClearsItsWCAGBar() throws {

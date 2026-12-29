@@ -267,7 +267,7 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
             return false
         }
         return sourceClips == clips
-            && sourceSubtitles == Self.normalizeIdentities(subtitles)
+            && (sourceSubtitles == subtitles || sourceSubtitles == Self.normalizeIdentities(subtitles))
             && sourceTransitions == transitions
             && sourceTransitionDetails == Self.retainedDetails(
                 transitionDetails,
@@ -279,19 +279,21 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
     public func materialize(
         orderedClipIDs: [String]
     ) -> Result<NLEClipEditProjectionMaterialization, NLEClipEditProjectionCacheFailure> {
-        guard orderedClipIDs.count == orderedVideoClips.count,
-              Set(orderedClipIDs).count == orderedClipIDs.count,
-              Set(orderedClipIDs) == Set(videoIndexByID.keys) else {
+        guard orderedClipIDs.count == orderedVideoClips.count else {
             return .failure(.invalidPermutation)
         }
 
+        // A slot per source both validates the permutation and maps each
+        // subtitle piece back to its moved owner without copying the clips.
+        var slotBySource = Array(repeating: -1, count: orderedVideoClips.count)
         var reorderedVideo: [NLETimelineClip] = []
         reorderedVideo.reserveCapacity(orderedClipIDs.count)
         var cursor = firstTimelineStartFrame
         for (slotIndex, clipID) in orderedClipIDs.enumerated() {
-            guard let sourceIndex = videoIndexByID[clipID] else {
+            guard let sourceIndex = videoIndexByID[clipID], slotBySource[sourceIndex] == -1 else {
                 return .failure(.invalidPermutation)
             }
+            slotBySource[sourceIndex] = slotIndex
             let source = orderedVideoClips[sourceIndex]
             let (endFrame, endOverflow) = cursor.addingReportingOverflow(
                 max(1, source.timelineFrameCount)
@@ -316,24 +318,20 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
         if containsOnlyVideo {
             clips = reorderedVideo
         } else {
-            let replacements = Dictionary(
-                uniqueKeysWithValues: reorderedVideo.map { ($0.id, $0) }
-            )
             clips = sourceClips.map { clip in
-                clip.isVideo ? (replacements[clip.id] ?? clip) : clip
+                guard let index = videoIndexByID[clip.id] else { return clip }
+                return reorderedVideo[slotBySource[index]]
             }.sorted(by: Self.canonicalTimelineOrder)
         }
 
-        let updatedVideoByID = Dictionary(
-            uniqueKeysWithValues: reorderedVideo.map { ($0.id, $0) }
-        )
         var subtitles: [NLEClipEditSubtitleSlice] = []
         subtitles.reserveCapacity(subtitlePieces.count)
         for piece in subtitlePieces {
             let start: Int
             let end: Int
             if let ownerClipID = piece.ownerClipID,
-               let clip = updatedVideoByID[ownerClipID] {
+               let sourceIndex = videoIndexByID[ownerClipID] {
+                let clip = reorderedVideo[slotBySource[sourceIndex]]
                 let (mappedStart, startOverflow) = clip.timelineStartFrame
                     .addingReportingOverflow(piece.startFrame)
                 let (mappedEnd, endOverflow) = clip.timelineStartFrame
@@ -356,7 +354,7 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
             ))
         }
         let normalizedSubtitles = Self.normalizeIdentities(subtitles)
-        let transitions = NLEClipTransitionPlanner.retainingValidTransitions(
+        let transitions = sourceTransitions.isEmpty ? [] : NLEClipTransitionPlanner.retainingValidTransitions(
             afterReorderingTo: orderedClipIDs,
             transitions: sourceTransitions
         )
@@ -498,28 +496,32 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
     static func normalizeIdentities(
         _ subtitles: [NLEClipEditSubtitleSlice]
     ) -> [NLEClipEditSubtitleSlice] {
-        let ordered = subtitles.filter { $0.endFrame > $0.startFrame }.sorted {
+        var ordered = subtitles.filter { $0.endFrame > $0.startFrame }
+        ordered.sort {
             if $0.startFrame != $1.startFrame { return $0.startFrame < $1.startFrame }
             if $0.endFrame != $1.endFrame { return $0.endFrame < $1.endFrame }
             return $0.id.uuidString < $1.id.uuidString
         }
         var usedIDs = Set<UUID>()
+        usedIDs.reserveCapacity(ordered.count)
         var duplicateOrdinals: [UUID: Int] = [:]
-        return ordered.map { subtitle in
-            var identity = subtitle.id
-            while usedIDs.contains(identity) {
+        for index in ordered.indices {
+            let subtitle = ordered[index]
+            guard !usedIDs.insert(subtitle.id).inserted else { continue }
+            var identity: UUID
+            repeat {
                 let ordinal = duplicateOrdinals[subtitle.id, default: 0] + 1
                 duplicateOrdinals[subtitle.id] = ordinal
                 identity = derivedIdentity(from: subtitle.id, ordinal: ordinal)
-            }
-            usedIDs.insert(identity)
-            return NLEClipEditSubtitleSlice(
+            } while !usedIDs.insert(identity).inserted
+            ordered[index] = NLEClipEditSubtitleSlice(
                 id: identity,
                 sourceSubtitleID: subtitle.sourceSubtitleID,
                 startFrame: subtitle.startFrame,
                 endFrame: subtitle.endFrame
             )
         }
+        return ordered
     }
 
     private static func derivedIdentity(from sourceID: UUID, ordinal: Int) -> UUID {

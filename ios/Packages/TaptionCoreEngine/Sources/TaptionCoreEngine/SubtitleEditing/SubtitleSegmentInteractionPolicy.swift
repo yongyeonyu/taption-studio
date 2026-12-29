@@ -374,32 +374,31 @@ public enum PackagedSubtitleSegmentReorderPolicy {
             )
         }
 
-        let movingRow = rows[movingIndex]
-        let affectedRows: [Row]
-        if movingIndex < insertionIndex {
-            affectedRows = Array(rows[(movingIndex + 1)...insertionIndex])
-                + [movingRow]
-        } else {
-            affectedRows = [movingRow]
-                + Array(rows[insertionIndex..<movingIndex])
-        }
-
         let affectedLowerBound = min(movingIndex, insertionIndex)
+        let affectedUpperBound = max(movingIndex, insertionIndex)
+        // Repack IDs without copying the caller's rows or requesting the
+        // same ID again for the minimum, changed ranges and affected set.
+        var affectedIDs = rows[affectedLowerBound...affectedUpperBound].map(id)
+        let movingID = affectedIDs.remove(at: movingIndex - affectedLowerBound)
+        affectedIDs.insert(movingID, at: insertionIndex - affectedLowerBound)
+
         let packStartFrame: Int
         if affectedLowerBound > 0,
            let previousRange = ranges[id(rows[affectedLowerBound - 1])] {
             packStartFrame = frameRange(previousRange).endFrame
         } else {
-            packStartFrame = affectedRows.compactMap {
-                ranges[id($0)].map(frameRange)?.startFrame
-            }.min() ?? 0
+            var earliest: Int?
+            for rowID in affectedIDs {
+                guard let range = ranges[rowID] else { continue }
+                earliest = min(earliest ?? Int.max, frameRange(range).startFrame)
+            }
+            packStartFrame = earliest ?? 0
         }
 
         var changedRanges: [UUID: FrameRange] = [:]
-        changedRanges.reserveCapacity(affectedRows.count)
+        changedRanges.reserveCapacity(affectedIDs.count)
         var cursor = packStartFrame
-        for row in affectedRows {
-            let rowID = id(row)
+        for rowID in affectedIDs {
             guard let originalRange = ranges[rowID] else { continue }
             let packagedRange = frameRange(originalRange)
             let duration = packagedRange.durationFrames
@@ -425,7 +424,7 @@ public enum PackagedSubtitleSegmentReorderPolicy {
         if materializeRows {
             var reorderedRows = rows
             reorderedRows.remove(at: movingIndex)
-            reorderedRows.insert(movingRow, at: insertionIndex)
+            reorderedRows.insert(rows[movingIndex], at: insertionIndex)
             outputRows = reorderedRows
         } else {
             outputRows = rows
@@ -433,8 +432,7 @@ public enum PackagedSubtitleSegmentReorderPolicy {
         return .init(
             rows: outputRows,
             changedRanges: changedRanges,
-            affectedSegmentIDs: Set(affectedRows.map(id))
-                .union(changedRanges.keys),
+            affectedSegmentIDs: Set(affectedIDs),
             didAdjust: true
         )
     }

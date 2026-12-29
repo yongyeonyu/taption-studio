@@ -21,6 +21,7 @@ from build_qe_surface_matrix import (  # noqa: E402
     enum_cases,
     ipad_menu_identifier,
     markdown_report,
+    parse_accessibility_identifiers,
     phone_action_identifier,
     special_button_identifier,
     swift_catalogs,
@@ -110,6 +111,19 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
                     for selector in row["named_xcuitest_selectors"]
                 )
             )
+
+    def test_inventory_reads_uikit_setter_and_swiftui_but_not_comparisons(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "ios/Taption/Input.swift"
+            source.parent.mkdir(parents=True)
+            source.write_text(
+                'view.accessibilityIdentifier = "field.decor.text"\n'
+                'Text("x").accessibilityIdentifier("label.demo")\n'
+                'if view.accessibilityIdentifier == "ignored" {}\n'
+            )
+            found, _ = parse_accessibility_identifiers(root)
+            self.assertEqual(set(found), {"field.decor.text", "label.demo"})
 
     def test_inventory_is_mechanically_reconciled_and_fail_closed(self) -> None:
         payload = build_inventory(REPO_ROOT)

@@ -3,6 +3,23 @@ import Testing
 
 @Suite("TaptionCoreEngine subtitle editing calculations")
 struct SubtitleEditingCalculationsTests {
+    @Test func sortedSnapStopsBeyondNearestTiesOnBothSides() {
+        struct Probe: SubtitleSnapFrameCandidateProtocol {
+            let frame: Int
+            var kind: String {
+                if frame < 49 || frame > 51 { Issue.record("Read metadata past the winning distance") }
+                return frame == 51 ? "cut_exact" : "subtitle"
+            }
+        }
+        let result = SubtitleFrameSnapping.resolve(
+            requestedFrame: 50, candidates: [20, 49, 51, 70].map(Probe.init),
+            minimumFrame: 0, maximumFrame: 90, thresholdFrames: 40,
+            candidatesAreSorted: true
+        )
+        #expect(result.candidateOffset == 2)
+        #expect(result.snappedFrame == 51)
+    }
+
     @Test func rippleMovePreservesLengthAndUsesTheClampedDelta() {
         let move = SubtitleRippleTimingPolicy.move(
             currentStartFrame: 20,

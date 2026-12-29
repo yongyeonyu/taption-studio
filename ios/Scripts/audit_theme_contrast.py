@@ -278,7 +278,7 @@ ADAPTER_LITERALS: dict[str, str] = {
     "accentOnPrimary.threshold": "relativeLuminance > 0.179",
     "accentOnPrimary.pastelMono": "if accentTheme == .pastelMonoLight { return Color(white: 0.94) }",
     "selectedControlFill": "? accentPrimary.opacity(0.14)\n            : accentPrimary.opacity(0.18)",
-    "subtitleEditorSelectionFill": "return isWhiteModeEnabled ? base.opacity(0.26) : base.opacity(0.24)",
+    "subtitleEditorSelectionFill": "return accentPrimary.opacity(EditorThemeSemanticColors.editorSelectionOpacity)",
     "trackpadTouchStroke.split": "return controlAccentA.opacity(0.98)",
     "trackpadTouchStroke.dark": ": darkAccent.opacity(0.90)",
     "inkOpacityOnLight": "min(1.0, max(0.0, darkWashOpacity) * 0.72 + 0.22)",
@@ -293,7 +293,6 @@ SEMANTIC = {
     "silenceAccent": {True: (179, 26, 20, 1000), False: (255, 217, 26, 1000)},
     "viewport": {True: (0, 0, 0, 920), False: (255, 255, 255, 980)},
     "playhead": {True: (168, 0, 87, 1000), False: (46, 255, 214, 1000)},
-    "selectedSegmentFill": {True: (0, 64, 161, 240), False: (79, 199, 255, 220)},
     "moveControlFill": {True: (11, 47, 91, 1000), False: (8, 34, 66, 1000)},
     "moveControlInk": {True: (255, 255, 255, 1000), False: (255, 255, 255, 1000)},
     "moveEditorBackground": {True: (226, 237, 250, 1000), False: (13, 27, 42, 1000)},
@@ -494,11 +493,37 @@ class Palette:
 
     @property
     def subtitle_editor_selection_fill(self):
-        base = self.t.pair("subtitleEditor.selection.fill", self.W)
-        return with_alpha(base, 0.26 if self.W else 0.24)
+        return with_alpha(self.accent(), 0.10)
+
+    @property
+    def selected_time(self):
+        selected = composite(self.subtitle_editor_selection_fill, self.panel)
+        return self.accent() if contrast(self.accent(), selected) >= 4.5 else self.primary
+
+    @property
+    def control_value(self):
+        ink = self.accent(self.C)
+        surfaces = (self.control_island, self.touch_widget)
+        return ink if min(contrast(ink, bg) for bg in surfaces) >= 4.5 else self.control_primary_text
+
+    @property
+    def warm(self):
+        return self.t.theme_id in LOW_BLUE_THEMES
+
+    @property
+    def group_ink(self):
+        return self.accent() if self.warm else self.state("projectGroup.icon")
+
+    def large_fill(self, light):
+        accent = self.accent(light)
+        if self.t.theme_id in ("neon-pulse-dark", "electric-lime-dark"):
+            return composite(with_alpha(accent, 0.82), self.panel)
+        return accent
 
     @property
     def bottom_icon_default(self):
+        if self.warm:
+            return self.secondary
         return with_alpha(self.control_primary_text, 0.72) if self.split else self.chrome_ink(0.72)
 
     @property
@@ -530,8 +555,11 @@ class Palette:
         return values[0] if self.W else values[1]
 
     def transport_mode(self, mode: str) -> RGBA:
-        role = {"normal": "timeline.transport.play.fill", "precise": "state.warning",
-                "fast": "state.destructive"}[mode]
+        if mode == "normal":
+            return self.large_fill(self.C)
+        if mode == "fast" and self.warm:
+            return self.state("destructive", self.C)
+        role = {"precise": "state.warning", "fast": "state.destructive"}[mode]
         return transport_mode_color(mode, self.t.pair(role, self.C), self.C, self.touch_widget)
 
 
@@ -727,7 +755,7 @@ def build_checks() -> list[Check]:
              lambda p, q=queue: p.state(f"queueFilename.{q}", p.C),
              [S("control_island")], _leaf_pair_control(f"state.queueFilename.{queue}"))
     text("selected.rowText", "body", lambda p: p.primary,
-         [("rowSelectionFill/panel", lambda p: [p.panel, SEMANTIC["selectedSegmentFill"][p.W]])],
+         [("rowSelectionFill/panel", lambda p: [p.panel, p.subtitle_editor_selection_fill])],
          _leaf("ink.primary"))
     text("selected.chipText", "button", lambda p: p.primary,
          [("selectedControlFill/toolbar", lambda p: [p.toolbar, p.selected_control_fill]),
@@ -770,18 +798,25 @@ def build_checks() -> list[Check]:
             [("offTrack", lambda p: [p.toolbar]), S("elevated")], _leaf("ink.primary"))
     graphic("selection.accentPrimaryStroke", lambda p: p.accent(),
             [S("panel"), S("elevated"), S("app")], _leaf_pair("accent.a"))
-    graphic("selection.subtitleEditorStroke",
-            lambda p: p.t.pair("subtitleEditor.selection.stroke", p.W), [S("panel")],
-            _leaf_pair("subtitleEditor.selection.stroke"))
-    graphic("selection.selectedSubtitleSegmentStroke",
-            lambda p: SEMANTIC["subtitleAccent"][p.W], [S("app"), S("recessed")])
+    row = ("selectedRow", lambda p: [p.panel, p.subtitle_editor_selection_fill])
+    graphic("selection.subtitleEditorStroke", lambda p: p.accent(),
+            [S("panel"), S("toolbar"), row], _leaf_pair("accent.a"))
+    graphic("selection.selectedSubtitleSegmentStroke", lambda p: p.accent(),
+            [S("app"), S("recessed"), ("selectedSegment", lambda p: [p.app, p.subtitle_editor_selection_fill])])
+    text("caption.selectedTime", "caption", lambda p: p.selected_time, [row, S("panel")])
+    text("caption.controlValue", "caption", lambda p: p.control_value, [S("control_island"), S("touch_widget")])
+    text("caption.playhead", "caption", lambda p: p.primary, [S("recessed")])
+    text("caption.playheadEmpty", "caption", lambda p: p.secondary, [S("recessed")])
+    text("caption.save", "caption", lambda p: p.panel if p.warm else p.accent_on_primary,
+         [("largeFill", lambda p: [p.large_fill(p.W)])])
+    graphic("selection.save", lambda p: p.large_fill(p.W), [S("elevated")])
     graphic("selection.selectedGapStroke", lambda p: SEMANTIC["selectedGapStroke"][p.W],
             [S("app"), S("recessed")])
     graphic("selection.trackpadTouchStroke", lambda p: p.trackpad_touch_stroke,
             [S("touch_widget")], lambda p: p.t.pair_id("accent.a", p.C if p.split else p.W))
     text("caption.recentProjectHighlighted", "caption", lambda p: p.secondary,
          [("recentCard", lambda p: [p.elevated, p.selected_control_fill])])
-    text("caption.projectGroup", "caption", lambda p: p.state("projectGroup.icon"),
+    text("caption.projectGroup", "caption", lambda p: p.group_ink,
          [S("elevated"), ("recentCard", lambda p: [p.elevated, p.selected_control_fill])])
     graphic("selection.chipOutline", lambda p: p.accent(),
             [("recentCard", lambda p: [p.elevated, p.selected_control_fill]),
@@ -806,38 +841,33 @@ def build_checks() -> list[Check]:
             lambda p: p.control_muted_text if p.split else p.muted, [S("bottom_menu")],
             kind="inactive", sc="1.4.11-exempt")
     for item in ("jump.ink", "step.ink", "slice.clip.ink", "slice.subtitle.ink",
-                 "erase.clip.ink", "erase.subtitle.ink", "alignHere.ink",
-                 "edit.inactive", "edit.active", "play.fill", "pause.fill"):
-        base = f"timeline.transport.{item}"
-        graphic(f"icon.transport.{item}", lambda p, b=base: p.t.pair(b, p.C),
-                [S("control_island")], _leaf_pair_control(base))
-    graphic("icon.transport.play.ink",
-            lambda p: p.t.pair("timeline.transport.play.ink", p.C),
-            [("playFill", lambda p: [p.t.pair("timeline.transport.play.fill", p.C)])],
-            _leaf_pair_control("timeline.transport.play.ink"))
-    graphic("icon.transport.pause.ink",
-            lambda p: p.t.pair("timeline.transport.pause.ink", p.C),
-            [("pauseFill", lambda p: [p.t.pair("timeline.transport.pause.fill", p.C)])],
-            _leaf_pair_control("timeline.transport.pause.ink"))
+                 "erase.clip.ink", "erase.subtitle.ink", "alignHere.ink", "edit.inactive"):
+        graphic(f"icon.transport.{item}", lambda p: p.control_primary_text, [S("control_island")])
+    graphic("icon.transport.edit.active", lambda p: p.accent(p.C), [S("control_island")])
+    for item in ("play", "pause"):
+        graphic(f"icon.transport.{item}.fill", lambda p: p.large_fill(p.C),
+                [S("control_island"), S("touch_widget")])
+        graphic(f"icon.transport.{item}.ink",
+                lambda p: p.panel if p.warm else opaque_badge_ink(p.large_fill(p.C)),
+                [(f"{item}Fill", lambda p: [p.large_fill(p.C)])])
     for mode in ("normal", "precise", "fast"):
         graphic(f"icon.transportMode.{mode}", lambda p, m=mode: p.transport_mode(m),
                 [S("control_island")])
     graphic("icon.fitDuration", lambda p: p.t.pair("timeline.fitDuration", p.C),
             [S("control_island")], _leaf_pair_control("timeline.fitDuration"))
-    graphic("icon.subtitleEditorClose", lambda p: p.t.pair("subtitleEditor.close", p.W),
-            [S("panel"), S("elevated")], _leaf_pair("subtitleEditor.close"))
-    for item in ("active", "inactive"):
-        base = f"subtitleEditor.silenceAdd.{item}"
-        graphic(f"icon.silenceAdd.{item}", lambda p, b=base: p.t.pair(b, p.W),
-                [("popupDisc/panel", lambda p: [p.panel, with_alpha(p.elevated, 0.92)])],
-                _leaf_pair(base))
+    graphic("icon.subtitleEditorClose", lambda p: p.secondary,
+            [S("panel"), S("elevated")], _leaf("ink.secondary"))
+    disc = [("popupDisc/panel", lambda p: [p.panel, with_alpha(p.elevated, 0.92)])]
+    graphic("icon.silenceAdd.active", lambda p: p.secondary, disc, _leaf("ink.secondary"))
+    graphic("icon.silenceAdd.inactive", lambda p: p.t.pair("subtitleEditor.silenceAdd.inactive", p.W),
+            disc, _leaf_pair("subtitleEditor.silenceAdd.inactive"))
     for item in ("add", "addInactive"):
         base = f"timeline.silenceSegment.{item}"
         graphic(f"icon.timelineSilence.{item}",
                 lambda p, b=base: with_alpha(p.t.pair(b, p.W), 0.92),
                 [S("app"), S("recessed")], _leaf_pair(base))
-    graphic("icon.recentProjectGroup", lambda p: p.state("projectGroup.icon"),
-            [S("elevated")], _leaf_pair("state.projectGroup.icon"))
+    graphic("icon.recentProjectGroup", lambda p: p.group_ink,
+            [S("elevated")], lambda p: p.t.pair_id("accent.a" if p.warm else "state.projectGroup.icon", p.W))
     # timeline graphics
     graphic("graphic.waveform", lambda p: p.t.pair("timeline.waveform", p.W),
             [S("app"), S("recessed")], _leaf_pair("timeline.waveform"))

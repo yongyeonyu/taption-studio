@@ -1066,6 +1066,30 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.boundaryEvidence == "30/45/37/7/midpoint_50_50/not_run")
     }
 
+    @Test func equallyNearSilencesPreferEarlierGapAfterMergingOverlappingSpeech() throws {
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [
+                SubtitleSegment(index: 1, start: 0, end: 2, text: "앞"),
+                SubtitleSegment(index: 2, start: 2, end: 4, text: "뒤")
+            ],
+            profile: nil, boundaryDLDecisions: [], framesPerSecond: 30,
+            exactCutFrames: [], cutSnapThresholdFrames: 6,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 2.4, end: 4),
+                RecognitionTimeRange(start: 1.8, end: 2.2),
+                RecognitionTimeRange(start: 0.5, end: 1.6),
+                RecognitionTimeRange(start: 0, end: 1)
+            ],
+            vadAnalysisStatus: "complete", totalFrames: 120
+        )
+        #expect(result.metrics.vadSpeechRangeCount == 3)
+        #expect(result.metrics.vadSilenceGapCount == 2)
+        let decision = try #require(result.boundaryDecisions.first)
+        #expect(decision.leftEndFrameBeforeResolution == 48)
+        #expect(decision.rightStartFrameBeforeResolution == 54)
+        #expect(decision.resolvedBoundaryFrame == 51)
+    }
+
     @Test func packagedCueBoundaryAssociatesWithNearbyAuthoritativeVADSilence() throws {
         let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
             [

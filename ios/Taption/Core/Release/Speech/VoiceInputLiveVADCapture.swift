@@ -217,6 +217,18 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
     // Owns the per-buffer pipeline (file write, PCM conversion, VAD) confined to
     // its own serial queue so recording + DSP stay off the main actor.
     private var processor: LiveVoiceInputLiveVADProcessor?
+    // Restore only after this capturer changed the shared category. Even
+    // an idle editor owns a capturer, and another session may be playing.
+    private var needsPlaybackRestoration = false
+    private let restorePlaybackSession: @MainActor @Sendable () -> Void
+
+    init(restorePlaybackSession: @escaping @MainActor @Sendable () -> Void = {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        AudioSessionManager.activatePlaybackSession()
+    }) {
+        self.restorePlaybackSession = restorePlaybackSession
+        super.init()
+    }
 
     func start(
         localeIdentifier: String?,
@@ -268,9 +280,8 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
             try? FileManager.default.removeItem(at: recordingURL)
             TaptionManagedCacheTransactionCoordinator.endActiveStorage(recordingURL)
         }
-        Task { @MainActor in
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            AudioSessionManager.activatePlaybackSession()
+        if needsPlaybackRestoration {
+            Task { @MainActor [restorePlaybackSession] in restorePlaybackSession() }
         }
     }
 
@@ -305,6 +316,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         let audioSession = AVAudioSession.sharedInstance()
         do {
             try audioSession.setCategory(.record, mode: .measurement, options: [.duckOthers])
+            needsPlaybackRestoration = true
             try audioSession.setPreferredSampleRate(48_000)
             try audioSession.setPreferredInputNumberOfChannels(1)
             try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
@@ -540,8 +552,10 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
 
     private func finish(with event: VoiceInputLiveVADEvent, notify: Bool) {
         stopAudioCapture()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        AudioSessionManager.activatePlaybackSession()
+        if needsPlaybackRestoration {
+            needsPlaybackRestoration = false
+            restorePlaybackSession()
+        }
 
         let eventHandler = self.eventHandler
         self.eventHandler = nil

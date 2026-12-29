@@ -92,6 +92,17 @@ struct SubtitleEditorLazyTranscriptTests {
         )
     }
 
+    @Test func focusedTimeInkChangesWithoutRebuildingTheRowAndKeepsWarningInk() {
+        var row = Self.makePacket(for: Self.makeSegments(count: 1)[0])
+        #expect(row.timeInk(focused: true) == row.timeTextColor)
+        row.selectedTimeTextColor = .systemOrange
+        #expect(row.timeInk(focused: true) == UIColor.systemOrange)
+        #expect(row.timeInk(focused: false) == row.timeTextColor)
+        // Overlap and unsaved times have no selected override.
+        row.selectedTimeTextColor = nil
+        #expect(row.timeInk(focused: true) == row.timeTextColor)
+    }
+
     @Test func lazyTranscriptConfigureBuildsOnlyVisibleWindowOutOf1000Rows() {
         let segments = Self.makeSegments(count: 1_000)
         var builtIDs: [UUID] = []

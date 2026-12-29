@@ -64,6 +64,7 @@ physical_only_tests=(
   "testPhysicalDeviceThemeAIAndNoiseFilterSurfacesAreReachable"
   "testPhysicalDeviceVADContinuesAfterBackgrounding"
   "testPhysicalDeviceVideoAnalysisMenuAndStorageAudit"
+  "testPhysicalDeviceVideoExportContinuesAfterBackgrounding"
   "testPhysicalDeviceWebRTCAPMNoiseSuppressionVAD"
   "testSelectIPadDownloadsVideoByPrefix"
   "testLHandleNormalActualDragAndNoStealProof"

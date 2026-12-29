@@ -14,6 +14,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
     var isDimmed: (Item) -> Bool = { _ in false }
     var progress: (Item) -> Double? = { _ in nil }
     var progressTint: Color? = nil
+    var usesAccentUnderline = false
     let onSelect: (Item) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -37,7 +38,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
             }
         }
         .padding(3)
-        .background(editorInterfaceSettings.palette.subtleControlFill)
+        .background(usesAccentUnderline ? Color.clear : editorInterfaceSettings.palette.subtleControlFill)
         .clipShape(
             RoundedRectangle(
                 cornerRadius: TaptionDesignMetrics.controlCornerRadius,
@@ -61,8 +62,8 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                         ))
                         .foregroundStyle(
                             isSelected
-                                ? editorInterfaceSettings.palette.accentOnPrimary
-                                : editorInterfaceSettings.palette.chromeInk(0.72)
+                                ? (usesAccentUnderline ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.accentOnPrimary)
+                                : (usesAccentUnderline ? editorInterfaceSettings.palette.secondaryText : editorInterfaceSettings.palette.chromeInk(0.72))
                         )
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -70,7 +71,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: TaptionPopupMetrics.rowHeight)
                         .background(
-                            isSelected
+                            isSelected && !usesAccentUnderline
                                 ? editorInterfaceSettings.palette.accentPrimaryStrongFill
                                 : Color.clear
                         )
@@ -80,6 +81,13 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                                 style: .continuous
                             )
                         )
+                        .overlay(alignment: .bottom) {
+                            if usesAccentUnderline && isSelected {
+                                Rectangle()
+                                    .fill(editorInterfaceSettings.palette.accentPrimary)
+                                    .frame(height: 2)
+                            }
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

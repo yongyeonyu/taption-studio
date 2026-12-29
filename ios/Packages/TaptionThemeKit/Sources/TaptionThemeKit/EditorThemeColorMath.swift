@@ -249,6 +249,26 @@ public enum EditorThemeTransportModeColorPolicy {
 /// all theme consumers. App targets convert these values to their UI framework;
 /// they do not choose channels or alpha locally.
 public enum EditorThemeSemanticColors {
+    /// Use the same wash for the timeline, the selected row and its contrast check.
+    public static let editorSelectionOpacity = 0.10
+
+    public static func largeActionFill(
+        accent: EditorThemeColorMath.QuantizedColor,
+        panel: EditorThemeColorMath.QuantizedColor
+    ) -> EditorThemeColorMath.QuantizedColor {
+        EditorThemeColorMath.composite(
+            .init(red: accent.red, green: accent.green, blue: accent.blue, alpha: 820),
+            over: panel
+        )
+    }
+
+    public static func isReadableText(
+        _ ink: EditorThemeColorMath.QuantizedColor,
+        on surface: EditorThemeColorMath.QuantizedColor
+    ) -> Bool {
+        EditorThemeColorMath.contrastRatio(of: ink, on: surface) >= EditorThemeContrastPolicy.textMinimum
+    }
+
     /// Content colours such as marker flags may be lighter or darker than
     /// the active theme. Resolve the label against its own opaque fill.
     public static func opaqueFillInk(

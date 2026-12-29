@@ -23,7 +23,6 @@ struct EditorAccentThemeRoleTests {
         #expect(blue.silenceLane == blue.accentB)
         #expect(blue.infoAccent == blue.accentB)
         #expect(blue.menuSelectionAccent == blue.accentA)
-        #expect(blue.subtitlePreviewAccent == Color(red: 240.0 / 255.0, green: 207.0 / 255.0, blue: 120.0 / 255.0))
         #expect(blue.clipPlayheadAccent == blue.accentA)
         #expect(blue.playheadRestingAccent == Color(red: 240.0 / 255.0, green: 239.0 / 255.0, blue: 237.0 / 255.0))
     }
@@ -129,8 +128,9 @@ struct EditorAccentThemeRoleTests {
         #expect(source.contains(".foregroundStyle(settings.palette.infoAccentColor)"))
         #expect(
             source.components(separatedBy: ".background(settings.palette.surfaceRecessed.opacity(0.92))").count
-                == 3
+                == 2
         )
+        #expect(source.contains(".background(settings.palette.surfaceRecessed)"))
         #expect(!source.contains(".foregroundStyle(Color.cyan)"))
         #expect(!source.contains(".background(Color.black.opacity(0.72))"))
         #expect(!source.contains(".background(Color.black.opacity(0.85))"))

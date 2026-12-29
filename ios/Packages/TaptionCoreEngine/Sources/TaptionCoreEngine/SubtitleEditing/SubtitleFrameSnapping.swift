@@ -85,7 +85,8 @@ public enum SubtitleFrameSnapping {
         func consider(position: Int, distance: UInt) {
             let offset = order?[position] ?? position
             let candidate = candidates[offset]
-            let maximumDistance = UInt(candidate.kind == "vad"
+            let kind = candidate.kind
+            let maximumDistance = UInt(kind == "vad"
                 ? max(4, thresholdFrames / 2)
                 : thresholdFrames)
             guard distance <= maximumDistance,
@@ -94,7 +95,7 @@ public enum SubtitleFrameSnapping {
                   !excludedOriginalFrames.contains(candidate.frame) else {
                 return
             }
-            let priority = candidatePriority(candidate.kind)
+            let priority = candidatePriority(kind)
             if distance < bestDistance
                 || (distance == bestDistance && priority > bestPriority) {
                 bestOffset = offset
@@ -103,11 +104,13 @@ public enum SubtitleFrameSnapping {
             }
         }
 
+        // Each side is in nondecreasing distance order. Only equal-distance
+        // candidates can still win on priority after a match.
         var left = startIndex - 1
         while left >= 0 {
             let offset = order?[left] ?? left
             let distance = frameDistance(requested, candidates[offset].frame)
-            if distance > threshold { break }
+            if distance > threshold || distance > bestDistance { break }
             consider(position: left, distance: distance)
             left -= 1
         }
@@ -116,7 +119,7 @@ public enum SubtitleFrameSnapping {
         while right < candidateCount {
             let offset = order?[right] ?? right
             let distance = frameDistance(candidates[offset].frame, requested)
-            if distance > threshold { break }
+            if distance > threshold || distance > bestDistance { break }
             consider(position: right, distance: distance)
             right += 1
         }
@@ -138,12 +141,10 @@ public enum SubtitleFrameSnapping {
     ) -> [Int] {
         guard !candidates.isEmpty else { return [] }
         let offsets = sortedOffsetsIfNeeded(candidates)
-            ?? Array(candidates.indices)
-        guard offsets.count > 1 else { return offsets }
-
         var result: [Int] = []
-        result.reserveCapacity(offsets.count)
-        for offset in offsets {
+        result.reserveCapacity(candidates.count)
+        for position in candidates.indices {
+            let offset = offsets?[position] ?? position
             if let previousOffset = result.last,
                candidates[previousOffset].frame == candidates[offset].frame {
                 if candidatePriority(candidates[offset].kind)

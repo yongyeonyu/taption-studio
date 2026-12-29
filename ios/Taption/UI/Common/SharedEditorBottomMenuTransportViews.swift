@@ -471,6 +471,14 @@ struct FooterVideoTransportControlsView: View {
         return shuttleGuidePlacement
     }
 
+    private var playbackSymbolInk: Color {
+        let palette = editorInterfaceSettings.palette
+        if knobModeStore.playbackSearchMode != .normal && !palette.hasPersonalColors {
+            return EditorChromePalette.opaqueFillInk(on: playbackSearchModeAccent)
+        }
+        return isPlaying ? palette.playbackStopInk : palette.playbackPlayInk
+    }
+
     private var playbackSearchModeAccent: Color {
         editorInterfaceSettings.palette.playbackSearchModeAccent(
             knobModeStore.playbackSearchMode
@@ -565,9 +573,7 @@ struct FooterVideoTransportControlsView: View {
                 isEnabled: isVideoLoaded,
                 playbackState: isPlaying,
                 accentColor: playbackSearchModeAccent,
-                filledAccentInkColor: isPlaying
-                    ? editorInterfaceSettings.palette.playbackStopInk
-                    : editorInterfaceSettings.palette.playbackPlayInk,
+                filledAccentInkColor: playbackSymbolInk,
                 showsAccent: true,
                 // Owner batch 2026-08-04 #9d: play/pause is the one
                 // accent-filled control inside the transport pill.
@@ -1306,7 +1312,7 @@ struct VideoTransportButton: View {
                     fillsAccentBackground && isEnabled
                         ? (resolvedAccentColor
                             ?? editorInterfaceSettings.palette.playbackPlayAccent)
-                        : showsAccent
+                        : showsAccent && (editorInterfaceSettings.palette.hasPersonalColors || inactiveIconColor != nil)
                             ? editorInterfaceSettings.palette.controlIslandSelectedFill
                             : editorInterfaceSettings.palette.controlIslandSubtleFill
                 )
@@ -1649,6 +1655,13 @@ struct VideoTransportButton: View {
             return filledAccentInkColor
                 ?? editorInterfaceSettings.palette.playbackPlayInk
         }
+        let palette = editorInterfaceSettings.palette
+        if !palette.hasPersonalColors && !fillsAccentBackground {
+            if !isEnabled { return palette.controlIslandMutedText }
+            // Keep the editing state visible, and let shape identify the edit target.
+            if showsAccent && inactiveIconColor != nil { return palette.controlAccentA }
+            return palette.controlIslandPrimaryText
+        }
         if showsAccent, let accentColor = resolvedAccentColor {
             if isEnabled {
                 return accentColor
@@ -1662,7 +1675,6 @@ struct VideoTransportButton: View {
                 ? inactiveIconColor
                 : inactiveIconColor.opacity(0.38)
         }
-        let palette = editorInterfaceSettings.palette
         return isEnabled ? palette.controlIslandPrimaryText : palette.controlIslandMutedText
     }
 
@@ -1745,7 +1757,7 @@ struct PlaybackSpeedSliderOverlay: View {
         let axisY = Layout.height / 2 + 2
         let palette = editorInterfaceSettings.palette
         let ink = palette.controlIslandPrimaryText
-        let accent = palette.playbackSearchModeAccent(.normal)
+        let accent = palette.controlAccentA
         let thumbX = inset + Policy.x(of: rateStore.rate, trackWidth: trackWidth)
         ZStack {
             RoundedRectangle(
@@ -1782,7 +1794,7 @@ struct PlaybackSpeedSliderOverlay: View {
 
             Text(Policy.label(for: rateStore.rate))
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundStyle(accent)
+                .foregroundStyle(palette.controlValueText)
                 .frame(width: 40, height: 13)
                 .position(x: thumbX, y: 10)
         }

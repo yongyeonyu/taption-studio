@@ -128,16 +128,7 @@ nonisolated enum SubtitleTimingSnapSearch {
         within tolerance: TimeInterval
     ) -> TimeInterval? {
         guard !sorted.isEmpty, tolerance > 0, time.isFinite else { return nil }
-        var low = 0
-        var high = sorted.count
-        while low < high {
-            let mid = (low + high) / 2
-            if sorted[mid] < time {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
+        let low = SubtitleTimingSearch.partition(in: sorted) { $0 >= time }
         var best: TimeInterval?
         var bestDistance = TimeInterval.greatestFiniteMagnitude
         for index in [low - 1, low] where sorted.indices.contains(index) {
@@ -1037,9 +1028,12 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
         for index in edges.indices where !segments[index].isGap {
             let previousEnd = index > 0 ? edges[index - 1].end : 0
             let nextStart = index + 1 < edges.count ? edges[index + 1].start : timelineCeiling
-            let previousCut = sortedCuts.last(where: { $0 <= edges[index].originalStart }) ?? 0
-            let nextCut = sortedCuts.first(where: { $0 >= edges[index].originalEnd })
-                ?? timelineCeiling
+            let start = edges[index].originalStart
+            let end = edges[index].originalEnd
+            let afterStart = SubtitleTimingSearch.partition(in: sortedCuts) { $0 > start }
+            let atEnd = SubtitleTimingSearch.partition(in: sortedCuts) { $0 >= end }
+            let previousCut = afterStart > 0 ? sortedCuts[afterStart - 1] : 0
+            let nextCut = atEnd < sortedCuts.count ? sortedCuts[atEnd] : timelineCeiling
             let startFloor = max(0, max(previousEnd, previousCut))
             let endCeiling = min(timelineCeiling, min(nextStart, nextCut))
 
@@ -1061,7 +1055,7 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
                 }
             }
 
-            let compactCharacterCount = segments[index].text.filter { !$0.isWhitespace }.count
+            let compactCharacterCount = segments[index].text.lazy.filter { !$0.isWhitespace }.count
             let cpsDurationFrames = max(
                 1,
                 Int(ceil(Double(compactCharacterCount) / profile.maxCPS * fps))
@@ -1117,20 +1111,16 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
                 let rightIndex = realIndices[position + 1]
                 let left = edges[leftIndex]
                 let right = edges[rightIndex]
-                guard left.end < right.start,
-                      !left.endIsExactCut,
-                      let vadGapIndex = vadEvidence.gaps.firstIndex(where: { gap in
-                          gap.start <= left.end
-                              && right.start <= gap.end
-                              && gap.duration <= silenceGapMaximumFrames
-                      }),
-                      !claimedVADGapIndices.contains(vadGapIndex) else {
-                    continue
-                }
-                let crossesExactCut = sortedCuts.contains { cut in
-                    cut >= left.end && cut < right.start
-                }
-                guard !crossesExactCut else { continue }
+                guard left.end < right.start, !left.endIsExactCut else { continue }
+                // Merged speech spans yield disjoint gaps. Only the first
+                // gap ending at or beyond right.start can contain this seam.
+                let vadGapIndex = SubtitleTimingSearch.partition(in: vadEvidence.gaps) { $0.end >= right.start }
+                guard vadGapIndex < vadEvidence.gaps.count,
+                      vadEvidence.gaps[vadGapIndex].start <= left.end,
+                      vadEvidence.gaps[vadGapIndex].duration <= silenceGapMaximumFrames,
+                      !claimedVADGapIndices.contains(vadGapIndex) else { continue }
+                let cut = SubtitleTimingSearch.partition(in: sortedCuts) { $0 >= left.end }
+                guard cut == sortedCuts.count || sortedCuts[cut] >= right.start else { continue }
 
                 let extendedDuration = right.start - left.start
                 guard extendedDuration <= hardMaximumDurationFrames else {
@@ -1196,31 +1186,15 @@ nonisolated enum SubtitleDLFinalTimingPipeline {
         }
         guard !normalized.isEmpty else { return (0, []) }
 
-        var merged: [SpeechFrameRange] = []
-        merged.reserveCapacity(normalized.count)
-        for range in normalized {
-            guard var previous = merged.popLast() else {
-                merged.append(range)
-                continue
-            }
-            if range.start <= previous.end {
-                previous.end = max(previous.end, range.end)
-                merged.append(previous)
-            } else {
-                merged.append(previous)
-                merged.append(range)
-            }
-        }
+        var previousEnd = normalized[0].end
         var gaps: [VADSilenceGap] = []
-        gaps.reserveCapacity(max(0, merged.count - 1))
-        for index in 0..<max(0, merged.count - 1) {
-            let start = merged[index].end
-            let end = merged[index + 1].start
-            if end > start {
-                gaps.append(VADSilenceGap(start: start, end: end))
+        for range in normalized.dropFirst() {
+            if previousEnd < range.start {
+                gaps.append(VADSilenceGap(start: previousEnd, end: range.start))
             }
+            previousEnd = max(previousEnd, range.end)
         }
-        return (merged.count, gaps)
+        return (gaps.count + 1, gaps)
     }
 }
 
@@ -1550,6 +1524,7 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         if maximumShortGapFrames > 0,
            realOffsets.count > 1,
            !vadEvidence.gaps.isEmpty {
+            let decisionsByLeftID = Dictionary(grouping: boundaryDLDecisions, by: \.leftSegmentID)
             var claimedVADGapIndices: Set<Int> = []
             for position in 0..<(realOffsets.count - 1) {
                 let leftOffset = realOffsets[position]
@@ -1558,43 +1533,16 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                 let right = gapResolvedSegments[rightOffset]
                 let leftRange = FrameClockSync.segmentFrameRange(for: left, fps: fps)
                 let rightRange = FrameClockSync.segmentFrameRange(for: right, fps: fps)
-                let cueBoundaryFrame = leftRange.upperBound
-                    + ((rightRange.lowerBound - leftRange.upperBound) / 2)
-                let vadGapIndex = vadEvidence.gaps.indices
-                    .filter { !claimedVADGapIndices.contains($0) }
-                    .compactMap { index -> (index: Int, distance: Int)? in
-                        let gap = vadEvidence.gaps[index]
-                        guard gap.duration <= maximumShortGapFrames,
-                              gap.start > leftRange.lowerBound,
-                              gap.end < rightRange.upperBound else {
-                            return nil
-                        }
-                        let distance: Int
-                        if cueBoundaryFrame < gap.start {
-                            distance = gap.start - cueBoundaryFrame
-                        } else if cueBoundaryFrame > gap.end {
-                            distance = cueBoundaryFrame - gap.end
-                        } else {
-                            distance = 0
-                        }
-                        guard distance <= maximumVADGapDistanceFrames else { return nil }
-                        return (index, distance)
-                    }
-                    .min { lhs, rhs in
-                        if lhs.distance != rhs.distance {
-                            return lhs.distance < rhs.distance
-                        }
-                        return lhs.index < rhs.index
-                    }?.index
                 guard leftRange.upperBound <= rightRange.lowerBound,
-                      let vadGapIndex else {
-                    continue
-                }
+                      let vadGapIndex = nearestUnclaimedGap(
+                          in: vadEvidence.gaps, left: leftRange, right: rightRange,
+                          maximumDuration: maximumShortGapFrames,
+                          maximumDistance: maximumVADGapDistanceFrames,
+                          claimed: claimedVADGapIndices
+                      ) else { continue }
                 let vadGap = vadEvidence.gaps[vadGapIndex]
 
-                var pairDecisions = boundaryDLDecisions.filter {
-                    $0.leftSegmentID == left.id && $0.rightSegmentID == right.id
-                }
+                var pairDecisions = decisionsByLeftID[left.id]?.filter { $0.rightSegmentID == right.id } ?? []
                 let alreadyHasBundledValue = pairDecisions.contains {
                     $0.status == .value
                         && $0.provenance.strategyID == "taption.subtitle_boundary.mlp_v1"
@@ -1789,6 +1737,35 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         )
     }
 
+    /// Speech gaps are ordered and disjoint. Search only the distance
+    /// window. Strict improvement preserves the earlier gap on a tie.
+    private static func nearestUnclaimedGap(
+        in gaps: [SubtitleDLFinalTimingPipeline.VADSilenceGap],
+        left: ClosedRange<Int>,
+        right: ClosedRange<Int>,
+        maximumDuration: Int,
+        maximumDistance: Int,
+        claimed: Set<Int>
+    ) -> Int? {
+        let midpoint = left.upperBound + (right.lowerBound - left.upperBound) / 2
+        let first = SubtitleTimingSearch.partition(in: gaps) { $0.end >= midpoint - maximumDistance }
+        var best: Int?
+        var bestDistance = maximumDistance
+        for index in first..<gaps.count {
+            let gap = gaps[index]
+            if gap.start - midpoint > bestDistance || gap.end >= right.upperBound { break }
+            guard gap.start > left.lowerBound, gap.duration <= maximumDuration,
+                  !claimed.contains(index) else { continue }
+            let distance = max(0, max(gap.start - midpoint, midpoint - gap.end))
+            if best == nil || distance < bestDistance {
+                best = index
+                bestDistance = distance
+                if gap.end >= midpoint { break }
+            }
+        }
+        return best
+    }
+
     /// This function is intentionally the final timing mutation in the owner.
     /// A cut within an eligible short gap overrides both adjacent cue edges at
     /// the same canonical frame. All edges outside a boundary decision retain
@@ -1826,8 +1803,13 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
             FrameClockSync.segmentFrameRange(for: $0, fps: fps)
         }
 
-        func offset(for id: UUID) -> Int? {
-            segments.firstIndex { $0.id == id }
+        let sortedCuts = finalizedDecisions.isEmpty ? [] : cuts.sorted()
+        var offsetByID: [UUID: Int] = [:]
+        if !finalizedDecisions.isEmpty {
+            offsetByID.reserveCapacity(input.count)
+            for (offset, segment) in input.enumerated() where offsetByID[segment.id] == nil {
+                offsetByID[segment.id] = offset
+            }
         }
 
         // Any exact cut inside the original eligible short gap is authoritative,
@@ -1835,15 +1817,21 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         // ordinary edge magnet threshold.
         for index in finalizedDecisions.indices {
             let decision = finalizedDecisions[index]
-            guard let leftOffset = offset(for: decision.leftSegmentID),
-                  let rightOffset = offset(for: decision.rightSegmentID) else {
+            guard let leftOffset = offsetByID[decision.leftSegmentID],
+                  let rightOffset = offsetByID[decision.rightSegmentID] else {
                 continue
             }
-            guard let cut = SubtitleFinalBoundaryPolicy.exactCutOverride(
+            let first = SubtitleTimingSearch.partition(in: sortedCuts) {
+                $0 > decision.leftEndFrameBeforeResolution
+            }
+            let past = SubtitleTimingSearch.partition(in: sortedCuts) {
+                $0 > decision.rightStartFrameBeforeResolution
+            }
+            guard first < past, let cut = SubtitleFinalBoundaryPolicy.exactCutOverride(
                 provisionalBoundaryFrame: decision.resolvedBoundaryFrame,
                 leftEndFrame: decision.leftEndFrameBeforeResolution,
                 rightStartFrame: decision.rightStartFrameBeforeResolution,
-                exactCutFrames: cuts
+                exactCutFrames: Set(sortedCuts[first..<past])
             ) else {
                 continue
             }

@@ -261,12 +261,10 @@ public enum NLESingleVideoTrackEngine {
                 timelineFPS: timelineFPS
             ).map(NLESingleVideoTrackOutcome.cutAdded)
         case .move(let id, let direction):
-            // `move` repacks every clip from a positionally indexed gap list, so a
-            // hole would be consumed by whichever gap index it happened to land
-            // on. Refusing is the only honest answer until reordering has a
-            // hole-aware rule.
+            // A move preserves gaps by slot. A tombstone is a clip, not
+            // a slot gap, so keep rejecting moves across tracks with holes.
             guard !context.containsDeletedClip else { return .failure(.operationUnavailable) }
-            let sourceIndex = context.orderedVideo.firstIndex { $0.id == id }
+            let sourceIndex = context.targetIndex
             let targetIndex = sourceIndex.flatMap { index -> Int? in
                 switch direction {
                 case .previous: return index > 0 ? index - 1 : nil
@@ -337,11 +335,14 @@ public enum NLESingleVideoTrackEngine {
         ) -> Result<Self, NLESingleVideoTrackFailure> {
             var ids = Set<String>()
             ids.reserveCapacity(clips.count)
-            var video: [NLETimelineClip] = []
-            video.reserveCapacity(clips.count)
             var firstTrackIdentity: NLETrackIdentity?
             var hasMultipleVideoTracks = false
-            var target: NLETimelineClip?
+            var hasInvalidRange = false
+            var containsDeletedClip = false
+            var orderedAndDisjoint = true
+            var previousEnd = 0
+            var videoCount = 0
+            var targetIndex: Int?
             for clip in clips {
                 guard ids.insert(clip.id).inserted else {
                     return .failure(.duplicateClipIdentifier)
@@ -354,10 +355,14 @@ public enum NLESingleVideoTrackEngine {
                 } else {
                     firstTrackIdentity = clip.trackIdentity
                 }
-                if clip.id == targetClipID { target = clip }
-                video.append(clip)
+                if !Self.validRange(clip) { hasInvalidRange = true }
+                if clip.isDeleted { containsDeletedClip = true }
+                if previousEnd > clip.timelineStartFrame { orderedAndDisjoint = false }
+                previousEnd = clip.timelineEndFrame
+                if clip.id == targetClipID { targetIndex = videoCount }
+                videoCount += 1
             }
-            if video.isEmpty {
+            if videoCount == 0 {
                 return allowsEmptyVideoTrack
                     ? .success(Self(
                         allClips: clips,
@@ -372,32 +377,31 @@ public enum NLESingleVideoTrackEngine {
             guard !hasMultipleVideoTracks else {
                 return .failure(.multipleVideoTracks)
             }
-            guard video.allSatisfy(Self.validRange) else {
-                return .failure(.invalidClipRange)
-            }
-            if !video.indices.dropFirst().allSatisfy({ index in
-                !NLETimelineIndex.timelineOrder(video[index], video[index - 1])
-            }) {
+            guard !hasInvalidRange else { return .failure(.invalidClipRange) }
+
+            // An already disjoint single video track shares the input buffer.
+            // A backwards jump may just be unsorted input. Resolve the order
+            // before deciding that two clips actually overlap.
+            let containsOnlyVideo = videoCount == clips.count
+            var video = containsOnlyVideo ? clips : clips.filter(\.isVideo)
+            if !orderedAndDisjoint {
                 video.sort(by: NLETimelineIndex.timelineOrder)
+                for index in video.indices.dropFirst()
+                where video[index - 1].timelineEndFrame > video[index].timelineStartFrame {
+                    return .failure(.overlappingClips)
+                }
+                if let targetClipID { targetIndex = video.firstIndex { $0.id == targetClipID } }
             }
-            for (previous, current) in zip(video, video.dropFirst())
-            where previous.timelineEndFrame > current.timelineStartFrame {
-                return .failure(.overlappingClips)
-            }
-            if targetClipID != nil, target == nil {
+            if targetClipID != nil, targetIndex == nil {
                 return .failure(.targetIsNotVideoClip)
             }
-            let targetIndex = targetClipID.flatMap { id in
-                video.firstIndex { $0.id == id }
-            }
-            let containsOnlyVideo = clips.count == video.count
             return .success(Self(
                 allClips: clips,
                 orderedVideo: video,
-                target: target,
+                target: targetIndex.map { video[$0] },
                 targetIndex: targetIndex,
                 containsOnlyVideo: containsOnlyVideo,
-                containsDeletedClip: video.contains { $0.isDeleted }
+                containsDeletedClip: containsDeletedClip
             ))
         }
 
@@ -556,24 +560,23 @@ public enum NLESingleVideoTrackEngine {
         var reordered = context.orderedVideo
         let moved = reordered.remove(at: sourceIndex)
         reordered.insert(moved, at: targetIndex)
-        let gaps = context.orderedVideo.indices.dropLast().map { index in
-            max(0, context.orderedVideo[index + 1].timelineStartFrame
-                - context.orderedVideo[index].timelineEndFrame)
-        }
-        let orders = context.orderedVideo.map(\.order)
-        var cursor = context.orderedVideo.first?.timelineStartFrame ?? 0
-        for index in reordered.indices {
-            let count = max(1, reordered[index].timelineFrameCount)
-            let (endFrame, endOverflow) = cursor.addingReportingOverflow(count)
+        // A move preserves the sum of crossed durations and the gap
+        // belonging to each slot. Nothing outside this window can shift.
+        let lower = min(sourceIndex, targetIndex)
+        let upper = max(sourceIndex, targetIndex)
+        var cursor = context.orderedVideo[lower].timelineStartFrame
+        for index in lower...upper {
+            let slot = context.orderedVideo[index]
+            let (endFrame, endOverflow) = cursor.addingReportingOverflow(reordered[index].timelineFrameCount)
             guard !endOverflow else { return nil }
             reordered[index] = reordered[index].remapped(
-                order: orders[index],
+                order: slot.order,
                 timelineStartFrame: cursor,
                 timelineEndFrame: endFrame
             )
-            cursor = endFrame
-            if gaps.indices.contains(index) {
-                let (nextCursor, gapOverflow) = cursor.addingReportingOverflow(gaps[index])
+            if index < upper {
+                let gap = context.orderedVideo[index + 1].timelineStartFrame - slot.timelineEndFrame
+                let (nextCursor, gapOverflow) = endFrame.addingReportingOverflow(gap)
                 guard !gapOverflow else { return nil }
                 cursor = nextCursor
             }
@@ -583,7 +586,7 @@ public enum NLESingleVideoTrackEngine {
             with: reordered,
             sortsAllTracks: true
         )
-        guard let movedOutput = reordered.first(where: { $0.id == clipID }) else { return nil }
+        let movedOutput = reordered[targetIndex]
         return NLEMoveResult(
             movedClipID: clipID,
             displacedClipID: context.orderedVideo[targetIndex].id,
@@ -798,6 +801,7 @@ public enum NLESingleVideoTrackEngine {
         before: [NLETimelineClip],
         after: [NLETimelineClip]
     ) -> Bool {
+        if before.allSatisfy(\.isVideo) { return after.allSatisfy(\.isVideo) }
         let previous = before.filter { !$0.isVideo }
         let current = Dictionary(uniqueKeysWithValues: after.filter { !$0.isVideo }.map { ($0.id, $0) })
         return previous.count == current.count && previous.allSatisfy { current[$0.id] == $0 }

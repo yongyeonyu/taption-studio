@@ -173,29 +173,31 @@ public nonisolated enum SubtitleLearningProposalValidator {
         guard CustomSubtitlePolicyLanguageKey.normalized(proposal.language) == proposal.language else {
             throw SubtitleLearningProposalValidationError.invalidLanguage
         }
-        try validateSourceCues(proposal.sourceCues)
-        try validateSourceCues(snapshot.cues)
+        let sourceOffsets = try validateSourceCues(proposal.sourceCues)
         guard proposal.sourceCues == snapshot.cues else {
+            // Preserve diagnostics for an invalid snapshot even on a mismatch.
+            _ = try validateSourceCues(snapshot.cues)
             throw SubtitleLearningProposalValidationError.sourceSnapshotMismatch
         }
 
-        let sourceIDs = snapshot.cues.map(\.cueID)
-        let proposalIDs = proposal.cues.map(\.cueID)
         guard !proposal.cues.isEmpty else {
             throw SubtitleLearningProposalValidationError.emptyProposal
         }
-        guard Set(proposalIDs).count == proposalIDs.count else {
+        guard Set(proposal.cues.lazy.map(\.cueID)).count == proposal.cues.count else {
             throw SubtitleLearningProposalValidationError.duplicateCueID
         }
-        guard proposalIDs.allSatisfy({ sourceIDs.contains($0) }) else {
-            throw SubtitleLearningProposalValidationError.unknownCueID
+        var offsets: [Int] = []
+        offsets.reserveCapacity(proposal.cues.count)
+        for change in proposal.cues {
+            guard let offset = sourceOffsets[change.cueID] else {
+                throw SubtitleLearningProposalValidationError.unknownCueID
+            }
+            offsets.append(offset)
         }
-        let sourceOrder = proposalIDs.compactMap { sourceIDs.firstIndex(of: $0) }
-        guard sourceOrder == sourceOrder.sorted() else {
+        guard zip(offsets, offsets.dropFirst()).allSatisfy({ $0 < $1 }) else {
             throw SubtitleLearningProposalValidationError.cueOrderMismatch
         }
-        let sourceByID = Dictionary(uniqueKeysWithValues: snapshot.cues.map { ($0.cueID, $0) })
-        for change in proposal.cues {
+        for (change, offset) in zip(proposal.cues, offsets) {
             guard !change.cueID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw SubtitleLearningProposalValidationError.emptyCueID
             }
@@ -219,25 +221,30 @@ public nonisolated enum SubtitleLearningProposalValidator {
                !confidence.isFinite || !(0...1).contains(confidence) {
                 throw SubtitleLearningProposalValidationError.invalidConfidence
             }
-            guard let source = sourceByID[change.cueID] else {
-                throw SubtitleLearningProposalValidationError.unknownCueID
-            }
+            let source = snapshot.cues[offset]
             let start = change.startFrame ?? source.startFrame
             let end = change.endFrame ?? source.endFrame
             guard start >= 0, end > start else {
                 throw SubtitleLearningProposalValidationError.invalidFrameRange
             }
             let changesText = change.text.map { $0 != source.text } ?? false
-            guard changesText
-                    || change.startFrame != source.startFrame
-                    || change.endFrame != source.endFrame else {
+            guard changesText || start != source.startFrame || end != source.endFrame else {
                 throw SubtitleLearningProposalValidationError.noOpProposal
             }
         }
 
         var previousEnd: Int?
-        for cue in snapshot.cues {
-            let change = proposal.cues.first(where: { $0.cueID == cue.cueID })
+        // The validated offsets are strictly increasing. Walk both lists
+        // once, checking unchanged neighbours as well as edited cues.
+        var next = 0
+        for (offset, cue) in snapshot.cues.enumerated() {
+            let change: SubtitleLearningCueChange?
+            if next < offsets.count, offsets[next] == offset {
+                change = proposal.cues[next]
+                next += 1
+            } else {
+                change = nil
+            }
             let start = change?.startFrame ?? cue.startFrame
             let end = change?.endFrame ?? cue.endFrame
             guard start >= 0, end > start,
@@ -271,15 +278,18 @@ public nonisolated enum SubtitleLearningProposalValidator {
         (try? validate(proposal: proposal, against: snapshot)) != nil
     }
 
-    private static func validateSourceCues(
+    fileprivate static func validateSourceCues(
         _ cues: [SubtitleLearningCueSnapshot]
-    ) throws {
+    ) throws -> [String: Int] {
         guard !cues.isEmpty else {
             throw SubtitleLearningProposalValidationError.invalidSourceSnapshot
         }
-        let IDs = cues.map(\.cueID)
-        guard Set(IDs).count == IDs.count else {
-            throw SubtitleLearningProposalValidationError.duplicateCueID
+        var offsets: [String: Int] = [:]
+        offsets.reserveCapacity(cues.count)
+        for (offset, cue) in cues.enumerated() {
+            guard offsets.updateValue(offset, forKey: cue.cueID) == nil else {
+                throw SubtitleLearningProposalValidationError.duplicateCueID
+            }
         }
         var priorStart: Int?
         var priorEnd: Int?
@@ -298,6 +308,7 @@ public nonisolated enum SubtitleLearningProposalValidator {
             priorStart = cue.startFrame
             priorEnd = cue.endFrame
         }
+        return offsets
     }
 }
 
@@ -338,17 +349,16 @@ public enum SubtitleLearningBoundaryTimingProposalRuntime {
             sourceRevision: sourceRevision,
             cues: sourceCues
         )
-        guard (try? SubtitleLearningProposalValidator
-            .validateSourceForRuntime(source.cues)) != nil else { return nil }
-        let sourceByID = Dictionary(uniqueKeysWithValues: sourceCues.map { ($0.cueID, $0) })
-        var indexes: [String: Int] = [:]
-        for (index, cue) in sourceCues.enumerated() { indexes[cue.cueID] = index }
+        guard let indexes = try? SubtitleLearningProposalValidator.validateSourceCues(sourceCues) else {
+            return nil
+        }
         var generated: [String: (start: Int?, end: Int?, confidence: Double?)] = [:]
         for boundary in boundaries {
-            guard let left = sourceByID[boundary.leftCueID],
-                  let right = sourceByID[boundary.rightCueID],
-                  indexes[boundary.leftCueID].map({ $0 + 1 }) == indexes[boundary.rightCueID],
-                  boundary.input.leftEndFrame == left.endFrame,
+            guard let leftIndex = indexes[boundary.leftCueID],
+                  indexes[boundary.rightCueID] == leftIndex + 1 else { return nil }
+            let left = sourceCues[leftIndex]
+            let right = sourceCues[leftIndex + 1]
+            guard boundary.input.leftEndFrame == left.endFrame,
                   boundary.input.rightStartFrame == right.startFrame,
                   let prediction = try? model.prediction(for: boundary.input) else {
                 return nil
@@ -392,11 +402,3 @@ public enum SubtitleLearningBoundaryTimingProposalRuntime {
 
 public typealias BoundaryTimingCueInput = SubtitleLearningBoundaryTimingCueInput
 public typealias SubtitleLearningProposalDTO = SubtitleLearningProposal
-
-private extension SubtitleLearningProposalValidator {
-    static func validateSourceForRuntime(
-        _ cues: [SubtitleLearningCueSnapshot]
-    ) throws {
-        try validateSourceCues(cues)
-    }
-}

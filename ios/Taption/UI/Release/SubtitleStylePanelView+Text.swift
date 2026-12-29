@@ -75,12 +75,12 @@ extension SubtitleStylePopupView {
                                     size: TaptionTypographyMetrics.buttonFontSize,
                                     weight: .semibold
                                 ))
-                                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
+                                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                                 .frame(
                                     width: 64,
                                     height: TaptionControlMetrics.minimumTouchTargetHeight
                                 )
-                                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                                .background(editorInterfaceSettings.palette.subtleControlFill)
                                 .taptionSoftControlChrome(
                                     border: editorInterfaceSettings.palette.chromeOutline(0.14)
                                 )
@@ -118,15 +118,21 @@ extension SubtitleStylePopupView {
                         size: TaptionTypographyMetrics.buttonFontSize,
                         weight: .semibold
                     ))
-                    .foregroundStyle(draft.alignment == alignment ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
+                    .foregroundStyle(draft.alignment == alignment
+                        ? editorInterfaceSettings.palette.primaryText
+                        : editorInterfaceSettings.palette.secondaryText)
                     // 112 label + three buttons must fit a 375 pt iPhone panel.
                     .frame(
                         width: horizontalSizeClass == .compact ? 64 : 76,
                         height: TaptionControlMetrics.minimumTouchTargetHeight
                     )
-                    .background(draft.alignment == alignment ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
+                    .background(draft.alignment == alignment
+                        ? editorInterfaceSettings.palette.accentPrimarySoftFill
+                        : editorInterfaceSettings.palette.chromeWash(0.045))
                     .taptionSoftControlChrome(
-                        border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                        border: draft.alignment == alignment
+                            ? editorInterfaceSettings.palette.accentPrimary
+                            : editorInterfaceSettings.palette.chromeOutline(0.14)
                     )
                     .accessibilityIdentifier("button.subtitle_style.align.\(alignment.rawValue)")
                 }

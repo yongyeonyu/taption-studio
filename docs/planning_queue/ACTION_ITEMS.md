@@ -15,11 +15,13 @@ closes a physical gate. **AGENT** = an agent can do and prove it alone.
 **OWNER** = only 대표님 can do or decide it; prepare everything, then ask as
 multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
 
-## Current state (2026-12-26)
+## Current state (2026-12-27)
 
 - **On sale:** 00.03.79 (387), iPad-only, paid upfront (read 2026-12-04:
   KR 22,000원, US$14.99), no in-app purchase. App Store version rechecked
-  2026-12-27 (`ASCPRV1227`). The iPad previews are on the 00.03.80 draft.
+  2026-12-27 (`ASCPRV1227`).
+- **Submitted:** 00.04.15 (424), manual release. Two iPad previews per
+  localization and 18 release texts verified (`NEWREL1227`).
 - **TestFlight only, none submitted for review:** 00.03.80 (388), 00.03.81
   (389, 2026-12-10), 00.03.82 (390, 2026-12-11), 00.03.85 (393,
   2026-12-14, PR #99 `8ef4f904d`), 00.03.92 (400, 2026-12-20), 00.03.92
@@ -30,10 +32,9 @@ multiple choice. **HANDS** = needs a finger, Pencil, eye or ear on the device.
   `deliveryID: ff8632e6-702a-4281-8695-b697c3df716c` (recorded in `942813ea6`).
   None of these builds was submitted for App Review.
 - **Last physical-device read:** `FINALiER (com.taption.studio)` on iPad Pro
-  was over-installed and read back at `00.04.12 (421)` on 2026-12-26
-  (`00008112-000964980E45401E`, Debug `-O`, `Documents` `968 → 968`,
-  `missing=0`, `LAUNCH_STATUS=OK`, screenshot `2732x2048`,
-  `ios/Reports/ENDGAP1226/result.md`). On 2026-12-22,
+  was over-installed and read back at `00.04.15 (424)` on 2026-12-27
+  (Release archive re-signed for development, `22bf6460b`, 973 Documents
+  paths and sizes unchanged at install, `ios/Reports/PAD424QA01/result.md`). On 2026-12-22,
   `Taption Tests (com.taption.studio.tests)` `00.03.93 (402)` was installed
   and read back on iPhone 18 Pro Max (`00008160-000E195A1140000A`,
   `ios/Reports/IPH18D1222/result.md`).
@@ -737,17 +738,15 @@ nothing. Evidence goes to `ios/Reports/<ID>/`. Rules:
 [`VALIDATION.md`](../quality_validation/VALIDATION.md); procedure and queue:
 [`taption-device-handoff`](../../.agents/skills/taption-device-handoff/SKILL.md).
 
-- Run every box on 392 (00.03.84, `main` `448fe1425`) or later; it holds
-  every change listed here. Install it over the existing app first
-  (`DEVALL1213`; 391 is on the iPad now). The owner's data backups:
-  `/Volumes/TaptionScratch2/FINBAK1201`, `/Volumes/TaptionScratch2/DEVALL1213/backup`.
+- Use 424 for the current iPad release pass. Older build numbers below
+  identify historical checks. Verify backups before changing any user data.
 - XCUITest on the iPad needs the owner's passcode once per pairing.
 
 ### 1. Work that is not a device test
 
 - [ ] MGRBYOA001 / MGRBYOA002 · BYOAAppSettings integrated. Verify manager absent, unauthenticated opening, authorized return, cancellation and status refresh on device once the product issuer and manager endpoint are live. Confirm approval stays local and normal editing remains available.
 - [ ] BYOALNK001 · `preview_selected_clip` 운영 정책 배포와 제품 발급자 범위를 확인한 뒤 `FINALIER_BYOA_PREVIEW_ENABLED`를 활성화한다. 현재 소스는 기본 비활성이고 기존 `help_tour` 범위를 유지한다. 사용자 기기에서 피클·키링 연결, 승인·거절·선택 변경·회수 및 미리보기 반영을 확인한다.
-- [ ] REGR051219 · Verify the 96 controls in ios/Scripts/qe_device_checks.json (82 manual and 14 external). Add named UI tests where feasible and keep the coverage gate partial until complete.
+- [ ] REGR051219 · Verify the 114 controls in ios/Scripts/qe_device_checks.json (98 manual and 16 external). 113 controls still lack a named UI case. Keep the coverage gate partial until complete.
 - [ ] KOVER1218B / BYOA1218D2 / HUBAUTH181 / HUBRC51219 · Verify the registered FINALiER issuer with an authenticated device session and user consent. Central reported issuer activation; actual device authentication remains unverified. The rc.6 package pin resolves and the current candidate app build passed; synthetic approval/result execution and authenticated integration remain open. Verify final save receipts, async analysis, termination and reconnect, Pickle and Keyring pairing, revocation, offline recovery and stale selection. Compare relay commands with hub offers. See the editor UI boundary.
 
 | # | Work | Pointer | Needs |
@@ -769,6 +768,8 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 
 #### 2A. iPad
 
+- [ ] **RFOPT1229A** On the next approved iPad and iPhone builds, compare a copy of a long project before and after the timing changes. Measure input to visible update during snap, subtitle reorder and clip move. Check playback sync, protected gaps, Undo/Redo and frame boundaries after save and reopen. Verify playback continuity on editor close, denied microphone access, and after Live VAD stop or cancel.
+
 - [ ] GAPUNI1228 · On a duplicate legacy project, check empty cue and gap handles, split and close, Undo/Redo, Korean replacement typing and cancelling `+` with both keyboards. Reopen after saving and compare caption boundaries and media playback.
 
 - [ ] **THEMEQ1227** Check dark, light, both split directions and a saved
@@ -786,9 +787,9 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 **Gate order: PV-006 → PV-001 → RB-003 → PV-003 → PV-004.**
 
 - [ ] **PV-006** retained pages and waveform cache (closes `RB-001`).
-- [ ] **PV-001** frame-exact editing pass.
+- [ ] **PV-001** Finish frame-exact editing across media rates and cuts. 424 sample frame steps 574 → 575 → 574 verified (PAD424QA01).
 - [ ] **RB-003** durability leftovers per `D5`.
-- [ ] **PV-003** export and handoff, incl. the background burned export.
+- [ ] **PV-003** Finish export and handoff, including the background burned export. 424 sample SRT contents and timestamps verified (PAD424QA01).
 - [ ] **PV-004** PostHog device run (392 build with the key).
 - [ ] **LAYDRG1205 in-place clip reorder** (388). Three or more clips: hold a
   name bar 0.4 s → one haptic, tinted copy follows; drag past a neighbour →
@@ -798,14 +799,11 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   lands where shown. A short drag still scrubs; trim arrows and transition
   handles still work. A broken transition asks; Cancel restores. Lock mid-drag:
   order returns. Portrait and landscape; no Clip Edit button.
-- [ ] **SPDSLD1205 playback speed bar** (388). Hold Play 1 s: a speed bar
-  beside the transport; right = faster (to x4.0), left = slower (to x0.1)
+- [ ] **SPDSLD1205 playback speed bar** (424 open/close verified, PAD424QA01).
+  Check right = faster (to x4.0), left = slower (to x0.1)
   whatever the trackpad direction; a finger on the bar does not move the
   playhead; voices keep pitch at x0.5, x2, x4; hold Play again hides it, speed
   stays. Fast and slow search follow Settings.
-- [ ] **CVRHLD1205 ruler marker** (392). Tap the ruler: a marker
-  appears; tap it: its memo opens; hold it 1 s: it is deleted; a drag scrubs
-  and adds nothing.
 - [ ] **STT3PC1206 model loading** (392). After installing, run
   자막 생성 with Large v3: the percentage keeps moving and the status reads
   음성 인식 모델 불러오기. If it stays at 3 %, leave the app and report
@@ -993,8 +991,7 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   Pencil → finger touches still pass through, zigzag selects candidates covered
   by ≥ 30 %, vertical cuts and cancelled strokes do not select; verify
   thresholds on real hardware.
-- [ ] **STTUNI1213 Auto Caption model list** (392, Korean UI): open the
-  Auto Caption popup; '이 기기' and '클라우드' groups; tapping rows makes
+- [ ] **STTUNI1213 Auto Caption model list** (424 groups and current slots verified, PAD424QA01). Check that tapping rows makes
   STT1 then STT2 in tap order; a Cohere or cloud model runs only as STT1; a
   cloud row can be picked only once its key is saved and the check in
   Settings > System passed; with the owner's real Cartesia or ElevenLabs key the
@@ -1004,16 +1001,14 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
   `EMPHDV1213/emphasis-check.srt`; colour, bold, italic and underline show
   in the preview with no tags; emphasis from the edit menu shows at once;
   "강조 지우기" and Undo; the burned video matches the preview.
-- [ ] **Unit tests on the device** (`DEVALL1213`, owner 2026-12-13): install
-  392 over the app (backup taken, `DEVALL1213/backup`), read back, then the
-  unit suite in chunks; the UI-test lane already runs
-  (`/Volumes/TaptionScratch2/DEVALL1213/uitest.sh`).
+- [ ] **Unit tests on the device** (`DEVALL1213`): run the unit suite in
+  chunks on the candidate revision with isolated test data.
 - [ ] **REVAUD1227** — iPad에서 여러 영상의 메타데이터를 읽는 도중 다른 프로젝트를 열어 영상과 파형이 유지되는지 확인한다. 한글 조합을 같은 글자로 확정한 뒤 추가 입력만 실행 취소되는지, 보정 음원 재개와 원본 전환, 스티커가 많은 프로젝트를 오갈 때의 메모리, 긴 필기 재생과 내보내기 싱크를 확인한다. 같은 ID의 자막이 겹치는 투명 MOV는 실제 출력 프레임도 대조한다.
-- [ ] **EMOTXT1227** — iPad에서 텍스트 스티커와 말풍선을 추가한 뒤 한글 조합·삭제·줄바꿈·붙여넣기 중 미리보기와 선택 범위가 즉시 바뀌는지 확인한다. 등장 효과 첫 프레임, 다른 항목 선택, 한 번의 실행 취소, 저장 후 재열기와 내보내기도 대조한다.
-- [ ] **EMOXFM1227** — iPad에서 스티커·자막 스티커·말풍선·도형·손글씨를 선택하고 네 모서리 크기 조절, 회전 손잡이, 두 손가락 확대·회전·이동과 한 손가락 전환이 지연이나 튐 없이 이어지는지 확인한다. 격자·잠금·재생·작은 항목·화면 가장자리, 한 번의 실행 취소, VoiceOver, 저장 후 재열기 및 조절점 없는 실제 내보내기를 대조한다.
-- [ ] **STKGRD1227** — iPad에서 겹침 1~5개와 6개 이상인 구간의 경계, 확대·전체 타임라인의 색, 중첩 선택과 길이 조절을 확인한다. 가로·세로 캔버스에서 그리드 4·8·16칸, 이동 중 중심 스냅, 조정 후 복귀, 끄기와 실행 취소를 확인한다. 새 일러스트 12개 분류와 기존 스티커가 저장·재열기 후 유지되고 그리드가 내보낸 영상에 보이지 않는지 확인한다.
+- [ ] **EMOTXT1227** — 424에서 영문·숫자 입력 중 미리보기 반영 확인(PAD424QA01). iPad에서 텍스트 스티커와 말풍선을 추가한 뒤 한글 조합·삭제·줄바꿈·붙여넣기 중 미리보기와 선택 범위가 즉시 바뀌는지 확인한다. 등장 효과 첫 프레임, 다른 항목 선택, 한 번의 실행 취소, 저장 후 재열기와 내보내기도 대조한다.
+- [ ] **EMOXFM1227** — 424에서 글자 스티커 우하단 확대 확인(PAD424QA01). iPad에서 스티커·자막 스티커·말풍선·도형·손글씨를 선택하고 네 모서리 크기 조절, 회전 손잡이, 두 손가락 확대·회전·이동과 한 손가락 전환이 지연이나 튐 없이 이어지는지 확인한다. 격자·잠금·재생·작은 항목·화면 가장자리, 한 번의 실행 취소, VoiceOver, 저장 후 재열기 및 조절점 없는 실제 내보내기를 대조한다.
+- [ ] **STKGRD1227** — 424에서 그리드 표시 행을 눌러도 메뉴가 닫히지 않고 영상이 재생됐다. 수정본에서 켜기·끄기와 재생 상태 유지 실기기 재검증 필요. 424에서 12개 분류 전환과 분류당 15개 버튼 확인(PAD424QA01). iPad에서 겹침 1~5개와 6개 이상인 구간의 경계, 확대·전체 타임라인의 색, 중첩 선택과 길이 조절을 확인한다. 가로·세로 캔버스에서 그리드 4·8·16칸, 이동 중 중심 스냅, 조정 후 복귀, 끄기와 실행 취소를 확인한다. STKST1227C의 iPad 전체 보기·43개 분류 전환과 새 입체 풍선·네온사인·레트로 픽셀의 밝고 어두운 배경 가독성을 확인한다. 392장과 기존 프로젝트 스티커가 저장·재열기 후 유지되고 그리드가 내보낸 영상에 보이지 않는지 확인한다.
 - [ ] **EMOTRM1227** — iPad 423에서 짧은 이모티콘 양끝 조절, 중첩 팝업의 뒤쪽 항목 선택·편집 및 실행 취소 확인 완료. 별도 프로젝트 저장 후 다시 열어 길이 복원을 확인한다.
-- [ ] **DUPCAP1226 / DUPUI1226A / EMOTRM1227** — iPad 423에서 BMW 740의 22:10.31 중복 경고에 타이밍 안내가 사라진 것을 확인했다. 정확히 50%인 행과 완전 일치 행, 원문 보존, 스크럽·수정·실행 취소 후 갱신을 확인한다. 별도 복제본으로 자동 자막을 생성해 인식 경계의 반복 제거와 다른 화자·고유 문구 보존을 원음과 대조한다.
+- [ ] **DUPCAP1226 / DUPUI1226A / EMOTRM1227** — iPad 423에서 BMW 740의 22:10.31 중복 경고에 타이밍 안내가 사라진 것을 확인했다. DUPGAP1228 적용 후 연속 80% 경계와 완전 일치, 0.5초 이하 경고, 무음 삭제 시 앞 자막만 연장, 느린 경계 드래그와 실행 취소를 확인한다. 별도 복제본으로 자동 자막을 생성해 인식 경계의 반복 제거와 다른 화자·고유 문구 보존을 원음과 대조한다.
 
 - [ ] **ENDGAP1226 / 2026-12-25–26 iPad Pro checks** (installed build):
   - `ENDGAP1226`: open `BMW 740.finalier`, scrub playhead to the trailing
@@ -1055,12 +1050,10 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 
 #### 2C. Distribution (after 2A is green on one candidate)
 
-- [ ] **PRVSWP1227** Before submission, verify the two iPad previews against
-  the intended release build (00.03.80 draft, build 390 reports 00.03.82).
-  After release, check playback in order (01 then 02, 29.5 s each) in Korean
+- [ ] **PRVSWP1227** After release, check playback in order (01 then 02, 29.5 s each) in Korean
   for `ko` and in English for the other 17 localizations.
-- [ ] Next candidate submitted with the `W7` label changes; owner submits on
-  the web.
+- [ ] Owner to verify the `W7` privacy disclosures for 424. Version
+  submission alone does not verify the declarations.
 
 ### 3. Evidence checklist per run
 
