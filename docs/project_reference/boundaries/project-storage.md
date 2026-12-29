@@ -348,10 +348,9 @@ FINALiER package (`finalier-kit`), project settings, Files-visible storage, stor
   Reimport never touches subtitle text, timing, frames, speakers or undo; the
   user reads the comments and acts in the editor.
 - Imported comments persist in app storage, not in the package:
-  `Application Support/FINALiER/ReviewComments/<projectID>.json`
+  `ReviewComments/<projectID>.json` under the user root
   (`format`, `schemaVersion`, `generation`, `imports`), written atomically
-  through `SubtitleStylePresetStore.resolvedURL` so the simulator reuses the
-  existing `Finalier`/`FINALiER` spelling. A newer schema blocks saving; an
+  through `SubtitleStylePresetStore.resolvedURL`. A newer schema blocks saving. An
   unreadable file is moved to a `.unreadable-*.json` sidecar before the first
   write. Statuses are recomputed from the live document at every presentation.
 - Identity: `SubtitleSegment.id` is persisted as `subtitles.json` record `id`
@@ -382,6 +381,11 @@ FINALiER package (`finalier-kit`), project settings, Files-visible storage, stor
   `LocalAISSProjectStore` keeps listing/rename/duplicate/delete/memo for packages;
   `RecentProjectStore` keeps recents. `ContentViewModel` keeps only
   `loadedAISSProjectURL` (the package URL) and open/save bridges.
+  `Core/Common/Files/FinalierApplicationSupport.swift` reads the existing
+  directory names in Application Support once. Both stores reuse a single
+  `Finalier` or `FINALiER` directory and choose `Finalier` on a fresh install.
+  If both exist, working sets stay in `Finalier` and user settings, presets,
+  fonts, reviews, avatars and voice profiles stay in `FINALiER`. No files move.
   `Core/Common/Project/FinalierProjectPaths.swift` is the only project-path
   deriver (package URL to app-private working set and Caches derived
   directory); `FinalierProjectDocuments.swift` maps app DTOs onto package

@@ -296,12 +296,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
     }
 
     private static func defaultBaseDirectoryURL() -> URL {
-        let applicationSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
-        return applicationSupport
-            .appendingPathComponent("FINALiER", isDirectory: true)
+        FinalierApplicationSupport.shared.userRoot
             .appendingPathComponent("Settings", isDirectory: true)
     }
 }

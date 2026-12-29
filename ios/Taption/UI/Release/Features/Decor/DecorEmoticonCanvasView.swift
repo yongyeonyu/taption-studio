@@ -232,8 +232,29 @@ struct DecorEmoticonCanvasView: View {
             .padding(.top, bar.rect.minY)
     }
 
+    private func selectBar(at point: CGPoint, bars: [DecorEmoticonCanvasLayout.Bar]) {
+        guard let hit = DecorEmoticonCanvasLayout.hit(at: point, bars: bars) else { return }
+        let ids = DecorEmoticonCanvasLayout.itemsAt(x: point.x, bars: bars, xForFrame: xForFrame)
+        if ids.count > 1 {
+            let matches = Set(ids)
+            overlap = Overlap(
+                bars: bars.reversed().filter { matches.contains($0.id) },
+                point: point
+            )
+        } else {
+            decor.selectedItemID = ids.first ?? hit.id
+        }
+    }
+
     private func barGesture(bars: [DecorEmoticonCanvasLayout.Bar]) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+        // A quick tap can finish before the drag's first change is observed.
+        // Resolve the touch position directly, once, unless a drag took it.
+        let tap = SpatialTapGesture(coordinateSpace: .local).onEnded { value in
+            if drag?.didMove == true { decor.cancelPreview() }
+            drag = nil
+            selectBar(at: value.location, bars: bars)
+        }
+        return DragGesture(minimumDistance: DecorEmoticonCanvasLayout.tapSlop, coordinateSpace: .local)
             .onChanged { value in
                 if Self.startsNewDragSession(
                     previousStart: drag?.startLocation, start: value.startLocation,
@@ -263,20 +284,9 @@ struct DecorEmoticonCanvasView: View {
             .onEnded { value in
                 let session = drag
                 drag = nil
-                guard let hit = session?.hit else { return }
-                guard session?.didMove == true, let origin = session?.origin else {
-                    let ids = DecorEmoticonCanvasLayout.itemsAt(
-                        x: value.startLocation.x, bars: bars, xForFrame: xForFrame
-                    )
-                    if ids.count > 1 {
-                        let matches = Set(ids)
-                        overlap = Overlap(
-                            bars: bars.reversed().filter { matches.contains($0.id) },
-                            point: value.startLocation
-                        )
-                    } else {
-                        decor.selectedItemID = ids.first ?? hit.id
-                    }
+                guard let session, let hit = session.hit else { return }
+                guard session.didMove, let origin = session.origin else {
+                    selectBar(at: value.startLocation, bars: bars)
                     return
                 }
                 // REV389: editing may have been locked (an export started)
@@ -291,6 +301,7 @@ struct DecorEmoticonCanvasView: View {
                     pointsPerFrame: pointsPerFrame, totalFrames: totalFrames)
                 binding.update(hit.id) { $0 = result }
             }
+            .exclusively(before: tap)
     }
 
     /// A drag whose start differs from the session's, or that reports no
@@ -613,8 +624,9 @@ struct DecorEditorPanelOverlay: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(palette.panelBackground)
+            // The timeline remains interactive beside this inspector. Treating
+            // it as a modal alert blocks navigation back to the sticker bars.
             .accessibilityElement(children: .contain)
-            .accessibilityAddTraits(.isModal)
             .accessibilityIdentifier("panel.emoticon_canvas.editor")
         }
     }

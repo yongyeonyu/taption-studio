@@ -690,7 +690,7 @@ struct NLESubtitleTrimSyncTests {
         #expect(result.allSatisfy { $0.start < t(60) })
     }
 
-    @Test(.tags(.timingSensitive)) func thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip() {
+    @Test(.tags(.timingSensitive)) func thirtyMinuteThousandSubtitleReorderKeepsEveryCueWithItsClip() throws {
         let clipFrames = 180
         let clipCount = 300
         let mediaFrames = clipFrames * clipCount
@@ -734,7 +734,7 @@ struct NLESubtitleTrimSyncTests {
             subtitles: subtitles,
             fps: fps
         )
-        let previewPlan = try! #require(NLESubtitleTrimSync.ClipReorderPlan(
+        let previewPlan = try #require(NLESubtitleTrimSync.ClipReorderPlan(
             previousClips: previous,
             subtitles: subtitles,
             fps: fps
@@ -764,6 +764,17 @@ struct NLESubtitleTrimSyncTests {
 
         #expect(result == reference)
         #expect(sortedSamples[p95Index] <= 4.167)
+        let preview = try #require(previewPlan.recomputedPreviewForValidatedClipReorder(updatedClips: updated))
+        #expect(preview.subtitles == reference)
+        #expect(preview.sourceSubtitleIDBySegmentID == Dictionary(uniqueKeysWithValues: subtitles.map { ($0.id, $0.id) }))
+        let referenceRanges = reference.map { cue in
+            let start = FrameClockSync.frame(for: cue.start, fps: fps, mode: .nearest)
+            let end = FrameClockSync.frame(for: cue.end, fps: fps, mode: .nearest)
+            return start...max(start + 1, end)
+        }
+        #expect(preview.frameRanges == referenceRanges)
+        #expect(preview.subtitleReconciliationMetrics.inputPieceCount == 1_000)
+        #expect(preview.subtitleReconciliationMetrics.outputSubtitleCount == 1_000)
         #expect(result.count == 1_000)
         #expect(Set(result.map(\.id)) == Set(subtitles.map(\.id)))
         for segment in result {

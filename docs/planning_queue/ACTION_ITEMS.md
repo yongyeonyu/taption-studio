@@ -118,9 +118,10 @@ and anything that touches the owner's app or data on a device.
   `com.taption.studio.tests`.
 - **XCUITest typing counts as a hardware keyboard.** Tests that need the
   software keyboard (kaomoji typed search, close-clears) need a finger.
-- **iPhone hides the filename label after 3 s**, so
-  `assertStagedMediaIsLoaded` fails there (`CVRHLD1205`); fix the harness
-  before trusting iPhone UI runs.
+- **iPhone hides the filename label after 3 s.** For staged DEBUG runs,
+  `assertStagedMediaIsLoaded` checks the loaded asset via
+  `status.fixture.loaded_media`. Verify the device fixture before trusting
+  iPhone UI runs (`CVRHLD1205`, `PATH1229A1`).
 - **A red UI test is often the test.** Read the failure line and screenshot;
   say "harness" or "product".
 - **Big files do not copy to the device.** Keep each test file to a few GB.
@@ -746,7 +747,7 @@ nothing. Evidence goes to `ios/Reports/<ID>/`. Rules:
 
 - [ ] MGRBYOA001 / MGRBYOA002 · BYOAAppSettings integrated. Verify manager absent, unauthenticated opening, authorized return, cancellation and status refresh on device once the product issuer and manager endpoint are live. Confirm approval stays local and normal editing remains available.
 - [ ] BYOALNK001 · `preview_selected_clip` 운영 정책 배포와 제품 발급자 범위를 확인한 뒤 `FINALIER_BYOA_PREVIEW_ENABLED`를 활성화한다. 현재 소스는 기본 비활성이고 기존 `help_tour` 범위를 유지한다. 사용자 기기에서 피클·키링 연결, 승인·거절·선택 변경·회수 및 미리보기 반영을 확인한다.
-- [ ] REGR051219 · Verify the 114 controls in ios/Scripts/qe_device_checks.json (98 manual and 16 external). 113 controls still lack a named UI case. Keep the coverage gate partial until complete.
+- [ ] REGR051219 · Verify the 114 controls in ios/Scripts/qe_device_checks.json (98 manual and 16 external). The source inventory links 288 of 394 actionable controls to named UI cases, leaving 106 without one (`PATH1229A1`). Verify the rendered hierarchy and each interaction separately.
 - [ ] KOVER1218B / BYOA1218D2 / HUBAUTH181 / HUBRC51219 · Verify the registered FINALiER issuer with an authenticated device session and user consent. Central reported issuer activation; actual device authentication remains unverified. The rc.6 package pin resolves and the current candidate app build passed; synthetic approval/result execution and authenticated integration remain open. Verify final save receipts, async analysis, termination and reconnect, Pickle and Keyring pairing, revocation, offline recovery and stale selection. Compare relay commands with hub offers. See the editor UI boundary.
 
 | # | Work | Pointer | Needs |
@@ -1045,7 +1046,7 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 - [ ] **BUG-004** iPhone and iPad side by side.
 - [ ] **PV-003** burned-subtitle lane; **PV-005** iPhone media; a ≤ 6 GB
   iPhone for **PV-009**; **CANVENC1201** reopen on iPhone.
-- [ ] Fix the iPhone UI-test harness (filename label hides after 3 s).
+- [ ] Verify the staged media check after the iPhone filename label hides, including a mismatched fixture (`PATH1229A1`).
 - [ ] Re-point the four iPhone-era audit scripts (`RB-002`).
 
 #### 2C. Distribution (after 2A is green on one candidate)

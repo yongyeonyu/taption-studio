@@ -6,7 +6,7 @@ import XCTest
 /// button returns through the add menu to the subtitle list.
 final class DecorEmoticonCanvasUITests: XCTestCase {
     @MainActor
-    func testGridMenuTogglesWithoutStartingPlayback() throws {
+    private func openSample() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.applyTaptionTestDefaults()
@@ -15,9 +15,128 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
         app.launchEnvironment["AISS_HELP_START_STATE"] = "start-ch2"
         app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = "0"
         app.launch()
-        defer { app.terminate() }
         XCTAssertTrue(HelpCaptureSession(app: app, test: self).waitReady(timeout: 90), "start-ch2 never became ready")
 
+        return app
+    }
+
+    @MainActor
+    private func dismissKeyboardIfShown(_ app: XCUIApplication) {
+        let keyboard = app.keyboards.firstMatch
+        // A hardware keyboard can leave a zero-height keyboard node and a
+        // "Hide keyboard" button below the window in the accessibility tree.
+        let window = app.frame
+        func isVisible() -> Bool {
+            keyboard.exists && !keyboard.frame.intersection(window).isEmpty
+        }
+        guard isVisible() else { return }
+        let hide = app.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Hide keyboard", "Hide Keyboard", "키보드 가리기", "키보드 숨기기"]
+        )).firstMatch
+        XCTAssertTrue(hide.waitForExistence(timeout: 5))
+        hide.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8) || !isVisible())
+    }
+
+    @MainActor
+    func testPlaceSearchFiltersAndInsertsOnlyTheSelectedLandmark() throws {
+        let app = openSample()
+        defer { app.terminate() }
+        func element(_ identifier: String) -> XCUIElement {
+            app.descendants(matching: .any)[identifier].firstMatch
+        }
+        let add = element("button.emoticon_canvas.add")
+        XCTAssertTrue(add.waitForExistence(timeout: 15))
+        add.tap()
+        let places = element("button.decor.emoji_category.places")
+        XCTAssertTrue(places.waitForExistence(timeout: 10))
+        places.tap()
+        XCTAssertTrue(places.isSelected)
+        let region = element("picker.decor.places.region")
+        XCTAssertTrue(region.waitForExistence(timeout: 5))
+        region.tap()
+        let seoul = app.buttons.matching(NSPredicate(format: "label IN %@", ["서울", "Seoul"])).firstMatch
+        XCTAssertTrue(seoul.waitForExistence(timeout: 5))
+        seoul.tap()
+        let palace = element("button.decor.add.builtin.studio.place_kr_gyeongbokgung")
+        let tower = element("button.decor.add.builtin.studio.place_kr_namsan")
+        XCTAssertTrue(tower.waitForExistence(timeout: 5))
+        let search = element("field.decor.places.search")
+        search.tap()
+        let query = "Gyeongbokgung"
+        search.typeText(query)
+        // The keyboard can finish synthesizing input before the app has
+        // delivered every character to the SwiftUI text field.
+        let typed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", query), object: search
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 30), .completed)
+        dismissKeyboardIfShown(app)
+        XCTAssertEqual(search.value as? String, query)
+        XCTAssertTrue(palace.waitForExistence(timeout: 8))
+        XCTAssertTrue(tower.waitForNonExistence(timeout: 5))
+        // The lazy grid can report no AX hit point after filtering. Use
+        // the visible tile itself and verify the resulting editor state.
+        XCTAssertTrue(palace.label.contains(query) || palace.label.contains("경복궁"))
+        let tile = palace.frame
+        XCTAssertFalse(tile.isEmpty)
+        XCTAssertTrue(app.frame.contains(CGPoint(x: tile.midX, y: tile.midY)))
+        palace.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(element("bar.emoticon_canvas.0").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("button.decor.delete").exists)
+        save(screenshot: "landmark-insertion")
+    }
+
+    @MainActor
+    func testBubbleEditsKeepTheTextWhenChangingFontAndSize() throws {
+        let app = openSample()
+        defer { app.terminate() }
+        func element(_ identifier: String) -> XCUIElement {
+            app.descendants(matching: .any)[identifier].firstMatch
+        }
+        let add = element("button.emoticon_canvas.add")
+        XCTAssertTrue(add.waitForExistence(timeout: 15))
+        add.tap()
+        let text = element("tab.decor.add.text")
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        text.tap()
+        let bubble = element("button.decor.add.builtin.text.bubbles_whisper")
+        XCTAssertTrue(bubble.waitForExistence(timeout: 8))
+        bubble.tap()
+        let field = element("field.decor.text")
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        let original = try XCTUnwrap(field.value as? String)
+        let type = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@", ["글꼴과 간격", "Typography"])
+        ).firstMatch
+        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        type.tap()
+        let size = element("slider.decor.type_size")
+        XCTAssertTrue(size.waitForExistence(timeout: 5))
+        size.adjust(toNormalizedSliderPosition: 0.21)
+        let small = try XCTUnwrap(size.value as? String)
+        size.adjust(toNormalizedSliderPosition: 0.61)
+        XCTAssertNotEqual(size.value as? String, small)
+        let font = element("picker.decor.font")
+        font.tap()
+        // The menu lists installed families, not individual typefaces.
+        let choice = app.buttons["Arial"].firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.tap()
+        XCTAssertTrue(font.label.contains("Arial"))
+        XCTAssertEqual(field.value as? String, original)
+        field.tap()
+        field.typeText("2026")
+        dismissKeyboardIfShown(app)
+        XCTAssertTrue((field.value as? String)?.contains("2026") == true)
+        XCTAssertTrue(element("bar.emoticon_canvas.0").exists)
+        save(screenshot: "bubble-font-and-size")
+    }
+
+    @MainActor
+    func testGridMenuTogglesWithoutStartingPlayback() throws {
+        let app = openSample()
+        defer { app.terminate() }
         let grid = app.buttons["button.video.decor_grid"].firstMatch
         let play = app.buttons["button.video.playPause"].firstMatch
         XCTAssertTrue(grid.waitForExistence(timeout: 10))
@@ -36,17 +155,8 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
 
     @MainActor
     func testAddAStickerFromTheEmoticonCanvasAndReturnToSubtitles() throws {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.applyTaptionTestDefaults()
-        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
-        app.launchEnvironment["TAPTION_HELP_SHOT"] = "guide-capture"
-        app.launchEnvironment["AISS_HELP_START_STATE"] = "start-ch2"
-        app.launchEnvironment["AISS_HELP_START_STATE_BUILD"] = "0"
-        app.launch()
+        let app = openSample()
         defer { app.terminate() }
-        XCTAssertTrue(HelpCaptureSession(app: app, test: self).waitReady(timeout: 90), "start-ch2 never became ready")
-
         let row = app.descendants(matching: .any)["panel.emoticon_canvas"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "Emoticon Canvas row missing")
         // Several hidden 1 pt sentinels share the identifier; the canvas is the tallest.
@@ -94,6 +204,7 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
         back.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
         XCTAssertTrue(firstSticker.waitForExistence(timeout: 5))
         XCTAssertTrue(editor.exists && bar.exists && !delete.exists)
+        XCTAssertFalse(app.alerts["panel.emoticon_canvas.editor"].exists)
         back.tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: editor)
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed, "Back must return to the subtitle list")
@@ -159,11 +270,5 @@ final class DecorEmoticonCanvasUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        // Simulator evidence only; it does not replace the iPad check.
-        let directory = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Reports/EMOCNV1209")
-        try? screenshot.pngRepresentation.write(to: directory.appendingPathComponent("\(name).png"))
     }
 }

@@ -775,14 +775,16 @@ nonisolated enum NLESubtitleTrimSync {
             } else {
                 updatedByID = [:]
             }
-            guard hasSourceOwnedRows else {
+            func unsplitPreview(
+                _ rows: [SubtitleSegment], ranges: [ClosedRange<Int>], sourceIDs: [UUID: UUID]
+            ) -> PreviewResult {
                 return PreviewResult(
-                    subtitles: sourceRows,
-                    frameRanges: sourceFrameRanges,
-                    sourceSubtitleIDBySegmentID: Dictionary(uniqueKeysWithValues: sourceRows.map { ($0.id, $0.id) }),
+                    subtitles: rows,
+                    frameRanges: ranges,
+                    sourceSubtitleIDBySegmentID: sourceIDs,
                     subtitleReconciliationMetrics: ClipEditSubtitleReconciliationMetrics(
-                        inputPieceCount: sourceRows.count,
-                        outputSubtitleCount: sourceRows.count,
+                        inputPieceCount: rows.count,
+                        outputSubtitleCount: rows.count,
                         mergedUncertainPieceCount: 0,
                         acceptedWordSplitCount: 0,
                         missingWordTimingSourceCount: 0,
@@ -790,6 +792,13 @@ nonisolated enum NLESubtitleTrimSync {
                         unsafeNonContiguousSourceCount: 0,
                         vadObservedBoundaryCount: 0
                     )
+                )
+            }
+
+            guard hasSourceOwnedRows else {
+                return unsplitPreview(
+                    sourceRows, ranges: sourceFrameRanges,
+                    sourceIDs: Dictionary(uniqueKeysWithValues: sourceRows.map { ($0.id, $0.id) })
                 )
             }
 
@@ -961,6 +970,7 @@ nonisolated enum NLESubtitleTrimSync {
             result.reserveCapacity(placements.count)
             var sourceSubtitleIDBySegmentID: [UUID: UUID] = [:]
             sourceSubtitleIDBySegmentID.reserveCapacity(placements.count)
+            var allIDsUnchanged = true
             for (offset, placement) in placements.enumerated() {
                 let index = offset + 1
                 let subtitle = placement.subtitle
@@ -977,8 +987,23 @@ nonisolated enum NLESubtitleTrimSync {
                         end: placement.end
                     ))
                 }
+                if placement.id != subtitle.id { allIDsUnchanged = false }
                 sourceSubtitleIDBySegmentID[placement.id] = subtitle.id
             }
+
+            func ranges(for rows: [SubtitleSegment]) -> [ClosedRange<Int>] {
+                rows.map { subtitle in
+                    let startFrame = frame(for: subtitle.start)
+                    return startFrame...max(startFrame + 1, frame(for: subtitle.end))
+                }
+            }
+
+            // Each original occurs exactly once. These rows already have final
+            // indices, so there is no seam to merge, split, or reject.
+            if allIDsUnchanged && sourceSubtitleIDBySegmentID.count == result.count {
+                return unsplitPreview(result, ranges: ranges(for: result), sourceIDs: sourceSubtitleIDBySegmentID)
+            }
+
             let reconciliation = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
                 subtitles: result,
                 sourceSubtitleIDBySegmentID: sourceSubtitleIDBySegmentID,
@@ -988,14 +1013,10 @@ nonisolated enum NLESubtitleTrimSync {
                 fps: frameRateNumerator / frameRateDenominator
             )
             guard reconciliation.isSafeToCommit else { return nil }
-            let resultFrameRanges = reconciliation.subtitles.map { subtitle in
-                let startFrame = frame(for: subtitle.start)
-                return startFrame...max(startFrame + 1, frame(for: subtitle.end))
-            }
             let presentedIDs = Set(reconciliation.subtitles.map(\.id))
             return PreviewResult(
                 subtitles: reconciliation.subtitles,
-                frameRanges: resultFrameRanges,
+                frameRanges: ranges(for: reconciliation.subtitles),
                 sourceSubtitleIDBySegmentID: sourceSubtitleIDBySegmentID.filter { presentedIDs.contains($0.key) },
                 subtitleReconciliationMetrics: reconciliation.metrics
             )

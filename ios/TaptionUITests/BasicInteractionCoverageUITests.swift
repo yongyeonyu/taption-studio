@@ -174,17 +174,37 @@ final class BasicInteractionCoverageUITests: XCTestCase {
 
     private func assertStagedMediaIsLoaded(_ app: XCUIApplication) {
         guard let expected = expectedStagedMediaFilename else { return }
-        let filenameLabel = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        let source = app.descendants(matching: .any)["status.fixture.loaded_media"].firstMatch
         let outcome = waitForHarnessCondition(timeout: 15) {
-            filenameLabel.exists && filenameLabel.label == expected
+            source.exists && source.label == expected
         }
         XCTAssertTrue(
             outcome.satisfied,
-            "Harness precondition unmet — staged fixture not loaded: expected label.video.filename == "
-                + "\(expected), got \(filenameLabel.exists ? filenameLabel.label : "<no video filename label>") "
+            "Harness precondition unmet — staged fixture not loaded: expected "
+                + "\(expected), got \(source.exists ? source.label : "<no loaded media>") "
                 + "(stage Documents/test/\(expected) and keep the Caption Queue from previewing another video)"
         )
     }
+
+    #if targetEnvironment(simulator)
+    func testLoadedMediaRemainsIdentifiableAfterCompactTitleTimeout() {
+        let app = launchFixture(extraEnvironment: [
+            "AISS_PRELOAD_VIDEO_PATH": "",
+            "AISS_PRELOAD_SRT_PATH": "",
+            "AISS_PRELOAD_BUNDLED_SAMPLE": "1",
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+            "TAPTION_XCUI_STAGED_FIXTURE": "1",
+            // A misconfigured expected filename must never be echoed as the actual source.
+            "TAPTION_XCUI_STAGED_MEDIA_FILENAME": "wrong.mp4"
+        ])
+        defer { app.terminate() }
+        expectedStagedMediaFilename = "taption_test_sample.mp4"
+        let source = app.descendants(matching: .any)["status.fixture.loaded_media"].firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 45))
+        XCTAssertFalse(source.waitForNonExistence(timeout: 4), "Source disappeared with the title")
+        assertStagedMediaIsLoaded(app)
+    }
+    #endif
 
     private func stagedEnvironmentValue(_ key: String, defaultValue: String) -> String {
         if let value = ProcessInfo.processInfo.environment[key]?

@@ -175,13 +175,8 @@ struct ReviewCommentStore: Sendable {
         return resolved
     }
 
-    /// Same `FINALiER` root as the style stores; `resolvedURL` reuses whichever
-    /// spelling already exists on the simulator.
     private static func defaultBaseDirectoryURL() -> URL {
-        let applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return applicationSupport
-            .appendingPathComponent("FINALiER", isDirectory: true)
+        FinalierApplicationSupport.shared.userRoot
             .appendingPathComponent("ReviewComments", isDirectory: true)
     }
 }

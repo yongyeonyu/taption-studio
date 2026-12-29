@@ -328,17 +328,37 @@ nonisolated enum BatchCaptionCollectionStore {
             let relative: String
             let checkpoint: URL
             let stamps: [URL: TaptionFileChangeStamp]
+            var verifiedSecond: Int64
         }
         fileprivate var entries: [UUID: Entry] = [:]
         private(set) var skipCount = 0
 
         init() {}
 
-        fileprivate mutating func reuse(_ item: BatchCaptionQueueItem, identity: String, folder: URL) -> Entry? {
-            guard let entry = entries[item.id], entry.identity == identity, entry.folderPath == folder.path,
+        fileprivate mutating func reuse(
+            _ item: BatchCaptionQueueItem, identity: String, folder: URL, memo: inout TaptionFileProofMemo
+        ) -> Entry? {
+            guard var entry = entries[item.id], entry.identity == identity, entry.folderPath == folder.path,
                   entry.stamps.allSatisfy({ (try? TaptionFileChangeStamp.read(at: $0.key)) == $0.value }) else {
                 entries.removeValue(forKey: item.id)
                 return nil
+            }
+            // A same-size rewrite can retain both timestamps on a whole-second
+            // volume. Use fresh proofs until a verification starts after that
+            // second. Older files and subsecond volumes keep the stat-only path.
+            if entry.stamps.values.contains(where: {
+                $0.changedNanoseconds == 0 && $0.changedSeconds >= entry.verifiedSecond
+            }) {
+                let start = Int64(Date().timeIntervalSince1970)
+                guard BatchCaptionCollectionStore.checkpointIsComplete(item, in: entry.checkpoint),
+                      BatchCaptionCollectionStore.checkpointStamps(item, in: entry.checkpoint) == entry.stamps else {
+                    entries.removeValue(forKey: item.id)
+                    // A failed recheck must not fall back to the same stale proof.
+                    memo = TaptionFileProofMemo()
+                    return nil
+                }
+                entry.verifiedSecond = start
+                entries[item.id] = entry
             }
             skipCount += 1
             return entry
@@ -398,18 +418,20 @@ nonisolated enum BatchCaptionCollectionStore {
                 var relative: String?
                 if item.hasProjectSnapshot {
                     let identity = checkpointDirectory(item)
-                    if let reused = verified.reuse(item, identity: identity, folder: folder) {
+                    if let reused = verified.reuse(item, identity: identity, folder: folder, memo: &proofMemo) {
                         relative = reused.relative
                     } else {
                         let published = try publishedCheckpointDirectory(item, in: folder, memo: &proofMemo)
                         relative = published.relative
                         let checkpoint = published.url
+                        let verifiedSecond = Int64(Date().timeIntervalSince1970)
                         let before = checkpointStamps(item, in: checkpoint)
                         if checkpointIsComplete(item, in: checkpoint, memo: &proofMemo) {
                             // Remember it only if no file moved while it was verified.
                             if let before, checkpointStamps(item, in: checkpoint) == before {
                                 verified.entries[item.id] = .init(identity: identity, folderPath: folder.path,
-                                    relative: published.relative, checkpoint: checkpoint, stamps: before)
+                                    relative: published.relative, checkpoint: checkpoint, stamps: before,
+                                    verifiedSecond: verifiedSecond)
                             }
                         } else {
                             let source = internalDirectory(job: job, item: item, queueRoot: queueRoot)

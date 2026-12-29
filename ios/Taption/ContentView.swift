@@ -481,6 +481,17 @@ struct ContentView: View {
     @ViewBuilder
     private var betaDeviceTestAccessibilityOverlay: some View {
         #if DEBUG
+        // The visible title can be a project name and disappears on compact
+        // screens. Expose only the loaded source in an explicit fixture run.
+        if ProcessInfo.processInfo.environment["TAPTION_XCUI_STAGED_FIXTURE"] == "1",
+           let source = model.selectedVideoURL, model.videoState.totalFrames > 0 {
+            Color.clear
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier("status.fixture.loaded_media")
+                .accessibilityLabel(Text(verbatim: source.lastPathComponent))
+        }
         if !model.betaDeviceTestAccessibilityStatus.isEmpty {
             Color.clear
                 .frame(width: 1, height: 1)

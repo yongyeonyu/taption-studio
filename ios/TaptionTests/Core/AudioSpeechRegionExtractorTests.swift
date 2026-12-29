@@ -493,23 +493,23 @@ final class AudioSpeechRegionExtractorTests: XCTestCase {
         XCTAssertGreaterThan(result.duration, 0)
     }
 
-    func testLocalBenchFixtureDoesNotFloodWholeLaneWhenAvailable() throws {
+    func testLocalBenchFixtureDoesNotFloodWholeLaneWhenAvailable() async throws {
         guard let fixturePath = localFixtureValue(named: "LOCAL_TEST_VIDEO") else {
             throw XCTSkip("Config/local_test_fixtures.env has no LOCAL_TEST_VIDEO")
         }
 
         let expectation = expectation(description: "local bench fixture extraction")
-        var capturedResult: AudioSpeechRegionExtractionResult?
-
-        Task {
-            capturedResult = await AudioSpeechRegionExtractor.load(from: URL(fileURLWithPath: fixturePath))
+        let extraction = Task {
+            let result = await AudioSpeechRegionExtractor.load(from: URL(fileURLWithPath: fixturePath))
             expectation.fulfill()
+            return result
         }
-
-        wait(for: [expectation], timeout: 30)
-        guard let result = capturedResult else {
-            return XCTFail("Missing local bench fixture extraction result")
+        defer { extraction.cancel() }
+        guard await XCTWaiter.fulfillment(of: [expectation], timeout: 30) == .completed else {
+            return XCTFail("Local speech extraction did not complete within 30 seconds")
         }
+        let result = await extraction.value
+        XCTAssertNil(result.failureDescription)
         XCTAssertGreaterThan(result.duration, 0)
 
         let coveredDuration = result.speechRanges.reduce(0.0) { partial, range in
@@ -522,6 +522,8 @@ final class AudioSpeechRegionExtractorTests: XCTestCase {
     }
 
     private func localFixtureValue(named key: String) -> String? {
+        // The simulator test host does not run from the repository directory.
+        if let path = ProcessInfo.processInfo.environment[key], !path.isEmpty { return path }
         let configURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent("Config/local_test_fixtures.env")
         guard let text = try? String(contentsOf: configURL, encoding: .utf8) else {

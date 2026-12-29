@@ -54,12 +54,8 @@ nonisolated enum FinalierProjectPaths {
         lock.lock()
         let override = applicationSupportOverride
         lock.unlock()
-        let base = override
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return base
-            .appendingPathComponent("Finalier", isDirectory: true)
-            .appendingPathComponent("Working", isDirectory: true)
+        let root = override.map { FinalierApplicationSupport(in: $0) } ?? .shared
+        return root.projectRoot.appendingPathComponent("Working", isDirectory: true)
     }
 
     private static var cachesRoot: URL {

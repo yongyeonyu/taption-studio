@@ -53,6 +53,13 @@ final class BackgroundBurnedExportCoordinatorTests: XCTestCase {
         }
 
         await coordinator.cancel(jobID: snapshot.jobID)
+        // A paused phase can be visible before the final store write returns.
+        // Cancellation keeps the lock until that task has acknowledged it.
+        for _ in 0..<200 where coordinator.job != nil || coordinator.isStopping {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertNil(coordinator.job)
+        XCTAssertFalse(coordinator.isStopping)
         XCTAssertFalse(coordinator.isProjectLocked("project:/fixture/locked.aiss"))
     }
 

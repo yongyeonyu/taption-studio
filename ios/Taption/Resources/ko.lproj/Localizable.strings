@@ -897,8 +897,8 @@
 "Cancel Split Subtitle — One-finger tap while the split popup is open. The popup closes and the original subtitle remains; when no split popup is open, the action is unavailable." = "자막 분할 취소 — 자막 분할 팝업이 열린 상태에서 한 손가락 탭. 팝업을 닫고 원래 자막을 유지하며, 분할 팝업이 없으면 동작하지 않습니다.";
 "helpTouchWidgetSlide17" = "재생 탐색 모드 변경 — 재생 버튼을 길게 누릅니다. 영상이 있으면 사용할 수 있는 탐색 모드를 순환하고, 영상이 없거나 팝업이 제어 열을 사용하면 비활성화되어 재생 상태를 바꾸지 않습니다.";
 "Change playback search mode — Touch and hold the play button. The control cycles the available search mode while media is loaded; with no media or while a popup owns the rail, it is disabled and playback stays unchanged." = "재생 탐색 모드 변경 — 재생 버튼을 길게 누릅니다. 영상이 있으면 사용할 수 있는 탐색 모드를 순환하고, 영상이 없거나 팝업이 제어 열을 사용하면 비활성화되어 재생 상태를 바꾸지 않습니다.";
-"helpTouchWidgetSlide18" = "타임라인에서 자막이나 클립을 탭하면 두 아이콘이 함께 바뀝니다. 플레이헤드 위치에서 자르려면 가위를, 삭제하려면 지우개를 탭하세요. 사용할 수 없는 버튼은 흐리게 표시됩니다.";
-"Tap a subtitle or clip in the timeline. Both icons follow your selection. Tap the scissors to cut or the eraser to delete at the playhead. Unavailable actions are dimmed." = "타임라인에서 자막이나 클립을 탭하면 두 아이콘이 함께 바뀝니다. 플레이헤드 위치에서 자르려면 가위를, 삭제하려면 지우개를 탭하세요. 사용할 수 없는 버튼은 흐리게 표시됩니다.";
+"helpTouchWidgetSlide18" = "자르기와 삭제 — 타임라인에서 자막이나 클립을 탭하면 두 아이콘이 함께 바뀝니다. 플레이헤드 위치에서 자르려면 가위를, 삭제하려면 지우개를 탭하세요. 사용할 수 없는 버튼은 흐리게 표시됩니다.";
+"Cut or delete — Tap a subtitle or clip in the timeline. Both icons follow your selection. Tap the scissors to cut or the eraser to delete at the playhead. Unavailable actions are dimmed." = "자르기와 삭제 — 타임라인에서 자막이나 클립을 탭하면 두 아이콘이 함께 바뀝니다. 플레이헤드 위치에서 자르려면 가위를, 삭제하려면 지우개를 탭하세요. 사용할 수 없는 버튼은 흐리게 표시됩니다.";
 "helpTouchWidgetSlide20" = "한 프레임 이동 — 지정한 < 또는 > 스페셜 버튼의 해당 절반을 탭합니다. 플레이헤드가 그 방향으로 정확히 한 프레임 이동하고 멈추며, 미디어 경계에서는 해당 절반이 비활성화됩니다.";
 "Step one frame — Tap the assigned < or > Special button half. The playhead moves exactly one frame in that direction and stays paused; at the media boundary that half is disabled." = "한 프레임 이동 — 지정한 < 또는 > 스페셜 버튼의 해당 절반을 탭합니다. 플레이헤드가 그 방향으로 정확히 한 프레임 이동하고 멈추며, 미디어 경계에서는 해당 절반이 비활성화됩니다.";
 "helpTouchWidgetSlide21" = "재생·일시 정지 — 지정한 재생·일시 정지 스페셜 버튼을 탭합니다. 준비된 영상이 현재 프레임에서 재생 또는 일시 정지되고, 영상이 없으면 버튼이 비활성화되어 플레이헤드가 멈춰 있습니다.";

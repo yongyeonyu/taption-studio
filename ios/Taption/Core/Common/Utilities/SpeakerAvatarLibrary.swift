@@ -322,12 +322,7 @@ struct SpeakerAvatarLibraryStore: Sendable {
     }
 
     nonisolated static func defaultBaseDirectoryURL() -> URL {
-        let fileManager = FileManager.default
-        let applicationSupportDirectory = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        return applicationSupportDirectory
-            .appendingPathComponent("FINALiER", isDirectory: true)
+        FinalierApplicationSupport.libraryRoot
             .appendingPathComponent("Avatars", isDirectory: true)
     }
 }

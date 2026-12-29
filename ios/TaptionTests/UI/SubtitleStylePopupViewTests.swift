@@ -671,7 +671,8 @@ struct SubtitleStylePopupViewTests {
         )
 
         #expect(shared.contains("struct CompactPopupSegmentedControl"))
-        #expect(shared.contains(".background(editorInterfaceSettings.palette.subtleControlFill)"))
+        #expect(shared.contains(".background(usesAccentUnderline ? Color.clear : editorInterfaceSettings.palette.subtleControlFill)"))
+        #expect(shared.contains("if usesAccentUnderline && isSelected"))
         #expect(!shared.contains("subtleControlStroke"))
         #expect(subtitleStyle.contains("CompactPopupSegmentedControl("))
         #expect(settings.contains("CompactPopupSegmentedControl("))

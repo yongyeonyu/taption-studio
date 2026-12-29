@@ -851,17 +851,8 @@ struct SpeakerAvatarPackStore: Sendable {
     }
 
     static func defaultBaseDirectoryURL() -> URL {
-        let fileManager = FileManager.default
-        let applicationSupportDirectory = fileManager.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first ?? fileManager.temporaryDirectory
-        // Installed builds keep their packs under the `FINALiER` spelling, so the
-        // name stays. `resolvedURL` only reuses `Finalier` where a case-insensitive
-        // simulator volume cannot hold the second spelling (`AVTPCK1104`).
-        return SubtitleStylePresetStore.resolvedURL(
-            applicationSupportDirectory
-                .appendingPathComponent("FINALiER", isDirectory: true)
+        SubtitleStylePresetStore.resolvedURL(
+            FinalierApplicationSupport.shared.userRoot
                 .appendingPathComponent("AvatarPacks", isDirectory: true)
         )
     }

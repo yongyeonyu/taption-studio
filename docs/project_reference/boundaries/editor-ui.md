@@ -301,7 +301,7 @@ Help, keyboard, project browser, popups, proofreading, find/replace, style prese
 
 - A preset is a named, complete `SubtitleStyleSettings` snapshot. The library
   is project-independent app storage
-  (`Application Support/FINALiER/SubtitleStyle/style_presets.json`), one
+  (`SubtitleStyle/style_presets.json` under the user root), one
   versioned document (`format`, `schemaVersion`, `generation`, `name`,
   `presets`) written atomically. Project packages never carry presets and the
   `.finalier` schema is unchanged.
@@ -309,11 +309,9 @@ Help, keyboard, project browser, popups, proofreading, find/replace, style prese
   `schemaVersion` loads as an empty, locked library and blocks saving; an
   unparsable file is moved to a `style_presets.unreadable-*.json` sidecar
   before the first write. The legacy bare-array file still loads. Reads and
-  writes go through `SubtitleStylePresetStore.resolvedURL`, which reuses an
-  existing parent spelled in another case (`FinalierProjectPaths` creates
-  `Application Support/Finalier`; the simulator sandbox cannot create or find
-  `FINALiER` beside it). `SubtitleStyleUserSettingsStore` still uses the raw
-  `FINALiER` path and fails the same way on the simulator; not changed here.
+  writes go through `SubtitleStylePresetStore.resolvedURL` for nested and
+  caller-supplied paths. Presets and `SubtitleStyleUserSettingsStore` use the
+  same [application support root](project-storage.md) as the editor settings.
 - The Brand Kit is that same document exported through the share sheet and
   imported through the Files picker. Import is untrusted input: bounded to
   1 MB before parsing, strict record shape, foreign `format` rejected, newer

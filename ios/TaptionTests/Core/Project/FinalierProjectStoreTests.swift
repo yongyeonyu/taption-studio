@@ -998,3 +998,54 @@ extension FinalierProjectStoreTests {
         #expect(reopened.importedSubtitles == opened.importedSubtitles)
     }
 }
+
+struct FinalierApplicationSupportTests {
+    @Test(arguments: ["FINALiER", "Finalier"])
+    func existingSpellingKeepsBothStoresReadable(spelling: String) throws {
+        let files = FileManager.default
+        let base = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? files.removeItem(at: base) }
+        let original = base.appendingPathComponent(spelling, isDirectory: true)
+        let settings = original.appendingPathComponent("Settings", isDirectory: true)
+        let working = original.appendingPathComponent("Working", isDirectory: true)
+        let existing = spelling == "FINALiER" ? settings : working
+        try files.createDirectory(at: existing, withIntermediateDirectories: true)
+        let sentinel = existing.appendingPathComponent("original")
+        try Data([1, 2, 3]).write(to: sentinel)
+
+        let roots = FinalierApplicationSupport(in: base)
+        #expect(roots.projectRoot.lastPathComponent == spelling)
+        #expect(roots.userRoot.lastPathComponent == spelling)
+        let store = EditorInterfaceUserSettingsStore(
+            baseDirectoryURL: roots.userRoot.appendingPathComponent("Settings", isDirectory: true)
+        )
+        try store.save(.factoryDefault)
+        let newAsset = roots.projectRoot.appendingPathComponent("Working", isDirectory: true)
+        try files.createDirectory(at: newAsset, withIntermediateDirectories: true)
+        try Data([4, 5]).write(to: newAsset.appendingPathComponent("sidecar"))
+
+        let reopened = FinalierApplicationSupport(in: base)
+        #expect(try files.contentsOfDirectory(atPath: base.path) == [spelling])
+        #expect(try Data(contentsOf: sentinel) == Data([1, 2, 3]))
+        #expect(try Data(contentsOf: reopened.projectRoot.appendingPathComponent("Working/sidecar")) == Data([4, 5]))
+        let reader = EditorInterfaceUserSettingsStore(
+            baseDirectoryURL: reopened.userRoot.appendingPathComponent("Settings", isDirectory: true)
+        )
+        #expect(reader.loadSavedSettings() != nil)
+    }
+
+    @Test func twoDistinctExistingDirectoriesKeepTheirOwnData() {
+        let base = FileManager.default.temporaryDirectory
+        let roots = FinalierApplicationSupport(in: base, names: ["FINALiER", "Finalier"])
+        #expect(roots.projectRoot.lastPathComponent == "Finalier")
+        #expect(roots.userRoot.lastPathComponent == "FINALiER")
+    }
+
+    @Test func freshInstallChoosesOneRootWithoutCreatingFiles() throws {
+        let files = FileManager.default
+        let base = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let roots = FinalierApplicationSupport(in: base)
+        #expect(roots.projectRoot == roots.userRoot)
+        #expect(!files.fileExists(atPath: base.path))
+    }
+}

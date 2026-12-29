@@ -2342,7 +2342,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(primaryPanelSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: { settings in"))
         #expect(primaryPanelSource.contains("guard !isDocumentEditingBlocked else { return }"))
         #expect(primaryPanelSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips(settings)"))
-        #expect(primaryPanelSource.contains("&& !isSubtitleStylePopupPresented"))
+        #expect(primaryPanelSource.contains("inputEnabled: EditorModalInputBlockPolicy.isVideoStageInputEnabled("))
+        #expect(primaryPanelSource.contains("isSubtitleStylePopupPresented: isSubtitleStylePopupPresented"))
+        var popup = EditorModalInputBlockPolicy.VideoStageInputs()
+        popup.isSubtitleStylePopupPresented = true
+        #expect(!EditorModalInputBlockPolicy.isVideoStageInputEnabled(popup))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))
         #expect(panelSource.contains("isCanvasAdjustModeActive = false"))
         #expect(panelSource.contains(".zIndex(isPhone ? 20_000 : (isCanvasControlsPresented ? 10_000 : 140))"))

@@ -223,7 +223,9 @@ struct SpeakerDiarizationProjectAssetStoreTests {
         #expect(projectStore.fileURL != globalStore.fileURL)
         // Project-scoped voices live in the project's working set (rebuilt from
         // and published into the `.finalier` generation), never beside the package.
-        #expect(projectStore.fileURL.path.contains("/Finalier/Working/"))
+        let working = FinalierProjectPaths.workingDirectory(for: projectURL)
+        #expect(working.deletingLastPathComponent().lastPathComponent == "Working")
+        #expect(projectStore.fileURL.deletingLastPathComponent().deletingLastPathComponent() == working)
         #expect(projectStore.fileURL.path.hasSuffix("/Speakers/voice-profiles.json"))
         #expect(projectStore.loadLibrary().profile(for: "00")?.centroid == [0.5, -0.25])
 

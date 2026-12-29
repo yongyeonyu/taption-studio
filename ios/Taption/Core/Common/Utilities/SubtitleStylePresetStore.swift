@@ -117,14 +117,8 @@ struct SubtitleStylePresetStore: Sendable {
         try FileManager.default.moveItem(at: existingURL, to: sidecar)
     }
 
-    /// The on-disk location, with every existing path component matched by
-    /// name regardless of letter case. `FinalierProjectPaths` creates
-    /// `Application Support/Finalier` while the style stores name `FINALiER`;
-    /// on the simulator (case-insensitive host volume behind a case-sensitive
-    /// sandbox lookup) a second spelling cannot be created (EEXIST) and is not
-    /// found (ENOENT), so the first spelling present is reused. On a
-    /// case-sensitive device both spellings are distinct directories and this
-    /// resolves to the exact name.
+    /// Also resolve nested components for older presets and caller-supplied
+    /// locations whose spelling differs from the stored path.
     static func resolvedURL(_ url: URL) -> URL {
         let fileManager = FileManager.default
         var resolved = URL(fileURLWithPath: "/")
@@ -158,12 +152,7 @@ struct SubtitleStylePresetStore: Sendable {
     }
 
     private static func defaultBaseDirectoryURL() -> URL {
-        let applicationSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
-        return applicationSupport
-            .appendingPathComponent("FINALiER", isDirectory: true)
+        FinalierApplicationSupport.shared.userRoot
             .appendingPathComponent("SubtitleStyle", isDirectory: true)
     }
 }
