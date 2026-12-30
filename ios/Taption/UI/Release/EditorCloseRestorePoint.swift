@@ -49,6 +49,7 @@ struct EditorCloseRestorePoint {
         var timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
         var nleTimelineClips: [AISSProjectMappedClip]
         var timelineFillerState: TaptionTimelineFillerState
+        var clipLinks: NLEClipLinks = .init()
         var nleClipTransitions: [NLEClipTransition]
         var nleClipTransitionDetails: [NLEClipTransitionDetails]
         var selectedNLEClipID: String?

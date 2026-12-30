@@ -9,6 +9,7 @@ extension ContentViewModel {
         transitions: [NLEClipTransition] = [],
         transitionDetails: [NLEClipTransitionDetails] = [],
         fillerState: TaptionTimelineFillerState = .empty,
+        clipLinks: NLEClipLinks = .init(),
         preservesExistingSpeechRanges: Bool = false
     ) -> Bool {
         guard let transitionDetailsByPair = NLEClipTransitionDetailsResolver
@@ -30,6 +31,7 @@ extension ContentViewModel {
         reconcileNLERuntimeAssets(previousClips: nleTimelineClips, updatedClips: clips)
         nleClipTransitionSubtitleAdjustmentByPair = [:]
         timelineFillerState = fillerState
+        self.clipLinks = clipLinks
         nleTimelineClips = clips
         nleClipTransitionDetailsByPair = transitionDetailsByPair
         nleClipTransitions = NLEClipTransitionEngineAdapter.projection(
@@ -120,6 +122,7 @@ extension ContentViewModel {
     func clearNLETimeline() {
         nleClipTransitionSubtitleAdjustmentByPair = [:]
         timelineFillerState = .empty
+        clipLinks = .init()
         nleTimelineClips = []
         nleClipTransitions = []
         selectedNLEClipID = nil

@@ -1,4 +1,5 @@
 import Foundation
+import FinalierDecorKit
 import Combine
 
 /// Owner 2026-07-25: mid-editing debounced durable saves collided with cut
@@ -50,6 +51,7 @@ extension ContentViewModel {
             || hasUnsavedSubtitleTranslationChanges
             || nleTimelineClips != savedNLETimelineClips
             || timelineFillerState != savedTimelineFillerState
+            || clipLinks != savedClipLinks
             || nleClipTransitions != savedNLEClipTransitions
             || nleClipTransitionDetails != savedNLEClipTransitionDetails
             || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
@@ -168,6 +170,7 @@ extension ContentViewModel {
                 "nle_timeline_changed": .bool(
                     nleTimelineClips != savedNLETimelineClips
                         || timelineFillerState != savedTimelineFillerState
+                        || clipLinks != savedClipLinks
                         || nleClipTransitions != savedNLEClipTransitions
                         || nleClipTransitionDetails != savedNLEClipTransitionDetails
                         || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
@@ -275,6 +278,8 @@ extension ContentViewModel {
             editHistory: subtitleEditHistory,
             nleTimelineClips: nleTimelineClips,
             timelineFillerState: timelineFillerState,
+            clipLinks: clipLinks,
+            linkedDecor: clipLinks.isEmpty ? nil : try? DecorDocumentCodec.encode(decor.document),
             nleClipTransitions: nleClipTransitions,
             nleClipTransitionDetails: nleClipTransitionDetails,
             selectedNLEClipID: selectedNLEClipID,

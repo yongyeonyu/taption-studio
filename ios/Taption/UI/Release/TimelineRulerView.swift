@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 import SwiftUI
 
 private struct TimelineMarkerPreviewRenderClockKey: EnvironmentKey {
@@ -23,6 +24,7 @@ struct TimelineRulerRetainedWindow: Equatable {
 }
 
 struct TimelineRulerView: View {
+    var trimClock: NLETrimClock = .identity
     let videoState: VideoPresentationState
     let totalFrames: Int
     let layout: TimelineViewportLayout
@@ -140,6 +142,12 @@ struct TimelineRulerView: View {
             let fps = videoState.normalizedFPS
             let width = max(proxy.size.width, 1)
             let renderData: TimelineRulerRenderData = {
+                if !trimClock.isIdentity {
+                    return renderCache.trimmedRenderData(
+                        clock: trimClock, totalFrames: totalFrames, fps: fps, layout: layout,
+                        width: width, window: retainedWindow.map { ($0.startX, $0.frameRange) }
+                    )
+                }
                 if let retainedWindow {
                     return renderCache.retainedRenderData(
                         videoState: videoState,

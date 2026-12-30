@@ -1,4 +1,5 @@
 import FinalierDecorKit
+import TaptionCoreEngine
 import AVFoundation
 import Combine
 import Foundation
@@ -132,7 +133,7 @@ nonisolated enum NLEClipTrimLivePreviewPolicy {
         )
     }
 
-    private static func sampledSourcePeaks(
+    static func sampledSourcePeaks(
         domain: NLEWaveformSourcePeakDomain,
         sourceFrameRange: Range<Int>,
         sourceFPS: Double
@@ -225,7 +226,14 @@ extension ContentViewModel {
         nleClipTrimPreviewPlayer = previewPlayer
         nleClipTrimPreviewSequence = sequence
         nleClipTrimPreviewClipID = clipID
-        nleClipTrimPreviewClip = clip
+        // The gesture reports a visual boundary, including retained trims.
+        // Anchor source sampling on that same edge rather than compact time.
+        let clock = nleTrimClock
+        nleClipTrimPreviewClip = clock.isIdentity ? clip : NLETimelineDisplay.rebuilt(
+            clip, start: clock.visual(clip.timelineStartFrame),
+            end: clock.visual(clip.timelineEndFrame, end: true),
+            order: clip.order, fps: nleTimelinePrimaryFPS
+        )
         nleClipTrimPreviewSourceDomain = nleWaveformSourceKey(for: clip).flatMap {
             nleWaveformSourcePeakStore.domain(for: $0)
         }
@@ -500,7 +508,8 @@ extension ContentViewModel {
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         frameDelta: Int,
-        minimumFrameCount: Int = 1
+        minimumFrameCount: Int = 1,
+        retainingTrimmedFootage: Bool = false
     ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
         // Commit-phase marks (owner 2026-07-25, 538 log: `clip_trim_commit`
@@ -551,7 +560,8 @@ extension ContentViewModel {
                     minimumFrameCount: minimumFrameCount
                 ),
                 to: nleTimelineClips,
-                timelineFPS: nleTimelinePrimaryFPS
+                timelineFPS: nleTimelinePrimaryFPS,
+                retainingTrimmedFootage: retainingTrimmedFootage
             )
         }
         let modelAppliedAt = ProcessInfo.processInfo.systemUptime
@@ -577,6 +587,7 @@ extension ContentViewModel {
         let decorClipsBefore = decor.document.items.isEmpty ? [] : nleTimelineDrawnClips
         let previousSubtitles = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
+        let omittedBefore = retainingTrimmedFootage ? nleTrimClock.omittedCount : 0
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         let runtimeReconciledAt = ProcessInfo.processInfo.systemUptime
@@ -604,14 +615,17 @@ extension ContentViewModel {
             }
         }
         let subtitleCountBeforeTrimSync = subtitles.count
-        let sourceRemappedSubtitles = NLESubtitleTrimSync.recomputedSubtitles(
+        // A retained trim only changes visibility. Its stored captions and
+        // speech marks must survive a restore, even after saving and reopening.
+        let changesVisibility = retainingTrimmedFootage && omittedBefore != nleTrimClock.omittedCount
+        let sourceRemappedSubtitles = changesVisibility ? previousSubtitles : NLESubtitleTrimSync.recomputedSubtitles(
             previousClips: previousClips,
             updatedClips: result.clips,
             subtitles: previousSubtitles,
             fps: nleTimelinePrimaryFPS
         )
         let subtitleSync: NLEClipBoundarySubtitleSync.Result
-        if direction == .lengthen,
+        if !changesVisibility, direction == .lengthen,
            let selectedClip,
            let updatedSelectedClip {
             subtitleSync = NLEClipBoundarySubtitleSync.applying(
@@ -670,10 +684,12 @@ extension ContentViewModel {
                 subtitleSyncOutcome = "deleted"
             }
         }
-        let speechRangeRemap = applyNLETimelineSpeechRangeRemap(
-            previousClips: previousClips,
-            updatedClips: result.clips
-        )
+        let speechRangeRemap = changesVisibility
+            ? (ranges: waveformSpeechRanges, removedSpeechRangeCount: 0, shiftedSpeechRangeCount: 0)
+            : applyNLETimelineSpeechRangeRemap(
+                previousClips: previousClips,
+                updatedClips: result.clips
+            )
         if let selectedSubtitleID,
            !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             self.selectedSubtitleID = nil
@@ -689,9 +705,11 @@ extension ContentViewModel {
         // This one call also re-projects source subtitles and refreshes every
         // unsaved-changes axis (including the NLE axis) via
         // `refreshSubtitleUnsavedChanges()`, so no separate refresh follows.
-        let decorEdit = decorTrimEdit(clipID: result.clipID, before: decorClipsBefore, leading: edge == .leading)
+        let decorEdit = changesVisibility ? nil : decorTrimEdit(
+            clipID: result.clipID, before: decorClipsBefore, leading: edge == .leading)
         registerNLETimelineEdit(
-            before: editSnapshotBefore, beforeSubtitles: previousSubtitles, decorTimeEdit: decorEdit)
+            before: editSnapshotBefore, beforeSubtitles: previousSubtitles, decorTimeEdit: decorEdit,
+            linkedEdit: changesVisibility ? .trim(result.clipID) : nil)
         let undoRegisteredAt = ProcessInfo.processInfo.systemUptime
         let focusedFrame = drawnNLEFocusFrame(
             withinStoredStart: result.timelineStartFrame,
@@ -704,6 +722,7 @@ extension ContentViewModel {
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
+        if changesVisibility { publishCurrentCommittedSubtitlePresentationForDrawnTimelineChange() }
         let presentationRefreshedAt = ProcessInfo.processInfo.systemUptime
         // The live source player is already parked on the candidate source
         // frame. Seeking it with a project-timeline frame would show unrelated
@@ -1007,5 +1026,17 @@ extension ContentViewModel {
             original: prior.timelineStartFrame..<prior.timelineEndFrame,
             updated: current.timelineStartFrame..<current.timelineEndFrame, leading: leading,
             nextStart: next?.timelineStartFrame, updatedNextStart: moved?.timelineStartFrame)
+    }
+}
+
+extension ContentViewModel {
+    /// Never decode or open a media asset just to show an omitted region.
+    func retainedTrimPeaks(_ id: String) -> [Float] {
+        guard let clip = nleTimelineClips.first(where: { $0.id == id && $0.isDeleted }),
+              let key = nleWaveformSourceKey(for: clip),
+              let domain = nleWaveformSourcePeakStore.domain(for: key) else { return [] }
+        return NLEClipTrimLivePreviewPolicy.sampledSourcePeaks(
+            domain: domain, sourceFrameRange: clip.sourceStartFrame..<clip.sourceEndFrame,
+            sourceFPS: clip.fps)
     }
 }

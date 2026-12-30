@@ -145,7 +145,7 @@ extension ContentViewModel {
         nleTimelineClips = workingClips
         let drawnClips = nleTimelineDrawnClips
         selectedNLEClipID = ids.first
-        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore, linkedEdit: .visibility)
         refreshNLETimelineUnsavedChanges()
         refreshTimelinePrimaryFPS(source: "clip_visibility")
         refreshNLETimelinePresentation(
@@ -258,7 +258,7 @@ extension ContentViewModel {
         } else if !drawnClips.contains(where: { $0.id == selectedNLEClipID }) {
             selectedNLEClipID = drawnClips.last?.id
         }
-        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore, linkedEdit: .visibility)
         refreshNLETimelineUnsavedChanges()
         refreshTimelinePrimaryFPS(source: "clip_visibility")
         // The playhead keeps its drawn frame. It is clamped to the new drawn length

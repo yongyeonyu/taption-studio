@@ -722,7 +722,8 @@ extension ContentViewModel {
     func registerNLETimelineEdit(
         before: NLETimelineEditSnapshot,
         beforeSubtitles: [SubtitleSegment]? = nil,
-        decorTimeEdit: DecorStudioPolicy.TimeEdit? = nil
+        decorTimeEdit: DecorStudioPolicy.TimeEdit? = nil,
+        linkedEdit: NLELinkedEdit? = nil
     ) {
         // An edit made while a cut analysis is running becomes its own step
         // between the analysis cuts made before it and those made after.
@@ -760,6 +761,11 @@ extension ContentViewModel {
                     basedOn: persistentIndexBaseline
                 )
             }
+            if !before.clipLinks.pins.isEmpty {
+                let oldLayout = NLEClipLinkLayout(before.nleTimelineClips, fps: before.nleTimelinePrimaryFPS,
+                                                  owners: before.clipLinks.trims)
+                subtitleSnapshotBefore = before.clipLinks.applyingPins(subtitleSnapshotBefore, in: oldLayout)
+            }
             if reprojectSourceSubtitles(reason: "nle_clip_edit_commit") {
                 subtitles = preservingSubtitlePersistentIndices(
                     subtitles,
@@ -775,7 +781,12 @@ extension ContentViewModel {
         if let beforeSubtitles, beforeSubtitles != subtitles {
             syncWhisperProgressiveProtectedRanges(afterUserEditFrom: beforeSubtitles)
         }
-        let decorChange = applyDecorTimeEdit(decorTimeEdit)
+        let decorChange: (before: Data, after: Data)?
+        if let linkedEdit {
+            decorChange = applyLinkedEdit(linkedEdit, from: before)
+        } else {
+            decorChange = applyDecorTimeEdit(decorTimeEdit)
+        }
         subtitleEditHistory.registerChange(
             before: subtitleSnapshotBefore,
             after: subtitles,
@@ -804,6 +815,7 @@ extension ContentViewModel {
         savedSubtitleTranslationState = subtitleTranslationState
         savedNLETimelineClips = nleTimelineClips
         savedTimelineFillerState = timelineFillerState
+        savedClipLinks = clipLinks
         savedNLEClipTransitions = nleClipTransitions
         savedNLEClipTransitionDetails = nleClipTransitionDetails
         savedSelectedNLEClipID = selectedNLEClipID
@@ -949,6 +961,7 @@ extension ContentViewModel {
         hasUnsavedNLETimelineChanges =
             nleTimelineClips != savedNLETimelineClips ||
             timelineFillerState != savedTimelineFillerState ||
+            clipLinks != savedClipLinks ||
             nleClipTransitions != savedNLEClipTransitions ||
             nleClipTransitionDetails != savedNLEClipTransitionDetails ||
             selectedNLEClipID != savedSelectedNLEClipID ||

@@ -223,7 +223,8 @@ public enum NLESingleVideoTrackEngine {
     public static func apply(
         _ command: NLESingleVideoTrackCommand,
         to clips: [NLETimelineClip],
-        timelineFPS: Double
+        timelineFPS: Double,
+        retainingTrimmedFootage: Bool = false
     ) -> Result<NLESingleVideoTrackOutcome, NLESingleVideoTrackFailure> {
         let context: TrackContext
         switch TrackContext.make(
@@ -242,6 +243,13 @@ public enum NLESingleVideoTrackEngine {
             // Resizing a hole is a timeline-model decision nobody has made, and
             // trimming a hidden clip would resize it silently.
             guard context.target?.isDeleted != true else { return .failure(.operationUnavailable) }
+            if retainingTrimmedFootage {
+                outcome = retainedTrim(
+                    edge: edge, direction: direction, delta: delta, minimum: minimum,
+                    context: context, fps: timelineFPS
+                ).map(NLESingleVideoTrackOutcome.trimmed)
+                break
+            }
             outcome = trim(
                 clipID: id,
                 edge: edge,
@@ -597,6 +605,128 @@ public enum NLESingleVideoTrackEngine {
             timelineStartFrame: movedOutput.timelineStartFrame,
             timelineEndFrame: movedOutput.timelineEndFrame,
             timelineTotalFrames: maximumTimelineEnd(in: output)
+        )
+    }
+
+    /// BOKKI Editor's cut boundary operation, with integral source and project
+    /// frames. A trim creates a reversible source slice; it never creates black
+    /// media. Deleted pieces are consumed before a contiguous kept neighbour.
+    private static func retainedTrim(
+        edge: NLEClipEdge, direction: NLEClipAdjustmentDirection,
+        delta: Int, minimum: Int, context: TrackContext, fps: Double
+    ) -> NLETrimResult? {
+        guard let index = context.targetIndex, let clip = context.target else { return nil }
+        let leading = edge == .leading
+        let step = leading ? -1 : 1
+        let original = context.orderedVideo
+        let sourceRate = FrameTimeQuantizer.rate(for: clip.sourceFPS)
+        let rate = FrameTimeQuantizer.rate(for: fps)
+        let origin = leading ? clip.sourceStartFrame : clip.sourceEndFrame
+        let limit = leading ? origin : clip.sourceMediaFrameCount - origin
+        let capacity = direction == .shorten
+            ? max(0, clip.timelineFrameCount - max(1, minimum))
+            : timelineFrames(sourceFrameCount: limit, sourceRate: sourceRate, timelineRate: rate)
+        let applied = min(capacity, delta)
+        guard applied > 0 else { return nil }
+        let signed = direction == .shorten ? -applied : applied
+        let (newCount, overflow) = clip.timelineFrameCount.addingReportingOverflow(signed)
+        guard !overflow, newCount > 0 else { return nil }
+        let sourceCount = max(1, FrameTimeQuantizer.frame(
+            for: FrameTimeQuantizer.time(for: newCount, rate: rate), rate: sourceRate
+        ))
+        let cut = leading ? max(0, clip.sourceEndFrame - sourceCount)
+            : clip.sourceStartFrame + min(sourceCount, clip.sourceMediaFrameCount - clip.sourceStartFrame)
+        let adjacent = index + step
+        func matches(_ other: NLETimelineClip, source: Int) -> Bool {
+            !clip.sourceInstanceID.isEmpty && other.sourceInstanceID == clip.sourceInstanceID
+                && other.sourceFPS == clip.sourceFPS
+                && (leading ? other.sourceEndFrame : other.sourceStartFrame) == source
+        }
+        func touches(_ near: NLETimelineClip, _ far: NLETimelineClip) -> Bool {
+            leading ? far.timelineEndFrame == near.timelineStartFrame
+                : near.timelineEndFrame == far.timelineStartFrame
+        }
+        func retained(_ c: NLETimelineClip) -> Bool {
+            c.isDeleted && NLETrimClock.isTrimID(c.id)
+        }
+        var video = original
+        var boundary = leading ? clip.timelineStartFrame : clip.timelineEndFrame
+        if direction == .shorten {
+            guard leading ? cut > origin : cut < origin else { return nil }
+            boundary -= step * applied
+            if original.indices.contains(adjacent), retained(original[adjacent]),
+               matches(original[adjacent], source: origin), touches(clip, original[adjacent]) {
+                let piece = original[adjacent]
+                video[adjacent] = leading
+                    ? piece.remapped(timelineEndFrame: boundary, sourceEndFrame: cut)
+                    : piece.remapped(timelineStartFrame: boundary, sourceStartFrame: cut)
+            } else {
+                let id = "trimmed-" + UUID().uuidString
+                let piece = leading
+                    ? clip.remapped(id: id, timelineEndFrame: boundary, sourceEndFrame: cut, isDeleted: true)
+                    : clip.remapped(id: id, timelineStartFrame: boundary, sourceStartFrame: cut, isDeleted: true)
+                video.insert(piece, at: leading ? index : index + 1)
+            }
+        } else {
+            // A previously imported clip may have unallocated source head/tail.
+            // Use the existing gap-aware extension only when no cut owns it.
+            guard original.indices.contains(adjacent),
+                  touches(clip, original[adjacent]), matches(original[adjacent], source: origin) else {
+                guard !original.contains(where: { $0.id != clip.id && matches($0, source: origin) }) else { return nil }
+                return trim(clipID: clip.id, edge: edge, direction: direction, frameDelta: applied,
+                            minimumFrameCount: minimum, context: context, timelineFPS: fps)
+            }
+            var remaining = applied
+            var cursor = index
+            var remove = Set<String>()
+            while remaining > 0 {
+                let next = cursor + step
+                let near = original[cursor]
+                let source = leading ? near.sourceStartFrame : near.sourceEndFrame
+                guard original.indices.contains(next) else { return nil }
+                let piece = original[next]
+                guard touches(near, piece), matches(piece, source: source),
+                      !piece.isDeleted || retained(piece) else { return nil }
+                let consume = min(remaining, piece.timelineFrameCount)
+                boundary += step * consume
+                remaining -= consume
+                if consume == piece.timelineFrameCount {
+                    guard retained(piece) else { return nil }
+                    remove.insert(piece.id)
+                    cursor = next
+                } else {
+                    guard piece.sourceStartFrame < cut, cut < piece.sourceEndFrame else { return nil }
+                    video[next] = leading
+                        ? piece.remapped(timelineEndFrame: boundary, sourceEndFrame: cut)
+                        : piece.remapped(timelineStartFrame: boundary, sourceStartFrame: cut)
+                }
+            }
+            video.removeAll { remove.contains($0.id) }
+            // On an exact restore use the original source endpoint. This also
+            // preserves the fractional tail of mixed-rate and VFR media.
+        }
+        guard let at = video.firstIndex(where: { $0.id == clip.id }) else { return nil }
+        let sourceBoundary: Int
+        if direction == .lengthen,
+           let restored = original.first(where: {
+               retained($0) && $0.sourceInstanceID == clip.sourceInstanceID
+                   && (leading ? $0.timelineStartFrame == boundary : $0.timelineEndFrame == boundary)
+           }) {
+            sourceBoundary = leading ? restored.sourceStartFrame : restored.sourceEndFrame
+        } else { sourceBoundary = cut }
+        video[at] = leading
+            ? clip.remapped(timelineStartFrame: boundary, sourceStartFrame: sourceBoundary)
+            : clip.remapped(timelineEndFrame: boundary, sourceEndFrame: sourceBoundary)
+        let edited = video[at]
+        for i in video.indices where video[i].order != i {
+            video[i] = video[i].remapped(order: i)
+        }
+        let output = context.containsOnlyVideo ? video :
+            (video + context.allClips.filter { !$0.isVideo }).sorted(by: canonicalTimelineOrder)
+        return NLETrimResult(
+            clipID: clip.id, clips: output, edge: edge, direction: direction,
+            appliedFrameDelta: applied, timelineStartFrame: edited.timelineStartFrame,
+            timelineEndFrame: edited.timelineEndFrame, timelineTotalFrames: maximumTimelineEnd(in: output)
         )
     }
 

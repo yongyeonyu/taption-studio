@@ -175,6 +175,7 @@ extension ContentViewModel {
             transitions: clipTransitions,
             transitionDetails: clipTransitionDetails,
             fillerState: restoredFillerState,
+            clipLinks: assetState?.clipLinks ?? .init(),
             preservesExistingSpeechRanges: true
         ) else {
             return

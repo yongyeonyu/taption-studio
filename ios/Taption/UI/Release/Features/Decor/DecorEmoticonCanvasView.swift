@@ -1,4 +1,5 @@
 import FinalierDecorKit
+import TaptionCoreEngine
 import SwiftUI
 
 /// What the Emoticon Canvas row needs from the editor (EMOCNV1209).
@@ -38,6 +39,8 @@ struct DecorEmoticonCanvasView: View {
     /// Width of one frame in that content.
     let pointsPerFrame: CGFloat
     let xForFrame: (Int) -> CGFloat
+    let endX: (Int) -> CGFloat
+    let trimClock: NLETrimClock
     @ObservedObject private var decor: DecorCoordinator
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -59,7 +62,8 @@ struct DecorEmoticonCanvasView: View {
 
     init(
         environment: DecorEmoticonCanvasEnvironment, totalFrames: Int, framesPerSecond: Double,
-        rowWidth: CGFloat, pointsPerFrame: CGFloat, xForFrame: @escaping (Int) -> CGFloat
+        rowWidth: CGFloat, pointsPerFrame: CGFloat, xForFrame: @escaping (Int) -> CGFloat,
+        endX: ((Int) -> CGFloat)? = nil, trimClock: NLETrimClock = .identity
     ) {
         binding = environment.binding
         isEditable = environment.isEditable
@@ -68,6 +72,8 @@ struct DecorEmoticonCanvasView: View {
         self.rowWidth = rowWidth
         self.pointsPerFrame = pointsPerFrame
         self.xForFrame = xForFrame
+        self.endX = endX ?? xForFrame
+        self.trimClock = trimClock
         _decor = ObservedObject(wrappedValue: environment.binding.decor)
     }
 
@@ -78,7 +84,7 @@ struct DecorEmoticonCanvasView: View {
         GeometryReader { proxy in
             let bars = DecorEmoticonCanvasLayout.bars(
                 for: decor.presentedDocument, rowHeight: proxy.size.height, rowWidth: rowWidth,
-                selectedID: decor.selectedItemID, xForFrame: xForFrame)
+                selectedID: decor.selectedItemID, xForFrame: xForFrame, endPosition: endX)
             ZStack(alignment: .topLeading) {
                 // Keep the long zoomed strip as separate views, avoiding a
                 // canvas bitmap as wide as the entire timeline.
@@ -92,7 +98,7 @@ struct DecorEmoticonCanvasView: View {
                     ForEach(DecorEmoticonCanvasLayout.depthBands(for: bars)) { band in
                         if band.depth > 1 {
                             let x = xForFrame(band.frames.lowerBound)
-                            let width = max(0, xForFrame(band.frames.upperBound) - x)
+                            let width = max(0, endX(band.frames.upperBound) - x)
                             Rectangle()
                                 .fill(Self.depthGradient(level: band.level, palette: palette))
                                 .overlay {
@@ -232,7 +238,21 @@ struct DecorEmoticonCanvasView: View {
             .padding(.top, bar.rect.minY)
     }
 
+    private func isOmitted(_ x: CGFloat) -> Bool {
+        guard !trimClock.isIdentity, pointsPerFrame > 0 else { return false }
+        let position = Int(floor(x / pointsPerFrame))
+        return trimClock.visual(trimClock.media(position)) != position
+    }
+
+    private func playbackTranslation(_ value: DragGesture.Value) -> CGFloat {
+        guard !trimClock.isIdentity, pointsPerFrame > 0 else { return value.translation.width }
+        let origin = Int((value.startLocation.x / pointsPerFrame).rounded())
+        let current = Int((value.location.x / pointsPerFrame).rounded())
+        return CGFloat(trimClock.media(current) - trimClock.media(origin)) * pointsPerFrame
+    }
+
     private func selectBar(at point: CGPoint, bars: [DecorEmoticonCanvasLayout.Bar]) {
+        guard !isOmitted(point.x) else { return }
         guard let hit = DecorEmoticonCanvasLayout.hit(at: point, bars: bars) else { return }
         let ids = DecorEmoticonCanvasLayout.itemsAt(x: point.x, bars: bars, xForFrame: xForFrame)
         if ids.count > 1 {
@@ -256,6 +276,7 @@ struct DecorEmoticonCanvasView: View {
         }
         return DragGesture(minimumDistance: DecorEmoticonCanvasLayout.tapSlop, coordinateSpace: .local)
             .onChanged { value in
+                guard !isOmitted(value.startLocation.x) else { return }
                 if Self.startsNewDragSession(
                     previousStart: drag?.startLocation, start: value.startLocation,
                     translation: value.translation) {
@@ -278,7 +299,7 @@ struct DecorEmoticonCanvasView: View {
                 }
                 decor.preview(
                     DecorEmoticonCanvasLayout.dragged(
-                        origin, zone: hit.zone, translationX: value.translation.width,
+                        origin, zone: hit.zone, translationX: playbackTranslation(value),
                         pointsPerFrame: pointsPerFrame, totalFrames: totalFrames))
             }
             .onEnded { value in
@@ -297,7 +318,7 @@ struct DecorEmoticonCanvasView: View {
                     return
                 }
                 let result = DecorEmoticonCanvasLayout.dragged(
-                    origin, zone: hit.zone, translationX: value.translation.width,
+                    origin, zone: hit.zone, translationX: playbackTranslation(value),
                     pointsPerFrame: pointsPerFrame, totalFrames: totalFrames)
                 binding.update(hit.id) { $0 = result }
             }

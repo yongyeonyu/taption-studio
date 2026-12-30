@@ -188,6 +188,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
     /// User-created timeline markers, including their memo text.
     let markers: [TaptionProjectMarkerRecord]?
     let timelineFillerState: TaptionTimelineFillerState
+    let clipLinks: NLEClipLinks
     let referenceTracks: [ReferenceTrackState]
     let clipTransitions: [NLEClipTransition]
     let clipTransitionDetails: [NLEClipTransitionDetails]
@@ -209,6 +210,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         markers: [TaptionProjectMarkerRecord],
         timelineFillerState: TaptionTimelineFillerState = .empty,
+        clipLinks: NLEClipLinks = .init(),
         referenceTracks: [ReferenceTrackState],
         clipTransitions: [NLEClipTransition] = [],
         clipTransitionDetails: [NLEClipTransitionDetails] = [],
@@ -230,6 +232,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Equatable, Sendable {
         )
         self.markers = markers
         self.timelineFillerState = timelineFillerState
+        self.clipLinks = clipLinks
         self.referenceTracks = referenceTracks
         self.clipTransitions = clipTransitions
         self.clipTransitionDetails = clipTransitionDetails

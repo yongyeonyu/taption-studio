@@ -17,8 +17,11 @@ nonisolated struct NLEClipReorderPreviewLayoutPlan: Sendable {
     private let firstTimelineStartFrame: Int
     private let timelineFPS: Double
     private let containsOnlyVideo: Bool
+    let linkLayout: NLEClipLinkLayout?
 
-    init?(clips: [AISSProjectMappedClip], timelineFPS: Double) {
+    init?(clips: [AISSProjectMappedClip], timelineFPS: Double, owners: [String: String] = [:]) {
+        linkLayout = clips.contains { $0.isDeleted && NLETrimClock.isTrimID($0.id) }
+            ? NLEClipLinkLayout(clips, fps: timelineFPS, owners: owners) : nil
         let orderedVideo = clips
             .filter(\.isVideoTimelineClip)
             .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
@@ -52,7 +55,8 @@ nonisolated struct NLEClipReorderPreviewLayoutPlan: Sendable {
         containsOnlyVideo = clips.allSatisfy(\.isVideoTimelineClip)
     }
 
-    func reorderedClips(orderedClipIDs: [String]) -> [AISSProjectMappedClip]? {
+    func reorderedClips(orderedClipIDs requested: [String]) -> [AISSProjectMappedClip]? {
+        let orderedClipIDs = linkLayout?.grouped(requested) ?? requested
         guard orderedClipIDs.count == sourceVideoClips.count else {
             return nil
         }
@@ -442,7 +446,12 @@ extension ContentViewModel {
     private func nleClipReorderTimelineSnapshotClips(
         _ clips: [AISSProjectMappedClip]
     ) -> [TimelineSnapshot.Clip] {
-        clips
+        // The waveform and clip strip both index playable frames. A retained
+        // handle travels in storage, but is not a separate playable span.
+        let visible = clips.contains(where: \.isDeleted)
+            ? NLETimelineDisplay(clips: clips, fps: nleTimelinePrimaryFPS).projectedClips(clips)
+            : clips
+        return visible
             .filter(\.isVideoTimelineClip)
             .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
             .map { clip in
@@ -533,7 +542,7 @@ extension ContentViewModel {
         }
         _ = committedSubtitlePresentationCoordinator.publishLive(
             phase: phase,
-            frameRanges: [:],
+            frameRanges: phase == .changed ? clipLinkGuides.previewRanges(self) : [:],
             clipEditFrameMap: frameMap
         )
         nleClipReorderLiveFrameMapIsActive = true
@@ -576,6 +585,7 @@ extension ContentViewModel {
     }
 
     private func nleClipReorderEntrySourceTotalFrames() -> Int {
+        if nleTimelineDisplay.isCompressed { return max(1, timelineTotalFrames) }
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         return max(
             1,
@@ -717,7 +727,8 @@ extension ContentViewModel {
         nleClipReorderSpeechRegionRequestID = UUID()
         nleClipReorderPreviewLayoutPlan = NLEClipReorderPreviewLayoutPlan(
             clips: sessionSnapshot.timeline.nleTimelineClips,
-            timelineFPS: sessionSnapshot.timeline.nleTimelinePrimaryFPS
+            timelineFPS: sessionSnapshot.timeline.nleTimelinePrimaryFPS,
+            owners: sessionSnapshot.timeline.clipLinks.trims
         )
         nleClipReorderSubtitlePreviewPlan = {
             let snapshot = sessionSnapshot
@@ -758,6 +769,7 @@ extension ContentViewModel {
     }
 
     func endNLEClipReorderPreviewSession() {
+        decor.previewReorder(nil)
         guard isNLEClipReorderPreviewSessionActive else { return }
         let sessionSnapshot = nleClipReorderPreviewDocumentSnapshot
         if !nleClipReorderDependentsAreSettled,
@@ -813,6 +825,7 @@ extension ContentViewModel {
             from: waveformSpeechRanges
         )
         if nleTimelineClips != plan.clips {
+            previewLinkedDecor(from: snapshot.timeline, rows: snapshot.subtitles, to: plan.clips)
             isApplyingNLEClipReorderTransientPreview = true
             nleTimelineClips = plan.clips
             isApplyingNLEClipReorderTransientPreview = false
@@ -895,6 +908,7 @@ extension ContentViewModel {
                 isNLEClipReorderPreviewSessionActive
             nleTimelineClips = reordered
             isApplyingNLEClipReorderTransientPreview = false
+            previewLinkedDecor(from: snapshot.timeline, rows: snapshot.subtitles, to: reordered)
             nleClipReorderDependentsAreSettled = false
         }
         if let activeClipID,
@@ -911,7 +925,7 @@ extension ContentViewModel {
     }
 
     /// Materializes clip-dependent subtitle and VAD state once after the lift.
-    /// Pointer and display callbacks publish only the stable clip permutation.
+    /// During a drag only display geometry changes, without rewriting rows.
     private func materializeNLEClipReorderDependents(
         from snapshot: ClipReorderDocumentSnapshot
     ) -> Bool {
@@ -942,7 +956,10 @@ extension ContentViewModel {
             ) else {
                 return false
             }
-            if let previewPlan = nleClipReorderSubtitlePreviewPlan {
+            if !snapshot.timeline.clipLinks.isEmpty || !nleTrimClock.isIdentity {
+                reorderedSubtitles = linkedCaptionsAfterMove(from: snapshot.timeline, rows: snapshot.subtitles)
+                reorderedSubtitlesArePreparedInTimelineOrder = false
+            } else if let previewPlan = nleClipReorderSubtitlePreviewPlan {
                 guard let planned = previewPlan.recomputedPreviewForValidatedClipReorder(
                     updatedClips: reordered
                 ) else { return false }
@@ -1067,6 +1084,7 @@ extension ContentViewModel {
     }
 
     func cancelNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) {
+        decor.previewReorder(nil)
         guard let transitionDetailsByPair = NLEClipTransitionDetailsResolver
             .validatedIndex(
                 snapshot.timeline.nleClipTransitionDetails,
@@ -1314,7 +1332,8 @@ extension ContentViewModel {
         )
         registerNLETimelineEdit(
             before: snapshot.timeline,
-            beforeSubtitles: snapshot.subtitles
+            beforeSubtitles: snapshot.subtitles,
+            linkedEdit: .reorder
         )
         refreshNLETimelineUnsavedChanges()
         publishNLEClipReorderPresentation(

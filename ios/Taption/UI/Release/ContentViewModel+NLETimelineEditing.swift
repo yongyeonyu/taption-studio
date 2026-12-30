@@ -6,6 +6,7 @@ extension ContentViewModel {
         NLETimelineEditSnapshot(
             nleTimelineClips: nleTimelineClips,
             timelineFillerState: timelineFillerState,
+            clipLinks: clipLinks,
             nleClipTransitions: nleClipTransitions,
             nleClipTransitionDetails: nleClipTransitionDetails,
             nleClipTransitionSubtitleAdjustments:
@@ -50,6 +51,7 @@ extension ContentViewModel {
         nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(snapshot.nleTimelinePrimaryFPS)
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: snapshot.nleTimelineClips)
         timelineFillerState = snapshot.timelineFillerState
+        clipLinks = snapshot.clipLinks
         nleTimelineClips = snapshot.nleTimelineClips
         nleClipTransitions = snapshot.nleClipTransitions
         nleClipTransitionDetailsByPair = transitionDetailsByPair

@@ -18,6 +18,7 @@ private struct NLETimelineWorkingSetCache {
     let clipsRevision: Int
     let fps: Double
     let display: NLETimelineDisplay
+    let trimClock: NLETrimClock
     let drawnClips: [AISSProjectMappedClip]
 }
 
@@ -257,6 +258,14 @@ final class ContentViewModel: ObservableObject {
     /// TXTDCR1205: text stickers and decoration. State owner is
     /// `DecorCoordinator`; this model only composes it (`ContentViewModel+Decor`).
     let decor = DecorCoordinator()
+    let clipLinkGuides = NLEClipLinkGuideCache()
+    var clipLinks = NLEClipLinks() {
+        didSet {
+            clipLinkGuides.invalidate()
+            if oldValue != clipLinks { objectWillChange.send() }
+        }
+    }
+    var savedClipLinks = NLEClipLinks()
     @Published var subtitles: [SubtitleSegment] {
         didSet {
             trackpadSegmentBoundaryIndexCache = nil
@@ -2759,6 +2768,8 @@ final class ContentViewModel: ObservableObject {
     /// viewer sees, where a hidden clip takes no width and everything after it
     /// moves left. They describe the same film and, until a delete starts
     /// preserving the clip, the same value.
+    var nleTrimClock: NLETrimClock { nleTimelineWorkingSet.trimClock }
+
     var nleTimelineDisplay: NLETimelineDisplay {
         nleTimelineWorkingSet.display
     }
@@ -2846,6 +2857,7 @@ final class ContentViewModel: ObservableObject {
             clipsRevision: nleTimelineClipsRevision,
             fps: fps,
             display: display,
+            trimClock: display.trimClock(in: nleTimelineClips),
             drawnClips: display.projectedClips(nleTimelineClips)
         )
         nleTimelineWorkingSetCache = workingSet
@@ -3096,6 +3108,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedSubtitleTranslationChanges
             || nleTimelineClips != savedNLETimelineClips
             || timelineFillerState != savedTimelineFillerState
+            || clipLinks != savedClipLinks
             || nleClipTransitions != savedNLEClipTransitions
             || nleClipTransitionDetails != savedNLEClipTransitionDetails
             || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) != savedNLETimelinePrimaryFPS

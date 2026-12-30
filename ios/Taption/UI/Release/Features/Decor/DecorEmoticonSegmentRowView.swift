@@ -1,4 +1,5 @@
 import Combine
+import TaptionCoreEngine
 import FinalierDecorKit
 import SwiftUI
 
@@ -90,16 +91,18 @@ struct DecorEmoticonSegmentRowView: View {
             playTimePublisher: playTimePublisher
         ) { layout, size in
             let frames = max(1, totalFrames)
+            let geometry = layout.frameGeometry(totalFrames: frames)
             DecorEmoticonCanvasView(
                 environment: environment,
                 totalFrames: frames,
                 framesPerSecond: videoState.normalizedFPS,
                 rowWidth: layout.contentWidth,
                 pointsPerFrame: DecorEmoticonSegmentRowGeometry.pointsPerFrame(
-                    contentWidth: layout.contentX(frame: frames, totalFrames: frames)
-                        - layout.contentX(frame: 0, totalFrames: frames),
-                    totalFrames: frames),
-                xForFrame: { layout.contentX(frame: $0, totalFrames: frames) }
+                    contentWidth: layout.contentWidth,
+                    totalFrames: frames + layout.trimClock.omittedCount),
+                xForFrame: { geometry.xPosition(frame: $0) },
+                endX: { geometry.endX(frame: $0) },
+                trimClock: layout.trimClock
             )
             .frame(width: layout.contentWidth, height: size.height)
         }

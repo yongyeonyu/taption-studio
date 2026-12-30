@@ -5,6 +5,7 @@ import FinalierProjectFormatKit
 struct NLETimelineEditSnapshot: Equatable, Codable {
     let nleTimelineClips: [AISSProjectMappedClip]
     let timelineFillerState: TaptionTimelineFillerState
+    let clipLinks: NLEClipLinks
     let nleClipTransitions: [NLEClipTransition]
     let nleClipTransitionDetails: [NLEClipTransitionDetails]
     let nleClipTransitionSubtitleAdjustments: [NLEClipTransitionSubtitleAdjustment]
@@ -17,6 +18,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
     init(
         nleTimelineClips: [AISSProjectMappedClip],
         timelineFillerState: TaptionTimelineFillerState = .empty,
+        clipLinks: NLEClipLinks = .init(),
         nleClipTransitions: [NLEClipTransition] = [],
         nleClipTransitionDetails: [NLEClipTransitionDetails] = [],
         nleClipTransitionSubtitleAdjustments: [NLEClipTransitionSubtitleAdjustment] = [],
@@ -28,6 +30,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
     ) {
         self.nleTimelineClips = nleTimelineClips
         self.timelineFillerState = timelineFillerState
+        self.clipLinks = clipLinks
         self.nleClipTransitions = nleClipTransitions
         self.nleClipTransitionDetails = nleClipTransitionDetails
         self.nleClipTransitionSubtitleAdjustments =
@@ -42,6 +45,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
     private enum CodingKeys: String, CodingKey {
         case nleTimelineClips
         case timelineFillerState
+        case clipLinks
         case nleClipTransitions
         case nleClipTransitionDetails
         case nleClipTransitionSubtitleAdjustments
@@ -58,6 +62,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
             [AISSProjectMappedClip].self,
             forKey: .nleTimelineClips
         )
+        clipLinks = try container.decodeIfPresent(NLEClipLinks.self, forKey: .clipLinks) ?? .init()
         timelineFillerState = try container.decodeIfPresent(
             TaptionTimelineFillerState.self,
             forKey: .timelineFillerState

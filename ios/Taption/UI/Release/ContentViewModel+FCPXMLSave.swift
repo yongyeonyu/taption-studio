@@ -208,6 +208,7 @@ extension ContentViewModel {
                 projectUserSettings: currentProjectUserSettingsAsset,
                 markers: currentProjectMarkersForPersistence(),
                 timelineFillerState: timelineFillerState,
+                clipLinks: clipLinks,
                 cutCandidates: timelineCutBoundaryCandidates,
                 speechRanges: waveformSpeechRanges,
                 videoCanvasDisplaySettings: videoCanvasDisplaySettings,
@@ -358,6 +359,7 @@ extension ContentViewModel {
         let translationState: SubtitleTranslationProjectState
         let clips: [AISSProjectMappedClip]
         let fillerState: TaptionTimelineFillerState
+        let clipLinks: NLEClipLinks
         let transitions: [NLEClipTransition]
         let transitionDetails: [NLEClipTransitionDetails]
         let selectedNLEClipID: String?
@@ -379,6 +381,7 @@ extension ContentViewModel {
             translationState: subtitleTranslationState,
             clips: nleTimelineClips,
             fillerState: timelineFillerState,
+            clipLinks: clipLinks,
             transitions: nleClipTransitions,
             transitionDetails: nleClipTransitionDetails,
             selectedNLEClipID: selectedNLEClipID,
@@ -402,6 +405,7 @@ extension ContentViewModel {
         savedSubtitleTranslationState = capture.translationState
         savedNLETimelineClips = capture.clips
         savedTimelineFillerState = capture.fillerState
+        savedClipLinks = capture.clipLinks
         savedNLEClipTransitions = capture.transitions
         savedNLEClipTransitionDetails = capture.transitionDetails
         savedSelectedNLEClipID = capture.selectedNLEClipID

@@ -769,6 +769,9 @@ queue line, keep a screen recording and the newest `FINALiERLogs-*.txt`.
 
 #### 2A. iPad
 
+- [ ] **TRIM1230B1** On the next approved build, use a duplicate project on iPad and iPhone. Trim both edges, scrub, zoom and restore. At 30 fps, trimming 60 frames before C at 270 must leave the hatch empty of ruler ticks and put 7 s (frame 210) at C. Check captions, waveform, playback and export across the join, including transitions and mixed rates. Undo, redo, save and reopen. Confirm that ordinary hide and real gaps are unchanged.
+- [ ] **LINK1230B1** Run `NLEClipLinksTests` in the app test target. On an approved iPad and iPhone build, use a duplicate project to check link controls, reorder preview and cancel, both trim edges, one-step undo, time pins, relink, save and reopen. Check exported captions and video for visible frames only. Include a source-caption project and a legacy project.
+
 - [ ] **RFOPT1229A** On the next approved iPad and iPhone builds, compare a copy of a long project before and after the timing changes. Measure input to visible update during snap, subtitle reorder and clip move. Check playback sync, protected gaps, Undo/Redo and frame boundaries after save and reopen. Verify playback continuity on editor close, denied microphone access, and after Live VAD stop or cancel.
 
 - [ ] GAPUNI1228 · On a duplicate legacy project, check empty cue and gap handles, split and close, Undo/Redo, Korean replacement typing and cancelling `+` with both keyboards. Reopen after saving and compare caption boundaries and media playback.

@@ -10,7 +10,10 @@ import Foundation
 /// only through `ContentViewModel+Decor`.
 @MainActor
 final class DecorCoordinator: ObservableObject {
-    @Published private(set) var document = DecorDocument()
+    private(set) var linkRevision = 0
+    @Published private(set) var document = DecorDocument() {
+        didSet { linkRevision &+= 1 }
+    }
     @Published var selectedItemID: String? {
         didSet {
             // Selecting an item (a tap, or a sticker that was just added)
@@ -120,7 +123,16 @@ final class DecorCoordinator: ObservableObject {
 
     /// The document as it is drawn right now: the committed document with the
     /// in-progress change applied.
+    private(set) var reorderPreview: DecorDocument?
+
+    func previewReorder(_ document: DecorDocument?) {
+        guard document != nil || reorderPreview != nil else { return }
+        reorderPreview = document
+        objectWillChange.send()
+    }
+
     var presentedDocument: DecorDocument {
+        if let reorderPreview { return reorderPreview }
         guard liveItem != nil || textDraft != nil else { return document }
         var presented = document
         if let liveItem, let index = presented.items.firstIndex(where: { $0.id == liveItem.id }) {
@@ -134,6 +146,7 @@ final class DecorCoordinator: ObservableObject {
 
     /// A project was opened or closed: its decoration replaces the previous one.
     func load(_ document: DecorDocument) {
+        reorderPreview = nil
         textDraft = nil
         detachHandwritingPad()
         DecorHandwritingSoundPlayer.shared.stopAll()
@@ -148,6 +161,7 @@ final class DecorCoordinator: ObservableObject {
 
     /// Replaces the document after an edit, an Undo or a Redo.
     func replace(_ document: DecorDocument) {
+        reorderPreview = nil
         // A style or position change keeps the current draft. A deletion,
         // Undo or Redo replacing the words must not be overwritten on blur.
         if let draft = textDraft {

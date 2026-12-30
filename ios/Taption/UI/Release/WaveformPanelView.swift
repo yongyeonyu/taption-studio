@@ -54,10 +54,10 @@ struct WaveformPanelView: View, Equatable {
     @Environment(\.appUILocalization) private var appUILocalization
     @ObservedObject var presentationStore: WaveformPresentationStore
     let clipTrimLivePreviewStore: NLEClipTrimLivePreviewStore
-    let speechRanges: [WaveformSpeechRange]
+    var speechRanges: [WaveformSpeechRange]
     let isPlayheadSnapped: Bool
     let videoState: VideoPresentationState
-    let timelineTotalFrames: Int
+    var timelineTotalFrames: Int
     let isPlaying: Bool
     let followsPlaybackCentered: Bool
     var followsPlayheadClipHighlightDuringPlayback = false
@@ -67,7 +67,7 @@ struct WaveformPanelView: View, Equatable {
     @Binding var viewportState: TimelineViewportState
     let onUserNavigationStarted: () -> Void
     let onPlayheadScrubActivityChanged: (Bool) -> Void
-    let onScrubToFrame: ((Int, Bool) -> Void)?
+    var onScrubToFrame: ((Int, Bool) -> Void)?
     let activeSubtitleText: String
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     /// Canonical width shared by every detailed timeline lane. Never replace
@@ -172,7 +172,8 @@ struct WaveformPanelView: View, Equatable {
     /// interactions; the persistent GPU scene stays mounted across every zoom.
     @State private var gpuWaveformReady = false
     private var cache: WaveformLowResolutionCache {
-        let sourceCache = presentationStore.state.cache
+        let sourceCache = trimClock.isIdentity ? presentationStore.state.cache
+            : trimProjection.waveform(presentationStore.state.cache, visualFrames: timelineTotalFrames)
         let timelineDuration = WaveformVideoDurationContract.authoritativeDuration(
             totalFrames: timelineTotalFrames,
             fps: videoState.fps,
@@ -205,7 +206,69 @@ struct WaveformPanelView: View, Equatable {
         presentationStore.state.loadState
     }
 
+    @Environment(\.nleTrimClock) private var trimClock
+    @Environment(\.nleTrimPeaks) private var trimPeaks
+    @StateObject private var trimProjection = TrimStripProjection()
+
     var body: some View {
+        visualPanel.renderedPanel
+    }
+
+    /// Only the horizontal canvas consumes expanded coordinates. Project,
+    /// navigation, subtitle edits and the player continue to use kept frames.
+    private var visualPanel: Self {
+        let clock = trimClock
+        guard !clock.isIdentity else { return self }
+        var view = self
+        let fps = videoState.normalizedFPS
+        view.timelineTotalFrames = timelineTotalFrames + clock.omittedCount
+        trimProjection.resolve(
+            clock: clock, revision: nleTimelineClipsRevision, clips: nleTimelineClips, fps: fps,
+            projection: nleClipTransitionProjection, key: nleClipTransitionProjectionKey)
+        view.nleTimelineClips = trimProjection.clips
+        view.nleClipTransitionProjection = trimProjection.projection
+        view.nleHiddenClipMarkers = nleHiddenClipMarkers.map {
+            .init(displayFrame: clock.visual($0.displayFrame), clipIDs: $0.clipIDs)
+        }
+        view.speechRanges = speechRanges.map {
+            WaveformSpeechRange(
+                start: Double(clock.visual(FrameClockSync.frame(for: $0.start, fps: fps))) / fps,
+                end: Double(clock.visual(FrameClockSync.frame(for: $0.end, fps: fps), end: true)) / fps)
+        }
+        view.timelineMarkers = timelineMarkers.map { $0.atTrimFrame(clock.visual($0.frame)) }
+        view.onCreateTimelineMarker = { frame in
+            onCreateTimelineMarker(clock.media(frame)).map { $0.atTrimFrame(clock.visual($0.frame)) }
+        }
+        view.onEditTimelineMarkerMemo = { marker in
+            onEditTimelineMarkerMemo(marker.atTrimFrame(clock.media(marker.frame)))
+        }
+        view.onMoveTimelineMarker = { marker, frame in
+            onMoveTimelineMarker(marker.atTrimFrame(clock.media(marker.frame)), clock.media(frame))
+        }
+        view.onDeleteTimelineMarker = { marker in
+            onDeleteTimelineMarker(marker.atTrimFrame(clock.media(marker.frame)))
+        }
+        view.cutBoundaries = .init(candidates: cutBoundaries.candidates.map {
+            .init(frame: clock.visual($0.frame), kind: $0.kind, origin: $0.origin)
+        }, totalFrames: view.timelineTotalFrames)
+        view.onCutBoundaryDragEnded = { onCutBoundaryDragEnded(clock.media($0), clock.media($1)) }
+        view.onCutBoundaryAdd = { onCutBoundaryAdd(clock.media($0)) }
+        view.onCutBoundaryDelete = { onCutBoundaryDelete(clock.media($0)) }
+        view.onDeleteNLEClipCutBoundary = { onDeleteNLEClipCutBoundary(clock.media($0)) }
+        view.onSelectNLEClipTransition = { onSelectNLEClipTransition($0, clock.media($1)) }
+        view.onClipSliceEditTargetFocusedAtFrame = { onClipSliceEditTargetFocusedAtFrame($0.map(clock.media)) }
+        if let scrub = onScrubToFrame {
+            view.onScrubToFrame = { scrub(clock.media($0), $1) }
+        }
+        if let anchor = liveScrubAnchorFrame {
+            view.liveScrubAnchorFrame = { clock.visual(anchor()) }
+        }
+        view.markerSnapCandidateProvider = { clock.placing(markerSnapCandidateProvider()) }
+        view.clipTrimSnapCandidateProvider = { clock.placing(clipTrimSnapCandidateProvider()) }
+        return view
+    }
+
+    private var renderedPanel: some View {
         let cache = self.cache
         let loadState = presentationStore.state.loadState
         let waveformRenderIdentity = WaveformPanelRenderIdentity(
@@ -215,12 +278,13 @@ struct WaveformPanelView: View, Equatable {
             timelineDuration: authoritativeWaveformDuration,
             paletteIdentity: editorInterfaceSettings.paletteIdentity,
             usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
-            speechRanges: visibleSpeechRanges
+            speechRanges: visibleSpeechRanges,
+            trimRevision: trimClock.isIdentity ? nil : nleTimelineClipsRevision
         )
         let showsTimelineBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
             zoomPercent: zoomState.displayPercent
         )
-        BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false, drawsBorder: false) {
+        return BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
                 let totalFrames = max(timelineTotalFrames, 1)
                 let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
@@ -488,6 +552,7 @@ struct WaveformPanelView: View, Equatable {
                     scrubSurface: .waveformDrag,
                     activeSubtitleText: activeSubtitleText,
                     diagnosticSurfaceRole: "waveform_panel",
+                    usesExpandedTrimFrames: true,
                     canonicalLaneViewportWidth: canonicalLaneViewportWidth,
                     contentInvalidationID: AnyHashable(waveformRenderIdentity),
                     retainedOverlaySurfaceRole:
@@ -717,6 +782,11 @@ struct WaveformPanelView: View, Equatable {
                 value: "\(cache.descriptor.sourcePeakCount) peaks | \(cache.levels.count) cache levels | waveform \(loadState.accessibilityValue) | \(TimelinePlayerSync.accessibilityValue(for: videoState))",
                 identifier: "panel.timeline"
             )
+        }
+        .overlay(alignment: .topTrailing) {
+            if let selectedNLEClipID, !isPlaying, clipTrimGhostPreview == nil {
+                NLEClipLinkButton(clipID: selectedNLEClipID)
+            }
         }
         .onChange(of: videoState.sourceName) { _, _ in
             clipTrimGhostPreview = nil
@@ -1132,6 +1202,7 @@ struct WaveformPanelView: View, Equatable {
             // window slides to a new page, not on every scroll tick.
             VStack(alignment: .leading, spacing: 0) {
                 TimelineRulerView(
+                    trimClock: trimClock,
                     videoState: videoState,
                     totalFrames: totalFrames,
                     layout: layout,
@@ -1164,6 +1235,7 @@ struct WaveformPanelView: View, Equatable {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 TimelineRulerView(
+                    trimClock: trimClock,
                     videoState: videoState,
                     totalFrames: totalFrames,
                     layout: layout,
@@ -1427,6 +1499,27 @@ struct WaveformPanelView: View, Equatable {
                     TimelineClipSurfaceLayerPolicy.isEnabled
             )
             .allowsHitTesting(false)
+            if !trimClock.isIdentity {
+                let first = retainedPixelWindow?.startX ?? max(0, -layout.contentOffsetX)
+                let last = first + (retainedPixelWindow?.width ?? layout.viewportWidth)
+                let scale = layout.contentWidth / CGFloat(max(totalFrames, 1))
+                ForEach(trimClock.spans, id: \.id) { span in
+                    let left = CGFloat(span.visual.lowerBound) * scale
+                    let right = CGFloat(span.visual.upperBound) * scale
+                    let visibleStart = max(left, first)
+                    let visibleEnd = min(right, last)
+                    if visibleEnd - visibleStart > 0.5 {
+                        TrimHatch(
+                            background: editorInterfaceSettings.palette.panelBackground,
+                            ink: editorInterfaceSettings.palette.mutedText,
+                            left: left - visibleStart, right: right - visibleStart,
+                            peaks: trimProjection.peaks(for: span.id) { trimPeaks($0) }
+                        )
+                        .frame(width: visibleEnd - visibleStart, height: waveformHeight)
+                        .offset(x: visibleStart)
+                    }
+                }
+            }
             nleClipOverlay(
                 presentation: presentation,
                 layout: layout,
@@ -1518,7 +1611,7 @@ struct WaveformPanelView: View, Equatable {
                     layout: layout,
                     viewportState: $viewportState,
                     dragCoordinateSpaceName: Self.timelineViewportCoordinateSpaceName,
-                    currentFrame: videoState.currentFrame,
+                    currentFrame: trimClock.visual(videoState.currentFrame),
                     liveAnchorFrame: liveScrubAnchorFrame,
                     isPlaying: isPlaying,
                     timelineFPS: videoState.normalizedFPS,
@@ -2041,9 +2134,12 @@ private struct NLEClipTrimLivePreviewOverlay: View {
 
             if width > 0 {
                 ZStack {
-                    Rectangle()
-                        .fill(backgroundColor)
+                    if !preview.revealsSourceWaveform {
+                        TrimHatch(background: backgroundColor, ink: waveformColor,
+                                  left: rawStartX - startX, right: rawEndX - startX)
+                    }
                     if preview.revealsSourceWaveform {
+                        Rectangle().fill(backgroundColor)
                         Canvas { context, size in
                             let peaks = preview.sampledSourcePeaks
                             guard !peaks.isEmpty else { return }
@@ -2817,6 +2913,9 @@ nonisolated struct WaveformPanelViewportRenderIdentity: Hashable, Sendable {
 }
 
 nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
+    // Silent waveforms may have identical samples and total width across
+    // trims. The retained ruler must still repaint at the new join.
+    let trimRevision: Int?
     let sourceID: String
     let durationMicros: Int64
     let fpsMilliframe: Int64
@@ -2855,8 +2954,10 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
         timelineDuration: TimeInterval,
         paletteIdentity: String,
         usesWhiteMode: Bool,
-        speechRanges: [WaveformSpeechRange] = []
+        speechRanges: [WaveformSpeechRange] = [],
+        trimRevision: Int? = nil
     ) {
+        self.trimRevision = trimRevision
         self.paletteIdentity = paletteIdentity
         self.usesWhiteMode = usesWhiteMode
         speechOverlaySignature = WaveformSpeechOverlayMergeSignature(
@@ -3052,5 +3153,153 @@ private struct WaveformPlaybackHighlightedDetailView: View {
         let end = FrameClockSync.time(for: playheadClip.timelineEndFrame, fps: normalizedFPS)
         guard end > start else { return nil }
         return WaveformClipHighlightRange(start: start, end: end)
+    }
+}
+
+private extension TimelineMarker {
+    func atTrimFrame(_ position: Int) -> Self {
+        .init(id: id, frame: position, label: label, colorHex: colorHex, chapterTitle: chapterTitle, kind: kind)
+    }
+}
+
+private extension NLETrimClock {
+    func placing(_ list: [SubtitleBoundarySnapCandidate]) -> [SubtitleBoundarySnapCandidate] {
+        list.map { .init(frame: visual($0.frame), segmentID: $0.segmentID, kind: $0.kind) }
+    }
+}
+
+/// One projection per edit revision; never rebuild peak buffers on scrub.
+@MainActor
+private final class TrimStripProjection: ObservableObject {
+    private var clock = NLETrimClock.identity
+    private var revision: Int?
+    private var key: NLEClipTransitionProjectionKey?
+    private var fps = 0.0
+    private(set) var clips: [AISSProjectMappedClip] = []
+    private(set) var projection: NLEClipTransitionProjection?
+    private var peaksByID: [String: [Float]] = [:]
+    func peaks(for id: String, load: @MainActor @Sendable (String) -> [Float]) -> [Float] {
+        if let peaks = peaksByID[id] { return peaks }
+        let peaks = load(id)
+        if !peaks.isEmpty { peaksByID[id] = peaks }
+        return peaks
+    }
+
+    private var cached: WaveformLowResolutionCache?
+    private var cachedSource: WaveformLowResolutionCache?
+
+    func resolve(clock: NLETrimClock, revision: Int, clips: [AISSProjectMappedClip], fps: Double,
+                 projection: NLEClipTransitionProjection?, key: NLEClipTransitionProjectionKey?) {
+        guard self.revision != revision || self.clock != clock || self.fps != fps
+            || key == nil || self.key != key else { return }
+        if self.clock != clock || self.fps != fps || self.revision != revision {
+            cached = nil
+            cachedSource = nil
+            peaksByID.removeAll()
+        }
+        self.clock = clock
+        self.revision = revision
+        self.fps = fps
+        self.key = key
+        self.clips = clips.map {
+            NLETimelineDisplay.rebuilt($0, start: clock.visual($0.timelineStartFrame),
+                                       end: clock.visual($0.timelineEndFrame, end: true),
+                                       order: $0.order, fps: fps)
+        }
+        self.projection = projection.map { p in
+            NLEClipTransitionProjection(
+                clips: p.clips.map {
+                    .init(clip: $0.clip, timelineStartFrame: clock.visual($0.timelineStartFrame),
+                          timelineEndFrame: clock.visual($0.timelineEndFrame, end: true))
+                }, overlaps: p.overlaps.map {
+                    .init(transition: $0.transition, timelineStartFrame: clock.visual($0.timelineStartFrame),
+                          timelineEndFrame: clock.visual($0.timelineEndFrame, end: true),
+                          editPointFrame: clock.visual($0.editPointFrame),
+                          leftSideFrameCount: $0.leftSideFrameCount, rightSideFrameCount: $0.rightSideFrameCount)
+                }, acceptedTransitions: p.acceptedTransitions, unsupportedTransitions: p.unsupportedTransitions,
+                rejectedTransitions: p.rejectedTransitions, totalFrames: p.totalFrames + clock.omittedCount)
+        }
+    }
+
+    func waveform(_ source: WaveformLowResolutionCache, visualFrames: Int) -> WaveformLowResolutionCache {
+        guard !clock.isIdentity, !source.isEmpty else { return source }
+        if let cached, cachedSource == source { return cached }
+        let d = source.descriptor
+        // The pre-edit waveform can survive until the compact mix is published.
+        // Its samples are already in visual order. Never pad it twice.
+        guard fps > 0, abs(d.duration * fps - Double(visualFrames)) > 0.5 else { return source }
+        let rate = d.sourcePointsPerSecond / fps
+        guard rate.isFinite, rate > 0 else { return source }
+        let extra = Double(clock.omittedCount) * rate
+        guard extra < Double(Int.max - d.sourcePeakCount) else { return source }
+        let levels = source.levels.map { level -> WaveformCacheLevel in
+            let scale = rate / Double(max(1, level.decimation))
+            var samples: [Float] = []
+            var cursor = 0
+            for span in clock.spans {
+                let stop = min(level.peaks.count, Int((Double(span.frame) * scale).rounded()))
+                samples.append(contentsOf: level.peaks[cursor..<stop])
+                cursor = stop
+                let target = Int((Double(span.visual.upperBound) * scale).rounded())
+                samples.append(contentsOf: repeatElement(0, count: max(0, target - samples.count)))
+            }
+            samples.append(contentsOf: level.peaks[cursor...])
+            return WaveformCacheLevel(decimation: level.decimation, peaks: samples)
+        }
+        let result = WaveformLowResolutionCache(
+            descriptor: .init(sourceID: d.sourceID, duration: d.duration + Double(clock.omittedCount) / fps,
+                              fps: d.fps, sourcePeakCount: d.sourcePeakCount + Int(extra.rounded()),
+                              sourcePointsPerSecond: d.sourcePointsPerSecond),
+            levels: levels)
+        cached = result
+        cachedSource = source
+        return result
+    }
+}
+
+/// Keep the stripe phase attached to the original left edge when panning.
+/// Clip the canvas itself to the resident page even for hour-long source spans.
+private struct TrimHatch: View {
+    let background: Color
+    let ink: Color
+    var left: CGFloat = 0
+    var right: CGFloat? = nil
+    var peaks: [Float] = []
+
+    var body: some View {
+        Canvas { context, size in
+            let rect = CGRect(x: left + 0.75, y: 0, width: max(0, (right ?? size.width) - left - 1.5),
+                              height: size.height)
+            guard rect.width > 0 else { return }
+            let outline = Path(roundedRect: rect, cornerRadius: 4)
+            context.clip(to: outline)
+            if !peaks.isEmpty {
+                let step = rect.width / CGFloat(peaks.count)
+                var path = Path()
+                for (i, value) in peaks.enumerated() {
+                    let x = rect.minX + CGFloat(i) * step
+                    if x > size.width || x + step < 0 { continue }
+                    let h = max(1, min(1, CGFloat(value)) * size.height * 0.84)
+                    path.addRect(CGRect(x: x, y: rect.midY - h/2, width: max(0.7, step * 0.8), height: h))
+                }
+                context.fill(path, with: .color(ink))
+            }
+            context.fill(outline, with: .color(background.opacity(0.74)))
+            var hatch = Path()
+            let first = rect.minX - size.height
+            var x = first + max(0, floor((-size.height - first) / 10)) * 10
+            while x < min(rect.maxX, size.width) {
+                hatch.move(to: CGPoint(x: x, y: size.height))
+                hatch.addLine(to: CGPoint(x: x + size.height, y: 0))
+                x += 10
+            }
+            context.stroke(hatch, with: .color(ink.opacity(0.40)), lineWidth: 1)
+            context.stroke(Path(roundedRect: rect.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 4),
+                           with: .color(ink.opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            if rect.width > 26 {
+                context.draw(Text(Image(systemName: "trash.slash")).font(.system(size: 15)).foregroundColor(ink),
+                             at: CGPoint(x: rect.midX, y: rect.midY))
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }

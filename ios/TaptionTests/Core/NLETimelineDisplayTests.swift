@@ -8,6 +8,42 @@ import Testing
 /// gap. These tests pin the two things a renderer will rely on: how many frames
 /// are drawn, and where a full-timeline frame lands.
 struct NLETimelineDisplayTests {
+    @Test func mixedRateTrimPreservesOriginalEndpointAfterCodingAndRestore() throws {
+        let fps = 29.97
+        let clip = AISSProjectMappedClip(
+            id: "B", order: 0, kind: .video, sourceURL: nil, displayName: "sample",
+            timelineStartFrame: 90, timelineEndFrame: 270, timelineStart: FrameClockSync.time(for: 90, fps: fps),
+            timelineEnd: FrameClockSync.time(for: 270, fps: fps), sourceFrameCount: 361,
+            sourceDuration: FrameClockSync.time(for: 361, fps: 60), sourceStartFrame: 180, sourceEndFrame: 541,
+            sourceMediaFrameCount: 721, fps: 60, sourceSize: .zero, sourceInstanceID: "video")
+        for edge in [NLEMulticlipTimelinePlanner.ClipAdjustmentEdge.leading, .trailing] {
+            let short = try NLESingleVideoTrackEditor.apply(
+                .trim(clipID: "B", edge: edge, direction: .shorten, frameDelta: 60, minimumFrameCount: 1),
+                to: [clip], timelineFPS: fps, retainingTrimmedFootage: true).get().clips
+            let data = try JSONEncoder().encode(short)
+            let read = try JSONDecoder().decode([AISSProjectMappedClip].self, from: data)
+            let restored = try NLESingleVideoTrackEditor.apply(
+                .trim(clipID: "B", edge: edge, direction: .lengthen, frameDelta: 60, minimumFrameCount: 1),
+                to: read, timelineFPS: fps, retainingTrimmedFootage: true).get().clips
+            #expect(restored == [clip])
+        }
+    }
+
+    @Test func onlyRetainedTrimsKeepWidthAndOrdinaryDeletesKeepTheirRestoreMarker() {
+        let id = "trimmed-abcdef12-1234-1234-1234-123456789012"
+        let clips = [
+            mapped("A", 0, 60), mapped("hidden", 60, 90, deleted: true),
+            mapped("B", 90, 210), mapped(id, 210, 270, deleted: true), mapped("C", 270, 360)
+        ]
+        let display = NLETimelineDisplay(clips: clips, fps: 30)
+        let clock = display.trimClock(in: clips)
+        #expect(display.displayFrameCount == 270)
+        #expect(display.timelineFrame(forDisplayFrame: 180) == 270)
+        #expect(clock.spans.map(\.visual) == [180..<240])
+        #expect(clock.visual(180) == 240)
+        #expect(display.hiddenMarkers(in: clips).flatMap(\.clipIDs) == ["hidden"])
+    }
+
     @Test func aTimelineWithNoDeletesIsDrawnAsItself() {
         let display = NLETimelineDisplay(clips: [mapped("a", 0, 60), mapped("b", 60, 180)], fps: 30)
         #expect(display.isCompressed == false)

@@ -54,6 +54,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let editHistory: SubtitleEditHistory?
     let nleTimelineClips: [AISSProjectMappedClip]
     let timelineFillerState: TaptionTimelineFillerState
+    let clipLinks: NLEClipLinks
+    let linkedDecor: Data?
     let nleClipTransitions: [NLEClipTransition]
     let nleClipTransitionDetails: [NLEClipTransitionDetails]
     let selectedNLEClipID: String?
@@ -80,6 +82,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         editHistory: SubtitleEditHistory?,
         nleTimelineClips: [AISSProjectMappedClip] = [],
         timelineFillerState: TaptionTimelineFillerState = .empty,
+        clipLinks: NLEClipLinks = .init(),
+        linkedDecor: Data? = nil,
         nleClipTransitions: [NLEClipTransition] = [],
         nleClipTransitionDetails: [NLEClipTransitionDetails] = [],
         selectedNLEClipID: String? = nil,
@@ -98,6 +102,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         self.editHistory = editHistory
         self.nleTimelineClips = nleTimelineClips
         self.timelineFillerState = timelineFillerState
+        self.clipLinks = clipLinks
+        self.linkedDecor = linkedDecor
         self.nleClipTransitions = nleClipTransitions
         self.nleClipTransitionDetails = nleClipTransitionDetails
         self.selectedNLEClipID = selectedNLEClipID
@@ -118,6 +124,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         case editHistory
         case nleTimelineClips
         case timelineFillerState
+        case clipLinks
+        case linkedDecor
         case nleClipTransitions
         case nleClipTransitionDetails
         case selectedNLEClipID
@@ -136,6 +144,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         zoomScale = try container.decode(Double.self, forKey: .zoomScale)
         editHistory = try container.decodeIfPresent(SubtitleEditHistory.self, forKey: .editHistory)
         nleTimelineClips = try container.decodeIfPresent([AISSProjectMappedClip].self, forKey: .nleTimelineClips) ?? []
+        clipLinks = try container.decodeIfPresent(NLEClipLinks.self, forKey: .clipLinks) ?? .init()
+        linkedDecor = try container.decodeIfPresent(Data.self, forKey: .linkedDecor)
         timelineFillerState = try container.decodeIfPresent(
             TaptionTimelineFillerState.self,
             forKey: .timelineFillerState
@@ -190,6 +200,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         try container.encodeIfPresent(editHistory, forKey: .editHistory)
         try container.encode(nleTimelineClips, forKey: .nleTimelineClips)
         try container.encode(timelineFillerState, forKey: .timelineFillerState)
+        if !clipLinks.isEmpty { try container.encode(clipLinks, forKey: .clipLinks) }
+        try container.encodeIfPresent(linkedDecor, forKey: .linkedDecor)
         try container.encode(nleClipTransitions, forKey: .nleClipTransitions)
         try container.encode(nleClipTransitionDetails, forKey: .nleClipTransitionDetails)
         try container.encodeIfPresent(selectedNLEClipID, forKey: .selectedNLEClipID)

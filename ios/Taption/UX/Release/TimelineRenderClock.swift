@@ -4,6 +4,7 @@ import CoreMedia
 import Foundation
 import QuartzCore
 import UIKit
+import TaptionCoreEngine
 
 /// Input-frame marker preview routed beside the display clock without changing
 /// the document snapshot. The ruler publishes the already-snapped project
@@ -694,6 +695,8 @@ final class TimelineRenderClockStore: ObservableObject {
 
 @MainActor
 final class TimelineRenderClock: SceneDisplayRefreshClient {
+    var trimClock = NLETrimClock.identity
+    var usesExpandedTrimFrames = false
     /// Consumer callback; must be allocation-free and cheap (layer transform
     /// mutation class of work only).
     typealias FrameConsumer = (TimelineSnapshot, TimelineFrameInput) -> Void
@@ -1553,11 +1556,12 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
         let sampledContentOffsetX = contentOffsetXForSampledTime(time)
         let frameInput = TimelineFrameInput(
             playheadTime: time,
-            playheadFrame: frame,
+            playheadFrame: usesExpandedTrimFrames ? trimClock.visual(frame) : frame,
             contentOffsetX: sampledContentOffsetX,
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
-            isPlaying: isPlaying
+            isPlaying: isPlaying,
+            trimClock: usesExpandedTrimFrames ? .identity : trimClock
         )
         presentationGeneration &+= 1
         let presentationPacket = TimelinePresentationPacket(
@@ -1607,6 +1611,12 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
         let resolvedViewportWidth = max(1, viewportWidth)
         let resolvedTotalFrames = max(1, snapshot.totalFrames)
         let fps = FrameTimeQuantizer.normalizeFPS(snapshot.fps)
+        if !trimClock.isIdentity {
+            let total = usesExpandedTrimFrames ? resolvedTotalFrames : resolvedTotalFrames + trimClock.omittedCount
+            let position = trimClock.visualPosition(max(0, time * fps))
+            return FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: resolvedViewportWidth)
+                - CGFloat(min(Double(total), position) / Double(total)) * resolvedContentWidth
+        }
         let duration = FrameTimeQuantizer.time(for: resolvedTotalFrames, fps: fps)
         guard duration.isFinite, duration > 0 else {
             return FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: resolvedViewportWidth)

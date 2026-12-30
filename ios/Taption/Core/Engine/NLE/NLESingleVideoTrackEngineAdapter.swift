@@ -21,14 +21,16 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
     nonisolated static func apply(
         _ command: NLESingleVideoTrackEditor.Command,
         to clips: [AISSProjectMappedClip],
-        timelineFPS: Double
+        timelineFPS: Double,
+        retainingTrimmedFootage: Bool = false
     ) -> Result<NLESingleVideoTrackEditor.Outcome, NLESingleVideoTrackEditor.Failure> {
         let packagedCommand = packageCommand(command)
         let packagedClips = clips.map(packageClip)
         switch NLESingleVideoTrackEngine.apply(
             packagedCommand,
             to: packagedClips,
-            timelineFPS: timelineFPS
+            timelineFPS: timelineFPS,
+            retainingTrimmedFootage: retainingTrimmedFootage
         ) {
         case .failure(let failure):
             return .failure(appFailure(failure))
@@ -36,8 +38,9 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
             guard let rebuilt = rebuild(
                 outcome.clips,
                 originals: clips,
-                splitTemplateID: command.targetClipID,
-                timelineFPS: timelineFPS
+                timelineFPS: timelineFPS,
+                fallbackTemplateID: command.targetClipID,
+                preserveTrimEndpoints: retainingTrimmedFootage
             ) else {
                 return .failure(.outputInvariantViolation)
             }
@@ -171,7 +174,8 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
         _ packagedClips: [NLETimelineClip],
         originals: [AISSProjectMappedClip],
         timelineFPS: Double,
-        fallbackTemplateID: String?
+        fallbackTemplateID: String?,
+        preserveTrimEndpoints: Bool = false
     ) -> [AISSProjectMappedClip]? {
         var originalsByID: [String: AISSProjectMappedClip] = [:]
         originalsByID.reserveCapacity(originals.count)
@@ -208,6 +212,21 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
             guard let template = template ?? fallbackTemplate else { return nil }
             let sourceFPS = FrameClockSync.normalizeFPS(clip.sourceFPS)
             let sourceFrameCount = max(1, clip.sourceEndFrame - clip.sourceStartFrame)
+            // A retained trim splits and rejoins the same source. Reuse
+            // exact metadata at surviving edges, even when start + duration
+            // and an absolute frame conversion differ by one floating-point bit.
+            func inheritedEndpoint(start: Bool) -> TimeInterval? {
+                guard preserveTrimEndpoints else { return nil }
+                func matches(_ prior: AISSProjectMappedClip) -> Bool {
+                    guard prior.sourceInstanceID == clip.sourceInstanceID,
+                          prior.timelineTrackID == clip.trackID, prior.fps == clip.sourceFPS else { return false }
+                    return start
+                        ? prior.sourceStartFrame == clip.sourceStartFrame && prior.timelineStartFrame == clip.timelineStartFrame
+                        : prior.sourceEndFrame == clip.sourceEndFrame && prior.timelineEndFrame == clip.timelineEndFrame
+                }
+                guard let prior = matches(template) ? template : originals.first(where: matches) else { return nil }
+                return start ? prior.sourceStart : prior.sourceEnd
+            }
             rebuilt.append(AISSProjectMappedClip(
                 id: clip.id,
                 timelineTrackID: clip.trackID,
@@ -233,9 +252,12 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
                 sourceEndFrame: clip.sourceEndFrame,
                 // The final frame edge can differ from the raw media end by a
                 // fraction of a frame. A cut must not change source identity.
-                sourceEnd: clip.sourceEndFrame == template.sourceMediaFrameCount
-                    ? template.sourceMediaDuration
-                    : FrameClockSync.time(for: clip.sourceEndFrame, fps: sourceFPS),
+                sourceStart: inheritedEndpoint(start: true),
+                sourceEnd: inheritedEndpoint(start: false) ?? (
+                    clip.sourceEndFrame == template.sourceMediaFrameCount
+                        ? template.sourceMediaDuration
+                        : FrameClockSync.time(for: clip.sourceEndFrame, fps: sourceFPS)
+                ),
                 sourceMediaFrameCount: clip.sourceMediaFrameCount,
                 sourceMediaDuration: template.sourceMediaDuration,
                 fps: clip.sourceFPS,

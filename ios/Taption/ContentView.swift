@@ -3493,7 +3493,8 @@ struct ContentView: View {
                 return model.adjustSelectedNLEClip(
                     edge: edge,
                     direction: direction,
-                    frameDelta: frameDelta
+                    frameDelta: frameDelta,
+                    retainingTrimmedFootage: true
                 )
             },
             onClipTrimLivePreviewEvent: {
@@ -3864,6 +3865,10 @@ struct ContentView: View {
         // modifier copies the whole `EditorCanvasView` value onto the stack,
         // which overflowed the 1 MB device main stack on opening the editor.
         .stackErased()
+        .environment(\.clipLinkModel, batchCaptionQueue.isForegroundDocumentLocked
+            || model.isSubtitleVideoExportInProgress ? nil : model)
+        .environment(\.nleTrimPeaks, { [weak model] id in model?.retainedTrimPeaks(id) ?? [] })
+        .environment(\.nleTrimClock, subtitleTimingPreview == nil ? model.nleTrimClock : .identity)
         .environment(\.agentClipBridge, AgentClipBridge(
             manage: { tool in
                 guard !batchCaptionQueue.isForegroundDocumentLocked, !model.isHomeScreen else { return false }

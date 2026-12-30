@@ -494,11 +494,15 @@ extension ContentViewModel {
                     primaryFPS: env.nleTimelinePrimaryFPS,
                     transitions: env.nleClipTransitions,
                     transitionDetails: env.nleClipTransitionDetails,
-                    fillerState: env.timelineFillerState
+                    fillerState: env.timelineFillerState,
+                    clipLinks: env.clipLinks
                 ) else {
                     return
                 }
                 refreshNLETimelineUnsavedChanges()
+                if let data = env.linkedDecor, let recovered = try? DecorDocumentCodec.decode(data) {
+                    decor.replace(recovered)
+                }
                 // Debug-only fixture hook: a restored single clip never passes
                 // through the media-open path, so split it here as well.
                 applyForcedNLEMulticlipFixtureIfNeeded()

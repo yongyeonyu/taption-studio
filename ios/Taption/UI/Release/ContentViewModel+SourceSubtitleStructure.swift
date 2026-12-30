@@ -147,11 +147,12 @@ extension ContentViewModel {
         // monotonic values. Exporters derive contiguous cue numbers from array
         // order at write time.
         let persistedGaps = explicitGapSegments ?? subtitles.filter(\.isGap)
-        let projected = preservingSubtitlePersistentIndices(
+        let ordered = preservingSubtitlePersistentIndices(
             NLESourceSubtitleProjection.subtitleSegments(for: projection)
                 + persistedGaps,
             basedOn: subtitles
         )
+        let projected = clipLinks.pins.isEmpty ? ordered : clipLinks.applyingPins(ordered, in: clipLinkLayout)
         if subtitles != projected {
             subtitles = projected
         }

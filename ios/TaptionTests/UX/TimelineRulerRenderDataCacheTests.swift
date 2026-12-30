@@ -1,5 +1,6 @@
 import CoreGraphics
 import Testing
+import TaptionCoreEngine
 @testable import Taption
 
 struct TimelineRulerRenderDataCacheTests {
@@ -102,6 +103,33 @@ struct TimelineRulerRenderDataCacheTests {
         )
 
         #expect(cache.retainedRebuildCount == 2)
+    }
+
+    @Test @MainActor func trimmedTimeResumesAtTheFirstKeptFrameInBothRulerPaths() throws {
+        let cache = TimelineRulerRenderDataCache()
+        let clock = NLETrimClock(ordered: [("trim", 210, 60)])
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_200, currentFrame: 240, totalFrames: 360,
+            zoomState: TimelineZoomState(scale: 2), displayScale: 2)
+        let scale = layout.contentWidth / 360
+        for retained in [false, true] {
+            let start = retained ? 200 * scale : -layout.contentOffsetX
+            let data = cache.trimmedRenderData(
+                clock: clock, totalFrames: 360, fps: 30, layout: layout, width: 1_200,
+                window: retained ? (start, 200...300) : nil)
+            let mark = try #require(data.secondMarks.first { $0.second == 7 })
+            #expect(mark.frame == 210)
+            #expect(data.resolvedSecondLabels.contains(7))
+            #expect(abs(mark.x - (270 * scale - start)) < 0.001)
+            let omitted = (210 * scale - start)..<(270 * scale - start)
+            #expect(!data.frameTickPixelPositions.contains { omitted.contains($0) })
+            #expect(!data.secondTickPixelPositions.contains { omitted.contains($0) })
+        }
+        let blank = cache.trimmedRenderData(
+            clock: clock, totalFrames: 360, fps: 30, layout: layout, width: 40 * scale,
+            window: (220 * scale, 220...260))
+        #expect(blank.frameTickPixelPositions.isEmpty)
+        #expect(blank.secondMarks.isEmpty)
     }
 
     private func videoState() -> VideoPresentationState {

@@ -4,6 +4,25 @@ import UIKit
 import QuartzCore
 import TaptionCoreEngine
 
+private struct TimelineTrimClockKey: EnvironmentKey {
+    static let defaultValue = NLETrimClock.identity
+}
+
+private struct TimelineTrimPeaksKey: EnvironmentKey {
+    static let defaultValue: @MainActor @Sendable (String) -> [Float] = { _ in [] }
+}
+
+extension EnvironmentValues {
+    var nleTrimClock: NLETrimClock {
+        get { self[TimelineTrimClockKey.self] }
+        set { self[TimelineTrimClockKey.self] = newValue }
+    }
+    var nleTrimPeaks: @MainActor @Sendable (String) -> [Float] {
+        get { self[TimelineTrimPeaksKey.self] }
+        set { self[TimelineTrimPeaksKey.self] = newValue }
+    }
+}
+
 private struct ClipEditPresentationCoordinatorKey: EnvironmentKey {
     static let defaultValue: SubtitleTimelineCommittedPresentationCoordinator? = nil
 }
@@ -22,42 +41,48 @@ extension EnvironmentValues {
 /// separate viewport concern so panning cannot invalidate it.
 nonisolated struct TimelineFrameXTransform: Equatable, Sendable {
     private let packaged: TaptionCoreEngine.PackagedTimelineFrameXTransform
+    private let clock: NLETrimClock
 
     let contentWidth: CGFloat
     let totalFrames: Int
 
-    init(contentWidth: CGFloat, totalFrames: Int) {
+    init(contentWidth: CGFloat, totalFrames: Int, clock: NLETrimClock = .identity) {
+        self.clock = clock
         packaged = .init(
             contentWidth: contentWidth,
-            totalFrames: totalFrames
+            totalFrames: totalFrames + clock.omittedCount
         )
         self.contentWidth = packaged.contentWidth
-        self.totalFrames = packaged.totalFrames
+        self.totalFrames = max(1, totalFrames)
     }
 
     var pointsPerFrame: CGFloat { packaged.pointsPerFrame }
 
     func contentX(forFrame frame: Int) -> CGFloat {
-        packaged.contentX(forFrame: frame)
+        packaged.contentX(forFrame: clock.visual(frame))
     }
 
     func contentX(forFrame frame: Double) -> CGFloat {
-        packaged.contentX(forFrame: frame)
+        packaged.contentX(forFrame: clock.visualPosition(frame))
+    }
+
+    func endX(forFrame frame: Int) -> CGFloat {
+        packaged.contentX(forFrame: clock.visual(frame, end: true))
     }
 
     func normalizedPosition(forFrame frame: Int) -> Double {
-        packaged.normalizedPosition(forFrame: frame)
+        packaged.normalizedPosition(forFrame: clock.visual(frame))
     }
 
     func unclampedContentX(forFrame frame: Int) -> CGFloat {
-        packaged.unclampedContentX(forFrame: frame)
+        packaged.unclampedContentX(forFrame: clock.visual(frame))
     }
 
     func contentFrame(
         atContentX contentX: CGFloat,
         rounding rule: FloatingPointRoundingRule = .toNearestOrAwayFromZero
     ) -> Int {
-        packaged.contentFrame(atContentX: contentX, rounding: rule)
+        clock.media(packaged.contentFrame(atContentX: contentX, rounding: rule))
     }
 
     func viewportFrame(
@@ -65,11 +90,11 @@ nonisolated struct TimelineFrameXTransform: Equatable, Sendable {
         contentOffsetX: CGFloat,
         rounding rule: FloatingPointRoundingRule = .toNearestOrAwayFromZero
     ) -> Int {
-        packaged.viewportFrame(
+        clock.media(packaged.viewportFrame(
             atViewportX: viewportX,
             contentOffsetX: contentOffsetX,
             rounding: rule
-        )
+        ))
     }
 
     func contentDelta(forFrameDelta frameDelta: Int) -> CGFloat {
@@ -344,18 +369,22 @@ struct TimelineViewportFrameGeometry: Equatable, Sendable {
     let totalFrames: Int
     private let transform: TimelineFrameXTransform
 
-    init(contentWidth: CGFloat, contentOffsetX: CGFloat, totalFrames: Int) {
+    init(contentWidth: CGFloat, contentOffsetX: CGFloat, totalFrames: Int, clock: NLETrimClock = .identity) {
         self.contentWidth = contentWidth
         self.contentOffsetX = contentOffsetX
         self.totalFrames = max(1, totalFrames)
         transform = TimelineFrameXTransform(
             contentWidth: contentWidth,
-            totalFrames: self.totalFrames
+            totalFrames: self.totalFrames, clock: clock
         )
     }
 
     func xPosition(frame: Int) -> CGFloat {
         transform.contentX(forFrame: frame)
+    }
+
+    func endX(frame: Int) -> CGFloat {
+        transform.endX(forFrame: frame)
     }
 
     func viewportX(frame: Int) -> CGFloat {
@@ -371,6 +400,7 @@ struct TimelineViewportFrameGeometry: Equatable, Sendable {
 }
 
 struct TimelineViewportLayout: Equatable, Sendable {
+    var trimClock = NLETrimClock.identity
     let viewportWidth: CGFloat
     let contentWidth: CGFloat
     let contentOffsetX: CGFloat
@@ -401,7 +431,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
     }
 
     static func == (lhs: TimelineViewportLayout, rhs: TimelineViewportLayout) -> Bool {
-        lhs.viewportWidth == rhs.viewportWidth
+        lhs.trimClock == rhs.trimClock && lhs.viewportWidth == rhs.viewportWidth
             && lhs.contentWidth == rhs.contentWidth
             && lhs.contentOffsetX == rhs.contentOffsetX
             && lhs.playheadContentX == rhs.playheadContentX
@@ -519,7 +549,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
 
     func contentX(frame: Int, totalFrames: Int) -> CGFloat {
         let resolvedTotalFrames = max(1, totalFrames)
-        if let frameXCache,
+        if trimClock.isIdentity, let frameXCache,
            frameXCache.matchesTimeline(
             contentWidth: contentWidth,
             totalFrames: resolvedTotalFrames
@@ -531,7 +561,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
 
     func frame(atViewportX viewportX: CGFloat, totalFrames: Int) -> Int {
         let resolvedTotalFrames = max(1, totalFrames)
-        if let frameXCache,
+        if trimClock.isIdentity, let frameXCache,
            frameXCache.matchesTimeline(
             contentWidth: contentWidth,
             totalFrames: resolvedTotalFrames
@@ -548,7 +578,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
         TimelineViewportFrameGeometry(
             contentWidth: contentWidth,
             contentOffsetX: contentOffsetX,
-            totalFrames: totalFrames
+            totalFrames: totalFrames, clock: trimClock
         )
     }
 
@@ -571,7 +601,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
         }
         let transform = TimelineFrameXTransform(
             contentWidth: contentWidth,
-            totalFrames: resolvedTotalFrames
+            totalFrames: resolvedTotalFrames, clock: trimClock
         )
         let visibleLeft = -contentOffsetX
         let visibleRight = visibleLeft + viewportWidth
@@ -1063,6 +1093,8 @@ struct TimelineViewportCanvas<Content: View>: View {
     let onPlayheadLongPress: (() -> Void)?
     let scrubSurface: NLEDragSkimmingSurface
     let activeSubtitleText: String
+    @Environment(\.nleTrimClock) private var trimClock
+    let usesExpandedTrimFrames: Bool
     let diagnosticSurfaceRole: String
     let canonicalLaneViewportWidth: CGFloat?
     let contentInvalidationID: AnyHashable?
@@ -1180,6 +1212,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         scrubSurface: NLEDragSkimmingSurface = .globalCanvasDrag,
         activeSubtitleText: String = "",
         diagnosticSurfaceRole: String = "timeline_viewport",
+        usesExpandedTrimFrames: Bool = false,
         canonicalLaneViewportWidth: CGFloat? = nil,
         contentInvalidationID: AnyHashable? = nil,
         retainedContentIdentity: AnyHashable? = nil,
@@ -1255,6 +1288,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.onPlayheadLongPress = onPlayheadLongPress
         self.scrubSurface = scrubSurface
         self.activeSubtitleText = activeSubtitleText
+        self.usesExpandedTrimFrames = usesExpandedTrimFrames
         self.diagnosticSurfaceRole = diagnosticSurfaceRole
         self.canonicalLaneViewportWidth = canonicalLaneViewportWidth
         self.contentInvalidationID = contentInvalidationID
@@ -1493,7 +1527,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 totalFrames: totalFrames,
                 isPlaying: isInterpolatingPlayback
             )
-            let renderFrame = TimelinePlaybackContentLayoutFramePolicy.resolve(
+            let mediaFrame = TimelinePlaybackContentLayoutFramePolicy.resolve(
                 localMaterializationFrame: localPlayheadFrame,
                 legacyInterpolatedFrame: legacyRenderFrame,
                 isActuallyPlaying: isActuallyPlaying,
@@ -1503,6 +1537,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                 retainedContentPresentationProven:
                     TimelineRetainedContentPresentationPolicy.isProven
             )
+            let visualFrame = trimClock.visualPosition(mediaFrame)
+            let renderFrame = usesExpandedTrimFrames ? visualFrame : mediaFrame
+            let visualTotal = usesExpandedTrimFrames ? totalFrames : totalFrames + trimClock.omittedCount
             let frameXCache: TimelineFrameXCoordinateCache? = TimelineFrameXCoordinateCachePolicy.shouldResolveCache(
                 viewportWidth: laneViewportWidth,
                 totalFrames: totalFrames
@@ -1523,8 +1560,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                 : nil
             let baseLayout = TimelineViewportLayout.make(
                 viewportWidth: laneViewportWidth,
-                playheadFrame: renderFrame,
-                totalFrames: totalFrames,
+                playheadFrame: visualFrame,
+                totalFrames: visualTotal,
                 zoomState: zoomState,
                 displayScale: displayScale,
                 frameXCache: frameXCache
@@ -1562,10 +1599,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                 totalFrames: totalFrames,
                 refillDirection: retainedPageDirection
             )
-            let layout = baseLayout.withRetainedPageResolution(
-                retainedPageResolution
-            )
-            ZStack(alignment: .topLeading) {
+            let layout: TimelineViewportLayout = {
+                var result = baseLayout.withRetainedPageResolution(retainedPageResolution)
+                if !usesExpandedTrimFrames { result.trimClock = trimClock }
+                return result
+            }()
+            let timelineLayers = ZStack(alignment: .topLeading) {
                 if TimelineRenderSpinePolicy.isEnabled, let spineSegmentSurface {
                     // Persistent retained vector subtitle base. The host stays
                     // below the transparent SwiftUI interaction/editing page
@@ -1595,7 +1634,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                             contentOffsetX: layout.contentOffsetX,
                             contentWidth: layout.contentWidth,
                             viewportWidth: layout.viewportWidth,
-                            isPlaying: isInterpolatingPlayback
+                            isPlaying: isInterpolatingPlayback,
+                            trimClock: layout.trimClock
                         )
                     )
                     .frame(width: laneViewportWidth, height: proxy.size.height)
@@ -1628,6 +1668,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                     ) {
                         invalidatingContent(layout: layout, size: laneSize)
                             .frame(width: layout.contentWidth, height: proxy.size.height)
+                            .overlay(alignment: .topLeading) {
+                                linkedLaneOverlay(layout)
+                            }
                             // D-3: measurement only. Debug-only overlay, no
                             // layout participation, no render-path change.
                             .timelineRetainedLaneResidencyProbe(
@@ -1654,6 +1697,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                 } else {
                     invalidatingContent(layout: layout, size: laneSize)
                         .frame(width: layout.contentWidth, height: proxy.size.height)
+                        .overlay(alignment: .topLeading) {
+                            linkedLaneOverlay(layout)
+                        }
                         .offset(x: layout.contentOffsetX)
                 }
 
@@ -1910,6 +1956,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 .zIndex(1_000)
                 #endif
             }
+            let interactiveSurface = timelineLayers
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .clipped()
             .accessibilityElement(children: .contain)
@@ -1959,6 +2006,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     touchExclusionRects: scrubTouchExclusionRects(layout, laneSize)
                 )
             )
+            let playbackSurface = interactiveSurface
             .onChange(of: isPlayheadScrubbing) { _, isActive in
                 onPlayheadScrubActivityChanged?(isActive)
                 syncLegacyPlaybackRenderClock(
@@ -2041,7 +2089,15 @@ struct TimelineViewportCanvas<Content: View>: View {
                     _ = syncSelectionFocusIfNeeded(layout)
                 }
             }
+            let mountedSurface = playbackSurface
+            .onChange(of: trimClock) { _, clock in
+                spineRenderClock.trimClock = clock
+                syncSpineIdleState(layout: layout, currentTime: videoState.currentTime,
+                                   isRetainedTranslationActive: isRetainedSpineClockActive)
+            }
             .onAppear {
+                spineRenderClock.trimClock = trimClock
+                spineRenderClock.usesExpandedTrimFrames = usesExpandedTrimFrames
                 localPlayheadFrame = Double(videoState.currentFrame)
                 contentWindowRefreshAnchorFrame = videoState.currentFrame
                 deferredPlayheadWriteProbe.noteCommittedWrite()
@@ -2106,7 +2162,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     onPlayheadScrubActivityChanged?(false)
                 }
             }
-            .onReceive(playTimePublisher ?? PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()) { timeInfo in
+            mountedSurface.onReceive(playTimePublisher ?? PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()) { timeInfo in
                 let isInterpolatingPlayback = TimelineScrubPlayheadRoutePolicy.isInterpolatingPlayback(
                     isActuallyPlaying: isActuallyPlaying,
                     isScrubbing: isPlayheadScrubbing
@@ -2252,6 +2308,15 @@ struct TimelineViewportCanvas<Content: View>: View {
             retainedPageResolutionOwner.unregisterConsumer(
                 retainedPageResolutionConsumerID
             )
+        }
+    }
+
+    @ViewBuilder
+    private func linkedLaneOverlay(_ layout: TimelineViewportLayout) -> some View {
+        if diagnosticSurfaceRole == "subtitle_frame_track" || diagnosticSurfaceRole == "emoticon_segment_row" {
+            NLEClipLinkLane(layout: layout, frames: totalFrames, isDecor: diagnosticSurfaceRole == "emoticon_segment_row")
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 

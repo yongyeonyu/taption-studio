@@ -1,4 +1,4 @@
-import FinalierDecorKit
+import TaptionCoreEngine
 import Foundation
 
 extension ContentViewModel {
@@ -65,7 +65,7 @@ extension ContentViewModel {
                     movedDrawnClips: result.clips,
                     storedClips: storedClipsBefore,
                     display: nleTimelineDisplay,
-                    fps: nleTimelinePrimaryFPS
+                    fps: nleTimelinePrimaryFPS, owners: clipLinks.trims
                 )
                 : result.clips else {
             // The engine could move the drawn clips, but the result cannot be
@@ -82,7 +82,6 @@ extension ContentViewModel {
 
         let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
-        let decorClipsBefore = decor.document.items.isEmpty ? [] : nleTimelineDrawnClips
         let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: movedStoredClips)
@@ -96,30 +95,12 @@ extension ContentViewModel {
         // position (previously only speech ranges were remapped, leaving the
         // subtitle track stale after a move).
         let subtitleCountBeforeMoveSync = subtitles.count
-        subtitles = NLESubtitleTrimSync.recomputedSubtitles(
-            previousClips: previousClips,
-            updatedClips: movedStoredClips,
-            subtitles: subtitlesBefore,
-            fps: nleTimelinePrimaryFPS
-        )
+        subtitles = linkedCaptionsAfterMove(from: editSnapshotBefore, rows: subtitlesBefore)
         logNLESubtitleMutation(reason: "clip_move_sync", before: subtitleCountBeforeMoveSync)
         self.selectedNLEClipID = result.movedClipID
         // Pass the pre-move subtitles so undo restores them alongside the clips.
-        var decorEdit: DecorStudioPolicy.TimeEdit?
-        if !decorClipsBefore.isEmpty {
-            // The engine receives and returns displayed frames even when the
-            // persisted timeline contains holes from reversible deletions.
-            let starts = Dictionary(result.clips.map { ($0.id, $0.timelineStartFrame) },
-                                    uniquingKeysWith: { first, _ in first })
-            let moves = decorClipsBefore.compactMap { clip -> DecorStudioPolicy.ClipMove? in
-                guard let start = starts[clip.id], start != clip.timelineStartFrame,
-                      clip.timelineEndFrame > clip.timelineStartFrame else { return nil }
-                return .init(original: clip.timelineStartFrame..<clip.timelineEndFrame, newStart: start)
-            }
-            if !moves.isEmpty { decorEdit = .reorder(moves) }
-        }
         registerNLETimelineEdit(
-            before: editSnapshotBefore, beforeSubtitles: subtitlesBefore, decorTimeEdit: decorEdit)
+            before: editSnapshotBefore, beforeSubtitles: subtitlesBefore, linkedEdit: .reorder)
         refreshNLETimelineUnsavedChanges()
         // Drawn in both paths: with hidden clips the engine moved drawn clips,
         // and without them the two timelines are the same.
@@ -194,8 +175,26 @@ extension ContentViewModel {
         movedDrawnClips: [AISSProjectMappedClip],
         storedClips: [AISSProjectMappedClip],
         display: NLETimelineDisplay,
-        fps: Double
+        fps: Double,
+        owners: [String: String] = [:]
     ) -> [AISSProjectMappedClip]? {
+        if !display.trimClock(in: storedClips).isIdentity {
+            // Keep genuine hidden slots protected while moving retained
+            // handles with the clip that was shortened.
+            let ordered = storedClips.filter(\.isVideoTimelineClip).sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+            var visible = movedDrawnClips.filter(\.isVideoTimelineClip)
+                .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes).makeIterator()
+            let ids = ordered.compactMap { $0.isDeleted ? $0.id : visible.next()?.id }
+            guard let plan = NLEClipReorderPreviewLayoutPlan(clips: storedClips, timelineFPS: fps, owners: owners),
+                  let result = plan.reorderedClips(orderedClipIDs: ids) else { return nil }
+            let updated = NLETimelineDisplay(clips: result, fps: fps)
+            let drawn = updated.projectedClips(result)
+            guard drawn.count == movedDrawnClips.count, zip(drawn, movedDrawnClips).allSatisfy({
+                $0.id == $1.id && $0.timelineStartFrame == $1.timelineStartFrame &&
+                $0.timelineEndFrame == $1.timelineEndFrame
+            }) else { return nil }
+            return result
+        }
         let restored = display.storedClips(
             fromDrawn: movedDrawnClips,
             tombstones: storedClips.filter(\.isDeleted)

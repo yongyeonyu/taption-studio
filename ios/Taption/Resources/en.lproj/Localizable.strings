@@ -851,8 +851,8 @@
 "Markers — tap the ruler to drop a marker, tap a marker to edit its memo, and hold a marker to delete it." = "Markers — tap the ruler to drop a marker, tap a marker to edit its memo, and hold a marker to delete it.";
 "helpTimelineSegmentsSlide5" = "Clip segments — the clip blocks above the waveform. Tap one to select and seek, use its trim arrows to change length, and enter Clip Edit before dragging thumbnails, using its left/right buttons, or deleting a selected clip. Squares add transitions at hard cuts; dimmed bowtie segments show applied dissolves.";
 "Clip segments — the clip blocks above the waveform. Tap one to select and seek, use its trim arrows to change length, and enter Clip Edit before dragging thumbnails, using its left/right buttons, or deleting a selected clip. Squares add transitions at hard cuts; dimmed bowtie segments show applied dissolves." = "Clip segments — the clip blocks above the waveform. Tap one to select and seek, use its trim arrows to change length, and enter Clip Edit before dragging thumbnails, using its left/right buttons, or deleting a selected clip. Squares add transitions at hard cuts; dimmed bowtie segments show applied dissolves.";
-"helpTimelineSegmentsSlide6" = "Subtitle segments — the subtitle blocks below the waveform, lined up with the same time positions as the clips above.";
-"Subtitle segments — the subtitle blocks below the waveform, lined up with the same time positions as the clips above." = "Subtitle segments — the subtitle blocks below the waveform, lined up with the same time positions as the clips above.";
+"helpTimelineSegmentsSlide6" = "Subtitle segments — the subtitle blocks below the waveform, lined up with the same time positions as the clips above. Select a clip and tap the chain to change the reference clip or pin an item to playback time. Linked subtitles and artwork move with the clip. Extend a trimmed edge to reveal them again.";
+"Subtitle segments — the subtitle blocks below the waveform, lined up with the same time positions as the clips above. Select a clip and tap the chain to change the reference clip or pin an item to playback time. Linked subtitles and artwork move with the clip. Extend a trimmed edge to reveal them again." = "Subtitle segments — the subtitle blocks below the waveform, lined up with the same time positions as the clips above. Select a clip and tap the chain to change the reference clip or pin an item to playback time. Linked subtitles and artwork move with the clip. Extend a trimmed edge to reveal them again.";
 "helpTimelineSegmentsSlide7" = "Diamond handles — the start and end handles on a selected subtitle. Drag one to move that boundary.";
 "Diamond handles — the start and end handles on a selected subtitle. Drag one to move that boundary." = "Diamond handles — the start and end handles on a selected subtitle. Drag one to move that boundary.";
 "helpTimelineSegmentsSlide8" = "Global canvas — the whole-project overview under the segments. It always shows the entire timeline no matter how far the stack above is zoomed in.";
@@ -5718,6 +5718,28 @@
 "Subtitles" = "Subtitles";
 
 /* Screen: timeline */
+"clipLinksTitle" = "Clip links";
+"Clip links" = "Clip links";
+"clipLinksClose" = "Close clip links";
+"Close clip links" = "Close clip links";
+"clipLinksEmpty" = "No subtitles or artwork in this clip.";
+"No subtitles or artwork in this clip." = "No subtitles or artwork in this clip.";
+"clipLinksPinAll" = "Unlink all";
+"Unlink all" = "Unlink all";
+"clipLinksConnectAll" = "Link all to clip";
+"Link all to clip" = "Link all to clip";
+"clipLinksArtwork" = "Emoticon item";
+"Emoticon item" = "Emoticon item";
+"clipLinksPin" = "Unlink and keep playback time";
+"Unlink and keep playback time" = "Unlink and keep playback time";
+"clipLinksConnect" = "Link to clip";
+"Link to clip" = "Link to clip";
+"clipLinksReference" = "Reference clip";
+"Reference clip" = "Reference clip";
+"clipLinksOffset" = "Start in clip";
+"Start in clip" = "Start in clip";
+"clipLinksBack" = "Back to clip links";
+"Back to clip links" = "Back to clip links";
 "addSilenceSubtitleTitle" = "Add subtitle";
 "Add subtitle" = "Add subtitle";
 "appleSpeechTranscriberModelSubtitle" = "On-device · iOS 26+";

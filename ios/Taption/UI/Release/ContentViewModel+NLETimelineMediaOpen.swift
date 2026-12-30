@@ -126,6 +126,7 @@ extension ContentViewModel {
         replaceSelectionForNLEBatchSource(mediaDrafts[0].source)
         nleTimelinePrimaryFPS = timelineFPS
         timelineFillerState = .empty
+        clipLinks = .init()
         nleTimelineClips = clips
         selectedNLEClipID = firstClip.id
         // Capture the primary (first) clip's real file name as the stable media

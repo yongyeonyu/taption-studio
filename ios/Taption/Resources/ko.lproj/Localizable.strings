@@ -851,8 +851,8 @@
 "Markers — tap the ruler to drop a marker, tap a marker to edit its memo, and hold a marker to delete it." = "마커 — 룰러를 탭하면 마커가 추가되고, 마커를 탭하면 메모를 수정하며, 길게 누르면 삭제됩니다.";
 "helpTimelineSegmentsSlide5" = "클립 세그먼트 — 파형 위의 클립 블록입니다. 탭하면 선택·탐색하고 길이 조절 화살표로 길이를 바꿉니다. 썸네일을 끌거나 좌우 버튼을 사용하거나 선택 클립을 삭제하려면 먼저 클립 편집에 들어갑니다. 하드컷의 네모는 전환을 추가하고, 어두워진 나비넥타이 세그먼트는 적용된 디졸브를 표시합니다.";
 "Clip segments — the clip blocks above the waveform. Tap one to select and seek, use its trim arrows to change length, and enter Clip Edit before dragging thumbnails, using its left/right buttons, or deleting a selected clip. Squares add transitions at hard cuts; dimmed bowtie segments show applied dissolves." = "클립 세그먼트 — 파형 위의 클립 블록입니다. 탭하면 선택·탐색하고 길이 조절 화살표로 길이를 바꿉니다. 썸네일을 끌거나 좌우 버튼을 사용하거나 선택 클립을 삭제하려면 먼저 클립 편집에 들어갑니다. 하드컷의 네모는 전환을 추가하고, 어두워진 나비넥타이 세그먼트는 적용된 디졸브를 표시합니다.";
-"helpTimelineSegmentsSlide6" = "자막 세그먼트 — 파형 아래의 자막 블록으로, 위의 클립과 같은 시간 위치에 맞춰 놓입니다.";
-"Subtitle segments — the subtitle blocks below the waveform, lined up with the same time positions as the clips above." = "자막 세그먼트 — 파형 아래의 자막 블록으로, 위의 클립과 같은 시간 위치에 맞춰 놓입니다.";
+"helpTimelineSegmentsSlide6" = "자막 세그먼트 — 파형 아래의 자막 블록으로, 위의 클립과 같은 시간 위치에 맞춰 놓입니다. 클립을 선택하고 체인 아이콘을 눌러 기준 클립을 바꾸거나 재생 시각에 고정하세요. 연결한 자막과 이모티콘은 클립을 따라 움직이며 줄인 경계를 다시 늘리면 숨겨진 부분도 복원됩니다.";
+"Subtitle segments — the subtitle blocks below the waveform, lined up with the same time positions as the clips above. Select a clip and tap the chain to change the reference clip or pin an item to playback time. Linked subtitles and artwork move with the clip. Extend a trimmed edge to reveal them again." = "자막 세그먼트 — 파형 아래의 자막 블록으로, 위의 클립과 같은 시간 위치에 맞춰 놓입니다. 클립을 선택하고 체인 아이콘을 눌러 기준 클립을 바꾸거나 재생 시각에 고정하세요. 연결한 자막과 이모티콘은 클립을 따라 움직이며 줄인 경계를 다시 늘리면 숨겨진 부분도 복원됩니다.";
 "helpTimelineSegmentsSlide7" = "마름모 핸들 — 선택한 자막의 시작·끝 손잡이입니다. 끌면 해당 경계가 이동합니다.";
 "Diamond handles — the start and end handles on a selected subtitle. Drag one to move that boundary." = "마름모 핸들 — 선택한 자막의 시작·끝 손잡이입니다. 끌면 해당 경계가 이동합니다.";
 "helpTimelineSegmentsSlide8" = "전체 캔버스 — 세그먼트 아래의 프로젝트 전체 보기입니다. 위의 뭉치를 아무리 확대해도 항상 타임라인 전체를 보여 줍니다.";
@@ -5718,6 +5718,28 @@
 "Subtitles" = "자막";
 
 /* Screen: timeline */
+"clipLinksTitle" = "클립 연결";
+"Clip links" = "클립 연결";
+"clipLinksClose" = "클립 연결 닫기";
+"Close clip links" = "클립 연결 닫기";
+"clipLinksEmpty" = "이 클립에 자막이나 이모티콘이 없습니다.";
+"No subtitles or artwork in this clip." = "이 클립에 자막이나 이모티콘이 없습니다.";
+"clipLinksPinAll" = "모두 연결 해제";
+"Unlink all" = "모두 연결 해제";
+"clipLinksConnectAll" = "모두 클립에 연결";
+"Link all to clip" = "모두 클립에 연결";
+"clipLinksArtwork" = "이모티콘 항목";
+"Emoticon item" = "이모티콘 항목";
+"clipLinksPin" = "연결 해제하고 재생 시각에 고정";
+"Unlink and keep playback time" = "연결 해제하고 재생 시각에 고정";
+"clipLinksConnect" = "클립에 연결";
+"Link to clip" = "클립에 연결";
+"clipLinksReference" = "기준 클립";
+"Reference clip" = "기준 클립";
+"clipLinksOffset" = "클립 내 시작 위치";
+"Start in clip" = "클립 내 시작 위치";
+"clipLinksBack" = "클립 연결 목록으로 돌아가기";
+"Back to clip links" = "클립 연결 목록으로 돌아가기";
 "addSilenceSubtitleTitle" = "자막 추가";
 "Add subtitle" = "자막 추가";
 "appleSpeechTranscriberModelSubtitle" = "기기 내 처리 · iOS 26+";

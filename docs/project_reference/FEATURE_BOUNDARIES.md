@@ -12,7 +12,7 @@ Feature sections live by area; open only the one that matches the work.
 | File | Covers |
 |---|---|
 | [`boundaries/architecture.md`](boundaries/architecture.md) | Component registry, dependency graph and the thermal workload ladder. |
-| [`boundaries/editor-timeline.md`](boundaries/editor-timeline.md) | In-place clip reorder, touch widget, transitions, hidden clips (stored/drawn timeline), undo/redo, signed time editing, silence segments and playback rate. |
+| [`boundaries/editor-timeline.md`](boundaries/editor-timeline.md) | In-place clip reorder, caption and decoration links, touch widget, transitions, hidden clips (stored/drawn timeline), undo/redo, signed time editing, silence segments and playback rate. |
 | [`boundaries/editor-ui.md`](boundaries/editor-ui.md) | Help, keyboard, project browser, popups, proofreading, find/replace, style presets/Brand Kit, theme and the iPhone portrait state/tool dock. |
 | [`boundaries/speech-analysis.md`](boundaries/speech-analysis.md) | VAD, STT (unified model list, Cohere 8 GB gate, opt-in cloud STT), learning, translation tracks, AI settings sub-tabs, AI assist (filler/silence cleanup, `AIASST1128`), external AI connection (`FEAT-028` Phases 1–4), audio enhancement, cut analysis, shared speech runtimes and Auto Caption ownership. |
 | [`boundaries/export-video.md`](boundaries/export-video.md) | Loudness, WebVTT, AV1, subtitle rendering/overlay, jamo typing effect, subtitle emphasis, decor/emoticon export (`FCPEMO1214`, `DECVID1214`), burned and smart-cut export. |

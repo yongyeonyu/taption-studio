@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 import FinalierProjectFormatKit
 
 /// One place on the drawn timeline where hidden footage used to be.
@@ -249,8 +250,21 @@ nonisolated struct NLETimelineDisplay: Equatable, Sendable {
             .map { Self.rebuilt($1, order: $0, fps: fps) }
     }
 
+    /// A trim keeps screen width only. Its media duration stays zero like
+    /// every other hidden span. The regular hide/restore chips stay independent.
+    func trimClock(in clips: [AISSProjectMappedClip]) -> NLETrimClock {
+        guard isCompressed else { return .identity }
+        let pieces = clips.filter {
+            $0.isDeleted && $0.isVideoTimelineClip && NLETrimClock.isTrimID($0.id)
+        }.sorted(by: Self.storageOrder)
+        return NLETrimClock(ordered: pieces.map {
+            ($0.id, displayFrame(forTimelineFrame: $0.timelineStartFrame),
+             $0.timelineEndFrame - $0.timelineStartFrame)
+        })
+    }
+
     /// A copy of `clip` with new timeline frames, and everything else carried.
-    private static func rebuilt(
+    static func rebuilt(
         _ clip: AISSProjectMappedClip,
         start: Int? = nil,
         end: Int? = nil,
@@ -385,7 +399,7 @@ nonisolated struct NLETimelineDisplay: Equatable, Sendable {
         var idsByFrame: [Int: [String]] = [:]
         // Stored order, so `clipIDs` is in the order the clips play and the
         // strip's "restore the first one" rule stays meaningful.
-        for clip in clips.sorted(by: Self.storageOrder) where clip.isDeleted {
+        for clip in clips.sorted(by: Self.storageOrder) where clip.isDeleted && !NLETrimClock.isTrimID(clip.id) {
             let frame = displayFrame(forTimelineFrame: clip.timelineStartFrame)
             idsByFrame[frame, default: []].append(clip.id)
         }

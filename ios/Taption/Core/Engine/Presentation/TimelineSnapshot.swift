@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 /// Slice-1 spine of `nle-render-engine-restructure-retained-surfaces`.
 ///
@@ -191,6 +192,7 @@ nonisolated struct TimelineFrameInput: Equatable, Sendable {
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
     let isPlaying: Bool
+    var trimClock: NLETrimClock = .identity
 
     static let zero = TimelineFrameInput(
         playheadTime: 0,

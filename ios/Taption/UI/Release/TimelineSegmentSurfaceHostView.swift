@@ -3384,7 +3384,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             // Pinch instead derives the scaled fixed-center anchor from the
             // coordinator's one shared project frame.
             sharedContentOffsetX:
-                isPinchActive ? nil : frameInput.contentOffsetX
+                isPinchActive ? nil : frameInput.contentOffsetX,
+            trimClock: frameInput.trimClock
         )
         var visibleIndex = 0
         var visibleTextCount = 0

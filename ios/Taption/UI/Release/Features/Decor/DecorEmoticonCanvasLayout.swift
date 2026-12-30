@@ -134,7 +134,7 @@ nonisolated enum DecorEmoticonCanvasLayout {
     /// overlap on screen.
     static func bars(
         for document: DecorDocument, rowHeight: CGFloat, rowWidth: CGFloat, selectedID: String? = nil,
-        xForFrame: (Int) -> CGFloat
+        xForFrame: (Int) -> CGFloat, endPosition: ((Int) -> CGFloat)? = nil
     ) -> [Bar] {
         guard rowHeight > 0, rowWidth > 0 else { return [] }
         // Time, lock and attachment come from the kit's timeline contract
@@ -145,7 +145,7 @@ nonisolated enum DecorEmoticonCanvasLayout {
             let item = document.items[index]
             let layerBar = layerBars[index]
             let startX = xForFrame(layerBar.startFrame)
-            let endX = xForFrame(layerBar.endFrameExclusive)
+            let endX = endPosition?(layerBar.endFrameExclusive) ?? xForFrame(layerBar.endFrameExclusive)
             let width = max(minimumBarWidth, endX - startX)
             let originX = min(startX, max(0, rowWidth - width))
             return Bar(

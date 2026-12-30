@@ -551,8 +551,33 @@ Hiding a clip never removes it. The clip keeps its stored frames and carries
   `nleTimelineDrawnClips`/`nleTimelineDrawnTotalFrames` and the waveform reads
   `nleWaveformTimelineClips`; source-peak hydration keeps the stored clips.
 - **Engine.** `NLESingleVideoTrackCommand.markDeleted`/`restore` change
-  visibility only. `move`, `moveToIndex`, `trim` and `addCut` refuse while a
-  hole exists. The last visible clip cannot be hidden.
+  visibility only. Direct moves across holes are rejected. A cut or trim must
+  target a visible clip. The last visible clip cannot be hidden.
+- **Retained trim (`TRIM1230B1`).** Edge drags opt into `retainingTrimmedFootage`
+  on the single video track. A shortened slice keeps its source range in a
+  deleted clip with an engine-generated `trimmed-<UUID>` identifier. Extending
+  the edge consumes the adjacent slice first. Existing manual hides still
+  collapse to restore markers. No new package field is required.
+  `NLETimelineDisplay.trimClock` derives `NLETrimClock` from that subset of
+  stored clips. `WaveformPanelView` hatches those spans and `TimelineRulerRenderDataCache`
+  places ticks from the compact clock. A joining frame ends the preceding
+  interval on the left and starts the next interval on the right.
+  `TimelineViewportCanvas` and `TimelineRenderClock` use the same mapping
+  while paused and playing. Expanded pixel positions never set project
+  duration or enter playback, caption times or export.
+- **Clip links (`LINK1230B1`).** `NLEClipLinkLayout` resolves one stored
+  interval per visible video clip, including its retained edges. A cut belongs
+  to the following clip. The exclusive end belongs to the preceding frame.
+  A clip move translates a contained interval once. Cross-clip captions keep
+  the word and split policy. Subtitle attachments follow their cue.
+  `NLEClipLinks` owns the optional `clip_links` field in the timeline, including
+  trim ownership, playback pins and the original intervals or payloads needed
+  to restore clipped decorations. Omission keeps legacy files unchanged.
+  `ContentViewModel+NLEClipLinks` coordinates a single history entry with
+  `SubtitleEditHistory`. A reorder preview stays in `DecorCoordinator` until
+  commit or cancel. Only the visible decoration document is rendered.
+  `NLEClipLinksPanel` owns reference and offset controls and selection guides.
+  View geometry uses the trim clock only for drawing and hit testing.
 - **Subtitles.** A hidden clip takes its subtitles with it (owner decision): a
   row inside the hole is dropped from the drawn list, never slid onto surviving
   footage. `correctedSubtitlesForCurrentFPS()` is drawn (exports, user SRT);

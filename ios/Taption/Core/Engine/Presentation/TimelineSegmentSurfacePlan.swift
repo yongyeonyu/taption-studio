@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 /// GPU-resident subtitle-segment geometry used during every timeline
 /// presentation update.
@@ -132,7 +133,7 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
             let upper = min(totalFrames, max(lower, endFrame))
             return (
                 contentOffsetX + transform.contentX(forFrame: lower),
-                contentOffsetX + transform.contentX(forFrame: upper)
+                contentOffsetX + transform.endX(forFrame: upper)
             )
         }
 
@@ -291,7 +292,8 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
         topY: CGFloat,
         height: CGFloat,
         overscan: CGFloat = 64,
-        sharedContentOffsetX: CGFloat? = nil
+        sharedContentOffsetX: CGFloat? = nil,
+        trimClock: NLETrimClock = .identity
     ) -> Projection {
         let resolvedTotalFrames = max(1, totalFrames)
         let resolvedContentWidth = max(1, contentWidth)
@@ -303,7 +305,7 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
         )
         let transform = TimelineFrameXTransform(
             contentWidth: resolvedContentWidth,
-            totalFrames: resolvedTotalFrames
+            totalFrames: resolvedTotalFrames, clock: trimClock
         )
         let frameDerivedContentOffsetX =
             resolvedViewportWidth / 2

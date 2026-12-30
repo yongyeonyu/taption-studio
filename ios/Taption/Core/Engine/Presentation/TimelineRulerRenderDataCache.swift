@@ -1,6 +1,7 @@
 import Combine
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 nonisolated struct TimelineRulerSecondMarkRenderData: Identifiable, Equatable, Sendable {
     let second: Int
@@ -86,6 +87,84 @@ nonisolated struct TimelineRulerRetainedRenderSignature: Equatable, Sendable {
 
 @MainActor
 final class TimelineRulerRenderDataCache: ObservableObject {
+    /// Enumerate *edited* seconds and frame ticks before assigning x positions.
+    /// Filtering labels after a normal draw would get every fractional join wrong.
+    func trimmedRenderData(
+        clock: NLETrimClock, totalFrames: Int, fps: Double,
+        layout: TimelineViewportLayout, width: CGFloat, window: (startX: CGFloat, frameRange: ClosedRange<Int>)?
+    ) -> TimelineRulerRenderData {
+        let visualRange = window?.frameRange ?? layout.visibleFrameRange(totalFrames: totalFrames)
+        let mediaTotal = max(1, totalFrames - clock.omittedCount)
+        let first = max(0, clock.media(visualRange.lowerBound))
+        let last = min(mediaTotal, clock.media(visualRange.upperBound))
+        let origin = window.map { -$0.startX } ?? layout.contentOffsetX
+        let scale = layout.contentWidth / CGFloat(max(1, totalFrames))
+        let key = TrimKey(clock: clock, range: visualRange, total: totalFrames, fps: fps,
+                          origin: origin, width: width, scale: scale)
+        if let cached = trimCache, cached.key == key { return cached.value }
+        func x(_ frame: Int) -> CGFloat? {
+            guard let position = clock.tick(frame, total: mediaTotal),
+                  visualRange.contains(position) else { return nil }
+            let pixel = CGFloat(position) * scale + origin
+            return pixel >= 0 && pixel <= width ? pixel : nil
+        }
+        let range = first...max(first, last)
+        let occupied = max(1, CGFloat(range.upperBound - first) * scale)
+        var dots = TimelineRulerTickPolicy.frameTickFrames(
+            visibleFrameRange: range, totalFrames: mediaTotal, fps: fps, width: occupied
+        ).compactMap(x)
+        var seconds = Set(TimelineRulerTickPolicy.secondMarks(
+            visibleFrameRange: range, fps: fps, width: occupied))
+        let step = TimelineRulerTickPolicy.labelSecondStep(
+            visibleFrameRange: range, fps: fps, width: occupied)
+        // Always mark the first real frame, including sub-second joins. Keep
+        // whole-second joins legible even if the normal zoom stride skips them.
+        var joins = Set<Int>()
+        var dotSet = Set(dots)
+        for span in clock.spans where visualRange.contains(span.visual.upperBound) {
+            guard let pixel = x(span.frame) else { continue }
+            if dotSet.insert(pixel).inserted { dots.append(pixel) }
+            let second = Int(FrameClockSync.time(for: span.frame, fps: fps).rounded())
+            if FrameClockSync.frame(for: Double(second), fps: fps) == span.frame {
+                seconds.insert(second)
+                joins.insert(second)
+            }
+        }
+        let marks = seconds.sorted().compactMap { second -> TimelineRulerSecondMarkRenderData? in
+            let frame = FrameClockSync.frame(for: Double(second), fps: fps, mode: .nearest)
+            guard let pixel = x(frame) else { return nil }
+            return .init(second: second, frame: frame, x: pixel,
+                         showsLabel: joins.contains(second) || second % max(1, step) == 0)
+        }
+        let candidates = marks.filter(\.showsLabel).map {
+            TimelineRulerTickPolicy.SecondLabelCandidate(second: $0.second, x: $0.x)
+        }
+        let joinMarks = candidates.filter { joins.contains($0.second) }
+        let pinned = TimelineRulerTickPolicy.resolvedSecondLabels(candidates: joinMarks)
+        let spacing = TimelineRulerTickPolicy.minimumSecondLabelPixelSpacing
+        let regular = candidates.filter { candidate in
+            !joins.contains(candidate.second) && !joinMarks.contains {
+                pinned.contains($0.second) && abs($0.x - candidate.x) < spacing
+            }
+        }
+        let labels = pinned.union(TimelineRulerTickPolicy.resolvedSecondLabels(candidates: regular))
+        let value = TimelineRulerRenderData(
+            frameTickPixelPositions: dots.sorted(), secondTickPixelPositions: marks.map(\.x),
+            secondMarks: marks, resolvedSecondLabels: labels)
+        trimCache = (key, value)
+        rebuildCount += 1
+        return value
+    }
+
+    private struct TrimKey: Equatable {
+        let clock: NLETrimClock
+        let range: ClosedRange<Int>
+        let total: Int
+        let fps: Double
+        let origin, width, scale: CGFloat
+    }
+    private var trimCache: (key: TrimKey, value: TimelineRulerRenderData)?
+
     private var lastSignature: TimelineRulerRenderSignature?
     private var lastRenderData = TimelineRulerRenderData(
         frameTickPixelPositions: [],

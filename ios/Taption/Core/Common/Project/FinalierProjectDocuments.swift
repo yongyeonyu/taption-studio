@@ -49,6 +49,7 @@ nonisolated struct FinalierTimelineDocument: Codable, Equatable, Sendable {
     let totalFrames: Int
     let clips: [Records.ClipFrameRecord]
     let fillerState: TaptionTimelineFillerState?
+    var clipLinks: NLEClipLinks? = nil
     let clipTransitions: [NLEClipTransition]?
     let clipTransitionDetails: [NLEClipTransitionDetails]?
     let cutEvidence: [TaptionFCPXMLProjectAssetState.CutEvidence]
@@ -59,6 +60,7 @@ nonisolated struct FinalierTimelineDocument: Codable, Equatable, Sendable {
         case schema, fps, clips, markers
         case totalFrames = "total_frames"
         case fillerState = "timeline_filler_state"
+        case clipLinks = "clip_links"
         case clipTransitions = "clip_transitions"
         case clipTransitionDetails = "clip_transition_details"
         case cutEvidence = "cut_analysis_evidence"
@@ -133,6 +135,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
     let projectUserSettings: TaptionProjectUserSettingsAsset?
     let markers: [TaptionProjectMarkerRecord]
     let timelineFillerState: TaptionTimelineFillerState
+    let clipLinks: NLEClipLinks
     let cutCandidates: TimelineCutBoundaryCandidateStore
     let speechRanges: [WaveformSpeechRange]
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
@@ -170,6 +173,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
         markers: [TaptionProjectMarkerRecord] = [],
         timelineFillerState: TaptionTimelineFillerState = .empty,
+        clipLinks: NLEClipLinks = .init(),
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         speechRanges: [WaveformSpeechRange] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
@@ -201,6 +205,7 @@ nonisolated struct TaptionFinalierSaveSnapshot: Equatable, Sendable {
         self.projectUserSettings = projectUserSettings
         self.markers = markers
         self.timelineFillerState = timelineFillerState
+        self.clipLinks = clipLinks
         self.cutCandidates = cutCandidates
         self.speechRanges = speechRanges
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
@@ -389,6 +394,7 @@ nonisolated enum FinalierDocumentMapper {
             totalFrames: totalFrames,
             clips: clipRecords,
             fillerState: snapshot.timelineFillerState.isEmpty ? nil : snapshot.timelineFillerState,
+            clipLinks: snapshot.clipLinks.isEmpty ? nil : snapshot.clipLinks,
             clipTransitions: snapshot.clipTransitions.isEmpty ? nil : snapshot.clipTransitions,
             clipTransitionDetails: snapshot.clipTransitionDetails.isEmpty
                 ? nil
@@ -507,6 +513,7 @@ nonisolated enum FinalierDocumentMapper {
             speechAnalysisProvenances: settings.speechAnalysisProvenances ?? [],
             markers: timeline.markers,
             timelineFillerState: timeline.fillerState ?? .empty,
+            clipLinks: timeline.clipLinks ?? .init(),
             referenceTracks: settings.referenceTracks,
             clipTransitions: timeline.clipTransitions ?? [],
             clipTransitionDetails: timeline.clipTransitionDetails ?? [],

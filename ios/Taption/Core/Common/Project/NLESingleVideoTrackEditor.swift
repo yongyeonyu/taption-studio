@@ -71,12 +71,14 @@ nonisolated enum NLESingleVideoTrackEditor {
     nonisolated static func apply(
         _ command: Command,
         to clips: [AISSProjectMappedClip],
-        timelineFPS: Double
+        timelineFPS: Double,
+        retainingTrimmedFootage: Bool = false
     ) -> Result<Outcome, Failure> {
         NLESingleVideoTrackEngineAdapter.apply(
             command,
             to: clips,
-            timelineFPS: timelineFPS
+            timelineFPS: timelineFPS,
+            retainingTrimmedFootage: retainingTrimmedFootage
         )
     }
 }

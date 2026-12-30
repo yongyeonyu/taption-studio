@@ -134,6 +134,7 @@ extension ContentViewModel {
             timelineCutBoundaryCandidates: timelineCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
             timelineFillerState: timelineFillerState,
+            clipLinks: clipLinks,
             nleClipTransitions: nleClipTransitions,
             nleClipTransitionDetails: nleClipTransitionDetails,
             selectedNLEClipID: selectedNLEClipID,
@@ -316,6 +317,7 @@ extension ContentViewModel {
         timelineMarkers = payload.timelineMarkers
         timelineCutBoundaryCandidates = payload.timelineCutBoundaryCandidates
         timelineFillerState = payload.timelineFillerState
+        clipLinks = payload.clipLinks
         // Reusing the retained asset is what keeps the restore free of a
         // re-decode: the waveform peaks above never go back through the disk
         // cache, which silently drops payloads past its cap.
