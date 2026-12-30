@@ -406,6 +406,13 @@ struct NLESubtitleTrimSyncTests {
         let result = try #require(plan.recomputedPreview(updatedClips: reordered))
 
         #expect(result.subtitles.map(\.text) == ["second", "first"])
+        let direct = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: reordered, subtitles: [subtitle], fps: fps,
+            speechTimelineAnalysis: analysis, vadSpeechRanges: [WaveformSpeechRange(start: t(0), end: t(60))]
+        )
+        #expect(direct.map(\.text) == result.subtitles.map(\.text))
+        #expect(direct.map(\.start) == result.subtitles.map(\.start))
+        #expect(direct.map(\.end) == result.subtitles.map(\.end))
         #expect(result.subtitles.count == 2)
         #expect(result.subtitles.map(\.text).joined(separator: " ") == "second first")
         #expect(Set(result.sourceSubtitleIDBySegmentID.keys) == Set(result.subtitles.map(\.id)))
@@ -513,6 +520,65 @@ struct NLESubtitleTrimSyncTests {
 
         #expect(snapshot.stageDeleteSelected() == nil)
         #expect(snapshot.revision == originalRevision)
+    }
+
+    @Test func reorderKeepsOneCaptionAcrossExistingCutAndRestoresItsID() throws {
+        let previous = [
+            clip("A", tl: 0, src: 0, frames: 60),
+            clip("B", tl: 60, src: 60, frames: 60),
+            clip("C", tl: 120, src: 120, frames: 30)
+        ]
+        let moved = [
+            clip("C", tl: 0, src: 120, frames: 30),
+            clip("A", tl: 30, src: 0, frames: 60),
+            clip("B", tl: 90, src: 60, frames: 60)
+        ]
+        // The last five frames belong to B. The next, identical line is a real repeat.
+        let crossing = SubtitleSegment(index: 1, start: t(20), end: t(65), text: "again", speaker: "a")
+        let repeated = SubtitleSegment(index: 2, start: t(65), end: t(88), text: "again", speaker: "a")
+        let rows = [crossing, repeated]
+        let direct = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: moved, subtitles: rows, fps: fps
+        )
+        let plan = try #require(NLESubtitleTrimSync.ClipReorderPlan(
+            previousClips: previous, subtitles: rows, fps: fps
+        ))
+        let preview = try #require(plan.recomputedSubtitlesForValidatedClipReorder(updatedClips: moved))
+        #expect(direct == preview)
+        #expect(direct.map(\.id) == rows.map(\.id))
+        #expect(direct.map(\.start) == [t(50), t(95)])
+        #expect(direct.map(\.end) == [t(95), t(118)])
+        #expect(SRTFormatter.outputCues(direct).count == 2)
+        let restored = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: moved, updatedClips: previous, subtitles: direct, fps: fps
+        )
+        #expect(restored == rows)
+        #expect(SRTFormatter.format(restored) == SRTFormatter.format(rows))
+    }
+
+    @Test func reorderSeparatesMovedPiecesWithoutSplittingUnrelatedCaption() {
+        let previous = [
+            clip("A", tl: 0, src: 0, frames: 30), clip("B", tl: 30, src: 30, frames: 30),
+            clip("C", tl: 60, src: 60, frames: 30), clip("D", tl: 90, src: 90, frames: 30)
+        ]
+        let moved = [
+            clip("B", tl: 0, src: 30, frames: 30), clip("A", tl: 30, src: 0, frames: 30),
+            previous[2], previous[3]
+        ]
+        let rows = [
+            SubtitleSegment(index: 1, start: t(20), end: t(40), text: "separate"),
+            SubtitleSegment(index: 2, start: t(70), end: t(95), text: "keep together")
+        ]
+        let direct = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: moved, subtitles: rows, fps: fps
+        )
+        #expect(direct.map(\.start) == [t(0), t(50), t(70)])
+        #expect(direct.map(\.end) == [t(10), t(60), t(95)])
+        #expect(direct.last?.id == rows.last?.id)
+        #expect(Set(direct.map(\.id)).count == 3)
+        #expect(NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: previous, subtitles: rows, fps: fps
+        ) == rows)
     }
 
     @Test func clipReorderCarriesSubtitlesWithTheirClips() {

@@ -16,18 +16,21 @@ extension ContentViewModel {
     func linkedCaptionsAfterMove(
         from entry: NLETimelineEditSnapshot, rows: [SubtitleSegment]
     ) -> [SubtitleSegment] {
+        let movedClips = nleTimelineClips
+        let analysis = transcriptStore.snapshot.analysis
+        func remap(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
+            NLESubtitleTrimSync.recomputedSubtitles(
+                previousClips: entry.nleTimelineClips, updatedClips: movedClips,
+                subtitles: segments, fps: entry.nleTimelinePrimaryFPS,
+                speechTimelineAnalysis: analysis,
+                vadSpeechRanges: entry.waveformSpeechRanges)
+        }
         if entry.clipLinks.isEmpty && nleTrimClock.isIdentity {
-            return NLESubtitleTrimSync.recomputedSubtitles(
-                previousClips: entry.nleTimelineClips, updatedClips: nleTimelineClips,
-                subtitles: rows, fps: nleTimelinePrimaryFPS)
+            return remap(rows)
         }
         let old = NLEClipLinkLayout(entry.nleTimelineClips, fps: entry.nleTimelinePrimaryFPS,
                                     owners: entry.clipLinks.trims)
-        return entry.clipLinks.movingCaptions(rows, from: old, to: clipLinkLayout) { remaining in
-            NLESubtitleTrimSync.recomputedSubtitles(
-                previousClips: entry.nleTimelineClips, updatedClips: nleTimelineClips,
-                subtitles: remaining, fps: nleTimelinePrimaryFPS)
-        }
+        return entry.clipLinks.movingCaptions(rows, from: old, to: clipLinkLayout, fallback: remap)
     }
 
     func previewLinkedDecor(

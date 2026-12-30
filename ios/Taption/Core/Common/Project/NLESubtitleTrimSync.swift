@@ -10,8 +10,8 @@ import Foundation
 /// `previousClips`, then re-placed across `updatedClips`:
 /// - a subtitle trimmed out of every clip is dropped;
 /// - a straddling subtitle is clipped to the clip boundary;
-/// - a subtitle spanning a cut splits into one segment per clip, including a
-///   boundary between different source files.
+/// - a new cut splits a caption, but moving an existing cut does not duplicate
+///   a sentence whose pieces still form a single run.
 ///
 /// Silence inside media follows the same source slices as captions. Only rows
 /// not owned by any previous clip remain timeline-anchored and untouched.
@@ -974,6 +974,12 @@ nonisolated enum NLESubtitleTrimSync {
             for (offset, placement) in placements.enumerated() {
                 let index = offset + 1
                 let subtitle = placement.subtitle
+                // Reconciliation keeps the first piece's ID. A sentence without
+                // a proven word split must keep its original links after a move.
+                let keepsSourceID = placement.id != subtitle.id
+                    && !preservedSplitSourceSubtitleIDs.contains(subtitle.id)
+                    && sourceSubtitleIDBySegmentID[subtitle.id] == nil
+                let resultID = keepsSourceID ? subtitle.id : placement.id
                 if placement.id == subtitle.id,
                    index == subtitle.index,
                    placement.start == subtitle.start,
@@ -981,14 +987,14 @@ nonisolated enum NLESubtitleTrimSync {
                     result.append(subtitle)
                 } else {
                     result.append(subtitle.relocatingForClipReorder(
-                        id: placement.id,
+                        id: resultID,
                         index: index,
                         start: placement.start,
                         end: placement.end
                     ))
                 }
                 if placement.id != subtitle.id { allIDsUnchanged = false }
-                sourceSubtitleIDBySegmentID[placement.id] = subtitle.id
+                sourceSubtitleIDBySegmentID[resultID] = subtitle.id
             }
 
             func ranges(for rows: [SubtitleSegment]) -> [ClosedRange<Int>] {
@@ -1027,7 +1033,9 @@ nonisolated enum NLESubtitleTrimSync {
         previousClips: [AISSProjectMappedClip],
         updatedClips: [AISSProjectMappedClip],
         subtitles: [SubtitleSegment],
-        fps: Double
+        fps: Double,
+        speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
+        vadSpeechRanges: [WaveformSpeechRange] = []
     ) -> [SubtitleSegment] {
         let frameRate = FrameTimeQuantizer.rate(for: fps)
         let frameRateNumerator = Double(frameRate.numerator)
@@ -1048,7 +1056,8 @@ nonisolated enum NLESubtitleTrimSync {
                 $0.0.id == $0.1.id
             }
         let hasClipOrderChange = hasMatchingClipCount && !hasStableClipOrder
-        var isPureClipReorder = false
+        // Re-evaluating the same cuts still needs the normal row ordering pass.
+        var isPureClipReorder = hasStableClipOrder && previousClips == updatedClips
         if hasClipOrderChange {
             let previousByID = Dictionary(
                 uniqueKeysWithValues: previousClips.map { ($0.id, $0) }
@@ -1098,6 +1107,7 @@ nonisolated enum NLESubtitleTrimSync {
         var usesMonotonicOverlapCursor = true
         var cachedOwnerID: String?
         var cachedDirectPlacementCandidates: DirectPlacementCandidates?
+        lazy var wordEvidence = speechTimelineAnalysis.map { wordTimingsBySubtitleID(from: $0) } ?? [:]
         for subtitle in subtitles {
             let startFrame = frame(for: subtitle.start)
             let endFrame = max(
@@ -1226,6 +1236,43 @@ nonisolated enum NLESubtitleTrimSync {
             }
             let placementCount = recomputed.count - placementStartIndex
             if placementCount > 1 {
+                // As in ClipReorderPlan, allocate words on the original clock,
+                // then reconcile one source row in *destination* frame order.
+                // A new cut, trim or deletion still uses the ordinary split below.
+                var splitTexts: [String]?
+                if isPureClipReorder, !subtitle.isGap {
+                    if let words = wordEvidence[subtitle.id] {
+                        let ranges = previousOverlaps.compactMap { clip -> ClosedRange<Int>? in
+                            let a = max(startFrame, clip.timelineStartFrame)
+                            let b = min(endFrame, clip.timelineEndFrame)
+                            return a < b ? a...b : nil
+                        }
+                        if ranges.count == placementCount,
+                           zip(ranges, ranges.dropFirst()).allSatisfy({ $0.upperBound == $1.lowerBound }) {
+                            splitTexts = trustedWordSplitTexts(
+                                subtitle: subtitle, pieceIndices: Array(ranges.indices), frameRanges: ranges,
+                                wordTimings: words, vadSpeechRanges: vadSpeechRanges, fps: fps
+                            )
+                        }
+                    }
+                    if splitTexts == nil {
+                        // All placements still carry the source ID here. Don't mint
+                        // new IDs for an intact cue or detach its linked artwork.
+                        let result = reconcileClipEditSubtitlePieces(
+                            subtitles: recomputed[placementStartIndex...].sorted { $0.start < $1.start },
+                            sourceSubtitleIDBySegmentID: [subtitle.id: subtitle.id],
+                            fps: fps
+                        )
+                        if result.isSafeToCommit, result.subtitles.count == 1, let merged = result.subtitles.first {
+                            recomputed.removeLast(placementCount)
+                            recomputed.append(subtitle.relocatingForClipReorder(
+                                id: subtitle.id, index: placementStartIndex + 1,
+                                start: merged.start, end: merged.end
+                            ))
+                            continue
+                        }
+                    }
+                }
                 for index in placementStartIndex..<recomputed.count {
                     let segment = recomputed[index]
                     recomputed[index] = SubtitleSegment(
@@ -1234,7 +1281,7 @@ nonisolated enum NLESubtitleTrimSync {
                         index: segment.index,
                         start: segment.start,
                         end: segment.end,
-                        text: segment.text,
+                        text: splitTexts?[index - placementStartIndex] ?? segment.text,
                         speaker: segment.speaker,
                         speakerLineAssignments: segment.speakerLineAssignments,
                         speakerAvatarLinePerformances: segment.speakerAvatarLinePerformances,
